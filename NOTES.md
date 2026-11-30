@@ -584,3 +584,39 @@ sentence beside a region is the core's `label`. The amber "worse" colour and the
 watch tone on a difference appear only when the state carries a verdict (U19 still holds).
 The line above the body now says what hatching means.
 
+**U23. The Ask panel runs on `core.ask`.** (30 Nov 2026.) The panel is a conversation, one
+question at a time: a second question is ignored until the first has finished or been
+stopped. Each turn folds the core's stream (`applyDelta` in `src/app/ask/state.ts`, a pure
+function) and is then replaced by the validated answer, so nothing that streamed and was
+later removed stays on screen. Before any number appears the turn shows what was run, in
+words, with each definition the question relied on ("this week", "your normal"); "Edit
+definitions" lets you change them and asks again with yours (PLAN.md 10.8, A74). Answers
+are drawn like briefing sentences: text nodes with evidence chips resolved through
+`evidence.factsByIds`, charts from the chart kit on the day table, and "Go to" buttons that
+change the shared selection so it can be undone. Sentences the validator removed are
+listed under a disclosure with the reason. Who answers (Fable, Fable Deep or Offline) is a
+control that stays in view above the conversation, with one line on what that choice means
+for your data. A new question scrolls to the top of the panel so its answer reads from the
+start. The current selection goes with every question.
+
+**U24. Card reactions are a quiet row of five words.** (30 Nov 2026.) Each "changed" card
+and each held-up insight ends with Useful, Already knew, Wrong, Tell me more and Snooze
+(PLAN.md 10.1), saved with `briefing.react` under the card's id (`changed:<index>`,
+`heldUp:<insightId>`). One reaction stands per card and the latest wins, so there is no
+"clear": choosing another replaces it, which is also how a snooze ends. Wrong opens a
+one-line note that is sent with the reaction. Tell me more also asks about the card in the
+Ask panel. Snooze is offered only when the card has a metric, and lasts four weeks from the
+last day of the card's week (`SNOOZE_DAYS` in `reaction-rules.ts`); the row says until
+when. The chosen word is marked with a tick and the card's tone, never by colour alone.
+"Worth measuring next" cards have no reactions yet: their button (Open Log) is the
+response they ask for.
+
+**U25. A claim about whole weeks is drawn week by week.** (30 Nov 2026, follows W6.) When a
+briefing chart's `step` is "week", or a fact's `comparison.per` is "week" in the evidence
+drawer, the chart is one bar per week, and each bar is the engine's own summary of that
+week from `evidence.metricStates` (five calls for five weeks). The interface adds nothing
+up. The usual value is drawn as a rule only when it covers the same span as one bar or
+point, so "7 a week" is never laid over daily bars. The id test from U21
+(`….week.total:…`) is gone. Wide bars now leave air between them (`barRect` in the chart
+kit: the gap grows with the bar pitch). Ask answers still chart day by day because their
+charts carry no `step`; the core thread has been told.
