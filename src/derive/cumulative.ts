@@ -161,15 +161,7 @@ export function replayRange(
   to: number,
 ): { total: number; bySource: Map<number, number>; winsBySource: Map<number, number> } {
   const bySource = new Map<number, number>();
-  // Samples overlapping [from, to), clipped to it.
-  const clipped: number[] = [];
-  for (let i = 0; i < s.n; i++) {
-    if (s.t0[i]! >= to) break;
-    const t1 = s.t1[i]! > s.t0[i]! ? s.t1[i]! : s.t0[i]!;
-    if (t1 < from || (t1 === from && s.t1[i]! > s.t0[i]!)) continue;
-    clipped.push(i);
-  }
-  const sub = subset(s, clipped);
+  const sub = samplesOverlapping(s, from, to);
   const series = resolveCumulative(sub, rank);
   let total = 0;
   const winsBySource = new Map<number, number>();
@@ -182,14 +174,26 @@ export function replayRange(
     const w = series.winner[k]!;
     winsBySource.set(w, (winsBySource.get(w) ?? 0) + series.value[k]!);
   }
-  for (const i of clipped) {
-    const t0 = s.t0[i]!;
-    const t1 = s.t1[i]!;
-    const v = s.v[i]!;
+  for (let i = 0; i < sub.n; i++) {
+    const t0 = sub.t0[i]!;
+    const t1 = sub.t1[i]!;
+    const v = sub.v[i]!;
     const part = t1 <= t0 ? (t0 >= from && t0 < to ? v : 0) : (v * Math.max(0, Math.min(t1, to) - Math.max(t0, from))) / (t1 - t0);
-    bySource.set(s.src[i]!, (bySource.get(s.src[i]!) ?? 0) + part);
+    bySource.set(sub.src[i]!, (bySource.get(sub.src[i]!) ?? 0) + part);
   }
   return { total, bySource, winsBySource };
+}
+
+/** The samples that overlap [from, to), unclipped, in their original order. */
+export function samplesOverlapping(s: Samples, from: number, to: number): Samples {
+  const rows: number[] = [];
+  for (let i = 0; i < s.n; i++) {
+    if (s.t0[i]! >= to) break;
+    const t1 = s.t1[i]! > s.t0[i]! ? s.t1[i]! : s.t0[i]!;
+    if (t1 < from || (t1 === from && s.t1[i]! > s.t0[i]!)) continue;
+    rows.push(i);
+  }
+  return subset(s, rows);
 }
 
 function subset(s: Samples, rows: number[]): Samples {
