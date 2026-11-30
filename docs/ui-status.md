@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 30 Nov 2026, 16:15 UTC.
+Last updated: 30 Nov 2026, 16:30 UTC.
 
 ## How to resume
 
@@ -27,8 +27,14 @@ Last updated: 30 Nov 2026, 16:15 UTC.
 - On main and not used by the interface yet: soreness pins in the log.
 - The Evidence screen's sections open by address for screenshots: `--hash evidence/coverage`
   (also `inventory`, `sources`, `duplicates`, `snapshots`, `imports`).
-- Next in order: Settings and onboarding, then Timeline (the mock core serves series at
-  every resolution), then Log with soreness pins.
+- Settings is `--hash prefs`. The first-run setup opens by itself on an empty vault:
+  `node tests/ui/shoot.mjs app --query empty`, and at a step with
+  `--eval "window.demo.onboarding('goals')"` (welcome, vault, time, goals, claude, ready).
+- The page entry (`src/app/main.tsx`) still starts from `globalThis.__meridianCore`. The core
+  thread is adding a `createCore()` factory (real core when a vault exists, mock otherwise);
+  call it from the entry when it lands, and set `demoVault` there so setup can offer demo data.
+- Next in order: Timeline (the mock core serves series at every resolution), then Log with
+  soreness pins.
 
 ## Progress, weighted
 
@@ -49,6 +55,6 @@ Last updated: 30 Nov 2026, 16:15 UTC.
 | Lab | 5 | 0 | |
 | Canvas | 3 | 0 | |
 | Ask | 3 | 2.5 | Conversation, definitions, charts and go-to on `core.ask`; saved conversations list not built |
-| Settings and onboarding | 3 | 0 | |
+| Settings and onboarding | 3 | 2.5 | Settings screen and six-step first run, checked in both themes; units, the sleep-rule preview, backups and the Pro lane key wait on the core and platform |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **57.5** | About 57 finished and checked |
+| **Total** | **100** | **60** | About 60 finished and checked |

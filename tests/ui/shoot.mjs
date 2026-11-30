@@ -6,6 +6,7 @@
  *       four images: night and daylight, at 1440x900 and at phone width (400x860)
  *   node tests/ui/shoot.mjs atlas --theme night --size desktop --wait 1500
  *   node tests/ui/shoot.mjs app --hash timeline --reduced --tag reduced
+ *   node tests/ui/shoot.mjs app --query empty --tag firstrun    the app on a vault with no imports
  *   node tests/ui/shoot.mjs charts --eval "window.demo.scrubTo(0.4)" --tag scrub
  *   node tests/ui/shoot.mjs kit --full            whole page, not just the first screen
  *   node tests/ui/shoot.mjs atlas --fps 3000      also measure frames per second for 3 s
@@ -35,12 +36,12 @@ const flag = (name, fallback) => {
   return i >= 0 ? argv[i + 1] : fallback;
 };
 const has = (name) => argv.includes(`--${name}`);
-const valueFlags = new Set(["theme", "size", "wait", "hash", "eval", "tag", "dpr", "out", "fps", "width", "height"]);
+const valueFlags = new Set(["theme", "size", "wait", "hash", "query", "eval", "tag", "dpr", "out", "fps", "width", "height"]);
 const names = argv.filter((a, i) => !a.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--") && valueFlags.has(argv[i - 1].slice(2))));
 
 if (names.length !== 1) {
   console.error("usage: node tests/ui/shoot.mjs <demo> [--theme night|daylight|both] [--size desktop|phone|both] [--wait ms]");
-  console.error("       [--hash route] [--eval js] [--tag label] [--reduced] [--contrast] [--full] [--dpr 1|2] [--fps ms] [--no-build]");
+  console.error("       [--hash route] [--query text] [--eval js] [--tag label] [--reduced] [--contrast] [--full] [--dpr 1|2] [--fps ms] [--no-build]");
   process.exit(2);
 }
 const name = names[0];
@@ -96,7 +97,8 @@ try {
         console.error(`[${label}] page error: ${e.message}`);
       });
       const hash = flag("hash", "");
-      await page.goto(pathToFileURL(file).href + (hash ? `#${hash}` : ""));
+      const query = flag("query", "");
+      await page.goto(pathToFileURL(file).href + (query ? `?${query}` : "") + (hash ? `#${hash}` : ""));
       await page
         .waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 4000 })
         .catch(() => {});

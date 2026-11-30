@@ -7,14 +7,18 @@
 import { createMockMeridian } from "@/contracts/mock";
 import { askQuestion } from "./ask/state";
 import { boot } from "./boot";
-import { core } from "./core";
+import { core, setCore } from "./core";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
 import { propose, refine } from "./selection";
 import { askOpen, paletteOpen, shortcutsOpen } from "./ui";
+import { demoVault, openOnboarding } from "./views/prefs/onboarding-state";
+import type { OnboardingStep } from "./views/prefs/prefs-rules";
 
 const host = document.getElementById("app")!;
 const empty = new URLSearchParams(location.search).has("empty");
 boot(host, createMockMeridian({ empty }));
+// "Look around with demo data" in the first-run setup swaps the empty vault for the invented one.
+demoVault.value = () => setCore(createMockMeridian());
 
 Object.assign(window, {
   demo: {
@@ -49,6 +53,8 @@ Object.assign(window, {
       askOpen.value = true;
       if (q) askQuestion(q);
     },
+    /** The first-run setup at a step: welcome, vault, time, goals, claude or ready. Add `?empty` to the address for a vault with no imports. */
+    onboarding: (step: OnboardingStep = "welcome") => openOnboarding(step),
     evidence: () => document.querySelector<HTMLElement>(".claim-open")?.click(),
     narrow: () => {
       propose({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Sleep onset");

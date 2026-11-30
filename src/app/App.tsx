@@ -18,8 +18,11 @@ import { Ask } from "./shell/Ask";
 import { Palette } from "./shell/Palette";
 import { Hud, MoreSheet, Rail, TabBar } from "./shell/Shell";
 import { Shortcuts } from "./shell/Shortcuts";
-import { announce, announcement, askOpen, closeTopOverlay, cycleAppearance, evidenceTarget, installAppearance, moreOpen, paletteOpen, shortcutsOpen } from "./ui";
+import { announce, announcement, askOpen, closeTopOverlay, cycleAppearance, evidenceTarget, installAppearance, moreOpen, motionChoice, paletteOpen, shortcutsOpen } from "./ui";
 import { views } from "./views";
+import { Onboarding } from "./views/prefs/Onboarding";
+import { closeOnboarding, onboardingOpen, openOnboarding, wasOnboarded } from "./views/prefs/onboarding-state";
+import { motionFromSetting, shouldOnboard } from "./views/prefs/prefs-rules";
 import { Soon } from "./views/Soon";
 
 function globalKeys(): Binding[] {
@@ -37,10 +40,12 @@ function globalKeys(): Binding[] {
       label: "Close the panel on top",
       group: "General",
       inFields: true,
-      when: () => paletteOpen.value || shortcutsOpen.value || importOpen.value || moreOpen.value || askOpen.value || evidenceTarget.value !== null,
-      // The import layer sits above everything except the palette and the shortcut list.
+      when: () => paletteOpen.value || shortcutsOpen.value || importOpen.value || onboardingOpen.value || moreOpen.value || askOpen.value || evidenceTarget.value !== null,
+      // The import layer sits above everything except the palette and the shortcut list; first-run setup sits just under it.
       run: () => {
-        if (importOpen.value && !paletteOpen.value && !shortcutsOpen.value) closeImport();
+        if (paletteOpen.value || shortcutsOpen.value) closeTopOverlay();
+        else if (importOpen.value) closeImport();
+        else if (onboardingOpen.value) closeOnboarding();
         else closeTopOverlay();
       },
     },
@@ -68,9 +73,12 @@ function useVaultState(): void {
   useEffect(() => {
     if (!c) return;
     let alive = true;
+    let lastHead: string | null = null;
     const apply = async (info: VaultInfo) => {
       if (!alive) return;
-      if (info.head) setViewSnapshot(info.head);
+      // Only a newly published snapshot moves the view. A change of settings leaves an earlier snapshot you were looking at in place.
+      if (info.head && info.head !== lastHead) setViewSnapshot(info.head);
+      lastHead = info.head;
       const list = await c.briefing.weeks().catch((): IsoWeek[] => []);
       if (!alive) return;
       setWeeks(list);
@@ -81,9 +89,18 @@ function useVaultState(): void {
     };
     c.vault
       .settings()
-      .then((s) => alive && setDisplayZone(s.displayZone))
+      .then((s) => {
+        if (!alive) return;
+        setDisplayZone(s.displayZone);
+        // The vault's motion setting wins over what this window last remembered.
+        motionChoice.value = motionFromSetting(s.reducedMotion);
+      })
       .catch(() => {});
-    c.vault.info().then(apply, () => {});
+    c.vault.info().then((info) => {
+      // A vault that has never had an import opens on the first-run setup, once.
+      if (alive && shouldOnboard(info, wasOnboarded())) openOnboarding();
+      return apply(info);
+    }, () => {});
     const stop = c.vault.onChange((info) => {
       invalidateResources();
       void apply(info);
@@ -140,6 +157,7 @@ export function App() {
       </div>
       <EvidenceDrawer />
       <Ask />
+      <Onboarding />
       <ImportOverlay />
       <Palette />
       <Shortcuts />
