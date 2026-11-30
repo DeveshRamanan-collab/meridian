@@ -152,7 +152,7 @@ arrives in pieces of about 1 MB for real export XML, and an entry that inflates 
 declared size is stopped. Every entry's CRC-32 is checked. Measured on the real 32 MB
 archive in Node: inflate, checksum and scan of the 579 MB `export.xml` took 3.7 seconds.
 
-### Proposed, not built yet (handed to the core-code thread on 30 Nov 2026; revise freely)
+### Store design (proposed 30 Nov 2026, built the same day in `src/store/`)
 
 **S11. Pack files rather than one file per bucket object.** `desktop.fs` has no range reads
 and every call is a message to the main process, so 700 small objects would mean 700 reads.
@@ -184,6 +184,31 @@ in a `tz` column, outside identity (E1), in case it later helps detect travel.
 **S15. A vault file-system adapter** (`readFile`, `writeFile`, `rename`, `list`, `exists`,
 `remove` limited to the vault's own staging files) with memory, Node, desktop and OPFS
 implementations keeps the store testable under Node and usable in a browser (PLAN.md 17.7).
+
+**S16. Built and measured** (30 Nov 2026, `src/store/`, `tools/bench-import.ts`). S11 to S15 are
+implemented as proposed: `fs.ts` (adapter, memory implementation, removal limited to
+`staging/`), `codec.ts` (MRDN v2 objects), `manifest.ts`, `vault.ts` (packs, atomic publish,
+journal), `reconcile.ts` (S13) and `importer.ts` (the pipeline). Bucket keys are
+`R|<type>|<UTC month>` and `E|<tag>|<UTC month>`. On the real export in Node on the 4-core
+cloud container: first import 9.4 s for 1,146,952 records (scan 4.4 s, diff 1.4 s, stage 1.1 s),
+peak RSS 0.5 GB; the objects take 12.0 MB in 3 packs, 10.5 bytes a record, across 762 buckets.
+Importing the same records again as a different archive takes 5.8 s (most of it hashing the
+579 MB of XML) and writes 0.2 MB. Both are inside PLAN.md 26.
+
+**S17. "New" means the record ended at or after the previous export date** (30 Nov 2026).
+PLAN.md 16.5 says start date. A night in progress at export time starts before the export but
+could not have been in it, and calling it a late sync would be wrong. A record that ended before
+the previous export should have been in it, so finding it now is a late addition.
+
+**S18. What makes a snapshot ambiguous** (30 Nov 2026). Any possible removal, or a revision
+group of at least 100 records reaching more than 30 days before the previous export
+(`reconcile.ts` options). Unit changes and source renames never are: they have one explained
+cause. Revisit once two consecutive real exports are available, in case real weekly exports
+routinely remove a few records.
+
+**S19. Two change classes added to the contract:** `unit_change` already existed; `source_rename`
+is new (E9). Each is reported only when it explains a whole source or type: the old name, or the
+old unit for that type, appears nowhere in the new export. Otherwise the same pairs are revisions.
 
 ## Interface
 
