@@ -1,0 +1,239 @@
+/**
+ * Timeline: which lanes a lens shows, how a lane is drawn, which level of the series
+ * pyramid fits the window, and how much to ask the core for. Pure: no DOM, no core calls,
+ * and no statistics (every number on a lane is a bin the core returned).
+ */
+import type { MetricFamily, MetricId, MetricInfo, TimeRange } from "@/contracts";
+
+// ───────────────────────────────────────────────────────────── lenses
+
+export type LensId = "mine" | "sleep" | "heart" | "movement" | "body" | "environment" | "logs";
+
+export interface Lens {
+  id: LensId;
+  label: string;
+  /** Families whose metrics the lens shows. Empty for "mine", which is whatever you arranged. */
+  families: MetricFamily[];
+  /** Metrics that lead the lens when the vault has them, in this order. */
+  first: MetricId[];
+}
+
+/** A lane that is not one metric: the night-by-night sleep stages. */
+export const STAGES_LANE = "lane:sleep.stages";
+
+export const LENSES: Lens[] = [
+  { id: "mine", label: "My lanes", families: [], first: ["sleep.asleep", "hr.resting", "hrv.sdnn", "steps", "log.energy"] },
+  { id: "sleep", label: "Sleep", families: ["sleep"], first: ["sleep.asleep", "sleep.onset", "sleep.wake", "sleep.efficiency", "sleep.deep", "sleep.rem"] },
+  { id: "heart", label: "Heart", families: ["heart", "breathing"], first: ["hr", "hr.resting", "hrv.sdnn", "resp", "spo2", "vo2max"] },
+  { id: "movement", label: "Movement", families: ["activity", "workouts"], first: ["steps", "energy.active", "exercise.min", "distance", "flights"] },
+  { id: "body", label: "Body and mobility", families: ["body", "mobility"], first: ["weight", "bodyfat", "walk.speed", "walk.step_length"] },
+  { id: "environment", label: "Environment", families: ["environment"], first: ["daylight.min", "audio.env"] },
+  { id: "logs", label: "Logs", families: ["logs", "nutrition", "mind", "reproductive"], first: ["log.energy", "log.fog", "log.mood", "log.caffeine", "log.alcohol"] },
+];
+
+export function isLens(v: unknown): v is LensId {
+  return typeof v === "string" && LENSES.some((l) => l.id === v);
+}
+
+/** The most lanes a lens opens with. More can be added by hand. */
+export const LENS_LANES = 6;
+
+/**
+ * The lanes a lens opens with: its leading metrics that the vault has, then the rest of its
+ * families by how completely they were recorded. Metrics with no records are left out. The
+ * Sleep lens starts with the stages lane.
+ */
+export function lensLanes(lens: LensId, metrics: readonly MetricInfo[], max = LENS_LANES): string[] {
+  const def = LENSES.find((l) => l.id === lens) ?? LENSES[0]!;
+  const have = new Map(metrics.filter((m) => m.first != null && m.last != null).map((m) => [m.id, m]));
+  const out: string[] = lens === "sleep" && have.size > 0 ? [STAGES_LANE] : [];
+  for (const id of def.first) if (have.has(id) && out.length < max) out.push(id);
+  const rest = [...have.values()].filter((m) => def.families.includes(m.family) && !out.includes(m.id)).sort((a, b) => b.coverage90 - a.coverage90);
+  for (const m of rest) if (out.length < max) out.push(m.id);
+  return out;
+}
+
+// ───────────────────────────────────────────────────────────── arranging lanes
+
+export function addLane(lanes: readonly string[], id: string): string[] {
+  return lanes.includes(id) ? [...lanes] : [...lanes, id];
+}
+
+export function removeLane(lanes: readonly string[], id: string): string[] {
+  return lanes.filter((l) => l !== id);
+}
+
+/** Move a lane up (-1) or down (+1); a move past either end returns the list unchanged. */
+export function moveLane(lanes: readonly string[], id: string, by: -1 | 1): string[] {
+  const i = lanes.indexOf(id);
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= lanes.length) return [...lanes];
+  const next = [...lanes];
+  [next[i], next[j]] = [next[j]!, next[i]!];
+  return next;
+}
+
+/** Put `ids` at the top, in their order, adding any that are missing (PLAN.md 9.3: the selected metrics lead). */
+export function raiseLanes(lanes: readonly string[], ids: readonly string[]): string[] {
+  const top = [...new Set(ids)];
+  return [...top, ...lanes.filter((l) => !top.includes(l))];
+}
+
+/** Lanes that still exist in this snapshot. */
+export function knownLanes(lanes: readonly string[], metrics: readonly MetricInfo[]): string[] {
+  const ids = new Set(metrics.map((m) => m.id));
+  return lanes.filter((l) => l === STAGES_LANE || ids.has(l));
+}
+
+// ───────────────────────────────────────────────────────────── drawing a lane
+
+export interface LaneSpec {
+  draw: "bars" | "line";
+  value: "sum" | "mean";
+  /** Fill from each bin's lowest to highest sample, so a short peak survives a wide bin. */
+  envelope: boolean;
+}
+
+/**
+ * How a metric is drawn. Things that add up over time (steps, minutes asleep, cups) are a bar
+ * per bin showing the bin's total. Readings (heart rate, weight) are a line through each bin's
+ * mean with the lowest-to-highest envelope behind it. A once-a-day derived value or rating is
+ * a plain line.
+ */
+export function laneSpec(m: Pick<MetricInfo, "kind" | "unit">): LaneSpec {
+  if (m.kind === "cumulative" || m.kind === "interval" || m.kind === "category") return { draw: "bars", value: "sum", envelope: false };
+  if (m.kind === "derived" || m.unit === "score" || m.unit === "clock") return { draw: "line", value: "mean", envelope: false };
+  return { draw: "line", value: "mean", envelope: true };
+}
+
+/**
+ * True when fewer than a quarter of the bins hold a sample: a reading taken once a night,
+ * looked at in five-minute bins. Such a lane is drawn as separate points without hatching
+ * every bin between them, because the spaces are how the metric is recorded, not something
+ * missing. A drawing choice only: no figure on screen comes from it.
+ */
+export function isSparse(count: ArrayLike<number>): boolean {
+  if (count.length === 0) return false;
+  let filled = 0;
+  for (let i = 0; i < count.length; i++) if (count[i]! > 0) filled++;
+  return filled / count.length < 0.25;
+}
+
+// ───────────────────────────────────────────────────────────── the pyramid level
+
+/** The narrowest a bin may be drawn, in pixels: bars need room for a gap, a line does not. */
+export function minBinPx(spec: LaneSpec): number {
+  return spec.draw === "bars" ? 5 : 2.5;
+}
+
+/**
+ * The finest level the metric has whose bins are still at least `minPx` wide on screen, or
+ * its coarsest level when even that is narrower. `resolutions` are seconds per bin.
+ */
+export function pickStep(span: number, widthPx: number, resolutions: readonly number[], minPx: number): number {
+  const levels = [...resolutions].filter((r) => r > 0).sort((a, b) => a - b);
+  if (levels.length === 0) return 86400;
+  if (!(span > 0) || !(widthPx > 0)) return levels[levels.length - 1]!;
+  for (const step of levels) if ((widthPx * step) / span >= minPx) return step;
+  return levels[levels.length - 1]!;
+}
+
+/** The most bins asked for in one read. */
+export const MAX_BINS = 6000;
+
+/**
+ * What to ask the core for when the window shows `range`: the window and about as much again
+ * on each side, snapped outward to a coarse grid so that panning a little or nudging the zoom
+ * asks for the same slice and is answered from the cache. Never more than `MAX_BINS` bins,
+ * never outside the data.
+ */
+export function fetchRange(range: TimeRange, step: number, extent: TimeRange): TimeRange {
+  const span = Math.max(step, range.end - range.start);
+  // Round the span up to a power of two of the step, so nearby zoom levels share a grid.
+  const cells = Math.pow(2, Math.ceil(Math.log2(span / step)));
+  const grid = Math.max(step, (cells * step) / 2);
+  let start = Math.floor((range.start - span / 2) / grid) * grid;
+  let end = Math.ceil((range.end + span / 2) / grid) * grid;
+  if ((end - start) / step > MAX_BINS) {
+    const mid = (range.start + range.end) / 2;
+    start = Math.floor((mid - (MAX_BINS * step) / 2) / step) * step;
+    end = start + MAX_BINS * step;
+  }
+  // The core cuts days and weeks in the display zone, so the ends only need to cover the data.
+  start = Math.max(start, Math.floor(extent.start / step) * step - step);
+  end = Math.min(end, Math.ceil(extent.end / step) * step + step);
+  return end > start ? { start, end } : { start: extent.start, end: extent.end };
+}
+
+// ───────────────────────────────────────────────────────────── the window
+
+export type SpanId = "day" | "week" | "month" | "quarter" | "year" | "all";
+
+export const SPANS: { id: SpanId; label: string; seconds: number | null }[] = [
+  { id: "day", label: "Day", seconds: 86400 },
+  { id: "week", label: "Week", seconds: 7 * 86400 },
+  { id: "month", label: "Month", seconds: 30 * 86400 },
+  { id: "quarter", label: "3 months", seconds: 91 * 86400 },
+  { id: "year", label: "Year", seconds: 365 * 86400 },
+  { id: "all", label: "All", seconds: null },
+];
+
+/**
+ * A window of a preset length that keeps `anchor` (the needle, or the middle of the current
+ * window) at the same place on screen, pulled inside the data. "All" is the whole data.
+ */
+export function spanRange(id: SpanId, range: TimeRange, extent: TimeRange, anchor?: number): TimeRange {
+  const preset = SPANS.find((s) => s.id === id);
+  const full = extent.end - extent.start;
+  if (!preset || preset.seconds === null || preset.seconds >= full) return { ...extent };
+  const cur = range.end - range.start;
+  const at = anchor ?? (range.start + range.end) / 2;
+  const f = cur > 0 ? Math.min(1, Math.max(0, (at - range.start) / cur)) : 0.5;
+  const start = Math.min(Math.max(at - f * preset.seconds, extent.start), extent.end - preset.seconds);
+  return { start, end: start + preset.seconds };
+}
+
+/** The preset the window is showing, within 2%, or null between presets. */
+export function activeSpan(range: TimeRange, extent: TimeRange): SpanId | null {
+  const span = range.end - range.start;
+  const full = extent.end - extent.start;
+  if (full > 0 && Math.abs(span - full) / full < 0.02) return "all";
+  for (const s of SPANS) if (s.seconds !== null && Math.abs(span - s.seconds) / s.seconds < 0.02) return s.id;
+  return null;
+}
+
+/**
+ * The window the Timeline opens on: `weeks` weeks ending with the week on screen, so the week
+ * is seen with what led up to it. Pulled inside the data.
+ */
+export function openingRange(week: TimeRange, extent: TimeRange, weeks = 6): TimeRange {
+  const span = Math.min(weeks * 7 * 86400, extent.end - extent.start);
+  const end = Math.min(Math.max(week.end, extent.start + span), extent.end);
+  return { start: end - span, end };
+}
+
+/** A selected range with a little room on each side, for "all lanes zoom to the range". */
+export function aroundRange(range: TimeRange, extent: TimeRange, margin = 0.15): TimeRange {
+  const span = range.end - range.start;
+  const pad = span * margin;
+  const start = Math.max(extent.start, range.start - pad);
+  const end = Math.min(extent.end, range.end + pad);
+  return end > start ? { start, end } : { ...extent };
+}
+
+/** True when `inner` lies wholly inside `outer`. */
+export function contains(outer: TimeRange, inner: TimeRange): boolean {
+  return inner.start >= outer.start && inner.end <= outer.end;
+}
+
+/** "38 days", "6 hours", "2 years": the length of the window in the largest unit that reads well. */
+export function spanWords(seconds: number): string {
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  if (seconds >= 2 * 365 * 86400) return plural(Math.round((seconds / (365 * 86400)) * 10) / 10, "year");
+  if (seconds >= 2 * 86400) return plural(Math.round(seconds / 86400), "day");
+  if (seconds >= 2 * 3600) return plural(Math.round(seconds / 3600), "hour");
+  return plural(Math.max(1, Math.round(seconds / 60)), "minute");
+}
+
+/** The widest window in which sleep stages are drawn night by night. */
+export const STAGES_MAX_SPAN = 120 * 86400;

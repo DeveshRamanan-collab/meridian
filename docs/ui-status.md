@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 30 Nov 2026, 16:30 UTC.
+Last updated: 30 Nov 2026, 17:00 UTC.
 
 ## How to resume
 
@@ -33,8 +33,14 @@ Last updated: 30 Nov 2026, 16:30 UTC.
 - The page entry (`src/app/main.tsx`) still starts from `globalThis.__meridianCore`. The core
   thread is adding a `createCore()` factory (real core when a vault exists, mock otherwise);
   call it from the entry when it lands, and set `demoVault` there so setup can offer demo data.
-- Next in order: Timeline (the mock core serves series at every resolution), then Log with
-  soreness pins.
+- The Timeline is `--hash timeline`. Its pure rules are in
+  `src/app/views/timeline/timeline-rules.ts` (lenses, how a lane is drawn, which level to
+  ask for, the window presets); NOTES U29 lists what is not built (baseline band, day replay,
+  event alignment, clock versus body time, calendar lens, drag reorder).
+- On main since pull request 28 and not used by the interface yet:
+  `vault.previewSettings(patch)` (what a time setting would move, before saving) and
+  `Settings.goalsInOwnWords` (free text, at most 2,000 characters, render as text).
+- Next in order: Log with soreness pins, then What if?.
 
 ## Progress, weighted
 
@@ -46,7 +52,7 @@ Last updated: 30 Nov 2026, 16:30 UTC.
 | 3D Body Atlas | 10 | 8 | Checked in both themes; pinch, pin by click and a real GPU not exercised |
 | Import animation (Portal) | 4 | 4 | Merged |
 | Week screen and evidence drawer | 9 | 9 | Charts in cards and drawer (daily or weekly bins), card reactions |
-| Timeline | 8 | 0 | |
+| Timeline | 8 | 4.5 | Lanes, seven lenses, zoom from all history to minutes, chosen-range actions, checked in both themes at desktop and phone width; baseline band, day replay, event alignment, clock versus body time and the calendar lens are not built |
 | Body screen (Atlas plus region panels) | 4 | 3.5 | Checked in both themes; soreness pins wait for the log screen |
 | Import, receipt, review and Evidence screens | 8 | 7 | Import layer, receipt, review and the six Evidence sections are done; import from Downloads, raw sample tables and the device bridge are not |
 | Log | 4 | 0 | |
@@ -57,4 +63,4 @@ Last updated: 30 Nov 2026, 16:30 UTC.
 | Ask | 3 | 2.5 | Conversation, definitions, charts and go-to on `core.ask`; saved conversations list not built |
 | Settings and onboarding | 3 | 2.5 | Settings screen and six-step first run, checked in both themes; units, the sleep-rule preview, backups and the Pro lane key wait on the core and platform |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **60** | About 60 finished and checked |
+| **Total** | **100** | **64.5** | About 64 finished and checked |

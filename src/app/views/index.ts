@@ -7,11 +7,13 @@ import type { RouteId } from "../routes";
 import { Body } from "./body/Body";
 import { Evidence } from "./evidence/Evidence";
 import { Prefs } from "./prefs/Prefs";
+import { Timeline } from "./timeline/Timeline";
 import { Week } from "./week/Week";
 
 export const views: Partial<Record<RouteId, ComponentType>> = {
   week: Week,
   body: Body,
+  timeline: Timeline,
   evidence: Evidence,
   prefs: Prefs,
 };

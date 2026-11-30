@@ -767,3 +767,54 @@ could be read as a verdict the engine did not give.
   `settings.units` yet); a preview before applying the sleep-date rule (no call for it);
   goals in your own words (`Settings.goals` is a fixed list); the nap window; the Pro lane
   key, creating an encrypted volume, backups and restore (platform layer).
+
+**U29. The Timeline is a column of lanes on one shared window, read at the level that fits
+the screen.** (1 Dec 2026.)
+- *Lanes.* One lane per metric: a label column (name, unit, evidence kind, move up, move
+  down, remove) and a track, with a thin coverage ribbon under each track and one time axis
+  for all of them that stays in view. Every lane shares one `ChartLink`, so zoom, pan, the
+  needle and a chosen range are the same everywhere. The link is kept while the app is open:
+  leaving and coming back shows the same window. It opens on six weeks ending with the week
+  in the top bar, which is shaded on every lane.
+- *How a lane is drawn follows the metric's kind, not a per-metric table.* Things that add up
+  (steps, minutes asleep, cups) are a bar per bin showing the bin's total. Readings (heart
+  rate, weight) are a line through each bin's mean with the lowest-to-highest envelope
+  behind it, which is what keeps a short peak visible in a wide bin. A once-a-day derived
+  value, a rating or a clock time is a plain line. The lane's corner always says the
+  aggregation in use.
+- *The level is picked from the pixels.* A lane asks for the finest level in
+  `MetricInfo.resolutions` whose bins are still at least 2.5 px wide for a line or 5 px for
+  bars, and never for a level the metric does not have (the core refuses those). The level
+  is chosen once the window has stopped moving, so a zoom gesture draws from what is already
+  loaded.
+- *What is asked for.* The window plus half its length again on each side, snapped outward
+  to a grid of a power of two bins, capped at 6,000 bins and at the data. A small pan or
+  zoom nudge asks for the same slice and is answered from the cache.
+- *Lenses.* My lanes, Sleep, Heart, Movement, Body and mobility, Environment and Logs. A lens
+  opens on up to six lanes: its leading metrics that the vault has, then the rest of its
+  families by how completely they were recorded. Sleep leads with the night-by-night stages,
+  drawn only up to 120 days on screen. An arrangement you make (add, move, remove) is kept
+  per lens on the device (`meridian.timeline`), not in the vault, and "Reset lanes" returns
+  to the lens's own.
+- *A chosen range has one set of actions, in the bar.* Shift-drag chooses a range on every
+  lane. The sticky bar then offers "Zoom to", "Focus every screen" (sets the shared
+  selection, and moves the top-bar week when the range lies in another week so the
+  breadcrumb is under the right one) and "Ask about this". A range chosen on another screen
+  zooms the Timeline to it, and metrics chosen elsewhere rise to the top.
+- *A sparsely recorded lane is not hatched.* When fewer than a quarter of the bins hold a
+  sample (a once-a-night reading seen in five-minute bins) the spaces are how the metric is
+  recorded, so the "nothing recorded" hatching is left off. This is a drawing choice only.
+- *Markers.* Workouts, life events, travel, device changes, experiments and heart
+  notifications are marked on the first metric lane while 62 days or fewer are on screen.
+- *Not built yet, and why.* No baseline band or "your usual" line on a lane: the contract
+  has no band per bin that matches a series (the baseline in `MetricState` is a weekly median
+  of a day column), so drawing one would mean computing it in the interface; the core thread
+  is asked for a call. Also not built: day replay (A6), event alignment (A8), clock versus
+  body time (A92), the calendar lens (A93), reordering by drag (buttons do it), heart-rate
+  zone and route overlays, lanes from a body region, and pinch on a touch screen.
+
+**G4. A distance axis writes its unit on every tick.** (1 Dec 2026.) Metres become kilometres
+above 1,000, so a bare tick ("100.00") did not say which it was, and a lane label saying "m"
+beside it was wrong for a weekly total. Ticks on an axis in metres now read "50 km" or
+"0.70 m", one unit for the whole axis, and the Timeline leaves that unit off the lane label,
+as it already did for minutes.
