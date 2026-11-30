@@ -1,0 +1,153 @@
+/* Layout for the Atlas demo page only. Never imported by the app. */
+
+.atlas-demo {
+  display: grid;
+  gap: var(--s-4);
+  max-width: 1212px;
+  margin: 0 auto;
+  padding: var(--s-4) max(var(--gutter), env(safe-area-inset-right, 0px)) var(--s-16) max(var(--gutter), env(safe-area-inset-left, 0px));
+}
+
+.atlas-demo-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+.atlas-demo-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 720px) minmax(0, 420px);
+  gap: var(--s-6);
+  justify-content: center;
+  align-items: start;
+}
+
+.atlas-demo-view {
+  height: 760px;
+  min-width: 0;
+  background: transparent;
+}
+
+.atlas-demo-panel {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: var(--s-3);
+  height: 760px;
+  min-width: 0;
+}
+
+.atlas-demo-controls,
+.atlas-demo-detail {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+}
+
+.atlas-demo-field {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-3);
+}
+
+.atlas-demo-field input {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--focus);
+}
+
+.atlas-demo-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  justify-self: start;
+  color: var(--text-2);
+}
+
+.atlas-demo-knob {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: var(--r-pill);
+  background: var(--bg-3);
+  border: 1px solid var(--line-strong);
+}
+
+.atlas-demo-knob::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-3);
+  transition: transform var(--dur-2) var(--ease-out), background-color var(--dur-2) linear;
+}
+
+.atlas-demo-switch[aria-checked="true"] .atlas-demo-knob::after {
+  transform: translateX(12px);
+  background: var(--watch);
+}
+
+.atlas-demo-detail {
+  min-height: 132px;
+  align-content: start;
+}
+
+.atlas-demo-sub {
+  margin-top: var(--s-2);
+}
+
+.atlas-demo-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.atlas-demo-evidence li {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+}
+
+.atlas-demo-list {
+  min-height: 0;
+}
+
+.atlas-demo-flat {
+  display: grid;
+  gap: var(--s-3);
+  justify-items: center;
+}
+
+.atlas-demo-flat > header {
+  display: grid;
+  gap: 2px;
+  justify-self: stretch;
+}
+
+.atlas-demo-flat-box {
+  width: min(100%, 460px);
+  padding: var(--s-4);
+}
+
+@media (max-width: 900px) {
+  .atlas-demo-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .atlas-demo-view {
+    height: auto;
+    padding: var(--s-3);
+  }
+
+  .atlas-demo-panel {
+    height: auto;
+    grid-template-rows: auto auto auto;
+  }
+
+  .atlas-demo-list {
+    max-height: 420px;
+  }
+}

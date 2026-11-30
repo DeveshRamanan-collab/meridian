@@ -285,6 +285,19 @@
   background: color-mix(in srgb, var(--tone) 16%, transparent);
 }
 
+.mc-swatch[data-shape="rule"] {
+  height: 0;
+  border-top: 1.5px dashed var(--tone);
+  border-radius: 0;
+  background: none;
+}
+
+.mc-swatch[data-shape="span"] {
+  height: 9px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-1) 16%, transparent);
+}
+
 .mc-swatch[data-shape="ring"] {
   width: 9px;
   height: 9px;

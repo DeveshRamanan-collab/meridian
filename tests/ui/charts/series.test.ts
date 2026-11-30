@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SeriesSlice } from "../../../src/contracts";
-import { aggregationLabel, binAt, binCenter, binValue, buildColumnIndex, describeStep, emptySpans, runs, selectValues, snapToColumn, SNAP_PX, SNAP_TOUCH_PX, visibleBins } from "../../../src/ui/charts/series";
+import { aggregationLabel, binAt, binCenter, binStart, binValue, buildColumnIndex, describeStep, emptySpans, runs, selectValues, snapToColumn, SNAP_PX, SNAP_TOUCH_PX, visibleBins } from "../../../src/ui/charts/series";
 import { tableFromLayers, NO_DATA } from "../../../src/ui/charts/table";
 import { formatValue } from "../../../src/ui/format";
 import type { Layer } from "../../../src/ui/charts/types";
@@ -97,11 +97,11 @@ describe("gap segmentation", () => {
 
   it("reports empty spans as time ranges for the hatch", () => {
     const v = [1, NaN, NaN, 4, NaN];
-    expect(emptySpans(v, 1000, 10)).toEqual([
+    expect(emptySpans(v, { t0: 1000, step: 10 })).toEqual([
       { start: 1010, end: 1030 },
       { start: 1040, end: 1050 },
     ]);
-    expect(emptySpans(v, 1000, 10, 2)).toEqual([{ start: 1010, end: 1030 }]);
+    expect(emptySpans(v, { t0: 1000, step: 10 }, 2)).toEqual([{ start: 1010, end: 1030 }]);
   });
 });
 
@@ -186,5 +186,33 @@ describe("table rows from layers", () => {
     expect(all.rows[0]![2]).toBe("70!");
     expect(all.spans).toHaveLength(1);
     expect(all.spans[0]).toMatchObject({ kind: "Planned", label: "Easy run" });
+  });
+});
+
+describe("bins with their own start times", () => {
+  // Three local days around the start of daylight saving: 24 h, 23 h, 24 h.
+  const DAY = 86400;
+  const bins = { t0: 0, step: DAY, starts: Float64Array.from([0, DAY, 2 * DAY - 3600]) };
+
+  it("places each bin at its start, not at t0 + i * step", () => {
+    expect(binStart(bins, 2)).toBe(2 * DAY - 3600);
+    expect(binCenter(bins, 1)).toBe(DAY + (DAY - 3600) / 2);
+  });
+
+  it("finds the bin that holds a moment, on both sides of the short day", () => {
+    expect(binAt(bins, DAY - 1)).toBe(0);
+    expect(binAt(bins, 2 * DAY - 3601)).toBe(1);
+    expect(binAt(bins, 2 * DAY - 3600)).toBe(2);
+  });
+
+  it("continues at the nominal step before the first and after the last start", () => {
+    expect(binStart(bins, -1)).toBe(-DAY);
+    expect(binStart(bins, 3)).toBe(3 * DAY - 3600);
+    expect(binAt(bins, -1)).toBe(-1);
+    expect(binAt(bins, 3 * DAY - 3600)).toBe(3);
+  });
+
+  it("hatches an empty short day at its real width", () => {
+    expect(emptySpans([1, NaN, 2], bins)).toEqual([{ start: DAY, end: 2 * DAY - 3600 }]);
   });
 });

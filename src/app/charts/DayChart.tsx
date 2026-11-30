@@ -1,0 +1,86 @@
+/**
+ * A small daily chart for a card or the evidence drawer: one metric, a few weeks of days,
+ * the engine's usual value as a dashed rule, and the days in question on a faint backdrop.
+ * Values come from the day table and the usual value from the fact; nothing is worked out
+ * here.
+ */
+import { useMemo } from "preact/hooks";
+import type { CanonicalUnit, DayTable, IsoDate, MetricId } from "@/contracts";
+import type { Palette } from "@/design/tokens";
+import { createChartLink, TimeChart, type ColorKey, type Layer } from "@/ui/charts";
+import { Skeleton } from "@/ui/kit";
+import { core, useResource } from "../core";
+import { displayZone, viewSnapshot } from "../selection";
+import { daySeries, daysRange } from "./day-series";
+
+export interface DayChartProps {
+  metric: MetricId;
+  from: IsoDate;
+  to: IsoDate;
+  /** What the line is when the day table has no name for it: "Sleep onset". */
+  label: string;
+  color: ColorKey;
+  /** The value the comparison was made against, in the metric's unit. */
+  usual?: number | null;
+  /** The unit `usual` is in. The rule is drawn only when it is the chart's unit. */
+  usualUnit?: CanonicalUnit;
+  usualLabel?: string;
+  /** Draw nothing unless the day column has this unit: for a fact that is not a daily value of its metric. */
+  onlyUnit?: CanonicalUnit;
+  /** The days the claim is about. */
+  focus?: { from: IsoDate; to: IsoDate; label?: string };
+  height?: number;
+  gutter?: number;
+  ground?: keyof Palette;
+  ariaLabel: string;
+  onPointClick?(): void;
+}
+
+export function DayChart(props: DayChartProps) {
+  const c = core.value;
+  const zone = displayZone.value;
+  const snapshot = viewSnapshot.value;
+  const { metric, from, to } = props;
+  const table = useResource<DayTable>(c ? `days:${snapshot}:${metric}:${from}:${to}` : null, () => c!.query.days({ from, to, columns: [metric], snapshot: snapshot ?? undefined }));
+  const range = useMemo(() => daysRange(from, to, zone), [from, to, zone]);
+  const link = useMemo(() => createChartLink({ range, extent: range, zone }), [range, zone]);
+  const series = useMemo(() => (table.data ? daySeries(table.data, metric, zone) : null), [table.data, metric, zone]);
+  const column = table.data?.info.find((c) => c.id === metric);
+  const focus = props.focus;
+  const layers = useMemo<Layer[]>(() => {
+    if (!series) return [];
+    const out: Layer[] = [];
+    if (focus) out.push({ kind: "span", range: daysRange(focus.from, focus.to, zone), label: focus.label });
+    if (props.usual != null && Number.isFinite(props.usual) && (!props.usualUnit || props.usualUnit === series.unit)) out.push({ kind: "rule", value: props.usual, color: props.color, label: props.usualLabel ?? "your usual" });
+    out.push({ kind: "line", series, color: props.color, label: column?.label ?? props.label, countNoun: "day" });
+    return out;
+  }, [series, focus?.from, focus?.to, focus?.label, props.usual, props.usualUnit, props.usualLabel, props.color, props.label, column?.label, zone]);
+
+  const height = props.height ?? 132;
+  if (series && props.onlyUnit && props.onlyUnit !== series.unit) return null;
+  if (table.loading && !series) return <Skeleton shape="block" height={height} label={`Loading ${props.label}`} />;
+  if (table.error)
+    return (
+      <p class="t-12 c-3" role="status">
+        The chart could not be loaded: {table.error.message}
+      </p>
+    );
+  if (!series)
+    return (
+      <p class="t-12 c-3" role="status">
+        No daily values for this in the chosen snapshot.
+      </p>
+    );
+  return (
+    <TimeChart
+      link={link}
+      layers={layers}
+      height={height}
+      gutter={props.gutter ?? 40}
+      note="one value per day"
+      ground={props.ground}
+      ariaLabel={props.ariaLabel}
+      onPointClick={props.onPointClick ? () => props.onPointClick!() : undefined}
+    />
+  );
+}

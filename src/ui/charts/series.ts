@@ -34,18 +34,46 @@ export function selectValues(s: SeriesSlice, kind: ValueKind): Float64Array {
   return out;
 }
 
-/** Index of the bin that contains `t`. May lie outside the slice. */
-export function binAt(s: { t0: number; step: number }, t: number): number {
-  return Math.floor((t - s.t0) / s.step);
+/**
+ * Where bins sit in time. `starts`, when given, is the UTC start of each bin and wins over
+ * `t0 + i * step`: local days and weeks are not all the same length (a daylight-saving day
+ * has 23 or 25 hours). Outside `starts` the bins continue at the nominal `step`.
+ */
+export interface Bins {
+  t0: number;
+  step: number;
+  starts?: ArrayLike<number>;
 }
 
-export function binStart(s: { t0: number; step: number }, i: number): number {
-  return s.t0 + i * s.step;
+/** Index of the bin that contains `t`. May lie outside the slice. */
+export function binAt(s: Bins, t: number): number {
+  const st = s.starts;
+  if (!st || st.length === 0) return Math.floor((t - s.t0) / s.step);
+  const n = st.length;
+  if (t < st[0]!) return Math.floor((t - st[0]!) / s.step);
+  if (t >= st[n - 1]!) return n - 1 + Math.floor((t - st[n - 1]!) / s.step);
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (st[mid]! <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+export function binStart(s: Bins, i: number): number {
+  const st = s.starts;
+  if (!st || st.length === 0) return s.t0 + i * s.step;
+  const n = st.length;
+  if (i < 0) return st[0]! + i * s.step;
+  if (i < n) return st[i]!;
+  return st[n - 1]! + (i - n + 1) * s.step;
 }
 
 /** Marks are drawn at the middle of their bin. */
-export function binCenter(s: { t0: number; step: number }, i: number): number {
-  return s.t0 + (i + 0.5) * s.step;
+export function binCenter(s: Bins, i: number): number {
+  return (binStart(s, i) + binStart(s, i + 1)) / 2;
 }
 
 /** A stretch of bins joined by one line: `from` and `to` are bin indexes, both included. */
@@ -81,14 +109,14 @@ export function runs(values: ArrayLike<number>, i0 = 0, i1 = values.length - 1, 
 }
 
 /** Spans of at least `minBins` consecutive empty bins, as time ranges: where the hatch goes. */
-export function emptySpans(values: ArrayLike<number>, t0: number, step: number, minBins = 1): TimeRange[] {
+export function emptySpans(values: ArrayLike<number>, bins: Bins, minBins = 1): TimeRange[] {
   const out: TimeRange[] = [];
   let start = -1;
   for (let i = 0; i <= values.length; i++) {
     const empty = i < values.length && !Number.isFinite(values[i]!);
     if (empty && start < 0) start = i;
     else if (!empty && start >= 0) {
-      if (i - start >= minBins) out.push({ start: t0 + start * step, end: t0 + i * step });
+      if (i - start >= minBins) out.push({ start: binStart(bins, start), end: binStart(bins, i) });
       start = -1;
     }
   }
@@ -155,7 +183,7 @@ export function aggregationLabel(step: number, kind: ValueKind, envelope = false
 }
 
 /** The first and last bin whose centre can be seen in `range`, widened by one bin each side. */
-export function visibleBins(s: { t0: number; step: number }, n: number, range: TimeRange): [number, number] {
+export function visibleBins(s: Bins, n: number, range: TimeRange): [number, number] {
   const i0 = Math.max(0, binAt(s, range.start) - 1);
   const i1 = Math.min(n - 1, binAt(s, range.end) + 1);
   return [i0, i1];

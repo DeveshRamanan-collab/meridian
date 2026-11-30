@@ -401,6 +401,19 @@ versions). "Reproduce" asks the core to recompute the fact and reports whether t
 matches; the drawer never recomputes anything itself. It reads `evidence.fact` and
 `evidence.receipt` through `useResource`, keyed by snapshot, so an import refreshes it.
 
+**U18. Card and drawer charts read the day table, and the usual value comes from the fact.**
+(30 Nov 2026.) A briefing item names its chart as a metric with a first and last date, so
+`src/app/charts/DayChart.tsx` asks `query.days` for that column and `day-series.ts` reshapes
+it into the `SeriesSlice` a chart lane takes: one bin per local day holding the stored
+value, empty where the day has none. Nothing is averaged or filled in. The dashed "your
+usual" rule is `fact.comparison.baselineRaw`, drawn only when the fact and the column share
+a unit (an association fact about sleep onset is in seconds, not a clock time, and gets no
+rule and no chart in the drawer). The days the claim is about sit on a faint backdrop named
+"this week" in the legend. The evidence drawer shows the same chart for the fact's period
+plus the 28 days before it. Sleep clock columns are minutes from the midnight before the
+wake date and can pass 1440; `formatClock` wraps them for display. The metric colour hook
+moved to `src/app/tones.ts` because the drawer needs it too.
+
 **G1. The Portal is one WebGL2 point field with a DOM readout beside it.** (30 Nov 2026.)
 `src/ui/portal`: up to 20,000 points fall into rings, one ring per metric family, sized by
 the family's share of the records read so far (`familyCounts` from `ImportProgress`). One
@@ -428,5 +441,30 @@ that builds the table from the same layers, plus a keyboard path for the needle.
 scheduled only through `onFrame`. Measured in headless Chromium: moving the needle costs
 1.2 to 1.6 ms on average and at most 8.4 ms, and a zoom step about 2 ms.
 Known limits: the selection lens is tinted, not blurred, to keep lines crisp; there is no
-touch pinch yet; day bins are fixed-width, so after a daylight-saving change they sit an
-hour off local midnight until the query layer supplies zone-aware bin edges.
+touch pinch yet. Bins are placed at `SeriesSlice.starts[i]` when the slice carries it (the
+real query layer always does), so a 23- or 25-hour local day keeps its real width; a slice
+without `starts` falls back to `t0 + i * step`.
+Two layers were added for small charts (same day): `rule`, one reference value as a dashed
+line, and `span`, a faint backdrop for the period a chart is about. Both are named in the
+legend and never as words inside the plot, because an in-plot label hid an isolated point
+in the first Week card.
+
+**G3. The Body Atlas is a procedural body with 35 named regions, and a 2D map of the same
+regions.** (30 Nov 2026.) `src/ui/atlas`: the body is generated in code from lofted and
+blended capsules (about 32,000 vertices, built in about 100 ms), so it carries no licence
+obligations (PLAN.md 10.3, Tier 1). The 35 regions are exactly the plan's list: head, eyes,
+two ears, neck, chest, heart, lungs, abdomen, upper and lower back, and left and right
+shoulder, upper arm, forearm, wrist, hand, hip, thigh, knee, shin, calf, ankle and foot.
+The plan says "about 40"; no region was invented to reach that number. The Atlas is given
+each region's state (`deviation`, `coverage`, colour family and a ready-made label) and
+works none of it out: colour strength follows the deviation it is handed, a region below
+the coverage floor is hatched and says "insufficient coverage", and a region with nothing
+measured lists what evidence would be needed. Picking uses an ID buffer at a quarter of the
+canvas size. `Atlas` shows 3D when it is at least 560 px wide and WebGL2 works, otherwise
+`AtlasMap`, a front and back SVG map; `RegionList` is the keyboard and screen-reader path
+and mirrors both. The layer slider peels silhouette, cardiovascular, respiratory,
+musculoskeletal and sensory views with simple built-in shapes until the Tier 2 meshes exist.
+The wheel zooms the body, and at either end of the zoom range it is left to the page.
+Measured in headless Chromium with software WebGL: 46 frames a second at rest and 21 while
+rotating; a real GPU has not been measured yet. three.js adds about 1 MB to the page.
+Not exercised yet: a browser without WebGL2, pinch, and dropping a pin by click.
