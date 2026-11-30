@@ -479,6 +479,17 @@ publishes; if it fails, the import stays staged for review. The receipt's `versi
 names the derive version instead of "none". On the real export the whole import, with both
 steps, took 10 s in the cloud container.
 
+**S27. The newest 500 statistics results are kept in the vault.** (1 Dec 2026, PLAN 20.5.)
+An Ask answer that ran a method cites its result (`r:engine:…`), and so can a saved question.
+The engine kept results in memory only, so after a restart those receipts read `not_found`.
+Each result is now appended to `stores/engine.jsonl` (its method, parameters, snapshot, versions,
+baseline length and result) and read back on the first engine receipt or reproduce; a torn last
+line is skipped. The file is rewritten with the newest 500 when it reaches 1,000 lines. On the
+synthetic patterns export one run of each of the 15 methods takes 49 KB (0.7 to 16 KB each), so
+the file stays near 3 MB at most. It is in `stores/`, so a backup carries it, and a restore reads
+the restored vault's results instead of the ones from before. A result that cannot be written
+still answers; its receipt then lasts the session.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
