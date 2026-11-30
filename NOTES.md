@@ -273,6 +273,15 @@ samples between sleep onset and final wake. Measured: derive of the 1.15-million
 from the vault takes 2.8 s (1.2 s reading buckets) and 85 columns over 564 days; the app will
 cache derived results in the vault rather than rebuild them at start.
 
+**D8. Queries read derived data; they never re-derive.** (30 Nov 2026.) `src/derive/query.ts`
+answers every `QueryClient` call from a `Derived` snapshot. A series uses the coarsest level that
+still gives the bins asked for (one minute exists for cumulative types only), and carries each
+bin's real UTC start in `starts`, because local days and weeks vary in length with daylight
+saving and travel. Raw cumulative records count as kept when their source won the minute at
+their midpoint; the inspector gives the exact split. The inspector can replay a day under
+another priority order (A83) without saving it. Measured on the real export, every query a
+screen makes over 90 days takes under 10 ms.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`
