@@ -16,10 +16,13 @@ import { Button, Chip, Icon, IconButton, Segmented, Skeleton, Switch } from "@/u
 import { core, invalidateResources, useResource } from "../../core";
 import { displayZone, setDisplayZone, viewSnapshot } from "../../selection";
 import { announce, appearance, motionChoice, type Appearance, type MotionChoice } from "../../ui";
+import { diskVault } from "../../disk-vault";
 import { leaveDemo, onDemo } from "../../vaults";
 import { availabilityWords } from "../evidence/ledger-rules";
 import { openEvidenceSection, openLedger } from "../evidence/state";
 import { ChangePreview } from "./ChangePreview";
+import { DiskVault } from "./DiskVault";
+import { backupWords } from "./disk-rules";
 import { openOnboarding } from "./onboarding-state";
 import { GOALS, PREFS_SECTIONS, goalWords, motionToSetting, moveInOrder, orderSources, placeWords, protectionWords, recomputes, toggleGoal, zoneChoices, zoneGroups, zoneWords, type PrefsSection } from "./prefs-rules";
 import { GOALS_TEXT_MAX, cleanGoalsText, goalsTextRoom, isPreviewed } from "./preview-rules";
@@ -419,12 +422,13 @@ export function Prefs() {
                 {guard.chip}
               </Chip>
             </Row>
+            <DiskVault info={v} demo={demo} />
             <Row title={`${formatInt(v.snapshots.length)} snapshots kept`} note={head ? `The latest was imported ${formatInstant(head.importedAt, zone)}. Earlier ones are never deleted, so any import can be looked at again.` : "A snapshot is kept after every import."}>
               <Button size="sm" variant="ghost" iconRight="arrowRight" onClick={() => openEvidenceSection("snapshots")}>
                 Snapshots
               </Button>
             </Row>
-            <p class="pf-fineprint t-12 c-3 prose">{v.persistent ? "Backups and restore are not built yet." : "This storage is not permanent, so there is nothing to back up. Backups and restore come with the Mac app's own vault folder."}</p>
+            <p class="pf-fineprint t-12 c-3 prose">{backupWords(v, diskVault.value, demo)}</p>
           </Section>
 
           <Section id="time" title="Time and baselines" lede="These decide how records become days, weeks and your usual values. Changing one recomputes every screen.">

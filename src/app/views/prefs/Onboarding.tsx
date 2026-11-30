@@ -12,10 +12,11 @@ import { useEffect, useRef } from "preact/hooks";
 import type { VaultInfo } from "@/contracts";
 import { formatBytes } from "@/ui/format";
 import { Button, Chip, Icon, IconButton, Mark, Skeleton, type IconName } from "@/ui/kit";
-import { core, invalidateResources, useResource } from "../../core";
+import { core, useResource } from "../../core";
 import { importView, openImport } from "../../import/state";
 import { announce } from "../../ui";
 import { hasDemo, offersDemo, openDemoVault } from "../../vaults";
+import { DiskVault } from "./DiskVault";
 import { ClaudeControl, GoalCards, GoalsText, Row, TimeControls, useSettings } from "./Prefs";
 import { closeOnboarding, goToStep, onboardingOpen, onboardingStep } from "./onboarding-state";
 import { ONBOARDING_STEPS, placeWords, protectionWords, stepFrom, stepWords } from "./prefs-rules";
@@ -50,14 +51,7 @@ function VaultStep(props: { info: VaultInfo | undefined; demo: boolean }) {
           {guard.chip}
         </Chip>
       </Row>
-      {v.location === "desktop" && guard.ok !== true ? (
-        <div class="ob-aside">
-          <p class="t-12 c-2 prose">Turning on FileVault in System Settings, under Privacy and Security, encrypts this whole disk, including the vault. You can carry on without it and turn it on later.</p>
-          <Button size="sm" icon="refresh" onClick={() => invalidateResources("vault.info")}>
-            Check again
-          </Button>
-        </div>
-      ) : null}
+      <DiskVault info={v} demo={props.demo} />
     </div>
   );
 }
@@ -162,7 +156,7 @@ function Layer() {
             {step === "welcome" ? (
               <ul class="ob-points">
                 <Point icon="lock" title="It stays on this device">
-                  Your health data is kept in one vault here. Nothing leaves it unless you ask Claude a question or open a briefing Claude wrote.
+                  Your health data is kept in one vault here. Nothing leaves it unless you ask Claude a question or ask Claude to write a briefing.
                 </Point>
                 <Point icon="check" title="Every number is computed here">
                   Claude writes the explanation. The engine on this device does the counting, and checks every figure before you see it.

@@ -66,7 +66,8 @@ Files and processes
   live in the sandbox, reads the passphrase from stdin and refuses a wrong one; `security`
   keeps generic passwords in a JSON file in the sandbox (`ARTIFACT_MOCK_SECURITY=stall` or
   `deny` in `childProcess.env` imitates a Keychain question nobody answers, or a refusal). Output formats
-  are close to macOS but not byte for byte.
+  are close to macOS but not byte for byte. A tool spawned by its full path in a system folder
+  (`/usr/bin/hdiutil`) runs the stand-in of the same name, as its bare name would.
 - `sqlite3` falls back to `stubs/fallback/sqlite3.mjs` (built on `node:sqlite`) when the
   machine has none. It covers `--version`, `-json`, `-csv`, `-readonly`, `-safe`, SQL as an
   argument or on stdin, `.mode`, `.headers`, `.import`, `.tables`, `.shell` (refused under

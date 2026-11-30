@@ -8,7 +8,9 @@
  */
 
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import type { ServerResponse } from "node:http";
+import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import {
   FRAME_CONTROL,
@@ -261,12 +263,24 @@ export class Processes {
       throw einval("options.shell must be a boolean");
     }
     return {
-      command: request.command,
+      command: options.shell === true ? request.command : this.standIn(request.command),
       args: args as string[],
       cwd,
       env: env as Record<string, string>,
       shell: options.shell === true,
     };
+  }
+
+  /**
+   * A program named by its full path in one of the system's folders (`/usr/bin/hdiutil`, as a
+   * page that trusts nothing on PATH names it) runs the stand-in of the same name when there
+   * is one, exactly as its bare name would. Any other path runs as given.
+   */
+  private standIn(command: string): string {
+    const m = /^\/(?:usr\/)?s?bin\/([A-Za-z0-9._-]+)$/.exec(command);
+    if (!m) return command;
+    const stub = path.join(this.host.paths.binDir, m[1]!);
+    return existsSync(stub) ? stub : command;
   }
 
   private async exec(command: unknown, rawOptions: unknown): Promise<{

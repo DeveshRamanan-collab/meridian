@@ -200,7 +200,7 @@ export function Ledger() {
           <Icon name="search" size={16} />
           <input type="search" class="t-13" value={query} placeholder="Find a call by week, model or outcome" aria-label="Find a call" onInput={(e) => setQuery((e.target as HTMLInputElement).value)} />
           <span class="t-12 c-3 num" role="status">
-            {shown.length === all.length ? `${formatInt(all.length)} ${all.length === 1 ? "call" : "calls"}` : `${formatInt(shown.length)} of ${formatInt(all.length)} calls`}
+            {!calls.data ? "" : shown.length === all.length ? `${formatInt(all.length)} ${all.length === 1 ? "call" : "calls"}` : `${formatInt(shown.length)} of ${formatInt(all.length)} calls`}
           </span>
         </div>
       </div>

@@ -286,6 +286,7 @@ describe("stub commands", () => {
               swVers: await exec("sw_vers -productVersion"),
               cpu: await exec("sysctl -n machdep.cpu.brand_string"),
               osascript: await exec("osascript -e 'return 1 + 1'"),
+              fileVault: (await spawnIn("/usr/bin/fdesetup", ["status"], "")).out.trim(),
               image: image.code,
               imageMade: await d.fs.exists("~/probe.dmg"),
               keychain: keychain.out,
@@ -298,6 +299,8 @@ describe("stub commands", () => {
       expect(result.swVers).toBe("26.1");
       expect(result.cpu).toBe("Apple M4 Pro");
       expect(result.osascript).toBe("2");
+      // A tool named by its full path in /usr/bin runs the same stand-in as its bare name.
+      expect(result.fileVault).toBe("FileVault is On.");
       expect(result.image).toBe(0);
       expect(result.imageMade).toBe(true);
       expect(result.keychain).toContain("value");
