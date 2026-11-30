@@ -597,7 +597,8 @@ export interface AskAnswer {
   /** The queries the answer ran, in plain English with their definitions. */
   queries: { plain: string; definitions: AskDefinition[]; receipt?: ReceiptId }[];
   /** Charts the app draws inline. */
-  charts: { metric: MetricId; from: IsoDate; to: IsoDate; overlay: string | null }[];
+  /** `step` as on `BriefingItem.chart`: "week" when the answer's fact is a weekly total; absent means "day". */
+  charts: { metric: MetricId; from: IsoDate; to: IsoDate; overlay: string | null; step?: "day" | "week" }[];
   /** "Go to" chips that apply a selection. */
   goTo: { label: string; selection: Partial<Selection> }[];
   /** Sentences the validator removed, with the reason. */

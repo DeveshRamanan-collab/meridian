@@ -19,6 +19,7 @@ import type {
   CoverageMap,
   DayEvent,
   DayEventKind,
+  DayColumnInfo,
   DayTable,
   EvidenceReceipt,
   Fact,
@@ -113,6 +114,8 @@ export interface QueryClient {
   seriesBatch(qs: SeriesQuery[]): Promise<SeriesSlice[]>;
   raw(q: { metric: MetricId; range: TimeRange; resolved?: boolean; cursor?: string; snapshot?: SnapshotId }): Promise<RawPoints>;
   days(q: { from: IsoDate; to: IsoDate; columns?: string[]; snapshot?: SnapshotId }): Promise<DayTable>;
+  /** Every day-table column the snapshot has (name, unit, family, maturity), including log and coverage columns. */
+  dayColumns(snapshot?: SnapshotId): Promise<DayColumnInfo[]>;
   events(q: { range: TimeRange; kinds?: DayEventKind[]; snapshot?: SnapshotId }): Promise<DayEvent[]>;
   sleepSessions(q: { from: IsoDate; to: IsoDate; includeNaps?: boolean; snapshot?: SnapshotId }): Promise<SleepSession[]>;
   night(date: IsoDate, snapshot?: SnapshotId): Promise<NightDetail>;
@@ -139,7 +142,11 @@ export interface EvidenceClient {
   /** Several facts at once, in the order asked; rejects with not_found if any id is unknown. */
   factsByIds(ids: FactId[], snapshot?: SnapshotId): Promise<Fact[]>;
   /** Each metric's week against your normal, in the order asked (Body screen, A1). */
-  metricStates(q: { week: IsoWeek; metrics: MetricId[]; snapshot?: SnapshotId }): Promise<MetricState[]>;
+  /**
+   * Each metric's week against your normal. Pass `weeks` to get several weeks in one call: the
+   * result is ordered by week as given, then by metric. Without either, the latest week.
+   */
+  metricStates(q: { week?: IsoWeek; weeks?: IsoWeek[]; metrics: MetricId[]; snapshot?: SnapshotId }): Promise<MetricState[]>;
   receipt(id: ReceiptId, snapshot?: SnapshotId): Promise<EvidenceReceipt>;
   reproduce(id: ReceiptId): Promise<ReproduceResult>;
 }

@@ -99,7 +99,7 @@ export function planAnswer(ev: Evidence, q: AskRequest, week: IsoWeek, snap: Sna
     const where = f.meaningful ? (f.direction === "up" ? "higher than" : "lower than") : "about the same as";
     sentences.push(`${f.label} was ${f.value} this week [${f.id}], ${where} your normal of ${f.comparison.baseline}.`);
     cited.push(f.id);
-    charts.push({ metric: m, from: isoDate(monday - 28), to: isoDate(monday + 6), overlay: "baseline" });
+    charts.push({ metric: m, from: isoDate(monday - 28), to: isoDate(monday + 6), overlay: "baseline", step: f.comparison.per });
   }
   if (!sentences.length) sentences.push("Nothing changed enough this week to stand out from your normal.");
   const plain = metrics.length ? `Compare this week's ${metrics.map((m) => labelOf(m).toLowerCase()).join(" and ")} with your normal` : "List this week's meaningful changes";

@@ -48,6 +48,15 @@ total's baseline (7 a week) is never drawn against daily bars; a briefing chart'
 which bins to draw. `ingest.receipts()` and `briefing.weeks()` return newest first. The suite
 checks both.
 
+**W7. More contract additions for the UI thread** (1 Dec 2026). Ask answer charts carry an
+optional `step` ("day" or "week", absent means day), set from the cited fact's
+`comparison.per`, so Ask draws weekly totals week by week like the briefing (U25).
+`evidence.metricStates` also takes `weeks: IsoWeek[]` and returns states ordered by week then
+metric, so a five-week chart is one call, not five. `query.dayColumns()` lists every column of
+the day table with its label, unit, family and maturity, including the ones that are not
+metrics (`workout.count`, `cov.*`, `log.*`), so the interface never guesses column ids. The
+suite checks all three.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
@@ -341,6 +350,31 @@ now 0 on any day with heart-rate or activity coverage, and NaN only on days with
 recorded; heart notifications count from heart-rate coverage alone, since they need the watch.
 Stand hours keep their own rule (0 only on days with stand records). `DERIVE_VERSION` is
 `derive-2`, so caches from before miss. The mock follows the same rule.
+
+## Evidence
+
+**V1. One table of weekly facts, shared by the mock and the real core.** (1 Dec 2026.)
+`src/evidence/defs.ts` lists which day columns become weekly facts, how each is summarised
+(median of the usable days, or a weekly total for counts like workouts) and how its value is
+written. The mock core imports the same table, so a fact the interface was built against means
+the same thing on real data. Formatting and error helpers moved from the mock to `src/util`
+(`format.ts`, `errors.ts`) for the same reason.
+
+**V2. Facts are computed from one day frame, through one adapter.** `evidenceInputFromDerived`
+turns a derived snapshot plus the log into everything the evidence system reads: the day
+frame (day table plus `log.<key>` columns), the baseline length, versions, and per-day record
+counts by source for receipts. The facts code holds no other state, so `reproduce` rebuilds a
+fact from a fresh read and compares it, and the tests drive the same function the core will.
+A week is listed only when it is complete and has at least three weeks of history before it.
+
+**V3. A displayed value is its raw value rounded, and every number has a receipt.** Each fact
+keeps `raw` (full precision) and `value` (the text shown, made by `format` from `raw`). Each
+receipt names the snapshot, the importer and derive versions, the days used, the record count
+and the sources by plain label (two devices with the same generic label read as one line).
+Known gaps, to close with the real core: real sleep coverage is 1 for any recorded night (no
+thin-night detection yet, unlike the mock), and source counts need full metric detail, so a
+metric read only from the derive cache gets no source list until per-day source counts are
+stored in the cache.
 
 ## Interface
 
