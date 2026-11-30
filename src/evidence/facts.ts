@@ -91,6 +91,15 @@ export class Evidence {
     return c && d >= this.d0 && d <= this.d1 ? c[d - this.d0]! : NaN;
   }
 
+  /** A day-table value, NaN when the column or the day is missing (for the briefing). */
+  dayValue(column: string, day: number): number {
+    return this.get(column, day);
+  }
+
+  get firstDay(): number {
+    return this.d0;
+  }
+
   private has(col: string): boolean {
     return this.input.frame.columns[col] !== undefined;
   }

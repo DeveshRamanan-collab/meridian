@@ -376,6 +376,25 @@ thin-night detection yet, unlike the mock), and source counts need full metric d
 metric read only from the derive cache gets no source list until per-day source counts are
 stored in the cache.
 
+**V4. One briefing builder for the real core and the mock.** (1 Dec 2026.)
+`src/evidence/briefing.ts` builds the deterministic weekly briefing from the week's facts
+through a small interface (`BriefingSource`) that both evidence classes provide, so the
+briefing the interface was built against reads the same on real data. Only the mock adds its
+planted resting heart rate chapter as a held-up insight; the real core will add insights from
+the lifecycle store (PLAN.md 20.3) once it exists. Moving the builder changed no mock briefing:
+64 briefings over two seeds compared equal before and after. The bedtime experiment is offered
+only when fog ratings and sleep onsets were recorded in the last four months.
+
+**V5. The validator removes a sentence, never edits it.** (1 Dec 2026, PLAN.md 20.4.)
+`src/evidence/validate.ts` checks each sentence: every cited id exists; every number matches a
+number in a cited fact's value, baseline or change, or a cited tool result's rows, either
+exactly or rounded more coarsely ("52" for "52.4", never "52.41"); clock times match in 24-hour
+or 12-hour form; a cited day's date may be quoted; a number with no citation fails. A sentence
+citing an association may not use causal verbs, and one citing a device estimate may not call
+it measured exactly. A card whose body loses every sentence is dropped. The deterministic
+briefing passes it untouched in every week of the synthetic `patterns` export (a test), so the
+same check can guard Fable's briefing and Ask answers.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`
