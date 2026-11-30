@@ -7,18 +7,24 @@
  *   for this session.
  * - `createDemoCore()` starts the demo vault: the mock core's synthetic person, mode "mock".
  *
+ * The real core reaches Claude through the page's `sample` capability (src/platform/sample.ts)
+ * over a second channel (src/workers/samplerpc.ts); where this view has no Claude the core says
+ * so (`ai.status()`) and works without it.
+ *
  * Only one core runs at a time. Starting one stops the one before it, and calls still waiting
  * on the old core reject with `cancelled`, so a view that outlives the switch fails cleanly
  * instead of waiting forever. Browser only; tests use `openMeridian` and `serveCore` directly.
  */
 import type { MeridianCore } from "../contracts/clients";
 import type { CoreError, VaultInfo } from "../contracts/types";
+import { openPageSample } from "../platform/sample";
 import type { VaultFs } from "../store/fs";
 import { coreError } from "../util/errors";
 import type { CoreWorkerInit } from "./core.worker";
 import workerSource from "./core.worker.ts?worker";
 import { serveFs } from "./fsrpc";
 import { connectCore, waitForHello } from "./rpc";
+import { serveSampler, type PageSample } from "./samplerpc";
 import { spawnWorker } from "./spawn";
 
 export interface StartOptions {
@@ -32,6 +38,8 @@ export interface StartOptions {
   encrypted?: VaultInfo["encrypted"];
   /** The vault folder's path, for Settings. */
   path?: string;
+  /** The page's Claude. Default: this view's `sample` capability; `false`: none. */
+  sample?: Promise<PageSample | null> | false;
 }
 
 interface Running {
@@ -43,23 +51,35 @@ let current: Running | null = null;
 /** Bumped by every start and stop, so a start overtaken by a newer one never becomes current. */
 let generation = 0;
 
-async function start(init: CoreWorkerInit, fs?: VaultFs): Promise<Running> {
+async function start(init: CoreWorkerInit, fs?: VaultFs, sample?: Promise<PageSample | null>): Promise<Running> {
   const worker = spawnWorker(workerSource, init.store === "demo" ? "meridian-demo" : "meridian-core");
   let close!: (e: CoreError) => void;
   const closed = new Promise<CoreError>((resolve) => (close = resolve));
   let stopFs = () => {};
+  let stopSample = () => {};
   const stop = (why: CoreError = coreError("cancelled", "The core was stopped.")) => {
     stopFs();
+    stopSample();
     worker.terminate();
     close(why);
   };
   worker.addEventListener("error", (e) => stop(coreError("internal", `The core worker failed: ${e.message || "unknown error"}`)));
   const hello = waitForHello(worker);
+  const message: CoreWorkerInit = { ...init };
+  const transfer: Transferable[] = [];
   if (fs) {
     const channel = new MessageChannel();
     stopFs = serveFs(fs, channel.port1);
-    worker.postMessage({ ...init, fsPort: channel.port2 } satisfies CoreWorkerInit, [channel.port2]);
-  } else worker.postMessage(init);
+    message.fsPort = channel.port2;
+    transfer.push(channel.port2);
+  }
+  if (sample) {
+    const channel = new MessageChannel();
+    stopSample = serveSampler(sample, channel.port1);
+    message.samplePort = channel.port2;
+    transfer.push(channel.port2);
+  }
+  worker.postMessage(message, transfer);
   let mode: MeridianCore["mode"];
   try {
     mode = await hello;
@@ -70,10 +90,10 @@ async function start(init: CoreWorkerInit, fs?: VaultFs): Promise<Running> {
   return { core: connectCore(worker, mode, { closed }), stop };
 }
 
-async function replace(init: CoreWorkerInit, fs?: VaultFs): Promise<MeridianCore> {
+async function replace(init: CoreWorkerInit, fs?: VaultFs, sample?: Promise<PageSample | null>): Promise<MeridianCore> {
   stopCore();
   const mine = generation;
-  const next = await start(init, fs);
+  const next = await start(init, fs, sample);
   if (mine !== generation) {
     next.stop();
     throw coreError("cancelled", "Another core was started meanwhile.");
@@ -95,7 +115,7 @@ export function createCore(o: StartOptions = {}): Promise<MeridianCore> {
     encrypted: o.encrypted,
     path: o.path,
   };
-  return replace(init, o.fs);
+  return replace(init, o.fs, o.sample === false ? undefined : (o.sample ?? openPageSample()));
 }
 
 /** Starts the demo vault (mode "mock"), stopping any core already running. */

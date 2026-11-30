@@ -139,7 +139,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 
 | ID | State | Feature | F | Needs | How it is built | Limits | Test |
 |---|---|---|---|---|---|---|---|
-| A71 | In progress | Weekly change briefing: the few changes that matter; every sentence opens chart, denominator, dates, comparison and source | F1 (deterministic), F2 (Fable) | XML | Facts, insight scoring, templates, then Fable with validation (24.3) | | AI evaluation (28.4); thin-coverage week says so |
+| A71 | In progress | Weekly change briefing: the few changes that matter; every sentence opens chart, denominator, dates, comparison and source | F1 (deterministic), F2 (Fable) | XML | Facts, insight scoring, templates, then Fable with validation (24.3); Fable path in the core (NOTES A1, A2) | | AI evaluation (28.4); thin-coverage week says so |
 | A72 | Planned | What changed the average: mix versus within-group, with numbers | F5 | XML | Kitagawa–Oaxaca (19.7) | | Contributions sum to the total change exactly |
 | A73 | Planned | New, replicated and retired insights across imports | F5 | | Lifecycle (20.3) | | Planted transient pattern retires; planted stable one replicates |
 | A74 | In progress | Question-to-chart workbench: plain English, editable definitions, then the chart | F2 (basic), F5 (full) | | Offline grammar, then Fable to MQ (17.6, 24.2) | | "late gym days vs next morning" shows its definitions before running |
@@ -210,8 +210,8 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 | M4 | Planned | Time needle, range lens and linked scrubbing | F2 | Section 12.3 and 12.4 | Frame budget held while scrubbing ten years |
 | M5 | In progress | Command palette with natural-language parsing | F2 | Section 13 | "sleep vs HRV last 90 days" renders editable chips |
 | M6 | Planned | Explain this chart (chart vision) | F2 | Canvas PNG to `sample` with images (24.2) | Explanation cites only the chart's data |
-| M7 | Planned | Ask with full-data tools | F2 | Section 24.4 | Answers cite tool results; validator passes |
-| M8 | Planned | Transparency Ledger | F2 | Section 24.14 | Every call logged with its full payload |
+| M7 | In progress | Ask with full-data tools | F2 | Section 24.4; core done (NOTES A1, A3, A5): eight read-only tools, validated prose, offline fallback | Answers cite tool results; validator passes |
+| M8 | In progress | Transparency Ledger | F2 | Section 24.14; core done (NOTES A4, W11): `ai/ledger.jsonl`, `ai.ledger`/`ledgerEntry`/`forget`; screen to build | Every call logged with its full payload |
 | M9 | Planned | Global hotkeys and floating quick log | F2 | Section 13 and 23.2 | `⌥⇧L` to saved entry in under 10 s |
 | M10 | Planned | Chapters | F5 | 19.3 | You can name, edit and reject proposed chapters |
 | M11 | Planned | Multi-signal overnight pattern card | F6 | 19.4 | Planted pattern triggers a calm, non-diagnostic card |

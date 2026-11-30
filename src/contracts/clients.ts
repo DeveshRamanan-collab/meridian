@@ -10,6 +10,9 @@
  *  - The UI never computes statistics; if a view needs a number, ask for it here.
  */
 import type {
+  AiCall,
+  AiCallSummary,
+  AiStatus,
   AskAnswer,
   AskDelta,
   AskRequest,
@@ -182,6 +185,19 @@ export interface AskClient {
   conversation(id: string): Promise<AskAnswer[]>;
 }
 
+// ───────────────────────────────────────────────────────────── Claude and the Transparency Ledger
+
+export interface AiClient {
+  /** Whether Claude can be asked in this view; the interface hides Fable's controls when not. */
+  status(): Promise<AiStatus>;
+  /** Every Claude call, newest first, without payloads (PLAN.md 24.14). `from`/`to` are UTC seconds. */
+  ledger(q?: { feature?: AiCall["feature"]; from?: number; to?: number }): Promise<AiCallSummary[]>;
+  /** One call in full: everything Claude was given, its raw reply and every tool call. `not_found` if unknown. */
+  ledgerEntry(id: string): Promise<AiCall>;
+  /** Deletes one call's record whole. `not_found` if unknown. */
+  forget(id: string): Promise<void>;
+}
+
 // ───────────────────────────────────────────────────────────── logs
 
 export interface LogService {
@@ -235,5 +251,6 @@ export interface MeridianCore {
   logs: LogService;
   engine: EngineClient;
   ask: AskClient;
+  ai: AiClient;
   // The planner (F3) is added here when its contract is agreed.
 }

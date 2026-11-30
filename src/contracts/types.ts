@@ -623,6 +623,64 @@ export type AskDelta =
   | { type: "done"; answer: AskAnswer }
   | { type: "error"; code: string; message: string };
 
+// ───────────────────────────────────────────────────────────── Claude and the Transparency Ledger (PLAN.md 24)
+
+/** Whether Claude can be asked in this view (the page's `sample` capability). */
+export interface AiStatus {
+  /** False: no Claude here (a saved copy, not granted, the demo); the deterministic briefing and offline Ask stand alone. */
+  claude: boolean;
+  /** Claude can call the read-only data tools while it writes. */
+  tools: boolean;
+  /** The model the R lane asks for. */
+  model: string;
+}
+
+/** One read-only tool call during a Claude call, with the result exactly as Claude received it. */
+export interface AiToolCall {
+  /** The id Claude may cite ("r:tool:1a2b3c4d" or an engine receipt id); empty for an error. */
+  id: string;
+  name: string;
+  input: unknown;
+  /** JSON, or "error: …"; empty once older than the retention period. */
+  result: string;
+  bytes: number;
+}
+
+/** One Claude call in the Transparency Ledger (PLAN.md 24.14). */
+export interface AiCall {
+  id: string;
+  at: UtcSeconds;
+  lane: "R";
+  feature: "briefing" | "ask";
+  /** The week, or the conversation id, the call belongs to. */
+  subject: string;
+  modelRequested: string;
+  /** The model that answered when it is the one requested; null when another model answered or the call failed. */
+  modelApplied: string | null;
+  tierApplied: string | null;
+  effort: string;
+  inputBytes: number;
+  outputBytes: number;
+  /** Everything Claude was given; null once older than the retention period (90 days). */
+  payload: string | null;
+  /** The raw reply (or the part kept after a failure); null once older than the retention period. */
+  reply: string | null;
+  tools: AiToolCall[];
+  /** "ok", "invalid_reply", or the platform's error code ("rate_limited", "not_granted", "cancelled", …). */
+  outcome: string;
+  /** Sentences the validator removed before anything was shown. */
+  removed: number;
+  /** Data sections shortened to fit the input cap. */
+  trimmed: string[];
+}
+
+/** A ledger row without the large fields. */
+export type AiCallSummary = Omit<AiCall, "payload" | "reply" | "tools"> & {
+  toolCount: number;
+  /** The payload and reply were blanked after the retention period. */
+  expired: boolean;
+};
+
 // ───────────────────────────────────────────────────────────── selection (PLAN.md 9.1)
 
 export interface EventRef {

@@ -25,7 +25,7 @@ export const HANDLE_PATHS = ["ingest.importArchive", "vault.backup", "vault.rest
 /** Members that take a callback and return an `Unsubscribe`. */
 export const SUBSCRIPTION_PATHS = ["ingest.onImported", "vault.onChange"] as const;
 
-const SERVICES = ["ingest", "vault", "query", "evidence", "briefing", "ask", "logs", "engine"] as const;
+const SERVICES = ["ingest", "vault", "query", "evidence", "briefing", "ask", "ai", "logs", "engine"] as const;
 
 type Msg =
   | { t: "call"; id: number; path: string; args: unknown[] }
@@ -252,6 +252,7 @@ export function connectCore(port: Port, mode: MeridianCore["mode"] = "real", o: 
     evidence: service("evidence", ["facts", "fact", "factsByIds", "metricStates", "receipt", "reproduce"]),
     briefing: service("briefing", ["deterministic", "fable", "saved", "weeks", "react", "reactions"]),
     ask: service("ask", ["ask", "conversations", "conversation"]),
+    ai: service("ai", ["status", "ledger", "ledgerEntry", "forget"]),
     logs: service("logs", ["list", "add", "edit", "history"]),
     engine: service("engine", ["run"]),
   } as unknown as MeridianCore;

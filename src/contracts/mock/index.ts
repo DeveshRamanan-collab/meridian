@@ -6,7 +6,7 @@
  * Runs in a browser, a Web Worker or Node: no Node APIs and no DOM beyond reading a `File`.
  */
 import type { MeridianCore, SeriesQuery } from "../clients";
-import type { AskAnswer, AskDelta, Briefing, BriefingDelta, BriefingReaction, BriefingReactionKind, DayEventKind, DayTable, IsoWeek, MetricInfo, SeriesSlice, Settings, SettingsPreview, SourceInfo } from "../types";
+import type { AiCall, AskAnswer, AskDelta, Briefing, BriefingDelta, BriefingReaction, BriefingReactionKind, DayEventKind, DayTable, IsoWeek, MetricInfo, SeriesSlice, Settings, SettingsPreview, SourceInfo } from "../types";
 import { compareSides, PREVIEW_COLUMNS, type PreviewSide } from "../../derive/preview";
 import { applySettingsPatch, deriveSettingsOf, rederives } from "../../store/settings";
 import { dayStartUtc, isoDate, localDayOf } from "../../util/tz";
@@ -19,6 +19,7 @@ import { MockVault } from "./ingest";
 import { LogStore } from "./logs";
 import { metricStates, planAnswer, type StatesSource } from "../../evidence/states";
 import { betterDirection } from "../../derive/catalog";
+import { FABLE_MODEL } from "../../evidence/briefing";
 import { DEFAULT_NOW, DEFAULT_SEED, DEFAULT_ZONE, MOCK_TRUTH, mockTruth, type MockTruth } from "./truth";
 import { coreError, createHandle, delay, parseDateOrThrow, respond } from "./util";
 import { World } from "./world";
@@ -39,6 +40,8 @@ export interface MockOptions {
   timeScale?: number;
   /** Start with an empty vault (no imports, every read rejects with no_snapshot). */
   empty?: boolean;
+  /** Whether `ai.status()` reports Claude as available (the demo simulates it). Default true. */
+  claude?: boolean;
 }
 
 const STEPS = [60, 300, 3600, 86400, 604800] as const;
@@ -58,6 +61,15 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
   const logs = new LogStore(world, () => vault.clock());
   /** Settings a preview derives under, for the length of one synchronous comparison. */
   let previewing: Settings | null = null;
+  /** The demo's Transparency Ledger: one row per simulated Claude call (no request is ever sent). */
+  const aiCalls: AiCall[] = [];
+  let aiSeq = 0;
+  const recordAi = (feature: AiCall["feature"], subject: string, reply: string, removed: number): string => {
+    const id = `ai:${++aiSeq}`;
+    const payload = `(The demo vault sends nothing to Claude; in the app this row holds everything Claude was given for ${subject}.)`;
+    aiCalls.push({ id, at: vault.clock(), lane: "R", feature, subject, modelRequested: FABLE_MODEL, modelApplied: FABLE_MODEL, tierApplied: "complex", effort: feature === "briefing" ? "high" : "medium", inputBytes: payload.length, outputBytes: reply.length, payload, reply, tools: [], outcome: "ok", removed, trimmed: [] });
+    return id;
+  };
   const data = new DataStore(world, logs, () => previewing ?? vault.settings);
   vault = new MockVault(world, data, zone, () => timeScale, !!opts.empty);
   const ev = new Evidence(data, () => vault.settings.baselineDays);
@@ -397,6 +409,7 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
             emit({ type: "removed", text: r.text, reason: r.reason });
           }
           await step();
+          b.ledgerId = recordAi("briefing", week, JSON.stringify({ headline: b.headline, changed: b.changed }), b.removed.length);
           savedBriefings.set(week, b);
           emit({ type: "done", briefing: b });
           return structuredClone(b);
@@ -437,6 +450,7 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
           const list = conversations.get(conversationId) ?? [];
           list.push(plan.answer);
           conversations.set(conversationId, list);
+          if (q.mode !== "offline") recordAi("ask", conversationId, plan.answer.body, plan.answer.removed.length);
           emit({ type: "done", answer: plan.answer });
           return structuredClone(plan.answer);
         }),
@@ -449,6 +463,30 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
           const c = conversations.get(id);
           if (!c) throw coreError("not_found", `No conversation ${id}.`);
           return structuredClone(c);
+        }),
+    },
+
+    ai: {
+      status: () => ask(() => ({ claude: opts.claude ?? true, tools: opts.claude ?? true, model: FABLE_MODEL })),
+      ledger: (q) =>
+        ask(() => {
+          if (q?.feature !== undefined && q.feature !== "briefing" && q.feature !== "ask") throw coreError("invalid_query", "feature must be briefing or ask.");
+          return aiCalls
+            .filter((e) => (!q?.feature || e.feature === q.feature) && (q?.from === undefined || e.at >= q.from) && (q?.to === undefined || e.at < q.to))
+            .reverse()
+            .map(({ payload, reply, tools, ...rest }) => ({ ...rest, toolCount: tools.length, expired: payload === null && reply === null }));
+        }),
+      ledgerEntry: (id) =>
+        ask(() => {
+          const e = aiCalls.find((x) => x.id === id);
+          if (!e) throw coreError("not_found", `No Claude call ${id} in the ledger.`);
+          return structuredClone(e);
+        }),
+      forget: (id) =>
+        ask(() => {
+          const i = aiCalls.findIndex((x) => x.id === id);
+          if (i < 0) throw coreError("not_found", `No Claude call ${id} in the ledger.`);
+          aiCalls.splice(i, 1);
         }),
     },
 

@@ -34,7 +34,7 @@ import { deriveSnapshot, metricInfo, type Derived, type DeriveSettings } from ".
 import { loadMetricDetail, readDerivedCache, writeDerivedCache } from "../../derive/cache";
 import { compareSides, PREVIEW_COLUMNS, type PreviewSide } from "../../derive/preview";
 import * as Q from "../../derive/query";
-import { buildBriefing } from "../../evidence/briefing";
+import { buildBriefing, FABLE_MODEL } from "../../evidence/briefing";
 import { Evidence } from "../../evidence/facts";
 import { evidenceInputFromDerived } from "../../evidence/fromDerived";
 import { metricStates, planAnswer, type StatesSource } from "../../evidence/states";
@@ -51,6 +51,13 @@ import { createHandle } from "../../util/handle";
 import { isoDate } from "../../util/tz";
 import { backupVault, restoreVault } from "./backup";
 import { ENGINE_RECEIPT_PREFIX, realEngine, type EngineReceipts } from "./engine";
+import { weekSections, weekWords } from "./payload";
+import { fableAsk, fableBriefing, type FableCall } from "../../ai/fable";
+import { Ledger, summaryOf } from "../../ai/ledger";
+import { askPrompt, briefingPrompt } from "../../ai/prompt";
+import { MAX_PROMPT_BYTES, type Sampler, type SamplerInfo } from "../../ai/sampler";
+import { dataTools } from "../../ai/tools";
+import { citableFromFact } from "../../evidence/validate";
 
 export interface CoreOptions {
   /** The vault's folder. */
@@ -69,6 +76,8 @@ export interface CoreOptions {
   engine?: (ctx: EngineContext) => EngineClient & Partial<EngineReceipts>;
   /** Reads a file Meridian found on disk (import lane B); without it such imports are refused. */
   openPath?: (path: string) => Promise<{ source: ByteSource; name: string }>;
+  /** Claude through the artifact's `sample` capability (lane R); without it Fable's briefing and Ask reject and Ask answers offline. */
+  sample?: Sampler;
 }
 
 /** What the engine sees of the core: the derived snapshot and evidence it runs on. */
@@ -335,6 +344,31 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
 
   // ───────────────────────────────────────────────────────── the core
 
+  // ───────────────────────────────────────────────────────── Claude (lane R)
+
+  let ledgerP: Promise<Ledger> | null = null;
+  const ledger = () => (ledgerP ??= Ledger.open(o.fs, now));
+  /** What this view's Claude can do, or null where there is none. */
+  const claude = async (): Promise<SamplerInfo | null> => {
+    if (!o.sample) return null;
+    const info = o.sample.info ? await o.sample.info() : { tools: true, maxPromptBytes: MAX_PROMPT_BYTES };
+    return info ? { ...info, maxPromptBytes: Math.min(info.maxPromptBytes, MAX_PROMPT_BYTES) } : null;
+  };
+  const fableCall = async (sid: SnapshotId, ev: Evidence, cancelled: () => boolean): Promise<FableCall> => ({
+    sampler: o.sample!,
+    ledger: await ledger(),
+    fact: (id) => {
+      try {
+        return citableFromFact(ev.fact(id).fact);
+      } catch {
+        return undefined;
+      }
+    },
+    tools: (record, status) => dataTools({ core, snapshot: sid, zone: settings.displayZone, record, status }),
+    cancelled,
+    now,
+  });
+
   const engineCtx: EngineContext = { snapshotFor: (id) => snapshotFor(id), derived: (id) => derived(id), evidence, settings: () => settings, now, logsVersion: () => logs.version };
   const engine: EngineClient & Partial<EngineReceipts> = (o.engine ?? realEngine)(engineCtx);
   const isEngineReceipt = (id: string) => typeof id === "string" && id.startsWith(ENGINE_RECEIPT_PREFIX) && !!engine.receipt;
@@ -421,6 +455,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           logs = await LogStore.open(o.fs, now);
           derivedCache.clear();
           onDisk.clear();
+          ledgerP = null;
           evidenceCache.clear();
           viewSnapshot = null;
           await emitChange();
@@ -624,9 +659,28 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           const sid = await snapshotFor(snapshot);
           return buildBriefing(await evidence(sid), week, { snapshot: sid, baselineDays: settings.baselineDays, createdAt: now() }).briefing;
         }),
-      fable: (week) =>
-        createHandle<Briefing, BriefingDelta>(`fable:${week}`, async () => {
-          throw coreError("internal", "Fable's briefing is not connected to the real core yet; the deterministic briefing is available.");
+      fable: (week, fo) =>
+        createHandle<Briefing, BriefingDelta>(`fable:${week}:${++seq}`, async ({ emit, cancelled }) => {
+          if (typeof week !== "string" || !/^\d{4}-W\d{2}$/.test(week)) throw coreError("invalid_query", "week must be an ISO week like 2026-W48.");
+          const can = await claude();
+          if (!can) throw coreError("permission_denied", "Claude is not available in this view; the deterministic briefing is available.");
+          const sid = await snapshotFor();
+          const ev = await evidence(sid);
+          if (!ev.weeks().includes(week)) throw coreError("not_found", `No complete week ${week} in this snapshot.`);
+          const d = await derived(sid);
+          emit({ type: "status", text: "Gathering the week's facts and data" });
+          const earlier: Briefing[] = [];
+          for (const w of ev.weeks().filter((x) => x < week).slice(0, 12)) {
+            const b = await readJson<Briefing>(o.fs, `ai/briefings/${w}.json`);
+            if (b) earlier.push(b);
+          }
+          const reactions = Object.values(await readStore<Record<string, BriefingReaction[]>>(REACTIONS_PATH, {})).flat();
+          const sections = await weekSections({ core, ev, d, snapshot: sid, week, zone: settings.displayZone, settings, earlier, reactions });
+          const det = buildBriefing(ev, week, { snapshot: sid, baselineDays: settings.baselineDays, createdAt: now() }).briefing;
+          const { prompt, trimmed } = briefingPrompt({ week, weekWords: weekWords(ev.weekMonday(week)), sections, deterministic: JSON.stringify({ headline: det.headline, changed: det.changed.map((c) => ({ title: c.title, body: c.body })) }), budgetBytes: can.maxPromptBytes });
+          const b = await fableBriefing(await fableCall(sid, ev, cancelled), { week, snapshot: sid, prompt, trimmed, effort: fo?.effort, columns: new Set(d.days.info.map((c) => c.id)), emit });
+          await writeAtomic(o.fs, `ai/briefings/${week}.json`, JSON.stringify(b));
+          return structuredClone(b);
         }),
       saved: (week) =>
         guard(async () => {
@@ -657,7 +711,24 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           const ev = await evidence(sid);
           const n = Object.values(conversations).reduce((a, c) => a + c.length, 0) + 1;
           const conversationId = q.conversationId ?? `conv:${Object.keys(conversations).length + 1}`;
-          // Fable is not connected yet: every answer is the offline one, and says so.
+          const can = q.mode === "offline" ? null : await claude();
+          if (can) {
+            const history = (conversations[conversationId] ?? []).slice(-6).map((x) => ({ question: x.question, answer: x.body }));
+            const week = newestWeek(ev);
+            const sections = await weekSections({ core, ev, d: await derived(sid), snapshot: sid, week, zone: settings.displayZone, settings, earlier: [], reactions: [] });
+            const { prompt, trimmed } = askPrompt({ question: q.question, selectionWords: q.selection ? `selection ${JSON.stringify(q.selection)}` : undefined, history, sections, budgetBytes: can.maxPromptBytes });
+            try {
+              const answer = await fableAsk(await fableCall(sid, ev, cancelled), { answerId: `ask:${n}`, conversationId, question: q.question, prompt, trimmed, effort: q.effort, emit });
+              conversations[conversationId] = [...(conversations[conversationId] ?? []), answer];
+              await writeStore(CONVERSATIONS_PATH, conversations);
+              return structuredClone(answer);
+            } catch (e) {
+              // Fable is an upgrade, never a dependency: say why, then answer offline (the ledger has the failure).
+              if ((e as CoreError).code === "cancelled") throw e;
+              emit({ type: "status", text: (e as CoreError).message ?? "Claude could not answer; this is the offline answer." });
+            }
+          }
+          // Without Claude (offline, not connected, or failed) the answer is the offline one, and says so.
           const plan = planAnswer(statesOf(ev, await derived(sid)), { ...q, mode: "offline" }, newestWeek(ev), { answer: `ask:${n}`, conversation: conversationId }, now(), { model: "offline", baselineDays: settings.baselineDays });
           const answer: AskAnswer = { ...plan.answer, fallback: q.mode !== "offline" };
           for (const d of plan.deltas) {
@@ -680,6 +751,29 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           const c = (await readStore<Record<string, AskAnswer[]>>(CONVERSATIONS_PATH, {}))[id];
           if (!c) throw coreError("not_found", `No conversation ${id}.`);
           return c;
+        }),
+    },
+
+    ai: {
+      status: () =>
+        guard(async () => {
+          const can = await claude();
+          return { claude: !!can, tools: !!can?.tools, model: FABLE_MODEL };
+        }),
+      ledger: (q) =>
+        guard(async () => {
+          if (q?.feature !== undefined && q.feature !== "briefing" && q.feature !== "ask") throw coreError("invalid_query", "feature must be briefing or ask.");
+          return (await ledger()).list(q ?? {}).map(summaryOf);
+        }),
+      ledgerEntry: (id) =>
+        guard(async () => {
+          const e = (await ledger()).get(id);
+          if (!e) throw coreError("not_found", `No Claude call ${id} in the ledger.`);
+          return e;
+        }),
+      forget: (id) =>
+        guard(async () => {
+          if (!(await (await ledger()).remove(id))) throw coreError("not_found", `No Claude call ${id} in the ledger.`);
         }),
     },
 
