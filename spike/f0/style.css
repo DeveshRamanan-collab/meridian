@@ -1,0 +1,467 @@
+/* Meridian Lab: a calm single column, dark first. One accent; measured values in monospace. */
+
+:root {
+  color-scheme: dark;
+  --bg: #14171c;
+  --surface: #1b1f26;
+  --surface-2: #222730;
+  --line: #2a303a;
+  --fg: #e6e9ee;
+  --muted: #9aa3af;
+  --faint: #6b7480;
+  --accent: #7cc4e8;
+  --accent-ink: #0c1a22;
+  --pass: #7fcf9a;
+  --pass-bg: rgba(127, 207, 154, 0.12);
+  --fail: #f09a8a;
+  --fail-bg: rgba(240, 154, 138, 0.12);
+  --skip: #c9b37a;
+  --skip-bg: rgba(201, 179, 122, 0.12);
+  --run-bg: rgba(124, 196, 232, 0.14);
+  --focus: rgba(124, 196, 232, 0.55);
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #f5f6f8;
+    --surface: #ffffff;
+    --surface-2: #eef0f3;
+    --line: #d9dde3;
+    --fg: #1a1e24;
+    --muted: #59626e;
+    --faint: #7b8490;
+    --accent: #1f6f9a;
+    --accent-ink: #ffffff;
+    --pass: #1d7a45;
+    --pass-bg: rgba(29, 122, 69, 0.1);
+    --fail: #b23a2a;
+    --fail-bg: rgba(178, 58, 42, 0.09);
+    --skip: #806314;
+    --skip-bg: rgba(128, 99, 20, 0.1);
+    --run-bg: rgba(31, 111, 154, 0.1);
+    --focus: rgba(31, 111, 154, 0.45);
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --line: #d9dde3;
+  --fg: #1a1e24;
+  --muted: #59626e;
+  --faint: #7b8490;
+  --accent: #1f6f9a;
+  --accent-ink: #ffffff;
+  --pass: #1d7a45;
+  --pass-bg: rgba(29, 122, 69, 0.1);
+  --fail: #b23a2a;
+  --fail-bg: rgba(178, 58, 42, 0.09);
+  --skip: #806314;
+  --skip-bg: rgba(128, 99, 20, 0.1);
+  --run-bg: rgba(31, 111, 154, 0.1);
+  --focus: rgba(31, 111, 154, 0.45);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab {
+  box-sizing: border-box;
+  max-width: 760px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.lab * {
+  box-sizing: border-box;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  text-wrap: balance;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+/* Masthead */
+
+.masthead {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+h1 {
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  color: var(--muted);
+  max-width: 62ch;
+}
+
+/* The bench: export path, picker and the buttons */
+
+.bench {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.bench label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bench label.optional {
+  margin-top: 6px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+input[type="text"] {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  font: 14px/1.3 var(--mono);
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+input[type="file"] {
+  max-width: 100%;
+  font: 13px var(--sans);
+  color: var(--muted);
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 10px;
+  font: 600 13px/1 var(--sans);
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+input:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+button {
+  font: 600 14px/1 var(--sans);
+  padding: 10px 14px;
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--faint);
+}
+
+button.primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+button.primary:hover:not(:disabled) {
+  border-color: var(--fg);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.status {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.status.note {
+  margin-top: 0;
+  color: var(--accent);
+}
+
+/* The test list */
+
+.tests {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.test {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.num {
+  font: 600 13px/22px var(--mono);
+  color: var(--faint);
+  text-align: right;
+}
+
+.test .body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+
+.head h3 {
+  font-size: 15px;
+  line-height: 22px;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.pill {
+  font: 600 11px/20px var(--sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--faint);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+
+.time {
+  font: 12px/20px var(--mono);
+  color: var(--faint);
+  min-width: 3.5em;
+  text-align: right;
+}
+
+.time:empty {
+  display: none;
+}
+
+.purpose {
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 64ch;
+}
+
+.result {
+  font: 13px/1.55 var(--mono);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.result:empty {
+  display: none;
+}
+
+.result.extra {
+  color: var(--muted);
+}
+
+.error {
+  font: 12px/1.5 var(--mono);
+  color: var(--fail);
+  overflow-wrap: anywhere;
+}
+
+.test[data-status="waiting"] .result {
+  color: var(--muted);
+}
+
+.test[data-status="running"] .pill {
+  color: var(--accent);
+  background: var(--run-bg);
+}
+
+.test[data-status="running"] .num {
+  color: var(--accent);
+}
+
+.test[data-status="passed"] .pill {
+  color: var(--pass);
+  background: var(--pass-bg);
+}
+
+.test[data-status="failed"] .pill {
+  color: var(--fail);
+  background: var(--fail-bg);
+}
+
+.test[data-status="skipped"] .pill,
+.test[data-status="external"] .pill {
+  color: var(--skip);
+  background: var(--skip-bg);
+}
+
+.stage {
+  margin-top: 8px;
+}
+
+.stage-canvas {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 5 / 3;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+/* The report */
+
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.report h2 {
+  font-size: 18px;
+}
+
+.where {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+details {
+  margin-top: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+summary {
+  padding: 12px 14px;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.report-text {
+  margin: 0;
+  padding: 0 14px 14px;
+  max-height: 60vh;
+  overflow: auto;
+  font: 12px/1.5 var(--mono);
+  color: var(--muted);
+  white-space: pre;
+}
+
+textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  font: 12px/1.5 var(--mono);
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  resize: vertical;
+}
+
+footer {
+  padding-top: 4px;
+  font: 12px/1.5 var(--mono);
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+
+/* Outside the app window */
+
+.outside {
+  padding-block: 72px 56px;
+}
+
+.outside .status {
+  max-width: 60ch;
+  color: var(--fg);
+}
+
+@media (max-width: 480px) {
+  .lab {
+    padding-block: 24px 40px;
+    gap: 22px;
+  }
+  h1 {
+    font-size: 24px;
+  }
+  .bench {
+    padding: 16px;
+  }
+  .test {
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 10px;
+  }
+}

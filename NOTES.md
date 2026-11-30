@@ -60,6 +60,17 @@ the Claude desktop app. Mac checks are run by the user; the app writes a self-te
 writes the page in that shape. `window.print()` does
 nothing in a viewer frame; printing goes through `desktop.window.print()` only.
 
+**P4. The F0 page is published unminified and reviewed before each publish.** (30 Nov 2026.)
+`spike/f0/build.mjs` keeps the bundle readable and writes worker paths relative to the
+repository, so the published page holds no build-machine folders. The page declares only the
+`desktop`, `sample`, `tts`, `dictation` and `downloads` capabilities and asks for
+`full-access`, `notifications`, `menu-bar` and `shortcuts`. It writes only inside one fresh
+folder under the system temp folder (removed at the end of the run), its own report and launch
+log in `~/Downloads/Meridian/`, and an iCloud probe file it creates only when absent. It runs
+child processes as fixed argument arrays, scrubs home folder, user and host names from the
+report, and keeps only counts from dictation. Its six browser checks run against the runtime
+stand-in in `tests/harness` (`npm run e2e`), whose own checks run with `npm run e2e:harness`.
+
 ## Apple Health export (calibrated on a real export, HealthKit Export Version 17)
 
 **E1. The offset on every date is the phone's offset at export time, not the record's.**
