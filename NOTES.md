@@ -540,3 +540,13 @@ events is drawn as one bar per day with no hatching for days without an event. W
 fact is a weekly total is read from its id (`….week.total:…`) for now; a field on the fact
 has been asked of the core thread and should replace that test when it exists.
 
+**U22. The Body screen reads `evidence.metricStates`.** (30 Nov 2026.) The adapter that
+picked a fact per metric out of `evidence.facts` is gone; it once showed a coverage count
+("7 of 7") as a heart-rate value. The screen now asks the core for the state of every
+metric some region shows, in one call per week, and `region-state.ts` only chooses which
+state colours a region (the one furthest from normal) and maps it to the colour scale.
+Values and differences are formatted from the state's numbers in the metric's unit; the
+sentence beside a region is the core's `label`. The amber "worse" colour and the good or
+watch tone on a difference appear only when the state carries a verdict (U19 still holds).
+The line above the body now says what hatching means.
+

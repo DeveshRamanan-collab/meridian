@@ -3,19 +3,19 @@
  * far its key measure sits from your usual value this week; clicking one sets the shared
  * selection's region, and the panel lists what was measured there.
  *
- * The screen reads the week's facts and the metric list from the core and computes nothing:
- * `region-state.ts` only reads numbers off facts. Whether a difference is better or worse is
- * shown only when the core says so, which the contract cannot do yet, so regions are
- * described as above or below your usual.
+ * The screen asks the core for each metric's state this week (`evidence.metricStates`) and
+ * computes nothing: `region-state.ts` only picks which state a region shows. Whether a
+ * difference is better or worse is shown only when the core says so; otherwise a region is
+ * described as above or below your normal.
  *
- * Soreness pins are not here yet: the log contract has no entry for a point on the body.
+ * Soreness pins are not here yet: the log contract now has them, the screen does not.
  */
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { DayTable, Fact, MetricId, MetricInfo, SourceInfo } from "@/contracts";
+import type { DayTable, MetricId, MetricInfo, MetricState, SourceInfo } from "@/contracts";
 import { colorForMetric, type FamilyColor } from "@/design/tokens";
 import { Atlas, LAYER_NAMES, RegionList, isRegionId, regionById, regions, type AtlasHandle, type RegionId, type RegionValue } from "@/ui/atlas";
 import { Sparkline } from "@/ui/charts";
-import { formatDay, formatWeek } from "@/ui/format";
+import { formatDay, formatDelta, formatValue, formatWeek } from "@/ui/format";
 import { Button, Chip, Delta, EmptyState, Icon, MaturityGlyph, Skeleton } from "@/ui/kit";
 import { isoDate, localDayOf } from "@/util/tz";
 import { core, invalidateResources, useResource } from "../../core";
@@ -23,7 +23,7 @@ import { useHotkeys } from "../../hotkeys";
 import { go } from "../../routes";
 import { crumbs, displayZone, propose, refine, selection, setWeek, stepBack, viewSnapshot, week, weekRange, weeks } from "../../selection";
 import { openEvidence } from "../../ui";
-import { metricsForHints, readRegion, statesFromFacts, type MetricState } from "./region-state";
+import { directionOf, hasSummary, metricsForHints, readRegion } from "./region-state";
 import "./body.css";
 
 const VIEW = "body";
@@ -39,11 +39,17 @@ interface Model {
   info: Map<MetricId, MetricInfo>;
 }
 
-function useModel(metrics: MetricInfo[] | undefined, facts: Fact[] | undefined, w: string): Model {
+/** Every metric some region shows, once: what the screen asks the core about. */
+function regionMetrics(metrics: MetricInfo[] | undefined): MetricId[] {
+  const ids = (metrics ?? []).map((m) => m.id);
+  return [...new Set(regions.flatMap((r) => metricsForHints(ids, r.metricHints)))];
+}
+
+function useModel(metrics: MetricInfo[] | undefined, list: MetricState[] | undefined): Model {
   return useMemo(() => {
     const info = new Map((metrics ?? []).map((m) => [m.id, m]));
     const ids = [...info.keys()];
-    const states = statesFromFacts(facts ?? [], w);
+    const states = new Map((list ?? []).map((s) => [s.metric, s]));
     const values = {} as Record<RegionId, RegionValue>;
     const metricsOf = {} as Record<RegionId, MetricId[]>;
     for (const r of regions) {
@@ -55,16 +61,19 @@ function useModel(metrics: MetricInfo[] | undefined, facts: Fact[] | undefined, 
       values[r.id] = { deviation: reading.deviation, coverage: reading.coverage, verdict: reading.verdict, label: reading.label, colorKey };
     }
     return { values, metricsOf, states, info };
-  }, [metrics, facts, w]);
+  }, [metrics, list]);
 }
 
 // ───────────────────────────────────────────────────────────── the panel
 
 function MetricRow(props: { info: MetricInfo; state: MetricState | undefined; trend: Float64Array | undefined; trendLoading: boolean }) {
-  const { info, state } = props;
+  const { info } = props;
+  const state = hasSummary(props.state) ? props.state : undefined;
   const color = colorForMetric(info.id, info.family);
+  const shown = state ? formatValue(state.value, info.unit) : "";
+  const direction = state ? directionOf(state) : undefined;
   const open = () => {
-    if (state) openEvidence({ fact: state.factId, claim: `${state.label}: ${state.value}` });
+    if (state?.factId) openEvidence({ fact: state.factId, claim: state.label });
     else {
       propose({ metrics: [info.id] }, { view: VIEW, gesture: "link" }, info.label);
       go("timeline");
@@ -72,14 +81,18 @@ function MetricRow(props: { info: MetricInfo; state: MetricState | undefined; tr
   };
   return (
     <li class="body-metric">
-      <button type="button" class="body-metric-open" onClick={open} aria-label={state ? `${info.label}: ${state.value}. Open the evidence.` : `${info.label}. Open in Timeline.`}>
+      <button type="button" class="body-metric-open" onClick={open} aria-label={state?.factId ? `${state.label}. Open the evidence.` : `${info.label}. Open in Timeline.`}>
         <span class="body-metric-name t-13 w-500">
           {info.label} <MaturityGlyph kind={info.maturity} />
         </span>
         {state ? (
           <span class="body-metric-value">
-            <span class="t-20 w-600 num">{state.value}</span>
-            {state.delta && state.direction ? <Delta direction={state.direction}>{state.delta}</Delta> : null}
+            <span class="t-20 w-600 num">{shown}</span>
+            {direction ? (
+              <Delta direction={direction} meaning={state.verdict === "better" ? "good" : state.verdict === "worse" ? "watch" : "neutral"}>
+                {direction === "flat" ? "your normal" : formatDelta(state.deviation, info.unit, { sign: true })}
+              </Delta>
+            ) : null}
           </span>
         ) : (
           <span class="t-12 c-3">No summary for this week</span>
@@ -184,9 +197,10 @@ export function Body() {
   const selected = sel.region && isRegionId(sel.region) ? sel.region : null;
 
   const metrics = useResource<MetricInfo[]>(c ? `metrics:${snapshot}` : null, () => c!.query.metrics());
-  const facts = useResource<Fact[]>(c ? `facts:${snapshot}:${w}` : null, () => c!.evidence.facts({ week: w, snapshot: snapshot || undefined }));
+  const asked = useMemo(() => regionMetrics(metrics.data), [metrics.data]);
+  const states = useResource<MetricState[]>(c && asked.length ? `metricStates:${snapshot}:${w}:${asked.length}` : null, () => c!.evidence.metricStates({ week: w, metrics: asked, snapshot: snapshot || undefined }));
   const sources = useResource<SourceInfo[]>(c ? `sources:${snapshot}` : null, () => c!.query.sources());
-  const model = useModel(metrics.data, facts.data, w);
+  const model = useModel(metrics.data, states.data);
 
   const [layer, setLayer] = useState(0);
   const [hovered, setHovered] = useState<RegionId | null>(null);
@@ -241,7 +255,7 @@ export function Body() {
   }, [w, strip.length]);
 
   if (!c) return null;
-  const failed = metrics.error ?? facts.error;
+  const failed = metrics.error ?? states.error;
   if (failed && !metrics.data) {
     return (
       <div class="body-empty">
@@ -259,7 +273,7 @@ export function Body() {
       </div>
     );
   }
-  const loading = (metrics.loading && !metrics.data) || (facts.loading && !facts.data);
+  const loading = (metrics.loading && !metrics.data) || (states.loading && !states.data);
   const measured = regions.filter((r) => model.values[r.id].deviation !== null).length;
 
   return (
@@ -269,7 +283,7 @@ export function Body() {
           <div>
             <p class="eyebrow">{formatWeek(w, { dates: true })}</p>
             <p class="t-13 c-2" role="status">
-              {loading ? "Loading this week" : measured ? `${measured} of ${regions.length} regions have measurements. Colour strength shows how far this week sits from your usual.` : "Nothing is measured yet. Import an export to light up the body."}
+              {loading ? "Loading this week" : measured ? `${measured} of ${regions.length} regions have measurements. Colour strength shows how far this week sits from your normal; hatching means nothing was measured there, or too little to say.` : "Nothing is measured yet. Import an export to light up the body."}
             </p>
           </div>
           <div class="body-view-buttons" hidden={!turnable}>
