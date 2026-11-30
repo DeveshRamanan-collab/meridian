@@ -177,12 +177,41 @@ describe("levels across daylight saving", () => {
     const dayLevel = levels[2]!;
     expect(dayLevel.n).toBe(1);
     expect(dayLevel.count[0]).toBe(276);
-    expect(dayLevel.coverage[0]).toBeCloseTo((276 * 60) / (23 * 3600), 6);
+    expect(dayLevel.coverage[0]).toBe(1); // every one of its 23 hours recorded
     expect(levels[1]!.n).toBe(23);
     const slice = sliceLevel(dayLevel, from - 86400, to + 86400, { zone: SYD });
     expect(Array.from(slice.count)).toEqual([0, 276, 0]);
     expect(Number.isNaN(slice.sum[0]!)).toBe(true);
     expect(slice.starts[1]).toBe(from);
+  });
+});
+
+describe("coverage: how fully a bin was recorded, against how fully the measure usually is", () => {
+  const day0 = parseIsoDate("2026-11-02"); // a Monday
+  const at = (day: number, hour: number, minute = 0) => dayStartUtc(SYD, day) + hour * 3600 + minute * 60;
+  const levelsOf = (t: number[]) => buildLevels(Float64Array.from(t), new Float64Array(t.length).fill(60), t.length, { zone: SYD });
+
+  it("is 1 for a day recorded as usual and the share of its usual hours otherwise", () => {
+    const t: number[] = [];
+    for (let d = 0; d < 7; d++) for (let h = 0; h < (d === 3 ? 6 : 24); h++) t.push(at(day0 + d, h), at(day0 + d, h, 30));
+    const [m5, h1, days, weeks] = levelsOf(t);
+    expect(Array.from(days!.coverage)).toEqual([1, 1, 1, 0.25, 1, 1, 1]);
+    expect(weeks!.coverage[0]).toBeCloseTo(6.25 / 7, 6);
+    expect(new Set(m5!.coverage)).toEqual(new Set([1]));
+    expect(new Set(h1!.coverage)).toEqual(new Set([1]));
+  });
+
+  it("is 1 on each day of a once-a-day reading, and counts the week's days against the usual week", () => {
+    const t: number[] = [];
+    for (let d = 0; d < 21; d++) if (d < 14 || d % 2 === 0) t.push(at(day0 + d, 7));
+    const [, , days, weeks] = levelsOf(t);
+    expect(new Set(days!.coverage)).toEqual(new Set([1]));
+    expect(Array.from(weeks!.coverage).map((x) => +x.toFixed(4))).toEqual([1, 1, +(4 / 7).toFixed(4)]);
+  });
+
+  it("gives a weekly weigh-in full weeks", () => {
+    const t = [0, 1, 2, 3].map((w) => at(day0 + 7 * w + 5, 8));
+    expect(Array.from(levelsOf(t)[3]!.coverage)).toEqual([1, 1, 1, 1]);
   });
 });
 
@@ -213,6 +242,23 @@ describe("days that follow travel", () => {
     const late = utc("2026-11-06T23:30:00+05:30");
     expect(clock.day(late)).toBe(d6);
     expect(clock.secondOfDay(late)).toBe(23.5 * 3600);
+  });
+
+  it("keeps the last zone to the end of the data when the export shows you were still there", () => {
+    const abroad = obs.filter((o) => o.zone === COLOMBO);
+    const exportAt = abroad[abroad.length - 1]!.end + 2 * 86400;
+    const back = zoneSegments(SYD, abroad);
+    expect(back[back.length - 1]!.to).toBe(abroad[abroad.length - 1]!.end);
+    const stayed = zoneSegments(SYD, abroad, { at: exportAt, offsetMinutes: 330 });
+    expect(stayed[stayed.length - 1]!.to).toBe(Infinity);
+    const home = zoneSegments(SYD, abroad, { at: exportAt, offsetMinutes: 660 }); // Sydney summer time
+    expect(home[home.length - 1]!.to).toBe(abroad[abroad.length - 1]!.end);
+    const unknown = zoneSegments(SYD, abroad, { at: exportAt, offsetMinutes: NaN });
+    expect(unknown[unknown.length - 1]!.to).toBe(abroad[abroad.length - 1]!.end);
+    // days after the last observation keep Colombo's midnight, so none is 30 hours long
+    const clock = new DayClock(SYD, stayed);
+    const last = clock.day(abroad[abroad.length - 1]!.end);
+    for (let d = last; d < last + 3; d++) expect(clock.dayLength(d)).toBe(86400);
   });
 
   it("is the home calendar when nothing says you travelled", () => {

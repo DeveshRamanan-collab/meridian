@@ -26,7 +26,7 @@ import { SourceCollector, type SourceRegistry } from "./sources";
 import { mergeWorkouts, parseWorkout, type Workout } from "./workouts";
 import type { DayTable } from "../contracts/types";
 
-export const DERIVE_VERSION = "derive-2";
+export const DERIVE_VERSION = "derive-3";
 
 export interface DeriveSettings {
   zone: string;
@@ -108,14 +108,14 @@ export async function deriveSnapshot(vault: Vault, snapshot: SnapshotId, setting
     }
   }
   const loadMs = performance.now() - t0;
-  const d = finish(snapshot, collector, sources, elements, settings, manifest.exportDate);
+  const d = finish(snapshot, collector, sources, elements, settings, manifest.exportDate, manifest.exportOffsetMinutes);
   d.timings.load = loadMs;
   return d;
 }
 
 /** Derives everything from a scan (tests, tools and the browser fallback). */
 export function deriveFromScan(scan: ScanResult, snapshot: SnapshotId, settings: DeriveSettings = DEFAULT_DERIVE_SETTINGS): Derived {
-  return deriveFromTables([scan.records], scan.elements, snapshot, settings, scan.header.exportDate);
+  return deriveFromTables([scan.records], scan.elements, snapshot, settings, scan.header.exportDate, scan.header.exportOffsetMinutes);
 }
 
 export function deriveFromTables(
@@ -124,6 +124,7 @@ export function deriveFromTables(
   snapshot: SnapshotId,
   settings: DeriveSettings = DEFAULT_DERIVE_SETTINGS,
   exportDate = NaN,
+  exportOffsetMinutes = NaN,
 ): Derived {
   const t0 = performance.now();
   const sources = new SourceCollector();
@@ -136,6 +137,7 @@ export function deriveFromTables(
     elements.filter((e) => e.tag === "Workout"),
     settings,
     exportDate,
+    exportOffsetMinutes,
   );
   d.timings.load = performance.now() - t0 - (d.timings.total ?? 0);
   return d;
@@ -148,6 +150,7 @@ function finish(
   workoutElements: GenericElement[],
   settings: DeriveSettings,
   exportDate: number,
+  exportOffsetMinutes = NaN,
 ): Derived {
   const timings: Record<string, number> = {};
   let mark = performance.now();
@@ -175,7 +178,7 @@ function finish(
 
   const observations: ZoneObservation[] = settings.followTravel ? [...collector.zones] : [];
   if (settings.followTravel) for (const w of parsedWorkouts) if (w.zone) observations.push({ start: w.start, end: w.end, zone: w.zone });
-  const zones = zoneSegments(settings.zone, observations);
+  const zones = zoneSegments(settings.zone, observations, { at: exportDate, offsetMinutes: exportOffsetMinutes });
   const clock = new DayClock(settings.zone, zones);
   lap("zones");
 

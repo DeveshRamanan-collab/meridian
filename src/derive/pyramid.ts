@@ -2,16 +2,21 @@
  * Pre-aggregated levels per metric (PLAN.md 17.3): 5 minutes, 1 hour, 1 local day and 1 local
  * week (plus the 1-minute series of cumulative types, which `cumulative.ts` builds).
  *
- * Each bin holds count, sum, sum of squares, minimum, maximum, last value and coverage, the
- * fraction of the bin's minutes that have data. Levels are sparse (only bins with data are
+ * Each bin holds count, sum, sum of squares, minimum, maximum, last value and coverage: how fully
+ * the bin was recorded, against how fully this measure is usually recorded (NOTES.md D6). A
+ * 5-minute or hour bin with data is 1. A day is the share of its hours with data against the
+ * measure's usual number of hours a day (the median over days with data), so a watch worn as
+ * usual gives 1 whether it records heart rate in 24 hours or steps in 14, and a once-a-day
+ * reading such as resting heart rate gives 1 on the day it exists. A week is the sum of its
+ * days' coverage against the usual number of days a week with data, so a weekly weigh-in gives
+ * 1 for a week with one. Levels are sparse (only bins with data are
  * stored), so a weight series with one reading a week costs a few kilobytes at every level and
  * ten years of heart rate costs what its hours cost. `sliceLevel` turns a range of a level into
  * the dense arrays a chart reads.
  *
  * Bins up to an hour are fixed widths on the UTC line; hour bins are shifted so they start on the
  * local hour in zones with half-hour offsets. Day and week bins are the display zone's real
- * calendar days, so a daylight-saving day has 23 or 25 hours and its coverage is measured
- * against its real length (PLAN.md 18).
+ * calendar days, so a daylight-saving day has 23 or 25 hours (PLAN.md 18).
  */
 
 import { weekStartOf, ZoneCursor } from "../util/tz";
@@ -60,20 +65,16 @@ class LevelBuilder {
   min = new Float64Array(this.cap);
   max = new Float64Array(this.cap);
   last = new Float64Array(this.cap);
+  /** Distinct sub-units (hours of a day, days of a week) with data; turned into coverage at the end. */
   coverage = new Float32Array(this.cap);
   private cur = -1;
-  private lastMinute = NaN;
-  private minutes = 0;
-  private spanOf: (key: number, start: number) => number;
+  private lastUnit = NaN;
+  private units = 0;
 
-  constructor(
-    readonly step: LevelStep,
-    spanOf: (key: number, start: number) => number,
-  ) {
-    this.spanOf = spanOf;
-  }
+  constructor(readonly step: LevelStep) {}
 
-  add(key: number, startOf: () => number, v: number, minute: number): void {
+  /** `unit` numbers the part of the bin the point falls in (non-decreasing within a bin). */
+  add(key: number, startOf: () => number, v: number, unit: number): void {
     if (this.cur < 0 || this.key[this.cur] !== key) {
       this.close();
       if (this.n === this.cap) this.grow();
@@ -82,8 +83,8 @@ class LevelBuilder {
       this.start[i] = startOf();
       this.min[i] = Infinity;
       this.max[i] = -Infinity;
-      this.minutes = 0;
-      this.lastMinute = NaN;
+      this.units = 0;
+      this.lastUnit = NaN;
     }
     const i = this.cur;
     this.count[i]++;
@@ -92,17 +93,15 @@ class LevelBuilder {
     if (v < this.min[i]!) this.min[i] = v;
     if (v > this.max[i]!) this.max[i] = v;
     this.last[i] = v;
-    if (minute !== this.lastMinute) {
-      this.minutes++;
-      this.lastMinute = minute;
+    if (unit !== this.lastUnit) {
+      this.units++;
+      this.lastUnit = unit;
     }
   }
 
   private close(): void {
     if (this.cur < 0) return;
-    const i = this.cur;
-    const span = this.spanOf(this.key[i]!, this.start[i]!);
-    this.coverage[i] = Math.min(1, (this.minutes * 60) / span);
+    this.coverage[this.cur] = this.units;
   }
 
   private grow(): void {
@@ -151,25 +150,48 @@ export function buildLevels(t: Float64Array, v: Float64Array, n: number, opts: L
   const firstWeekday = opts.firstWeekday ?? 0;
   const cursor = new ZoneCursor(opts.zone);
   const clock = opts.clock ?? new DayClock(opts.zone);
-  const m5 = new LevelBuilder(300, () => 300);
-  const h1 = new LevelBuilder(3600, () => 3600);
-  const d1 = new LevelBuilder(86400, (key, start) => clock.dayStart(key + 1) - start);
-  const w1 = new LevelBuilder(604800, (key, start) => clock.dayStart(key + 7) - start);
+  const m5 = new LevelBuilder(300);
+  const h1 = new LevelBuilder(3600);
+  const d1 = new LevelBuilder(86400);
+  const w1 = new LevelBuilder(604800);
   for (let i = 0; i < n; i++) {
     const ti = t[i]!;
     const vi = v[i]!;
-    const minute = Math.floor(ti / 60);
     const align = hourAlign(cursor.offset(ti));
     const k5 = Math.floor(ti / 300);
-    m5.add(k5, () => k5 * 300, vi, minute);
+    m5.add(k5, () => k5 * 300, vi, 0);
     const kh = Math.floor((ti + align) / 3600);
-    h1.add(kh, () => kh * 3600 - align, vi, minute);
+    h1.add(kh, () => kh * 3600 - align, vi, 0);
     const day = clock.day(ti);
-    d1.add(day, () => clock.dayStart(day), vi, minute);
+    d1.add(day, () => clock.dayStart(day), vi, kh);
     const wk = weekStartOf(day, firstWeekday);
-    w1.add(wk, () => clock.dayStart(wk), vi, minute);
+    w1.add(wk, () => clock.dayStart(wk), vi, day);
   }
-  return [m5.finish(), h1.finish(), d1.finish(), w1.finish()];
+  const levels = [m5.finish(), h1.finish(), d1.finish(), w1.finish()];
+  for (const l of levels.slice(0, 2)) l.coverage.fill(1);
+  const [, , days, weeks] = levels as [Level, Level, Level, Level];
+  // A day: hours with data against the usual hours a day.
+  const usualHours = Math.max(1, median(days.coverage));
+  for (let i = 0; i < days.n; i++) days.coverage[i] = Math.min(1, days.coverage[i]! / usualHours);
+  // A week: its days' coverage against the usual days a week with data.
+  const usualDays = Math.max(1, median(weeks.coverage));
+  let d = 0;
+  for (let w = 0; w < weeks.n; w++) {
+    let sum = 0;
+    const wk = weeks.key[w]!;
+    while (d < days.n && days.key[d]! < wk) d++;
+    for (; d < days.n && days.key[d]! < wk + 7; d++) sum += days.coverage[d]!;
+    weeks.coverage[w] = Math.min(1, sum / usualDays);
+  }
+  return levels;
+}
+
+/** The median of a non-empty list (0 for an empty one). */
+function median(a: Float32Array): number {
+  if (!a.length) return 0;
+  const s = Float32Array.from(a).sort();
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 }
 
 /** Seconds past the UTC hour at which the zone's local hours start (1800 in a +10:30 zone). */
