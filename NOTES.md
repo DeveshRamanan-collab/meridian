@@ -282,6 +282,19 @@ their midpoint; the inspector gives the exact split. The inspector can replay a 
 another priority order (A83) without saving it. Measured on the real export, every query a
 screen makes over 90 days takes under 10 ms.
 
+**D9. Derived results are cached in the vault and loaded in two tiers.** (30 Nov 2026.)
+Deriving the real 1.15-million-record export takes 2.7 s, more than the 1.2 s cold-start budget,
+so `src/derive/cache.ts` saves each derive under `derived/<snapshot>/<key>/`, where the key hashes
+the derive version and settings (a change misses the cache; nothing stale is read). The core file
+(sources, travel zones, nights, workouts, the day table, day and week levels: 2.9 MB) opens in
+63 ms on the real export; one file per metric holds samples, resolution and 5-minute and hour
+levels (120 MB in all) and loads only when a query needs it (`detailNeeded`; the three largest
+together load in 32 ms). Metric files are written before the core file, so a core file means a
+complete set. Files are typed arrays behind a JSON header, read as views without copying.
+`remove` is now allowed under `derived/` as well as `staging/`: both hold only what the app
+rebuilds itself, so "the app deletes nothing of the user's" still holds. Caches other than the
+published and viewed snapshots' are pruned.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`

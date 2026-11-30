@@ -1,0 +1,255 @@
+/**
+ * Runtime shape checks for contract results: a small structural validator, so the suite can
+ * check what a core actually returns (typed arrays, nullables, nested lists) rather than trusting
+ * the TypeScript types. Specs are plain objects; `check()` returns a list of problems.
+ */
+import type { EngineMethod } from "@/contracts/clients";
+
+export type Spec =
+  | "number"
+  | "finite"
+  | "string"
+  | "boolean"
+  | "date" // YYYY-MM-DD
+  | "any"
+  | { nullable: Spec }
+  | { optional: Spec }
+  | { array: Spec }
+  | { typed: "Float64Array" | "Float32Array" | "Uint32Array" | "Uint16Array" | "Uint8Array" }
+  | { oneOf: (string | number | boolean | null)[] }
+  | { record: Spec }
+  | { [key: string]: Spec };
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function check(value: unknown, spec: Spec, path = "$"): string[] {
+  const out: string[] = [];
+  const fail = (msg: string) => out.push(`${path}: ${msg}`);
+  if (typeof spec === "string") {
+    switch (spec) {
+      case "number":
+        if (typeof value !== "number") fail(`expected number, got ${typeof value}`);
+        break;
+      case "finite":
+        if (typeof value !== "number" || !Number.isFinite(value)) fail(`expected a finite number, got ${String(value)}`);
+        break;
+      case "string":
+        if (typeof value !== "string") fail(`expected string, got ${typeof value}`);
+        break;
+      case "boolean":
+        if (typeof value !== "boolean") fail(`expected boolean, got ${typeof value}`);
+        break;
+      case "date":
+        if (typeof value !== "string" || !DATE.test(value)) fail(`expected YYYY-MM-DD, got ${String(value)}`);
+        break;
+      case "any":
+        break;
+    }
+    return out;
+  }
+  if ("nullable" in spec && Object.keys(spec).length === 1) {
+    return value === null ? out : check(value, spec.nullable as Spec, path);
+  }
+  if ("optional" in spec && Object.keys(spec).length === 1) {
+    return value === undefined ? out : check(value, spec.optional as Spec, path);
+  }
+  if ("array" in spec && Object.keys(spec).length === 1) {
+    if (!Array.isArray(value)) return [`${path}: expected array, got ${typeof value}`];
+    value.forEach((v, i) => out.push(...check(v, spec.array as Spec, `${path}[${i}]`)));
+    return out;
+  }
+  if ("typed" in spec && Object.keys(spec).length === 1) {
+    const name = spec.typed as string;
+    if (!value || (value as object).constructor?.name !== name) fail(`expected ${name}, got ${(value as object | null)?.constructor?.name ?? String(value)}`);
+    return out;
+  }
+  if ("oneOf" in spec && Object.keys(spec).length === 1) {
+    if (!(spec.oneOf as unknown[]).includes(value)) fail(`expected one of ${JSON.stringify(spec.oneOf)}, got ${JSON.stringify(value)}`);
+    return out;
+  }
+  if ("record" in spec && Object.keys(spec).length === 1) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return [`${path}: expected object`];
+    for (const [k, v] of Object.entries(value)) out.push(...check(v, spec.record as Spec, `${path}.${k}`));
+    return out;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [`${path}: expected object, got ${Array.isArray(value) ? "array" : typeof value}`];
+  for (const [k, s] of Object.entries(spec as Record<string, Spec>)) out.push(...check((value as Record<string, unknown>)[k], s, `${path}.${k}`));
+  return out;
+}
+
+const num = "finite" as const;
+const nnum = { nullable: "finite" } as const;
+const interval: Spec = { estimate: num, low: "number", high: "number", level: num };
+const maturity: Spec = { oneOf: ["recorded_event", "device_estimate", "exact_arithmetic", "calculated", "association", "experiment_result", "forecast"] };
+
+/** One spec per engine method, matching src/contracts/engine.ts. */
+export const ENGINE_SHAPES: Record<EngineMethod, Spec> = {
+  matched_days: {
+    exposure: "string",
+    exposureRule: "string",
+    outcome: "string",
+    unit: "string",
+    treatedDays: num,
+    controlDays: num,
+    pairs: { array: { treated: "date", control: "date", distance: num, outcomeTreated: num, outcomeControl: num } },
+    balance: { array: { covariate: "string", treatedMean: "number", controlMean: "number", smdBefore: "number", smdAfter: "number" } },
+    effect: { ...(interval as object), unit: "string" } as Spec,
+    maturity: { oneOf: ["association"] },
+  },
+  analogues: {
+    target: "date",
+    features: { array: "string" },
+    analogues: { array: { date: "date", distance: num, features: { record: nnum }, next: { record: nnum } } },
+    outlook: { array: { column: "string", median: nnum, low: nnum, high: nnum } },
+  },
+  lag_scan: {
+    x: "string",
+    y: "string",
+    lags: { array: { lag: num, rho: num, p: num, q: num, n: num } },
+    best: { nullable: { lag: num, rho: num, q: num } },
+    maturity: { oneOf: ["association"] },
+  },
+  changepoints: {
+    metric: "string",
+    unit: "string",
+    method: "string",
+    changepoints: { array: { date: "date", probability: num, before: num, after: num, delta: num } },
+    segments: { array: { from: "date", to: "date", median: num, days: num } },
+  },
+  decompose_change: {
+    metric: "string",
+    unit: "string",
+    before: { from: "date", to: "date", value: "number", days: num },
+    after: { from: "date", to: "date", value: "number", days: num },
+    total: "number",
+    parts: { array: { factor: "string", label: "string", contribution: "number", share: "number" } },
+    residual: "number",
+    maturity: { oneOf: ["exact_arithmetic", "calculated"] },
+  },
+  within_between: { x: "string", y: "string", within: interval, between: interval, days: num, weeks: num, maturity: { oneOf: ["association"] } },
+  robustness: {
+    claim: "string",
+    specifications: { array: { choices: { record: "string" }, estimate: num, low: num, high: num, agrees: "boolean", n: num } },
+    agreeShare: num,
+    verdict: { oneOf: ["robust", "fragile", "reversed"] },
+  },
+  counterexamples: { claim: "string", examples: { array: { date: "date", coverage: num, values: { record: nnum }, why: "string" } }, against: num, of: num },
+  response_curve: {
+    x: "string",
+    y: "string",
+    points: { array: { x: num, y: num, low: num, high: num, n: num } },
+    shape: { oneOf: ["monotone_up", "monotone_down", "threshold", "u_shaped", "flat"] },
+    maturity: { oneOf: ["association"] },
+  },
+  pattern_search: {
+    metric: "string",
+    query: { from: "date", to: "date", values: { array: nnum } },
+    matches: { array: { from: "date", to: "date", distance: num, values: { array: nnum } } },
+  },
+  cohort_count: { where: { array: "any" }, days: num, ofDays: num, dates: { array: "date" }, byWeekday: { array: num } },
+  backtest: {
+    target: "string",
+    unit: "string",
+    model: "string",
+    baselineModel: "string",
+    horizonDays: num,
+    folds: num,
+    mae: num,
+    baselineMae: num,
+    skill: num,
+    coverage80: num,
+    points: { array: { date: "date", predicted: num, low: num, high: num, actual: nnum } },
+    maturity: { oneOf: ["forecast"] },
+  },
+  baseline: { metric: "string", unit: "string", window: { from: "date", to: "date" }, days: num, median: num, spread: num, low: num, high: num, threshold: num, rule: "string" },
+  trend: { metric: "string", unit: "string", from: "date", to: "date", days: num, slopePerWeek: interval, mannKendall: { tau: num, p: num }, method: "string" },
+  lookalikes: {
+    target: { kind: { oneOf: ["night", "day", "workout"] }, id: "string" },
+    features: { array: "string" },
+    matches: { array: { id: "string", date: "date", similarity: num, features: { record: nnum } } },
+  },
+};
+
+export const SERIES_SHAPE: Spec = {
+  metric: "string",
+  snapshot: "string",
+  t0: num,
+  step: { oneOf: [60, 300, 3600, 86400, 604800] },
+  count: { typed: "Uint32Array" },
+  sum: { typed: "Float64Array" },
+  min: { typed: "Float64Array" },
+  max: { typed: "Float64Array" },
+  last: { typed: "Float64Array" },
+  coverage: { typed: "Float32Array" },
+  starts: { typed: "Float64Array" },
+  unit: "string",
+  maturity,
+};
+
+export const RAW_SHAPE: Spec = {
+  metric: "string",
+  snapshot: "string",
+  t: { typed: "Float64Array" },
+  dur: { typed: "Float32Array" },
+  v: { typed: "Float64Array" },
+  source: { typed: "Uint16Array" },
+  sources: { array: "string" },
+  kept: { typed: "Uint8Array" },
+  nextCursor: { nullable: "string" },
+};
+
+export const FACT_SHAPE: Spec = {
+  id: "string",
+  label: "string",
+  value: "string",
+  raw: { nullable: "number" },
+  unit: "string",
+  kind: maturity,
+  n: "any",
+  coverage: { nullable: "number" },
+  sources: { array: "string" },
+  exclusions: { array: "string" },
+  snapshot: "string",
+  versions: { importer: "string", derive: "string" },
+  receipt: "string",
+  scope: "any",
+};
+
+export const SESSION_SHAPE: Spec = {
+  id: "string",
+  date: "date",
+  kind: { oneOf: ["main", "nap", "split"] },
+  start: num,
+  end: num,
+  inBedMin: nnum,
+  asleepMin: nnum,
+  stagesMin: { record: num },
+  awakenings: num,
+  wasoMin: nnum,
+  efficiency: nnum,
+  onsetClock: nnum,
+  wakeClock: nnum,
+  primarySource: "string",
+  intervals: { array: { start: num, end: num, stage: { oneOf: ["in_bed", "asleep", "core", "deep", "rem", "awake"] }, source: "string" } },
+};
+
+export const RECEIPT_SHAPE: Spec = {
+  importId: "string",
+  snapshot: { nullable: "string" },
+  previous: { nullable: "string" },
+  outcome: { oneOf: ["published", "identical", "staged_for_review", "refused_incomplete", "failed", "cancelled"] },
+  refusalReasons: { array: "string" },
+  archiveDigest: "string",
+  archiveName: "string",
+  exportDate: { nullable: num },
+  durationMs: num,
+  mbPerSecond: num,
+  recordsScanned: num,
+  malformedSkipped: num,
+  changes: { array: { id: "string", cls: "string", type: "string", count: num, range: { start: num, end: num }, sources: { array: "string" }, summary: "string", ambiguous: "boolean" } },
+  newSources: { array: "string" },
+  thinCoverageDays: { array: "date" },
+  affectedDays: { nullable: { from: "date", to: "date", count: num } },
+  versions: { importer: "string", derive: "string" },
+  headline: "string",
+};
