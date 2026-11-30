@@ -705,9 +705,11 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
         guard(async () => {
           if (!r || typeof r.week !== "string" || typeof r.item !== "string" || !REACTIONS.includes(r.reaction)) throw coreError("invalid_query", "A reaction needs a week, a card and one of useful, already_knew, wrong, tell_me_more or snooze.");
           if (r.reaction === "snooze" && !r.snooze) throw coreError("invalid_query", "A snooze needs a metric and an end date.");
+          if (r.origin !== undefined && r.origin !== "deterministic" && r.origin !== "fable") throw coreError("invalid_query", "origin must be deterministic or fable.");
+          if (r.title !== undefined && (typeof r.title !== "string" || r.title.length > 200)) throw coreError("invalid_query", "title is the card's title, 200 characters at most.");
           const all = await readStore<Record<string, BriefingReaction[]>>(REACTIONS_PATH, {});
           const saved: BriefingReaction = { ...structuredClone(r), at: now() };
-          all[r.week] = [...(all[r.week] ?? []).filter((x) => x.item !== r.item), saved];
+          all[r.week] = [...(all[r.week] ?? []).filter((x) => !(x.item === r.item && (x.origin ?? "deterministic") === (r.origin ?? "deterministic"))), saved];
           await writeStore(REACTIONS_PATH, all);
           return structuredClone(saved);
         }),
@@ -725,6 +727,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           const n = Object.values(conversations).reduce((a, c) => a + c.length, 0) + 1;
           const conversationId = q.conversationId ?? `conv:${Object.keys(conversations).length + 1}`;
           const can = q.mode === "offline" ? null : await claude();
+          let failedLedgerId: string | undefined;
           if (can) {
             const history = (conversations[conversationId] ?? []).slice(-6).map((x) => ({ question: x.question, answer: x.body }));
             const week = newestWeek(ev);
@@ -738,12 +741,14 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
             } catch (e) {
               // Fable is an upgrade, never a dependency: say why, then answer offline (the ledger has the failure).
               if ((e as CoreError).code === "cancelled") throw e;
+              const failed = ((e as CoreError).detail as { ledgerId?: unknown } | undefined)?.ledgerId;
+              if (typeof failed === "string") failedLedgerId = failed;
               emit({ type: "status", text: (e as CoreError).message ?? "Claude could not answer; this is the offline answer." });
             }
           }
           // Without Claude (offline, not connected, or failed) the answer is the offline one, and says so.
           const plan = planAnswer(statesOf(ev, await derived(sid)), { ...q, mode: "offline" }, newestWeek(ev), { answer: `ask:${n}`, conversation: conversationId }, now(), { model: "offline", baselineDays: settings.baselineDays });
-          const answer: AskAnswer = { ...plan.answer, fallback: q.mode !== "offline" };
+          const answer: AskAnswer = { ...plan.answer, fallback: q.mode !== "offline", ...(failedLedgerId ? { ledgerId: failedLedgerId } : {}) };
           for (const d of plan.deltas) {
             if (cancelled()) throw signalCancelled();
             emit(d);

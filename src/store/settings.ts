@@ -22,6 +22,7 @@ export function defaultSettings(zone: string, sources: SourceId[] = []): Setting
     fullDataMode: true,
     goals: ["sleep", "energy_fog", "training"],
     goalsInOwnWords: "",
+    briefAfterImport: true,
     reducedMotion: "system",
   };
 }
@@ -80,6 +81,10 @@ export function applySettingsPatch(current: Settings, patch: Partial<Settings>, 
       case "fullDataMode":
         if (typeof v !== "boolean") throw bad("fullDataMode must be true or false.");
         next.fullDataMode = v;
+        break;
+      case "briefAfterImport":
+        if (typeof v !== "boolean") throw bad("briefAfterImport must be true or false.");
+        next.briefAfterImport = v;
         break;
       case "goals": {
         const g = v as Settings["goals"];

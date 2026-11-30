@@ -23,6 +23,7 @@ const settings = (over: Partial<Settings> = {}): Settings => ({
   fullDataMode: true,
   goals: [],
   goalsInOwnWords: "",
+  briefAfterImport: true,
   reducedMotion: "system",
   ...over,
 });

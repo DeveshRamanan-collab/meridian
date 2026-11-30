@@ -75,7 +75,8 @@ async function ask(c: FableCall, o: { feature: LedgerEntry["feature"]; subject: 
     const f = failure(e);
     const kept = isSamplerError(e) ? (e.text ?? null) : null;
     await c.ledger.append({ ...base, modelApplied: null, tierApplied: null, outputBytes: kept ? enc.encode(kept).length : 0, reply: kept, tools: calls, outcome: f.code, removed: 0 });
-    throw f.error;
+    // the failed call is in the ledger too; say which record it is
+    throw { ...f.error, detail: { ...(f.error.detail ?? {}), ledgerId: id } } satisfies CoreError;
   }
   const resolve = (cid: string) => c.fact(cid) ?? citables.get(cid);
   return { ledgerId: id, base, result, calls, resolve };
@@ -163,6 +164,7 @@ export async function fableAsk(c: FableCall, i: FableAskInput): Promise<AskAnswe
     goTo: [],
     removed: v.removed,
     fallback: !fable,
+    ledgerId: a.ledgerId,
     createdAt: c.now(),
   };
   i.emit({ type: "done", answer });

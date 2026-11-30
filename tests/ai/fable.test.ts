@@ -226,6 +226,7 @@ describe("Fable's briefing and Ask, with a scripted Claude", () => {
     expect(a.queries).toEqual([{ plain: "Ran changepoints", definitions: [], receipt: engineId }]);
     expect(a.ids).toContain(engineId);
     expect(types).toEqual(expect.arrayContaining(["status", "query", "text", "removed", "done"]));
+    expect((await ledger()).find((e) => e.id === a.ledgerId)).toMatchObject({ feature: "ask", outcome: "ok", subject: a.conversationId });
 
     // a follow-up carries the conversation, since Claude remembers nothing between calls
     script = async () => ({ text: "Nothing more to add.", truncated: false, modelApplied: FABLE_MODEL, modelTierApplied: "complex" });
@@ -246,6 +247,7 @@ describe("Fable's briefing and Ask, with a scripted Claude", () => {
     expect(a.fallback).toBe(true);
     expect(status.join(" ")).toContain("usage limit");
     expect((await ledger()).at(-1)).toMatchObject({ feature: "ask", outcome: "rate_limited" });
+    expect(a.ledgerId).toBe((await ledger()).at(-1)!.id);
   });
 
   it("answers offline when asked to, without calling Claude", async () => {
@@ -253,6 +255,7 @@ describe("Fable's briefing and Ask, with a scripted Claude", () => {
     const a = await core.ask.ask({ question: "How was my resting heart rate this week?", mode: "offline" }).done;
     expect(a.mode).toBe("offline");
     expect(a.fallback).toBe(false);
+    expect(a.ledgerId).toBeUndefined();
     expect(calls.length).toBe(n);
   });
 });
