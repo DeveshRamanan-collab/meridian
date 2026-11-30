@@ -438,3 +438,23 @@ Two layers were added for small charts (same day): `rule`, one reference value a
 line, and `span`, a faint backdrop for the period a chart is about. Both are named in the
 legend and never as words inside the plot, because an in-plot label hid an isolated point
 in the first Week card.
+
+**G3. The Body Atlas is a procedural body with 35 named regions, and a 2D map of the same
+regions.** (30 Nov 2026.) `src/ui/atlas`: the body is generated in code from lofted and
+blended capsules (about 32,000 vertices, built in about 100 ms), so it carries no licence
+obligations (PLAN.md 10.3, Tier 1). The 35 regions are exactly the plan's list: head, eyes,
+two ears, neck, chest, heart, lungs, abdomen, upper and lower back, and left and right
+shoulder, upper arm, forearm, wrist, hand, hip, thigh, knee, shin, calf, ankle and foot.
+The plan says "about 40"; no region was invented to reach that number. The Atlas is given
+each region's state (`deviation`, `coverage`, colour family and a ready-made label) and
+works none of it out: colour strength follows the deviation it is handed, a region below
+the coverage floor is hatched and says "insufficient coverage", and a region with nothing
+measured lists what evidence would be needed. Picking uses an ID buffer at a quarter of the
+canvas size. `Atlas` shows 3D when it is at least 560 px wide and WebGL2 works, otherwise
+`AtlasMap`, a front and back SVG map; `RegionList` is the keyboard and screen-reader path
+and mirrors both. The layer slider peels silhouette, cardiovascular, respiratory,
+musculoskeletal and sensory views with simple built-in shapes until the Tier 2 meshes exist.
+The wheel zooms the body, and at either end of the zoom range it is left to the page.
+Measured in headless Chromium with software WebGL: 46 frames a second at rest and 21 while
+rotating; a real GPU has not been measured yet. three.js adds about 1 MB to the page.
+Not exercised yet: a browser without WebGL2, pinch, and dropping a pin by click.
