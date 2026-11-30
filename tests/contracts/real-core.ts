@@ -15,12 +15,12 @@ export async function makeReal(seed: number): Promise<MeridianCore> {
   const core = await openMeridian({ fs: new MemoryFs(), now: () => g.truth.snapshot.exportDate + 3600, zone: "Australia/Sydney" });
   const r = await core.ingest.importArchive({ kind: "file", file: new Blob([new Uint8Array(g.bytes)]), name: "export.zip" }).done;
   if (r.outcome !== "published") throw new Error(`The synthetic export did not publish: ${r.outcome} ${r.headline}`);
+  // The person's own log (alcohol tags, fog ratings) as they would enter it in the app: the
+  // export holds only Apple's data, and the engine's exposure methods need the log.
+  for (const l of g.truth.logs) await core.logs.add({ kind: l.kind, key: l.name, value: l.value, lane: "app", refersTo: { start: l.time, end: l.time } });
   return core;
 }
 
-/** Tests the real core does not pass yet. */
-export const REAL_PENDING = [
-  // the statistics engine is being built on its own branch and is wired in when it lands
-  "every engine method returns its typed result, reports progress and is citable",
-];
+/** Tests the real core does not pass yet (none today; keep the list so a gap stays visible). */
+export const REAL_PENDING: string[] = [];
 

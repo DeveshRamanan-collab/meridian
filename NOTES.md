@@ -77,6 +77,14 @@ test 8). The real core keeps a preview's derivation in memory only, so applying 
 nothing and previewing writes nothing to the vault. `Settings.goalsInOwnWords` holds up to 2000
 characters of the person's own text, stored as given and rendered with `textContent`.
 
+**W10. Engine results carry the engine's additions** (1 Dec 2026, from N11). Each change point
+has `interval` (a 95% interval for its first day, with its level); each lag-scan entry has `nEff`,
+`low` and `high`; counterexamples have `influence` (the leave-one-week-out check, null with fewer
+than three weeks). They are required in `src/contracts/engine.ts` and the shape checker, and the
+mock fills them in its own simpler way (its change-point interval is the split day give or take
+four days; its lag intervals take every pair as independent), so screens can be built against
+the mock today.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
@@ -322,6 +330,19 @@ time: starting one stops the last, and calls still waiting on a stopped core rej
 synthetic export imports through the worker, its day table equals the in-process core's, a
 fresh worker reopens the vault from the page's side, and the page's timer never waited more
 than about 6 ms during the import. The contract suite also passes over a `MessageChannel`.
+
+**S24. The statistics engine runs inside the core and its results are citable.** (1 Dec 2026.)
+`src/workers/core/engine.ts` runs `runEngine` on the same day frame the evidence system reads
+(the derived day table plus your log's columns), with the last complete day (the day before the
+export), the baseline length from Settings, the display zone and the snapshot's workouts. Each
+result's id is `r:engine:<method>:<hash>` of the method, its parameters, the snapshot, the
+baseline length and the log's version; `evidence.receipt` and `evidence.reproduce` route those ids
+to the engine, and reproducing derives the snapshot afresh from the vault. Results are kept in
+memory (the latest 500), so a receipt from an earlier session does not resolve yet; they will be
+kept with the Transparency Ledger when the Fable lane lands. The engine runs in the core's worker:
+its slowest run on ten years of days takes about half a second and holds the worker for that
+time, which a worker of its own would avoid later. The contract suite's engine test now runs on
+the real core, with the synthetic person's log entered through `logs.add` as the app would.
 
 ## Derive
 

@@ -87,8 +87,12 @@ export interface LagScanParams extends WindowParams {
 export interface LagScanResult {
   x: string;
   y: string;
-  /** rho is Spearman's correlation of x on day d with y on day d + lag; q is Benjamini–Hochberg. */
-  lags: { lag: number; rho: number; p: number; q: number; n: number }[];
+  /**
+   * rho is Spearman's correlation of x on day d with y on day d + lag; q is Benjamini–Hochberg.
+   * nEff is the number of independent pairs the p-value and the interval allow for, after
+   * day-to-day autocorrelation; low and high are a 95% interval for rho.
+   */
+  lags: { lag: number; rho: number; p: number; q: number; n: number; nEff: number; low: number; high: number }[];
   best: { lag: number; rho: number; q: number } | null;
   maturity: Extract<Maturity, "association">;
 }
@@ -134,8 +138,10 @@ export interface ChangepointsParams extends WindowParams {
 export interface ChangepointsResult {
   metric: string;
   unit: CanonicalUnit;
-  method: string; // "binary segmentation on robust daily values"
-  changepoints: { date: IsoDate; probability: number; before: number; after: number; delta: number }[];
+  /** The detector in plain words, e.g. "Bayesian change points on standardised daily values". */
+  method: string;
+  /** Each change: its most likely first day, the probability that a change starts near it, and a 95% interval for that first day. */
+  changepoints: { date: IsoDate; probability: number; before: number; after: number; delta: number; interval: { from: IsoDate; to: IsoDate; level: number } }[];
   segments: { from: IsoDate; to: IsoDate; median: number; days: number }[];
 }
 
@@ -182,6 +188,12 @@ export interface CounterexamplesResult {
   /** How many qualifying days went the other way, out of all qualifying days. */
   against: number;
   of: number;
+  /**
+   * Leave-one-week-out check: the week (its Monday) whose removal moves the claim's difference
+   * most, the difference with and without it, and `driven` when leaving it out flips the sign or
+   * more than halves the difference. Null with fewer than 3 weeks.
+   */
+  influence: { week: IsoDate; estimateAll: number; estimateWithout: number; driven: boolean } | null;
 }
 
 // ───────────────────────────────────────────────────────────── search and cohorts (A9, A94)
