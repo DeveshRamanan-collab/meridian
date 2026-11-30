@@ -69,7 +69,7 @@ export interface DerivedMetric {
    * Set on a metric read from the derived cache whose samples, resolution and 5-minute and
    * hour levels are not loaded yet (src/derive/cache.ts `loadMetricDetail`).
    */
-  partial?: { dir: string; index: number; n: number } & MetricSpan;
+  partial?: { dir: string; index: number; n: number; sourceDays: SourceDays } & MetricSpan;
 }
 
 /** When a metric's samples begin and end, and which sources recorded it (indices). */
@@ -77,6 +77,45 @@ export interface MetricSpan {
   first: number | null;
   last: number | null;
   src: number[];
+}
+
+/**
+ * How many of a metric's records each source contributed on each local day, as parallel arrays
+ * sorted by day then source: the counts behind a receipt's source list (NOTES V3). Records that
+ * lost source resolution are not counted; sleep and end-anchored measures count on the day they
+ * end, others on the day of their midpoint.
+ */
+export interface SourceDays {
+  day: Int32Array;
+  src: Uint16Array;
+  n: Uint32Array;
+}
+
+const sourceDaysMemo = new WeakMap<DerivedMetric, SourceDays>();
+
+/** A metric's per-day source counts, from its samples, or from the cache when they are not loaded. */
+export function metricSourceDays(d: Derived, m: DerivedMetric): SourceDays {
+  if (m.partial) return m.partial.sourceDays;
+  const hit = sourceDaysMemo.get(m);
+  if (hit) return hit;
+  const s = m.samples;
+  const atEnd = m.def.anchor === "end" || m.def.id === "sleep";
+  const counts = new Map<number, number>(); // day * 65536 + src
+  for (let i = 0; i < s.n; i++) {
+    if (m.kept && !m.kept[i]) continue;
+    const day = d.clock.day(atEnd ? s.t1[i]! : (s.t0[i]! + s.t1[i]!) / 2);
+    const key = day * 65536 + s.src[i]!;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const keys = [...counts.keys()].sort((a, b) => a - b);
+  const out: SourceDays = { day: new Int32Array(keys.length), src: new Uint16Array(keys.length), n: new Uint32Array(keys.length) };
+  keys.forEach((k, i) => {
+    out.day[i] = Math.floor(k / 65536);
+    out.src[i] = k - out.day[i]! * 65536;
+    out.n[i] = counts.get(k)!;
+  });
+  sourceDaysMemo.set(m, out);
+  return out;
 }
 
 /** The span of a metric, from its samples, or from the cache's summary when they are not loaded. */

@@ -24,14 +24,14 @@ import { writeAtomic } from "../store/fs";
 import { hashString32 } from "../util/hash";
 import { DayClock, type ZoneSegment } from "./clock";
 import type { MinuteSeries } from "./cumulative";
-import { DERIVE_VERSION, metricSpan, type Derived, type DerivedMetric, type DeriveSettings, type MetricSpan } from "./derive";
+import { DERIVE_VERSION, metricSourceDays, metricSpan, type Derived, type DerivedMetric, type DeriveSettings, type MetricSpan } from "./derive";
 import type { Level } from "./pyramid";
 import type { Samples, SkipCounts } from "./samples";
 import type { Session } from "./sleep";
 import { SourceRegistry, type SourceEntry } from "./sources";
 import type { Workout } from "./workouts";
 
-export const CACHE_FORMAT = 2;
+export const CACHE_FORMAT = 3;
 const MAGIC = [0x4d, 0x44, 0x56, 0x31]; // "MDV1"
 
 // ───────────────────────────────────────────────────────────── bundles
@@ -251,6 +251,12 @@ export async function writeDerivedCache(fs: VaultFs, d: Derived): Promise<{ file
   const arrays: Record<string, Typed> = {};
   const columns = Object.keys(d.days.columns);
   for (const id of columns) arrays[`day.${id}`] = d.days.columns[id]!;
+  metrics.forEach((m, k) => {
+    const sd = metricSourceDays(d, m);
+    arrays[`m${k}.sd.day`] = sd.day;
+    arrays[`m${k}.sd.src`] = sd.src;
+    arrays[`m${k}.sd.n`] = sd.n;
+  });
   const core: CoreMeta = {
     format: CACHE_FORMAT,
     version: d.version,
@@ -311,7 +317,13 @@ export async function readDerivedCache(fs: VaultFs, snapshot: SnapshotId, settin
       minutes: null,
       levels: [emptyLevel(300), emptyLevel(3600), getLevel(arrays, `m${k}.L2`, cm.levels[0]!), getLevel(arrays, `m${k}.L3`, cm.levels[1]!)],
       skipped: cm.skipped,
-      partial: { dir, index: k, n: cm.n, ...cm.span },
+      partial: {
+        dir,
+        index: k,
+        n: cm.n,
+        ...cm.span,
+        sourceDays: { day: arrays.get(`m${k}.sd.day`) as Int32Array, src: arrays.get(`m${k}.sd.src`) as Uint16Array, n: arrays.get(`m${k}.sd.n`) as Uint32Array },
+      },
     });
   });
   return {
