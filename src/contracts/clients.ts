@@ -34,6 +34,7 @@ import type {
   Settings,
   SleepSession,
   SnapshotId,
+  SourceId,
   SourceInfo,
   TimeRange,
   VaultInfo,
@@ -112,8 +113,11 @@ export interface QueryClient {
   workouts(q: { range: TimeRange; snapshot?: SnapshotId }): Promise<WorkoutSummary[]>;
   workout(id: string, snapshot?: SnapshotId): Promise<WorkoutDetail>;
   coverage(q: { metric: MetricId; from: IsoDate; to: IsoDate; bySource?: boolean; snapshot?: SnapshotId }): Promise<CoverageMap>;
-  /** Duplicate-resolution inspector (A83): which sources were present and which won, per bin. */
-  resolution(q: { metric: MetricId; date: IsoDate; snapshot?: SnapshotId }): Promise<{
+  /**
+   * Duplicate-resolution inspector (A83): which sources were present and which won, per bin.
+   * `priority` replays the day with those sources first, without saving anything.
+   */
+  resolution(q: { metric: MetricId; date: IsoDate; priority?: SourceId[]; snapshot?: SnapshotId }): Promise<{
     bins: { start: number; present: string[]; winner: string | null; value: number }[];
     totalsBySource: Record<string, number>;
     resolvedTotal: number;
