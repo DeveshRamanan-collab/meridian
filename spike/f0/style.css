@@ -168,6 +168,17 @@ input[type="file"] {
   color: var(--muted);
 }
 
+input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 10px;
+  font: 600 13px/1 var(--sans);
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
 input:focus-visible,
 button:focus-visible,
 summary:focus-visible,
@@ -218,6 +229,11 @@ button:disabled {
   color: var(--muted);
 }
 
+.status.note {
+  margin-top: 0;
+  color: var(--accent);
+}
+
 /* The test list */
 
 .tests {
@@ -260,8 +276,16 @@ button:disabled {
 .head h3 {
   font-size: 15px;
   line-height: 22px;
-  flex: 1 1 16rem;
+  flex: 1 1 12rem;
   min-width: 0;
+}
+
+.meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .pill {

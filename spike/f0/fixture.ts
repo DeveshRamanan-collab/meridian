@@ -72,7 +72,7 @@ export function buildFixture(records = 400): Fixture {
     "]>",
     '<HealthData locale="en_AU">',
     ' <ExportDate value="2026-11-30 09:00:00 +1100"/>',
-    ' <Me HKCharacteristicTypeIdentifierDateOfBirth="1900-01-01" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexNotSet"/>',
+    ' <Me HKCharacteristicTypeIdentifierDateOfBirth="1990-01-01" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexNotSet"/>',
   ];
   for (let i = 0; i < records; i++) {
     const type = FIXTURE_TYPES[i % FIXTURE_TYPES.length];
@@ -129,6 +129,7 @@ export function buildFixture(records = 400): Fixture {
       ...FIXTURE_SOURCES.map((name) => escape(name)),
       ...FIXTURE_TYPES,
       ...values.slice(0, 50),
+      "HKCategoryValueSleepAnalysisAsleepCore",
       "Fixture Person",
       "ecg_2025-05-23",
     ],

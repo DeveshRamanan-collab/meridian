@@ -11,7 +11,9 @@
 import "./style.css";
 import { drawIcon } from "./icon";
 import {
+  absolutePath,
   addSecret,
+  count,
   errorInfo,
   join,
   now,
@@ -122,7 +124,7 @@ function makeRow(test: TestDef): Row {
     el(
       "div",
       { class: "body" },
-      el("div", { class: "head" }, el("h3", { text: test.title }), pill, time),
+      el("div", { class: "head" }, el("h3", { text: test.title }), el("span", { class: "meta" }, pill, time)),
       el("p", { class: "purpose", text: test.purpose }),
       result,
       extra,
@@ -136,7 +138,7 @@ function makeRow(test: TestDef): Row {
 function show(row: Row, status: Status, result?: Partial<TestResult>): void {
   row.item.dataset.status = status;
   row.pill.textContent = STATUS_WORDS[status];
-  row.time.textContent = result?.ms !== undefined && status !== "running" ? seconds(result.ms) : "";
+  row.time.textContent = result?.ms !== undefined && status !== "running" && status !== "external" ? seconds(result.ms) : "";
   if (result?.summary !== undefined) row.result.textContent = result.summary;
   row.error.hidden = !result?.error;
   row.error.textContent = result?.error ? `${result.error.code}${result.error.message ? `: ${result.error.message}` : ""}` : "";
@@ -198,6 +200,12 @@ async function boot(): Promise<void> {
   const copyButton = el("button", { type: "button", id: "copy-report", text: "Copy report" });
   const saveButton = el("button", { type: "button", id: "save-report", text: "Save report file", hidden: true });
   const status = el("p", { class: "status", id: "run-status", "aria-live": "polite", text: "Ready. Nothing runs until you press Run all tests." });
+  // Copy and save outcomes go on their own line, so the run's summary stays in view.
+  const note = el("p", { class: "status note", id: "action-note", "aria-live": "polite", hidden: true });
+  const say = (text: string): void => {
+    note.textContent = text;
+    note.hidden = false;
+  };
   const reportWhere = el("p", { class: "where" });
   const reportText = el("pre", { class: "report-text", id: "report-text" });
   const copyFallback = el("textarea", { id: "copy-fallback", readonly: true, hidden: true, rows: "8", "aria-label": "Report text to copy" });
@@ -237,6 +245,7 @@ async function boot(): Promise<void> {
         fileField,
         el("div", { class: "actions" }, runButton, dictationButton, copyButton, saveButton),
         status,
+        note,
       ),
       el("ol", { class: "tests", "aria-label": "Tests" }, ...rows.map((row) => row.item)),
       el(
@@ -254,6 +263,7 @@ async function boot(): Promise<void> {
 
   // On load: only reads that need no prompt, and the launch line when full access is already granted.
   let launchLogged = false;
+  let secretsCollected = false;
   const logThisLaunch = async (when: "load" | "run"): Promise<void> => {
     if (launchLogged) return;
     const storageMarkers = await readStorageMarkers().catch(() => undefined);
@@ -265,10 +275,9 @@ async function boot(): Promise<void> {
     await collectSecrets();
     await logThisLaunch("load");
     const counts = await readLaunches(desktop).catch(() => null);
-    if (counts) rowOf("14").result.textContent = `${counts.launches} launches logged so far, ${counts.offline} offline. ${OFFLINE_STEPS}`;
+    if (counts) rowOf("14").result.textContent = `${count(counts.launches, "launch", "launches")} logged so far, ${counts.offline} offline. ${OFFLINE_STEPS}`;
   }
 
-  let secretsCollected = false;
   async function collectSecrets(): Promise<void> {
     if (secretsCollected) return;
     try {
@@ -285,14 +294,14 @@ async function boot(): Promise<void> {
     const text = writer.text();
     try {
       await navigator.clipboard.writeText(text);
-      status.textContent = "Report copied.";
+      say("Report copied.");
       copyFallback.hidden = true;
     } catch {
       copyFallback.value = text;
       copyFallback.hidden = false;
       copyFallback.focus();
       copyFallback.select();
-      status.textContent = "The clipboard is refused here. The report is selected below: press Command-C.";
+      say("The clipboard is refused here. The report is selected below: press Command-C.");
     }
   }
 
@@ -300,9 +309,9 @@ async function boot(): Promise<void> {
     if (!downloads) return;
     try {
       await downloads.save({ filename: REPORT_FILENAME, data: writer.text() });
-      status.textContent = "Report saved.";
+      say("Report saved.");
     } catch (error) {
-      status.textContent = `The report was not saved (${errorInfo(error).code}). Use Copy report.`;
+      say(`The report was not saved (${errorInfo(error).code}). Use Copy report.`);
     }
   }
 
@@ -342,6 +351,7 @@ async function boot(): Promise<void> {
           build: BUILD,
           pickedFile: fileField.files?.[0] ?? null,
           zipPath,
+          zipArg: () => absolutePath(desktop, zipPath),
           signal: controller.signal,
           shared,
           stage: row.stage,
@@ -399,7 +409,8 @@ async function boot(): Promise<void> {
       refreshReport();
       const took = seconds(now() - startedAt);
       const where = writer.written ? `Report written to ${REPORT_PATH.replace("~/", "")}.` : "The report could not be written to a file: use Copy report or Save report file.";
-      status.textContent = `Finished in ${took}: ${tally.passed} passed, ${tally.failed} failed, ${tally.skipped} skipped. ${where}`;
+      const external = tally.external ? `, ${tally.external} answered from the export` : "";
+      status.textContent = `Finished in ${took}: ${tally.passed} passed, ${tally.failed} failed, ${tally.skipped} skipped${external}. ${where}`;
       saveButton.hidden = writer.written || !downloads;
       running = false;
       runButton.disabled = false;

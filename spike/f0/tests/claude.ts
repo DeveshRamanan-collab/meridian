@@ -5,7 +5,7 @@
  * opens the platform's consent dialog. No personal data is in any prompt.
  */
 
-import { errorInfo, now, round, scrub, seconds, type ErrorInfo, type TestDef } from "../lab";
+import { count, errorInfo, now, round, scrub, seconds, type ErrorInfo, type TestDef } from "../lab";
 
 const FABLE = "claude-fable-5-2";
 /** Each call gets this long before the page stops it (the platform ends over-long calls itself too). */
@@ -114,7 +114,10 @@ export const claude: TestDef = {
 
     ctx.progress("Counting tool rounds");
     let toolCalls = 0;
-    const roundStarts: number[] = [];
+    let rounds = 0;
+    // Calls of one round run in the same task; the next round needs a reply from Claude first.
+    let roundOpen = false;
+    const callTimes: number[] = [];
     const t0 = now();
     const tools: Claude.sample.SampleTool[] = [
       {
@@ -122,7 +125,12 @@ export const claude: TestDef = {
         description: "Returns the next instruction of a test procedure. Its result says whether to call it again.",
         execute: () => {
           toolCalls += 1;
-          roundStarts.push(round(now() - t0, 0));
+          callTimes.push(round(now() - t0, 0));
+          if (!roundOpen) {
+            rounds += 1;
+            roundOpen = true;
+            setTimeout(() => (roundOpen = false), 0);
+          }
           return toolCalls < 12
             ? `Step ${toolCalls} of 12 done. Call next_step again now.`
             : "Step 12 of 12 done. The procedure is finished: reply with the word finished.";
@@ -135,9 +143,7 @@ export const claude: TestDef = {
         "When it says the procedure is finished, reply with the single word: finished",
       { modelTier: "quick", tools },
     );
-    // Calls in one round start together; a gap of more than 50 ms marks a new round.
-    const rounds = roundStarts.filter((t, i) => i === 0 || t - roundStarts[i - 1] > 50).length;
-    calls.toolRounds = { ...describe(loop), toolCalls, toolRounds: rounds, finishedAllTwelve: toolCalls >= 12 };
+    calls.toolRounds = { ...describe(loop), toolCalls, toolRounds: rounds, callTimesMs: callTimes, finishedAllTwelve: toolCalls >= 12 };
 
     ctx.progress("Sending a 150 KB prompt");
     const filler = fillerPrompt();
@@ -170,7 +176,7 @@ export const claude: TestDef = {
     return {
       status: failures === 0 ? "passed" : "failed",
       summary:
-        `${nameText[0].toUpperCase()}${nameText.slice(1)}. Tool loop: ${toolCalls} calls in ${rounds} rounds before the answer. ` +
+        `${nameText[0].toUpperCase()}${nameText.slice(1)}. Tool loop: ${count(toolCalls, "call", "calls")} in ${count(rounds, "round", "rounds")} before the answer. ` +
         `150 KB prompt: ${calls.largePrompt.correct ? "correct" : "not correct"}${big.ok ? ` in ${seconds(big.totalMs)}` : ` (${big.error?.code})`}. ` +
         `JSON: ${calls.json.ok ? (calls.json.shapeMatches ? "parsed" : "parsed, wrong shape") : `failed (${(calls.json.error as ErrorInfo).code})`}.`,
       data: { calls },

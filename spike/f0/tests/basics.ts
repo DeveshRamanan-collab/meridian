@@ -290,7 +290,7 @@ export const supportingFile: TestDef = {
     return {
       status: ok ? "passed" : "failed",
       summary: ok
-        ? `Fetched ${PROBE_BYTES} bytes in ${seconds(ms)} (${mibPerSecond(bytes.length, ms)} MiB/s); checksum matches.`
+        ? `Fetched ${PROBE_BYTES.toLocaleString("en-US")} bytes in ${seconds(ms)} (${mibPerSecond(bytes.length, ms)} MiB/s); checksum matches.`
         : `HTTP ${response.status}, ${bytes.length} bytes; checksum ${got === expected ? "matches" : "does not match"}.`,
       data: { httpStatus: response.status, bytes: bytes.length, expectedBytes: PROBE_BYTES, ms, checksumMatches: got === expected, sha256: got },
     };

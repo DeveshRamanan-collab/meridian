@@ -187,16 +187,21 @@ export class Processes {
       // The child closed its input first. `stdin.write` reports that to the page.
     });
 
+    // Back-pressure: when the page reads slower than the child writes, both pipes pause
+    // until the response drains (one listener at a time, however many writes hit the limit).
+    let draining = false;
     const pipe = (stream: NodeJS.ReadableStream | null, type: number): void => {
       if (!stream) return;
       const settings = this.host.desktopOptions.childProcess ?? {};
       const decoder = new StringDecoder("utf8");
       const send = (text: string): void => {
         if (text === "" || response.writableEnded) return;
-        if (!response.write(frame(type, Buffer.from(text, "utf8")))) {
+        if (!response.write(frame(type, Buffer.from(text, "utf8"))) && !draining) {
+          draining = true;
           child.stdout?.pause();
           child.stderr?.pause();
           response.once("drain", () => {
+            draining = false;
             child.stdout?.resume();
             child.stderr?.resume();
           });

@@ -18,6 +18,7 @@ import type { ScanBenchResult } from "../scan-bench";
 import {
   codeOf,
   commandSummary,
+  count,
   errorInfo,
   join,
   measureText,
@@ -71,9 +72,10 @@ export const spawnThroughput: TestDef = {
       return { status: "skipped", summary: "No export zip at the path in the field.", data: { zipFound: false } };
     }
 
-    const names = await runCommand(desktop, "unzip", ["-Z1", ctx.zipPath], { timeoutMs: 30_000, keepChars: 4 * MiB });
-    const totals = await runCommand(desktop, "unzip", ["-Zt", ctx.zipPath], { timeoutMs: 30_000 });
-    const listing = await runCommand(desktop, "unzip", ["-l", ctx.zipPath], { timeoutMs: 30_000, keepChars: 4 * MiB });
+    const zip = await ctx.zipArg();
+    const names = await runCommand(desktop, "unzip", ["-Z1", zip], { timeoutMs: 30_000, keepChars: 4 * MiB });
+    const totals = await runCommand(desktop, "unzip", ["-Zt", zip], { timeoutMs: 30_000 });
+    const listing = await runCommand(desktop, "unzip", ["-l", zip], { timeoutMs: 30_000, keepChars: 4 * MiB });
     const listed = parseUnzipList(listing.stdout);
     const totalsMatch = /(\d+) files?, (\d+) bytes uncompressed, (\d+) bytes compressed/.exec(totals.stdout);
     const entry = pickExportXml(listed);
@@ -100,7 +102,7 @@ export const spawnThroughput: TestDef = {
     let largestChunk = 0;
     let firstChunkMs: number | null = null;
     const t0 = now();
-    const streamed = await runCommand(desktop, "unzip", ["-p", ctx.zipPath, entry.name], {
+    const streamed = await runCommand(desktop, "unzip", ["-p", zip, entry.name], {
       timeoutMs: 280_000,
       signal: ctx.signal,
       onStdout(chunk) {
@@ -133,8 +135,8 @@ export const spawnThroughput: TestDef = {
     return {
       status: streamed.code === 0 ? "passed" : "failed",
       summary:
-        `${mib(utf8)} of XML in ${seconds(streamed.ms)} (${stream.mbPerSecond} MiB/s) as ${chunks} text chunks; ` +
-        `${exact ? "re-encodes to exactly the declared size, no U+FFFD" : `${replacements} U+FFFD, re-encoded ${utf8} bytes against ${entry.size} declared`}. ` +
+        `${mib(utf8)} of XML in ${seconds(streamed.ms)} (${stream.mbPerSecond} MiB/s) as ${count(chunks, "text chunk", "text chunks")}; ` +
+        `${exact ? "re-encodes to exactly the declared size, no U+FFFD" : `${replacements.toLocaleString("en-US")} U+FFFD, re-encoded ${utf8.toLocaleString("en-US")} bytes against ${entry.size.toLocaleString("en-US")} declared`}. ` +
         `Binary through cat: ${binary.summary}`,
       data: { zipInfo, stream, binary: binary.data },
     };
@@ -182,7 +184,7 @@ async function binaryThroughStdout(ctx: LabContext): Promise<{ summary: string; 
   return {
     summary: utf8Matches || latin1Matches
       ? `the bytes survived (${latin1Matches ? "as one character per byte" : "as UTF-8"}).`
-      : `the bytes did not survive (${replacements} U+FFFD in ${chars} characters for ${64 * MiB} bytes).`,
+      : `the bytes did not survive (${replacements.toLocaleString("en-US")} U+FFFD in ${chars.toLocaleString("en-US")} characters for ${(64 * MiB).toLocaleString("en-US")} bytes).`,
     data: {
       cat: commandSummary(cat),
       shasum: commandSummary(sum),
@@ -221,7 +223,9 @@ async function readZip(ctx: LabContext): Promise<{ bytes: Uint8Array; how: Recor
     ctx.progress(`Over the read cap: splitting into ${mib(partBytes)} pieces`);
     await removeParts();
     const t1 = now();
-    const cut = await runCommand(desktop, "split", ["-b", String(partBytes), ctx.zipPath, join(tmp, prefix)], { timeoutMs: 120_000 });
+    const cut = await runCommand(desktop, "split", ["-b", String(partBytes), await ctx.zipArg(), join(tmp, prefix)], {
+      timeoutMs: 120_000,
+    });
     if (cut.code !== 0) throw new Error(`SPLIT: split ${outcome(cut)}`);
     const splitMs = round(now() - t1, 1);
     const names = (await desktop.fs.readdir(tmp)).map((e) => e.name).filter((n) => n.startsWith(prefix)).sort();

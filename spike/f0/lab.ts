@@ -40,8 +40,13 @@ export interface LabContext {
   build: string;
   /** The same zip, if the person chose it with the optional file input (test 2 times File.slice on it). */
   pickedFile: File | null;
-  /** The path in the field, as typed. Only ever passed to calls as an argument. */
+  /** The path in the field, as typed (`desktop.fs` reads `~/` itself). Only ever an argument. */
   zipPath: string;
+  /**
+   * The same path made absolute, for a command's argument list: a child process gets no
+   * shell, so nothing expands `~` for it.
+   */
+  zipArg(): Promise<string>;
   /** The run's own folder under `os.tmpdir()`, made on first use. */
   tmp(): Promise<string>;
   /** Aborts when this test times out. */
@@ -352,4 +357,17 @@ export function outcome(result: CommandResult): string {
 /** Joins a folder and a name. Paths from the runtime use "/" on macOS. */
 export function join(folder: string, name: string): string {
   return folder.endsWith("/") ? folder + name : `${folder}/${name}`;
+}
+
+/** A path as `desktop.fs` reads it (`~/` and relative paths start at home), made absolute. */
+export async function absolutePath(desktop: ClaudeDesktop, typed: string): Promise<string> {
+  if (typed.startsWith("/")) return typed;
+  const home = await desktop.os.homedir();
+  if (typed === "~") return home;
+  return join(home, typed.startsWith("~/") ? typed.slice(2) : typed);
+}
+
+/** "1 entry", "3 entries". */
+export function count(n: number, one: string, many: string): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 }

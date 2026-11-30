@@ -6,7 +6,7 @@
  * Only counts are kept from dictation, never the words.
  */
 
-import { errorInfo, now, round, seconds, sleep, type ErrorInfo, type TestDef, type TestResult } from "../lab";
+import { count, errorInfo, now, round, seconds, sleep, type ErrorInfo, type TestDef, type TestResult } from "../lab";
 
 export const speech: TestDef = {
   id: "9",
@@ -85,7 +85,8 @@ export function probeDictation(dictation: typeof Claude.dictation, listenMs = 50
       status: startError ? "failed" : "passed",
       summary: startError
         ? `dictation.start() failed (${startError.code}).`
-        : `Listened ${seconds(listenMs)}: ${partials} partial updates, ${finals} final phrases (${finalChars} characters).`,
+        : `Listened ${seconds(listenMs)}: ${count(partials, "partial update", "partial updates")}, ` +
+          `${count(finals, "final phrase", "final phrases")} (${count(finalChars, "character", "characters")}).`,
       data,
       ms: round(now() - t0, 0),
     };

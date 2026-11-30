@@ -6,6 +6,7 @@
 
 import { blobSource, memorySource, readZipDirectory } from "@/ingest/zip";
 import {
+  count,
   codeOf,
   errorInfo,
   join,
@@ -233,7 +234,7 @@ export const iCloudDrive: TestDef = {
     return {
       status: readBack && failed.length === 0 ? "passed" : "failed",
       summary: readBack
-        ? `Listed ${entries?.length ?? "no"} entries; wrote, read back and removed a probe file (write ${seconds((steps.write as { ms: number }).ms)}).`
+        ? `Listed ${entries ? count(entries.length, "entry", "entries") : "no entries"}; wrote, read back and removed a probe file (write ${seconds((steps.write as { ms: number }).ms)}).`
         : `Failed at ${failed.map(([name, step]) => `${name} (${(step as { error?: { code: string } }).error?.code ?? "?"})`).join(", ")}.`,
       data: { exists: true, entries: entries?.length ?? null, folderExisted, readBack, steps },
     };
