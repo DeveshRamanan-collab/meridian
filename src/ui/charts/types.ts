@@ -28,6 +28,10 @@ export type Layer =
   | { kind: "bars"; series: SeriesSlice; value?: "sum" | "mean" | "last"; color: ColorKey; label?: string; countNoun?: string }
   /** "Your normal", filled at 8%. Arrays hold one value per bin of width `step` starting at `t0`. */
   | { kind: "band"; lo: number | Float64Array; hi: number | Float64Array; t0?: number; step?: number; color: ColorKey; label?: string }
+  /** One reference value across the lane, such as the usual value a comparison was made against: a dashed rule, named in the legend so it never covers data. */
+  | { kind: "rule"; value: number; color: ColorKey; label?: string }
+  /** The period a chart is about, such as the week under discussion: a faint backdrop, named in the legend. Not a selection and not a plan. */
+  | { kind: "span"; range: TimeRange; label?: string }
   /** Anomalies: small rings, never dots. */
   | { kind: "rings"; points: { t: number; v: number; label?: string }[]; color: ColorKey }
   /** A forecast: a translucent fan at 12 to 35%, never a solid line. */
@@ -61,7 +65,7 @@ export interface PaintEnv {
   ground: string;
 }
 
-export type SwatchShape = "line" | "bar" | "band" | "ring" | "fan" | "plan" | "dot" | "none";
+export type SwatchShape = "line" | "bar" | "band" | "rule" | "span" | "ring" | "fan" | "plan" | "dot" | "none";
 
 export interface ReadoutRow {
   color: ColorKey;

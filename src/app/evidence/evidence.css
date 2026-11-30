@@ -145,3 +145,12 @@
   gap: var(--s-3);
   margin-top: var(--s-2);
 }
+
+/* Day-by-day chart between the value and the receipt. */
+.evidence-chart {
+  min-width: 0;
+}
+
+.evidence-chart:empty {
+  display: none;
+}

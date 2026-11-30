@@ -122,7 +122,11 @@ const sparks: { label: string; value: string; color: ColorKey; values: Float64Ar
 
 const weekSeries = d.lastDays(d.hrv, 7);
 const weekLink = createChartLink({ range: { start: weekSeries.t0, end: weekSeries.t0 + 7 * 86400 }, zone: d.ZONE });
-const weekLayers: Layer[] = [{ kind: "line", series: weekSeries, color: "recover", label: "HRV" }];
+const weekLayers: Layer[] = [
+  { kind: "span", range: { start: weekSeries.t0 + 4 * 86400, end: weekSeries.t0 + 7 * 86400 }, label: "these days" },
+  { kind: "rule", value: 49, color: "recover", label: "your usual" },
+  { kind: "line", series: weekSeries, color: "recover", label: "HRV" },
+];
 
 const drawerSeries = d.lastDays(d.heartDaily, 21);
 const drawerLink = createChartLink({ range: { start: drawerSeries.t0, end: drawerSeries.t0 + 21 * 86400 }, zone: d.ZONE });
@@ -244,7 +248,7 @@ mountDemo("Chart kit", () => (
       </div>
     </DemoSection>
 
-    <DemoSection title="At card sizes" note="A 380 px Week card, a 420 px evidence-drawer chart with its baseline band, and one night on its own axis.">
+    <DemoSection title="At card sizes" note="A 380 px Week card with a dashed rule for the usual value and a backdrop for the days in question, a 420 px evidence-drawer chart with its baseline band, and one night on its own axis.">
       <div class="surface-flat cd-panel cd-card380">
         <div class="cd-card-head">
           <div>
@@ -253,7 +257,7 @@ mountDemo("Chart kit", () => (
           </div>
           <Sparkline values={d.sparkValues("s2", 46, 6, [9, 10])} color="recover" width={120} height={36} ariaLabel="HRV, last four weeks" />
         </div>
-        <TimeChart link={weekLink} layers={weekLayers} height={124} gutter={34} legend={false} title="HRV this week" ariaLabel="Heart rate variability this week" />
+        <TimeChart link={weekLink} layers={weekLayers} height={124} gutter={34} title="HRV this week" note={false} ariaLabel="Heart rate variability this week, against your usual value" />
       </div>
       <div class="surface-flat cd-panel cd-card420">
         <TimeChart link={drawerLink} layers={drawerLayers} height={170} gutter={36} title="Heart rate" ariaLabel="Heart rate over the last three weeks against your normal" />
