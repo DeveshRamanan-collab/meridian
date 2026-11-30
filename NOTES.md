@@ -454,6 +454,20 @@ is now written in the core file (`CACHE_FORMAT` 2, so older caches are rebuilt),
 snapshot lists every metric exactly as a fresh derive does. Found by the baseline band's contract
 test, which reads `first` after earlier tests have reopened the vault.
 
+**S26. An import is derived, and its newest week's facts worked out, before it is published.**
+(1 Dec 2026, PLAN 16.5 step 8.) The progress rail reads digest, unzip, scan, attachments, diff,
+stage, derive, facts, publish, done; the core used to publish first and derive after, so derive
+and facts never appeared and a snapshot that could not be derived still became HEAD. Now
+`Vault.place` moves the new packs into place and makes the manifest readable in this session
+only (not listed, not HEAD); the importer's `prepare` step then runs in the core: derive (which
+writes the derived cache), the receipt's thin days (D15), and the newest week's facts. Only then
+does `publish` write the manifest and move HEAD. A failure or a cancel there calls
+`Vault.unplace`, which moves the packs back to staging to be discarded with it, so HEAD and the
+packs folder are as they were. A reviewed import (`decide`) takes the same step before it
+publishes; if it fails, the import stays staged for review. The receipt's `versions.derive` now
+names the derive version instead of "none". On the real export the whole import, with both
+steps, took 10 s in the cloud container.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
@@ -589,6 +603,23 @@ restart every receipt read from the cache had an empty source list. `metricSourc
 and end-anchored measures on the day they end) and the cache's core file stores them
 (`CACHE_FORMAT` 3). A year of synthetic data adds 15,272 rows, about 150 KB, to a 2.8 MB core
 file. Receipts from a cached snapshot now equal those from a fresh derive.
+
+**D15. A receipt's thin days are days with four or more hours less heart rate than usual.**
+(1 Dec 2026, PLAN 16.6.) `src/derive/thin.ts`: "usual" is the median of the day table's
+`cov.heart` (share of hours with heart rate) over the 28 days before with any heart rate; a day
+needs 7 such days and a usual of at least 16 hours (a watch worn day and night most days) to be
+judged, and is thin at 4 or more hours below its usual. Only the import's affected days within 90
+days before the export are judged, and not the export's own day, which is still in progress. This
+names a night on the charger, a day the watch stayed home and records that have not synced yet,
+without flagging every day of someone who wears no watch or wears it only by day. Checked on the
+synthetic exports: the fortnight's charging night is the only day named; in the two-exports
+pair the first receipt names the charging night and a late-sync day, and the second no longer
+names that day but names its own unsynced one. Checked locally against the real export (only
+counts printed, nothing kept): the days named did not change anywhere between a 12 and an 18
+hour floor, and most were short by about a night, the shape of a watch on its charger. The
+16-hour floor drops the low-density synthetic preset (about 12 hours of sparse readings), whose
+short days are an artefact of its density, not of wear. The headline adds "the watch recorded much less than usual
+on N days". Thin nights inside the briefing are separate (the evidence's sleep coverage).
 
 ## Evidence
 

@@ -150,6 +150,35 @@ describe("a weekly import", () => {
     expect((await vault.manifest(published.snapshot!)).recordCount).toBe(without.length);
   });
 
+  it("keeps an import staged for review when the step before publishing fails, and publishes it on the next try", async () => {
+    const { fs, vault, r0 } = await seeded();
+    const without = history.filter((x) => !(x.type === STEPS && x.start < utc("2025-12-02T00:00:00Z")));
+    const staged = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: without })), "2026-02-08T10:00:00Z");
+    const g = staged.changes.find((x) => x.ambiguous)!;
+    const packs = await fs.list("objects/packs");
+    const failing = decideStaged(vault, staged.importId, [{ groupId: g.id, decision: "accept" }], {
+      prepare: async () => {
+        throw new Error("the day table could not be built");
+      },
+    });
+    await expect(failing).rejects.toThrow("the day table could not be built");
+    expect(await vault.head()).toBe(r0.snapshot);
+    expect(await fs.list("objects/packs")).toEqual(packs);
+    expect(await vault.stagedImports()).toEqual([staged.importId]);
+    const thin: string[] = [];
+    const published = await decideStaged(vault, staged.importId, [{ groupId: g.id, decision: "accept" }], {
+      prepare: async ({ snapshot, receipt }) => {
+        await vault.manifest(snapshot);
+        receipt.thinCoverageDays = ["2026-02-03"];
+        thin.push(snapshot);
+      },
+    });
+    expect(published.outcome).toBe("published");
+    expect(thin).toEqual([published.snapshot]);
+    expect(published.thinCoverageDays).toEqual(["2026-02-03"]);
+    expect(await vault.head()).toBe(published.snapshot);
+  });
+
   it("can discard a staged import", async () => {
     const { fs, vault, r0 } = await seeded();
     const staged = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: history.slice(10) })), "2026-02-08T10:00:00Z");
@@ -253,6 +282,80 @@ describe("refusals and failures", () => {
     const reopened = await Vault.open(mem);
     expect(await reopened.head()).toBe(r0.snapshot);
     expect((await reopened.headManifest())!.recordCount).toBe(history.length);
+  });
+});
+
+describe("the steps before publishing", () => {
+  it("runs derive and facts between staging and publishing, with the snapshot readable but not listed", async () => {
+    const fs = new MemoryFs();
+    const vault = await Vault.open(fs);
+    const phases: string[] = [];
+    let seen: { listed: number; head: string | null; records: number } | null = null;
+    const r = await run(vault, zipOf(first), "2026-02-01T10:00:00Z", {
+      onProgress: (p) => {
+        if (phases[phases.length - 1] !== p.phase) phases.push(p.phase);
+      },
+      prepare: async ({ snapshot, receipt, step }) => {
+        step("derive", "Rebuilding");
+        const m = await vault.manifest(snapshot);
+        const ref = Object.values(m.buckets)[0]!;
+        await vault.readRecordBucket(ref);
+        seen = { listed: (await vault.snapshots()).length, head: await vault.head(), records: m.recordCount };
+        step("facts");
+        receipt.thinCoverageDays = ["2026-01-31"];
+      },
+    });
+    expect(r.outcome).toBe("published");
+    expect(phases).toEqual(["digest", "unzip", "scan", "attachments", "diff", "stage", "derive", "facts", "publish", "done"]);
+    expect(seen).toEqual({ listed: 0, head: null, records: history.length });
+    expect(r.thinCoverageDays).toEqual(["2026-01-31"]);
+    expect((await vault.receipts())[0]!.thinCoverageDays).toEqual(["2026-01-31"]);
+    expect(await vault.head()).toBe(r.snapshot);
+  });
+
+  it("fails without moving HEAD or leaving packs behind when a step before publishing fails", async () => {
+    const fs = new MemoryFs();
+    const vault = await Vault.open(fs);
+    const r0 = await run(vault, zipOf(first), "2026-02-01T10:00:00Z");
+    const packs = await fs.list("objects/packs");
+    let placed = "";
+    const r = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: [...history, ...newWeek] })), "2026-02-08T10:00:00Z", {
+      prepare: async ({ snapshot, step }) => {
+        step("derive");
+        placed = snapshot;
+        await vault.manifest(snapshot);
+        throw new Error("the day table could not be built");
+      },
+    });
+    expect(r.outcome).toBe("failed");
+    expect(r.headline).toContain("the day table could not be built");
+    expect(await vault.head()).toBe(r0.snapshot);
+    expect(await fs.list("objects/packs")).toEqual(packs);
+    expect(await fs.list("staging")).toEqual([]);
+    expect((await vault.snapshots()).map((m) => m.id)).toEqual([r0.snapshot]);
+    await expect(vault.manifest(placed)).rejects.toThrow();
+    // the same export imports cleanly afterwards
+    const again = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: [...history, ...newWeek] })), "2026-02-08T10:05:00Z");
+    expect(again.outcome).toBe("published");
+    expect((await vault.headManifest())!.recordCount).toBe(history.length + newWeek.length);
+  });
+
+  it("cancels during the steps before publishing and keeps the previous snapshot", async () => {
+    const fs = new MemoryFs();
+    const vault = await Vault.open(fs);
+    const r0 = await run(vault, zipOf(first), "2026-02-01T10:00:00Z");
+    const signal = { aborted: false };
+    const r = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: [...history, ...newWeek] })), "2026-02-08T10:00:00Z", {
+      signal,
+      prepare: async ({ step, check }) => {
+        step("derive");
+        signal.aborted = true;
+        check();
+      },
+    });
+    expect(r.outcome).toBe("cancelled");
+    expect(await vault.head()).toBe(r0.snapshot);
+    expect(await fs.list("staging")).toEqual([]);
   });
 });
 
