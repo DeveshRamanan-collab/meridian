@@ -3,13 +3,12 @@
  * strength and climbing entries. Base entries are derived from the day plans (cheap, no records
  * generated); adds and edits live in memory as append-only versions (PLAN.md 17.5).
  */
-import type { LogEntry, LogKind, SorenessPin, TimeRange } from "../types";
+import type { LogEntry, LogKind, TimeRange } from "../types";
 import { isoDate, localDayOf, parseIsoDate } from "../../util/tz";
 import { coreError } from "./util";
+import { validateLogEntry } from "../../store/logs";
 import type { World } from "./world";
 
-const KINDS: LogKind[] = ["rating", "symptom", "tag", "note", "meal", "strength", "climb", "study", "life_event", "soreness"];
-const LANES: LogEntry["lane"][] = ["app", "shortcut", "inbox", "csv"];
 
 export class LogStore {
   /** Increments on every add or edit, so caches built from logs can tell they are stale. */
@@ -130,7 +129,7 @@ export class LogStore {
   }
 
   add(e: Omit<LogEntry, "id" | "version" | "recordedAt"> & { recordedAt?: number }): LogEntry {
-    validate(e);
+    validateLogEntry(e);
     const id = `log:new:${++this.seq}`;
     const entry: LogEntry = {
       id,
@@ -154,7 +153,7 @@ export class LogStore {
     const cur = this.current(id);
     if (!cur) throw coreError("not_found", `No log entry ${id}.`);
     const next: LogEntry = { ...structuredClone(cur), ...structuredClone(patch), id, version: cur.version + 1 };
-    validate(next);
+    validateLogEntry(next);
     const vs = this.versions.get(id) ?? [cur];
     vs.push(next);
     this.versions.set(id, vs);
@@ -171,22 +170,3 @@ export class LogStore {
   }
 }
 
-function validate(e: Partial<LogEntry>): void {
-  if (!e.kind || !KINDS.includes(e.kind)) throw coreError("invalid_query", `Unknown log kind: ${String(e.kind)}`);
-  if (typeof e.key !== "string" || !e.key) throw coreError("invalid_query", "A log entry needs a key.");
-  if (!e.lane || !LANES.includes(e.lane)) throw coreError("invalid_query", `Unknown log lane: ${String(e.lane)}`);
-  const r = e.refersTo;
-  if (!r || !Number.isFinite(r.start) || !Number.isFinite(r.end) || r.end < r.start) throw coreError("invalid_query", "refersTo must be a range with end >= start.");
-  const v = e.value;
-  if (v !== null && v !== undefined && typeof v !== "number" && typeof v !== "string") throw coreError("invalid_query", "value must be a number, a string or null.");
-  if (e.kind === "rating" && typeof v === "number" && (v < 0 || v > 10)) throw coreError("invalid_query", "Ratings run from 0 to 10.");
-  if (e.kind === "soreness") {
-    const p = e.pin;
-    if (!p || typeof p.region !== "string" || !p.region) throw coreError("invalid_query", "A soreness entry needs a pin with a body region.");
-    if (!(typeof p.intensity === "number" && p.intensity >= 0 && p.intensity <= 10)) throw coreError("invalid_query", "Soreness intensity runs from 0 to 10.");
-    if (!PIN_TYPES.includes(p.type)) throw coreError("invalid_query", `Unknown soreness type: ${String(p.type)}`);
-    if (p.point !== undefined && !(Array.isArray(p.point) && p.point.length === 3 && p.point.every(Number.isFinite))) throw coreError("invalid_query", "A pin point is three finite numbers.");
-  } else if (e.pin !== undefined) throw coreError("invalid_query", "Only soreness entries carry a pin.");
-}
-
-const PIN_TYPES: SorenessPin["type"][] = ["ache", "tight", "sharp", "stiff", "tender", "other"];
