@@ -262,8 +262,11 @@ function startProcess(kind: "child" | "pty", command: unknown, args: unknown, op
   };
 
   void (async () => {
+    let release = (): void => {};
     try {
-      const response = await bulkStream("proc/spawn", { seq, id, kind, command, args, options });
+      const stream = await bulkStream("proc/spawn", { seq, id, kind, command, args, options });
+      release = stream.release;
+      const response = stream.response;
       if (!response.ok || !response.body) throw new Error(`EIO: the mock's process channel answered ${response.status}`);
       const frames = new FrameReader(onFrame);
       const reader = response.body.getReader();
@@ -278,6 +281,8 @@ function startProcess(kind: "child" | "pty", command: unknown, args: unknown, op
       ended = true;
       resolvePid(null);
       emit("error", error instanceof Error ? error : new Error(String(error)));
+    } finally {
+      release();
     }
   })();
 

@@ -176,6 +176,12 @@ export interface DictationStep {
 /** Everything the page half needs to know at start-up. Plain JSON. */
 export interface ShimConfig {
   bulkBase: string;
+  /**
+   * Where process streams go: the same data channel on extra ports. Chromium opens at most
+   * six HTTP/1.1 connections to one host and port, so long-running processes on the page's
+   * own port would starve file reads and each other.
+   */
+  streamBases: string[];
   /** Which capability names resolve a namespace. Everything else resolves `null`. */
   served: Record<string, boolean>;
   useDelayMs: number;

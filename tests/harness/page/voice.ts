@@ -229,12 +229,17 @@ export function buildDictation(): typeof Claude.dictation {
   const current = (): DictationState => state;
   const fail = (code: Claude.dictation.ErrorCode, message: string): unknown => toRejection(coded(code, message));
 
+  // A settled piece starts with a space when it needs one to join the last piece, even one
+  // from an earlier start(), as the contract says; the script and the test give bare text.
+  let lastFinal = "";
   const deliver = (step: DictationStep): void => {
     if (state !== "listening" && state !== "finishing") return;
     if (step.partial !== undefined) partialSubs.emit({ text: step.partial });
     if (step.final !== undefined) {
+      const joined = lastFinal !== "" && !/\s$/.test(lastFinal) && !/^\s/.test(step.final) ? ` ${step.final}` : step.final;
+      if (joined !== "") lastFinal = joined;
       partialSubs.emit({ text: "" });
-      finalSubs.emit({ text: step.final });
+      finalSubs.emit({ text: joined });
     }
   };
 

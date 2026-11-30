@@ -5,7 +5,9 @@
  *   - a published path of a supporting file, so the page's relative `fetch()` works;
  *   - `BULK_PREFIX/<token>/...`: the mock's own data channel for file contents, process
  *     output and saved downloads (see `protocol.ts`).
- * It listens on 127.0.0.1 only, on a port the system picks.
+ * It listens on 127.0.0.1 only, on a port the system picks, plus `STREAM_LANES` more ports
+ * that carry only process streams (Chromium allows six connections per host and port, and
+ * a running process holds one for its whole life).
  */
 
 import { promises as fsp } from "node:fs";
@@ -52,9 +54,15 @@ export interface ArtifactServerOptions {
   capabilities: Capabilities;
 }
 
+/** Extra ports for process streams: 8 x 6 connections covers the 32 shared slots. */
+const STREAM_LANES = 8;
+
 export class ArtifactServer {
   private readonly server: Server;
+  private readonly lanes: Server[] = [];
   origin = "";
+  /** Origins of the extra ports that carry process streams. */
+  streamOrigins: string[] = [];
 
   constructor(private readonly options: ArtifactServerOptions) {
     this.server = createServer((request, response) => {
@@ -63,16 +71,51 @@ export class ArtifactServer {
         response.end(String((error as Error)?.stack ?? error));
       });
     });
+    for (let i = 0; i < STREAM_LANES; i++) {
+      this.lanes.push(
+        createServer((request, response) => {
+          this.streamLane(request, response).catch((error) => {
+            if (!response.headersSent) response.writeHead(500, { "content-type": "text/plain" });
+            response.end(String((error as Error)?.stack ?? error));
+          });
+        }),
+      );
+    }
   }
 
   async listen(): Promise<void> {
-    await new Promise<void>((resolve) => this.server.listen(0, "127.0.0.1", resolve));
-    this.origin = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+    const listen = (server: Server): Promise<string> =>
+      new Promise((resolve) =>
+        server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)),
+      );
+    this.origin = await listen(this.server);
+    this.streamOrigins = await Promise.all(this.lanes.map(listen));
   }
 
   async close(): Promise<void> {
-    this.server.closeAllConnections();
-    await new Promise<void>((resolve) => this.server.close(() => resolve()));
+    for (const server of [this.server, ...this.lanes]) {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+
+  /** A stream port: cross-origin to the page, so it answers with CORS headers. */
+  private async streamLane(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    response.setHeader("access-control-allow-origin", this.origin);
+    response.setHeader("cross-origin-resource-policy", "cross-origin");
+    if (request.method === "OPTIONS") {
+      response.writeHead(204, { "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type" });
+      response.end();
+      return;
+    }
+    const url = new URL(request.url ?? "/", this.origin);
+    if (request.method !== "POST" || url.pathname !== `${BULK_PREFIX}/${this.options.token}/proc/spawn`) {
+      response.writeHead(404, { "content-type": "text/plain" });
+      response.end("This port carries process streams only");
+      return;
+    }
+    const spawn = JSON.parse((await readBody(request)).toString("utf8")) as SpawnRequest;
+    await this.options.processes.stream(spawn, response);
   }
 
   private async route(request: IncomingMessage, response: ServerResponse): Promise<void> {

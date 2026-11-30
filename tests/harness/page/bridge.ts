@@ -169,9 +169,30 @@ export async function bulkPost<T>(what: string, seq: number, args: unknown[], bo
   return ((await response.json()) as { value: T }).value;
 }
 
-/** POST that answers with a framed stream (a process's life); the caller reads the body. */
-export function bulkStream(what: string, body: unknown): Promise<Response> {
-  return fetch(`${config.bulkBase}/${what}`, { method: "POST", body: JSON.stringify(wireValue(body)), cache: "no-store" });
+const openStreams = new Map<string, number>();
+
+/**
+ * POST that answers with a framed stream (a process's life); the caller reads the body and
+ * calls `release` when the stream has ended. Each stream goes to the least busy of the
+ * stream ports, so many processes can run at once.
+ */
+export async function bulkStream(what: string, body: unknown): Promise<{ response: Response; release: () => void }> {
+  const bases = config.streamBases.length > 0 ? config.streamBases : [config.bulkBase];
+  const base = bases.reduce((best, next) => ((openStreams.get(next) ?? 0) < (openStreams.get(best) ?? 0) ? next : best));
+  openStreams.set(base, (openStreams.get(base) ?? 0) + 1);
+  let released = false;
+  const release = (): void => {
+    if (released) return;
+    released = true;
+    openStreams.set(base, (openStreams.get(base) ?? 1) - 1);
+  };
+  try {
+    const response = await fetch(`${base}/${what}`, { method: "POST", body: JSON.stringify(wireValue(body)), cache: "no-store" });
+    return { response, release };
+  } catch (error) {
+    release();
+    throw error;
+  }
 }
 
 // ----- did this call come from the person? -----

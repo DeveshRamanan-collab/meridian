@@ -78,6 +78,14 @@ function loadPlaywright(): { chromium: { launch(options: Record<string, unknown>
   return createRequire(import.meta.url)("playwright");
 }
 
+/**
+ * Launches headless Chromium the way `openArtifact` does (with WebGL through SwiftShader),
+ * for a test file that opens many artifacts and passes it as `browser`.
+ */
+export function launchBrowser(launchArgs: string[] = []): Promise<Browser> {
+  return loadPlaywright().chromium.launch({ headless: true, args: [...DEFAULT_LAUNCH_ARGS, ...launchArgs] });
+}
+
 /** Which capability names resolve a namespace in this view. */
 function servedCapabilities(options: OpenArtifactOptions): Record<string, boolean> {
   const declared: Record<string, unknown> = options.capabilities ?? {
@@ -172,6 +180,7 @@ export async function openArtifact(options: OpenArtifactOptions): Promise<Artifa
 
   const config: ShimConfig = {
     bulkBase: `${origin}${BULK_PREFIX}/${token}`,
+    streamBases: server.streamOrigins.map((lane) => `${lane}${BULK_PREFIX}/${token}`),
     served,
     useDelayMs: options.useDelayMs ?? 5,
     gestureRule: options.gestureRule ?? "strict",
@@ -203,9 +212,7 @@ export async function openArtifact(options: OpenArtifactOptions): Promise<Artifa
 
   // ----- the browser -----
   const ownBrowser = !options.browser;
-  const browser =
-    options.browser ??
-    (await loadPlaywright().chromium.launch({ headless: true, args: [...DEFAULT_LAUNCH_ARGS, ...(options.launchArgs ?? [])] }));
+  const browser = options.browser ?? (await launchBrowser(options.launchArgs));
   const context = await browser.newContext({
     viewport,
     deviceScaleFactor: options.deviceScaleFactor ?? 1,
@@ -213,8 +220,9 @@ export async function openArtifact(options: OpenArtifactOptions): Promise<Artifa
     serviceWorkers: "block",
   });
   if (network === "blocked") {
+    const own = new Set([origin, ...server.streamOrigins]);
     await context.route(
-      (url: URL) => url.origin !== origin,
+      (url: URL) => !own.has(url.origin),
       (route: { abort(code: string): Promise<void> }) => route.abort("namenotresolved"),
     );
   }
