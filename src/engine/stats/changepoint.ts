@@ -30,12 +30,6 @@ export interface ChangePosterior {
   logEvidence: number;
 }
 
-function logAddExp(a: number, b: number): number {
-  if (a === -Infinity) return b;
-  if (b === -Infinity) return a;
-  return a > b ? a + Math.log1p(Math.exp(b - a)) : b + Math.log1p(Math.exp(a - b));
-}
-
 /**
  * Posterior start probabilities for standardised values y (finite, noise σ = 1, centred near 0).
  */
@@ -54,38 +48,56 @@ export function changePosterior(y: ArrayLike<number>, model: ChangeModel = DEFAU
     S[i + 1] = S[i] + y[i];
     SS[i + 1] = SS[i] + y[i] * y[i];
   }
+  // Per-length part of a segment's log marginal likelihood, so each term needs no log.
   const HALF_LOG_2PI = 0.5 * Math.log(2 * Math.PI);
+  const pen = new Float64Array(n + 1);
+  const inv = new Float64Array(n + 1);
+  for (let m = 1; m <= n; m++) {
+    pen[m] = -m * HALF_LOG_2PI - 0.5 * Math.log1p(m / k0);
+    inv[m] = 1 / (m + k0);
+  }
   // log marginal likelihood of values s..e (0-based, inclusive) as one segment
   const seg = (s: number, e: number): number => {
     const m = e - s + 1;
     const sum = S[e + 1] - S[s];
-    const ss = SS[e + 1] - SS[s];
-    return -m * HALF_LOG_2PI - 0.5 * Math.log1p(m / k0) - 0.5 * (ss - (sum * sum) / (m + k0));
+    return pen[m] - 0.5 * (SS[e + 1] - SS[s] - sum * sum * inv[m]);
   };
   // length prior: P(len = ℓ) = h (1−h)^(ℓ−L); P(len ≥ ℓ) = (1−h)^(ℓ−L), for ℓ ≥ L
   const logG = (len: number): number => logH + (len - L) * log1mH;
   const logSurv = (len: number): number => (len - L) * log1mH;
+  // Each log-sum is taken as max + log Σ exp(term − max): one exp per term.
+  const terms = new Float64Array(n + 1);
 
   // F[t] = log P(y_0..y_{t−1}, a segment ends after value t−1); F[0] = 0.
   const F = new Float64Array(n + 1).fill(-Infinity);
   F[0] = 0;
   for (let t = L; t <= n; t++) {
-    let acc = -Infinity;
-    for (let s = 0; s <= t - L; s++) {
-      if (F[s] === -Infinity) continue;
-      acc = logAddExp(acc, F[s] + seg(s, t - 1) + logG(t - s));
+    let max = -Infinity;
+    const hi = t - L;
+    for (let s = 0; s <= hi; s++) {
+      const v = F[s] === -Infinity ? -Infinity : F[s] + seg(s, t - 1) + logG(t - s);
+      terms[s] = v;
+      if (v > max) max = v;
     }
-    F[t] = acc;
+    if (max === -Infinity) continue;
+    let sum = 0;
+    for (let s = 0; s <= hi; s++) sum += Math.exp(terms[s] - max);
+    F[t] = max + Math.log(sum);
   }
   // B[s] = log P(y_s..y_{n−1} | a segment starts at value s); the last segment is censored.
   const B = new Float64Array(n + 1).fill(-Infinity);
   for (let s = n - L; s >= 0; s--) {
-    let acc = seg(s, n - 1) + logSurv(n - s);
-    for (let e = s + L - 1; e <= n - 1 - L; e++) {
-      if (B[e + 1] === -Infinity) continue;
-      acc = logAddExp(acc, seg(s, e) + logG(e - s + 1) + B[e + 1]);
+    let max = seg(s, n - 1) + logSurv(n - s);
+    const first = max;
+    let k = 0;
+    for (let e = s + L - 1; e <= n - 1 - L; e++, k++) {
+      const v = B[e + 1] === -Infinity ? -Infinity : seg(s, e) + logG(e - s + 1) + B[e + 1];
+      terms[k] = v;
+      if (v > max) max = v;
     }
-    B[s] = acc;
+    let sum = Math.exp(first - max);
+    for (let j = 0; j < k; j++) sum += Math.exp(terms[j] - max);
+    B[s] = max + Math.log(sum);
   }
   const Z = B[0];
   for (let t = 1; t < n; t++) {
