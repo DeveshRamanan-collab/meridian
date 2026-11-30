@@ -9,7 +9,7 @@
  */
 import type { ComponentChildren } from "preact";
 import { signal } from "@preact/signals";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Settings, SourceInfo, VaultInfo } from "@/contracts";
 import { formatBytes, formatInstant, formatInt } from "@/ui/format";
 import { Button, Chip, Icon, IconButton, Segmented, Skeleton, Switch } from "@/ui/kit";
@@ -18,11 +18,15 @@ import { displayZone, setDisplayZone, viewSnapshot } from "../../selection";
 import { announce, appearance, motionChoice, type Appearance, type MotionChoice } from "../../ui";
 import { leaveDemo, onDemo } from "../../vaults";
 import { openEvidenceSection } from "../evidence/state";
+import { ChangePreview } from "./ChangePreview";
 import { openOnboarding } from "./onboarding-state";
 import { GOALS, PREFS_SECTIONS, goalWords, motionToSetting, moveInOrder, orderSources, placeWords, protectionWords, recomputes, toggleGoal, zoneChoices, zoneGroups, zoneWords, type PrefsSection } from "./prefs-rules";
+import { GOALS_TEXT_MAX, cleanGoalsText, goalsTextRoom, isPreviewed } from "./preview-rules";
+import { askChange, keepAsIs, pendingChange, refreshPreview } from "./preview-state";
 import "./prefs.css";
 
-export type Save = (patch: Partial<Settings>, what: string) => Promise<boolean>;
+/** Saves a change. `quiet` leaves out the spoken "… saved", for text that is saved as it is typed. */
+export type Save = (patch: Partial<Settings>, what: string, o?: { quiet?: boolean }) => Promise<boolean>;
 
 /**
  * A change that has been asked for but not yet read back from the core. It applies only on
@@ -39,7 +43,7 @@ export function useSettings(): { settings: Settings | undefined; save: Save; pro
   const saved = res.data;
   const waiting = unsaved.value;
   const settings = saved && waiting && waiting.base === saved ? { ...saved, ...waiting.patch } : saved;
-  const save: Save = async (patch, what) => {
+  const save: Save = async (patch, what, o) => {
     const cur = core.peek();
     if (!cur || !saved) return false;
     const before = unsaved.peek();
@@ -49,7 +53,9 @@ export function useSettings(): { settings: Settings | undefined; save: Save; pro
       const next = await cur.vault.updateSettings(patch);
       if (patch.displayZone) setDisplayZone(next.displayZone);
       invalidateResources(recomputes(patch) ? undefined : "settings");
-      announce(`${what} saved`);
+      if (!o?.quiet) announce(`${what} saved`);
+      // A preview still on screen compared against the settings that have just been replaced.
+      if (recomputes(patch)) refreshPreview(cur, save);
       return true;
     } catch (e) {
       unsaved.value = null;
@@ -98,6 +104,28 @@ function clockIn(zone: string, now: number): string {
   }
 }
 
+/**
+ * Choosing another value for a setting that moves sleep between days. The saved value again
+ * drops a waiting change; anything else asks the core for a preview first (`preview-state`).
+ */
+function choose(patch: Partial<Settings>, what: string, settings: Settings, save: Save): void {
+  const key = Object.keys(patch)[0] as keyof Settings;
+  const c = core.peek();
+  if (!c || !isPreviewed(patch)) return void save(patch, what);
+  if (patch[key] === settings[key]) {
+    const waiting = pendingChange.peek();
+    if (waiting && key in waiting.patch) keepAsIs();
+    return;
+  }
+  void askChange(c, { patch, what }, save);
+}
+
+/** The value a control shows: the one waiting to be applied, or else the saved one. */
+function shown<K extends keyof Settings>(key: K, settings: Settings): Settings[K] {
+  const waiting = pendingChange.value;
+  return waiting && key in waiting.patch ? (waiting.patch[key] as Settings[K]) : settings[key];
+}
+
 export function ZoneControl(props: { settings: Settings; save: Save }) {
   const zones = useMemo(() => {
     const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] };
@@ -118,7 +146,7 @@ export function ZoneControl(props: { settings: Settings; save: Save }) {
     <Row title="Time zone" note={`Days, nights and weeks are cut in this zone: ${zoneWords(props.settings.displayZone)}.${clockIn(props.settings.displayZone, now)}`}>
       <label class="pf-select">
         <span class="visually-hidden">Time zone</span>
-        <select value={props.settings.displayZone} onChange={(e) => void props.save({ displayZone: (e.target as HTMLSelectElement).value }, "Time zone")}>
+        <select value={shown("displayZone", props.settings)} onChange={(e) => choose({ displayZone: (e.target as HTMLSelectElement).value }, "Time zone", props.settings, props.save)}>
           {zones.map((g) => (
             <optgroup key={g.region} label={g.region}>
               {g.zones.map((z) => (
@@ -139,6 +167,7 @@ export function TimeControls(props: { settings: Settings; save: Save }) {
   return (
     <>
       <ZoneControl settings={s} save={save} />
+      <ChangePreview setting="displayZone" settings={s} save={save} />
       <Row title="Week starts on" note="Weekly totals and the weekly briefing follow this.">
         <Segmented<"1" | "7">
           label="Week starts on"
@@ -155,14 +184,15 @@ export function TimeControls(props: { settings: Settings; save: Save }) {
         <Segmented<Settings["sleepDateRule"]>
           label="A night belongs to"
           size="sm"
-          value={s.sleepDateRule}
-          onChange={(v) => void save({ sleepDateRule: v }, "Sleep date rule")}
+          value={shown("sleepDateRule", s)}
+          onChange={(v) => choose({ sleepDateRule: v }, "Sleep date rule", s, save)}
           options={[
             { value: "wake_date", label: "The day you woke", tip: "Monday night's sleep is Tuesday's" },
             { value: "start_date", label: "The day it began", tip: "Monday night's sleep is Monday's" },
           ]}
         />
       </Row>
+      <ChangePreview setting="sleepDateRule" settings={s} save={save} />
     </>
   );
 }
@@ -207,10 +237,68 @@ export function GoalCards(props: { settings: Settings; save: Save }) {
   );
 }
 
+/** How long after the last keystroke the text is saved. */
+const GOALS_TEXT_PAUSE_MS = 900;
+
+/**
+ * Goals in the person's own words (PLAN.md 8, first run step 4). The text is saved a moment
+ * after typing stops, when the box is left and when the screen is; what is typed stays in the
+ * box whatever the save does. It is shown back as plain text only.
+ */
+export function GoalsText(props: { settings: Settings; save: Save }) {
+  const saved = props.settings.goalsInOwnWords ?? "";
+  const [draft, setDraft] = useState(saved);
+  const [status, setStatus] = useState<"" | "saving" | "saved" | "failed">("");
+  // The vault the words were typed for: they are never saved into another one.
+  const latest = useRef({ draft, saved, save: props.save, core: core.peek() });
+  latest.current = { draft, saved, save: props.save, core: latest.current.core };
+  // A text the core refused is not sent again by itself; changing it tries again.
+  const refused = useRef<string | null>(null);
+  const flush = () => {
+    const now = latest.current;
+    const text = cleanGoalsText(now.draft);
+    if (text === now.saved || text === refused.current || core.peek() !== now.core) return;
+    setStatus("saving");
+    void now.save({ goalsInOwnWords: text }, "Your goals", { quiet: true }).then((ok) => {
+      refused.current = ok ? null : text;
+      setStatus(ok ? "saved" : "failed");
+    });
+  };
+  useEffect(() => {
+    if (cleanGoalsText(draft) === saved) return;
+    const t = setTimeout(flush, GOALS_TEXT_PAUSE_MS);
+    return () => clearTimeout(t);
+  }, [draft, saved]);
+  // Leaving the screen with the keyboard does not blur the box first, so the last words are saved here.
+  useEffect(() => flush, []);
+  const room = goalsTextRoom(draft);
+  return (
+    <label class="pf-goals-text">
+      <span class="t-13 w-500">In your own words</span>
+      <span class="t-12 c-3">Optional. What you are hoping to understand or change, as you would say it. Claude is given these words when it writes a briefing or answers a question.</span>
+      <textarea
+        rows={3}
+        maxLength={GOALS_TEXT_MAX}
+        value={draft}
+        placeholder="For example: fewer foggy afternoons, and to know whether late training costs me sleep."
+        onInput={(e) => {
+          setDraft((e.target as HTMLTextAreaElement).value);
+          setStatus("");
+        }}
+        onBlur={flush}
+      />
+      <span class="pf-goals-text-foot t-12 c-3" role="status" aria-live="polite">
+        {[room, status === "saving" ? "Saving." : status === "saved" ? "Saved." : status === "failed" ? "Not saved. Your words are still in the box." : ""].filter(Boolean).join(" ")}
+      </span>
+    </label>
+  );
+}
+
 export function GoalsControl(props: { settings: Settings; save: Save }) {
   return (
     <Row stack title="What you want from it" note="Briefings lean towards what you choose. Nothing is hidden by leaving one off.">
       <GoalCards settings={props.settings} save={props.save} />
+      <GoalsText settings={props.settings} save={props.save} />
     </Row>
   );
 }

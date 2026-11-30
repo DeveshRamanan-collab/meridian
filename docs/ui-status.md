@@ -37,18 +37,25 @@ Last updated: 30 Nov 2026, 17:15 UTC.
   on offer, `window.demo.demoVault()` and `window.demo.ownVault()` switch vaults, and `?fail`
   makes the own vault refuse to open (`--query "empty&fail"`, then
   `--eval "window.demo.ownVault()"`).
-- Seen on the real core and reported to the core thread, not interface bugs: series
-  `coverage` is the fraction of time covered by samples (0.001 for a daily reading), where
-  the mock gives 1 for a recorded day, so Timeline coverage ribbons are nearly blank on the
-  real core; the receipt's "New records" differs from its headline count.
+- The core thread fixed what was seen on the real core (pull request 33): series `coverage`
+  is now 1 when a bin was recorded as fully as that measure usually is, so the Timeline's
+  coverage ribbon is right as drawn; the receipt headline matches its table; no 34-hour day.
 - The Timeline is `--hash timeline`. Its pure rules are in
   `src/app/views/timeline/timeline-rules.ts` (lenses, how a lane is drawn, which level to
   ask for, the window presets); NOTES U29 lists what is not built (baseline band, day replay,
   event alignment, clock versus body time, calendar lens, drag reorder).
-- On main since pull request 28 and not used by the interface yet:
-  `vault.previewSettings(patch)` (what a time setting would move, before saving) and
-  `Settings.goalsInOwnWords` (free text, at most 2,000 characters, render as text).
-- Next in order: Log with soreness pins, then What if?.
+- The settings preview and the goals text box are in `src/app/views/prefs/`
+  (`preview-rules.ts`, `preview-state.ts`, `ChangePreview.tsx`, `GoalsText` in `Prefs.tsx`);
+  NOTES U31. `tests/ui/prefs-preview.test.ts` covers the rules and the flow on the mock core,
+  and `tests/e2e/app-start.e2e.ts` previews and applies a rule on the real core.
+- On main from the core thread and not used by the interface yet (NOTES W11): `core.ai.status()`
+  gives `{ claude, tools, model }`, and Fable's controls on the Week screen and in Ask should be
+  hidden when `claude` is false; `core.ai.ledger()`, `ledgerEntry(id)` and `forget(id)` are the
+  Transparency Ledger, which has no screen yet (`Briefing.ledgerId` names a briefing's row).
+  The core thread is adding `query.baselineBand({ metric, range, step, snapshot? })` for the
+  Timeline's baseline band, at day and week steps only.
+- Next in order: Fable's availability and the Transparency Ledger (small), then Log with
+  soreness pins, then What if?.
 
 ## Progress, weighted
 
@@ -69,6 +76,6 @@ Last updated: 30 Nov 2026, 17:15 UTC.
 | Lab | 5 | 0 | |
 | Canvas | 3 | 0 | |
 | Ask | 3 | 2.5 | Conversation, definitions, charts and go-to on `core.ask`; saved conversations list not built |
-| Settings and onboarding | 3 | 2.5 | Settings screen and six-step first run, checked in both themes; units, the sleep-rule preview, backups and the Pro lane key wait on the core and platform |
+| Settings and onboarding | 3 | 2.8 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; units, backups, the Pro lane key and the Transparency Ledger are not built |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **64.5** | About 64 finished and checked |
+| **Total** | **100** | **64.8** | About 65 finished and checked |

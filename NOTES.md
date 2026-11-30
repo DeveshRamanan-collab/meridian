@@ -1144,3 +1144,46 @@ vault that left.** (1 Dec 2026.)
 - *Checked in a browser.* `tests/e2e/app-start.e2e.ts` builds the page from its real entry
   and drives it: empty real vault and setup, the demo and back, and an import of a small
   synthetic export from the demo into the real core, with no console errors.
+
+**U31. A time setting that moves sleep between days is previewed before it is saved; the
+week start is not.** (1 Dec 2026, PLAN.md 18 "Sleep date rule", A16.)
+- *Which settings.* The sleep-date rule and the time zone. Choosing another value asks the
+  core what it would do to the days in the vault (`vault.previewSettings`, which writes
+  nothing) and the choice waits under its control until "Apply the change" or "Keep it as
+  it is". The week start still saves at once: it leaves every day's value as it is, the
+  core's comparison has nothing to list for it, and asking would only make a large vault
+  wait.
+- *Nothing to preview means no extra step.* When the core finds nothing that would change
+  (a new vault, in the first-run setup), the choice is saved at once and no panel appears.
+  An answer within 180 ms shows nothing in between; a slower one says it is being worked
+  out. On the 220-day synthetic export the real core answers in under a second.
+- *What the panel says.* Counts are the lengths of the core's own lists (nights and naps
+  counted on another day, sleeps read as another kind, days and weekly totals with changed
+  figures). One real night is shown as the example. Two short tables give the latest days
+  and weekly totals now and after the change, for one compared column at a time. The
+  interface works out no difference and no summary figure: every number is one the core
+  returned (`src/app/views/prefs/preview-rules.ts`).
+- *Column names come from the core.* The labels and units of the compared columns are read
+  from `query.days(...).info`. If that fails the tables are left out and the sentences
+  stay; the interface keeps no list of column names of its own.
+- *A preview never outlives what it compared.* A later choice, "Keep it as it is" and a
+  vault switch drop a waiting change and any answer still on its way. Saving another
+  setting that recomputes the days asks for the preview again and keeps it waiting, even if
+  the answer is now that nothing would change. If the core cannot work a preview out, the
+  panel says why in the core's words and still offers "Apply without a preview".
+- *Known limit.* The example's clock times are shown in the display zone that would apply,
+  while the core assigns a night to a day in the zone where it was recorded. When the two
+  differ (travel, or a display zone set away from home) the example can read "1:04 pm to
+  6:53 pm is counted on Wed" although those clock times are on Tuesday. The preview's
+  session rows carry no offset to show the clock where the person slept.
+- *Goals in your own words* (PLAN.md 8, first run step 4, `Settings.goalsInOwnWords`). One
+  text box under the goal cards, in Settings and in the setup. It is saved 0.9 s after typing
+  stops, when the box is left and when the screen is, and never into a vault other than the
+  one it was typed for. The saved text has one kind of line break, no space around it and at
+  most 2,000 characters, the core's limit. A text the core refuses stays in the box and is
+  not sent again until it changes. It is only ever shown in the text box, as text. The core
+  gives these words to Claude with each briefing and Ask call (`workers/core/payload.ts`),
+  which is what the note under the box says.
+- *The Week screen states the briefing rule.* Where a vault has data but no week to brief
+  on, the message now gives the core's rule: one complete week with three weeks of data
+  before it.

@@ -1,8 +1,9 @@
 /**
  * The built page from its real entry point (src/app/main.tsx), in a browser: it starts the
  * real core in a worker with an empty vault and offers the first-run setup; the demo vault
- * opens from the setup and can be left again; and an import asked for while the demo is on
- * screen goes into the person's own vault, through the real core, to a receipt.
+ * opens from the setup and can be left again; an import asked for while the demo is on
+ * screen goes into the person's own vault, through the real core, to a receipt; and Settings
+ * previews a sleep-date rule on that vault before saving it.
  *
  *   npm run e2e -- tests/e2e/app-start
  */
@@ -79,6 +80,35 @@ describe("the page from its real entry point", () => {
     expect(top).not.toContain("Demo data");
     expect(top).not.toContain("No data yet");
     expect(top).toMatch(/Week \d+/);
+  });
+
+  it("previews a sleep-date rule on the real core before saving it, then applies it", async () => {
+    await a.page.keyboard.press("Escape");
+    await a.page.evaluate(() => (location.hash = "prefs"));
+    await a.page.waitForSelector("#pf-time");
+    const chosen = () => a.page.evaluate(() => [...document.querySelectorAll('#pf-time [aria-checked="true"]')].map((b) => b.textContent?.trim()));
+    expect(await chosen()).toContain("The day you woke");
+    await a.page.getByRole("radio", { name: "The day it began" }).click();
+    await a.page.waitForSelector(".pf-preview-headline", { timeout: 60_000 });
+    const panel = await a.page.evaluate(() => (document.querySelector(".pf-preview") as HTMLElement).innerText.replace(/\s+/g, " "));
+    expect(panel).toMatch(/\d+ nights? would be counted on a different day\./);
+    expect(panel).toContain("Nothing has been changed yet.");
+    expect(await a.page.locator(".pf-preview-table tbody tr").count()).toBeGreaterThan(0);
+    // Keeping it leaves the saved rule; choosing again and applying saves it.
+    await a.page.getByRole("button", { name: "Keep it as it is" }).click();
+    await a.page.waitForSelector(".pf-preview", { state: "detached" });
+    expect(await chosen()).toContain("The day you woke");
+    await a.page.getByRole("radio", { name: "The day it began" }).click();
+    await a.page.waitForSelector(".pf-preview-headline", { timeout: 60_000 });
+    await a.page.getByRole("button", { name: "Apply the change" }).click();
+    await a.page.waitForSelector(".pf-preview", { state: "detached" });
+    expect(await chosen()).toContain("The day it began");
+    // The core has it too: going back to the old rule is now the change that gets previewed.
+    await a.page.getByRole("radio", { name: "The day you woke" }).click();
+    await a.page.waitForSelector(".pf-preview-headline", { timeout: 60_000 });
+    expect(await a.page.evaluate(() => (document.querySelector(".pf-preview h3") as HTMLElement).innerText)).toBe("If a night belonged to the day you woke");
+    await a.page.getByRole("button", { name: "Keep it as it is" }).click();
+    expect(await chosen()).toContain("The day it began");
   });
 
   it("logs no errors along the way", () => {
