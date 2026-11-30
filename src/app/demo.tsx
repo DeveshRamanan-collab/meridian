@@ -27,6 +27,7 @@ Object.assign(window, {
     },
     shortcuts: () => (shortcutsOpen.value = true),
     ask: () => (askOpen.value = true),
+    evidence: () => document.querySelector<HTMLElement>(".claim-open")?.click(),
     narrow: () => {
       propose({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Sleep onset");
       refine({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Thursday night");
