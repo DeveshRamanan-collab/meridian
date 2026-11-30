@@ -2,9 +2,10 @@
 //
 //   node spike/f0/build.mjs        (npm run f0)
 //
-// Writes spike/f0/dist/meridian-lab.html, a page fragment for the Artifact tool, and
-// spike/f0/dist/f0-probe.bin, the supporting file test 6 fetches. Publish both, with the
-// capabilities {desktop: {}, sample: {}, tts: {}, dictation: {}, downloads: true}.
+// Writes spike/f0/dist/meridian-lab.html, a page fragment for the Artifact tool, and the two
+// supporting files test 6 fetches, f0-probe.wasm and f0-probe-base64.txt (see probe.mjs).
+// Publish all three, with the capabilities
+// {desktop: {}, sample: {}, tts: {}, dictation: {}, downloads: true}.
 //
 // The page follows the same fragment shape as scripts/build.mjs (title, style, mount point,
 // manifest tag, one module script) but is not minified, so it can be read line by line
@@ -17,7 +18,7 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeProbe, PROBE_FILE } from "./probe.mjs";
+import { makeProbe, PROBE_BASE64, PROBE_WASM, toBase64, wrapWasm } from "./probe.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
@@ -103,9 +104,11 @@ export async function buildLab() {
   await mkdir(outDir, { recursive: true });
   const pagePath = path.join(outDir, PAGE_FILE);
   await writeFile(pagePath, html);
-  const probePath = path.join(outDir, PROBE_FILE);
-  await writeFile(probePath, makeProbe());
-  return { page: pagePath, probe: probePath, bytes: Buffer.byteLength(html), build, ms: Math.round(performance.now() - t0) };
+  const probe = makeProbe();
+  const probes = { [PROBE_WASM]: path.join(outDir, PROBE_WASM), [PROBE_BASE64]: path.join(outDir, PROBE_BASE64) };
+  await writeFile(probes[PROBE_WASM], wrapWasm(probe));
+  await writeFile(probes[PROBE_BASE64], toBase64(probe));
+  return { page: pagePath, probes, bytes: Buffer.byteLength(html), build, ms: Math.round(performance.now() - t0) };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -113,7 +116,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     (r) => {
       const rel = (p) => path.relative(process.cwd(), p);
       console.log(`built ${rel(r.page)}: ${(r.bytes / 1024).toFixed(1)} KiB in ${r.ms} ms (build ${r.build})`);
-      console.log(`wrote ${rel(r.probe)}`);
+      for (const file of Object.values(r.probes)) console.log(`wrote ${rel(file)}`);
     },
     (e) => {
       console.error(e.errors?.map((x) => x.text).join("\n") ?? e);

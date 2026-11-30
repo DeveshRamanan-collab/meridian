@@ -1105,7 +1105,15 @@ export class DataStore {
       const a = dayStartUtc(z, d0);
       const b = dayStartUtc(z, d1 + 1);
       const wantKcal = !!cols["workout.kcal"];
-      // like the real core, a day without a workout has no workout values (NaN), not zero
+      // like the real core (D10): a recorded day without a workout counts 0; days outside the
+      // recorded range stay NaN
+      for (const id of ["workout.count", "workout.min", "workout.kcal"]) {
+        const col = cols[id];
+        if (!col) continue;
+        for (let k = 0; k < n; k++) {
+          if (dayStartUtc(z, d0 + k) < snap.end && d0 + k > this.world.firstDay && d0 + k <= this.world.lastDay) col[k] = 0;
+        }
+      }
       const add = (col: Float64Array | undefined, k: number, v: number) => {
         if (!col || !Number.isFinite(v)) return;
         col[k] = (Number.isNaN(col[k]!) ? 0 : col[k]!) + v;

@@ -22,24 +22,40 @@ import type { Host } from "./host/host";
 import type { Processes } from "./host/processes";
 import { wrapFragment } from "./skeleton";
 
+// The supporting-file types the artifact host serves, as its publish refusal lists them
+// (30 Nov 2026). Anything else, such as .bin or .glb, is refused at publish, so the mock
+// refuses it too.
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
+  ".wasm": "application/wasm",
   ".json": "application/json",
-  ".csv": "text/csv; charset=utf-8",
+  ".map": "application/json",
+  ".geojson": "application/geo+json",
+  ".webmanifest": "application/manifest+json",
   ".txt": "text/plain; charset=utf-8",
   ".md": "text/markdown; charset=utf-8",
+  ".csv": "text/csv; charset=utf-8",
+  ".xml": "application/xml",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
   ".gif": "image/gif",
-  ".wasm": "application/wasm",
-  ".glb": "model/gltf-binary",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
   ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
   ".pdf": "application/pdf",
 };
 
@@ -65,6 +81,11 @@ export class ArtifactServer {
   streamOrigins: string[] = [];
 
   constructor(private readonly options: ArtifactServerOptions) {
+    for (const published of Object.keys(options.files)) {
+      if (!CONTENT_TYPES[path.extname(published).toLowerCase()]) {
+        throw new Error(`The artifact host does not serve "${published}": its type is not one it publishes`);
+      }
+    }
     this.server = createServer((request, response) => {
       this.route(request, response).catch((error) => {
         if (!response.headersSent) response.writeHead(500, { "content-type": "text/plain" });
@@ -140,7 +161,7 @@ export class ArtifactServer {
     const local = this.options.files[published];
     if (local) {
       const body = await fsp.readFile(local);
-      const type = CONTENT_TYPES[path.extname(published).toLowerCase()] ?? "application/octet-stream";
+      const type = CONTENT_TYPES[path.extname(published).toLowerCase()]!;
       response.writeHead(200, { ...headers, "content-type": type, "content-length": String(body.length) });
       response.end(body);
       return;

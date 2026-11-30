@@ -99,7 +99,7 @@ export function buildBriefing(ev: Evidence, week: IsoWeek, snap: SnapView, basel
       body: body.replace(/\s+/g, " ").replace(/ \./g, ".").trim(),
       ids: [...new Set(ids)],
       maturity,
-      chart: { metric: col, from: isoDate(monday - baselineDays), to: isoDate(monday + 6), overlay: "baseline" },
+      chart: { metric: col, from: isoDate(monday - baselineDays), to: isoDate(monday + 6), overlay: "baseline", step: fact.comparison?.per ?? "day" },
       confidence: n >= 6 && z >= 2 ? "high" : n >= 4 ? "medium" : "low",
     };
     if (contraryExample) item.contraryExample = contraryExample;

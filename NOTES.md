@@ -42,6 +42,12 @@ card, the latest wins); `ask` (a streamed, validated answer with its queries and
 in plain English, A74, and conversations); and soreness pins on log entries (region, optional
 surface point, intensity 0 to 10, type). The planner joins `MeridianCore` when agreed.
 
+**W6. Spans and order in the contract** (1 Dec 2026, from the UI thread's use of the mock). A
+fact's `comparison.per` says whether its value and baseline cover a day or a week, so a weekly
+total's baseline (7 a week) is never drawn against daily bars; a briefing chart's `step` says
+which bins to draw. `ingest.receipts()` and `briefing.weeks()` return newest first. The suite
+checks both.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
@@ -70,6 +76,15 @@ log in `~/Downloads/Meridian/`, and an iCloud probe file it creates only when ab
 child processes as fixed argument arrays, scrubs home folder, user and host names from the
 report, and keeps only counts from dictation. Its six browser checks run against the runtime
 stand-in in `tests/harness` (`npm run e2e`), whose own checks run with `npm run e2e:harness`.
+
+**P5. Binary supporting files travel as WebAssembly or base64 text.** (30 Nov 2026, from a
+refused publish.) The artifact host serves only listed types (pages, CSS, JS, WebAssembly,
+JSON, text, CSV, XML, images, fonts, audio, video, PDF) and refuses `.bin` and `.glb` at
+publish under any content type. Binary data such as the Atlas meshes therefore ships as a
+`.wasm` file whose one custom section holds the bytes unchanged (`spike/f0/probe.mjs`
+`wrapWasm`/`unwrapWasm`; a valid module, fetched with `arrayBuffer()`), with base64 text as
+the fallback. F0 test 6 measures both on the Mac. The runtime stand-in refuses unserved types
+the same way, so a test cannot pass on a file the host would refuse.
 
 ## Apple Health export (calibrated on a real export, HealthKit Export Version 17)
 
@@ -318,6 +333,14 @@ complete set. Files are typed arrays behind a JSON header, read as views without
 `remove` is now allowed under `derived/` as well as `staging/`: both hold only what the app
 rebuilds itself, so "the app deletes nothing of the user's" still holds. Caches other than the
 published and viewed snapshots' are pruned.
+
+**D10. Event counts are 0 on recorded days.** (1 Dec 2026, raised by the UI thread.) D7's "no
+data is NaN" made a day without a workout read as a gap. Counts of events (workouts and their
+minutes and energy, mindful minutes, handwashing, loud-environment and heart notifications) are
+now 0 on any day with heart-rate or activity coverage, and NaN only on days with nothing
+recorded; heart notifications count from heart-rate coverage alone, since they need the watch.
+Stand hours keep their own rule (0 only on days with stand records). `DERIVE_VERSION` is
+`derive-2`, so caches from before miss. The mock follows the same rule.
 
 ## Interface
 

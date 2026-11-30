@@ -408,6 +408,31 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await errorOf(core.evidence.factsByIds([ids[0]!, "f:no.such:2026-W01"]))).code).toBe("not_found");
     });
 
+    it("lists briefing weeks newest first", async () => {
+      const weeks = await core.briefing.weeks();
+      expect(weeks.length).toBeGreaterThan(1);
+      expect([...weeks].sort().reverse()).toEqual(weeks);
+    });
+
+    it("says what span a baseline covers, and charts a weekly total in weekly bins", async () => {
+      const facts = await core.evidence.facts({ week: latestWeek });
+      const compared = facts.filter((f) => f.comparison);
+      expect(compared.length).toBeGreaterThan(0);
+      for (const f of compared) expect(["day", "week"], f.id).toContain(f.comparison!.per);
+      const briefing = await core.briefing.deterministic(latestWeek);
+      const byId = new Map(facts.map((f) => [f.id, f]));
+      let checked = 0;
+      for (const item of briefing.changed) {
+        if (!item.chart) continue;
+        expect(["day", "week"]).toContain(item.chart.step);
+        const primary = item.ids.map((id) => byId.get(id)).find((f) => f?.comparison && f.metric === item.chart!.metric);
+        if (!primary) continue;
+        expect(item.chart.step, item.title).toBe(primary.comparison!.per);
+        checked += 1;
+      }
+      expect(checked).toBeGreaterThan(0);
+    });
+
     it("gives each metric's week against your normal, backed by a fact, with a verdict only where the catalogue judges", async () => {
       const metrics = (await core.query.metrics()).filter((m) => ["hr.resting", "steps", "weight"].includes(m.id));
       const asked = ["hr.resting", "steps", "sleep.asleep", "hrv.night", "no.such.metric"];
