@@ -184,3 +184,44 @@ in a `tz` column, outside identity (E1), in case it later helps detect travel.
 **S15. A vault file-system adapter** (`readFile`, `writeFile`, `rename`, `list`, `exists`,
 `remove` limited to the vault's own staging files) with memory, Node, desktop and OPFS
 implementations keeps the store testable under Node and usable in a browser (PLAN.md 17.7).
+
+## Interface
+
+**U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`
+generates `tokens.css` from it and canvas and WebGL code reads the same values through
+`src/design/tokens.ts`, so a chart and its label cannot disagree. `tokens.css` is committed;
+`tests/ui/palette.test.ts` fails if it is stale. Never edit `tokens.css` by hand.
+
+**U2. Night is the base theme; Daylight follows the viewer.** Night values sit on bare
+`:root`, Daylight under `prefers-color-scheme: light` unless `data-theme="dark"`, and again
+under `data-theme="light"` (the artifact page contract, mirrored for a dark-first design).
+`tokens.ts` resolves the theme the same way and exposes it as a signal. A Meridian setting
+that overrides the theme sets `data-theme` on the root element; nothing else is needed.
+
+**U3. Contrast rules are tests, and two PLAN.md 11.1 values changed to pass them.** Primary
+and secondary text hold 7 to 1 on every surface; tertiary text and every data colour hold
+4.5 to 1 on the page and on panels in both themes, so a family colour can label as well as
+draw. To get there `--text-3` moved from `#6B7390` to `#8089A8` (the plan's value was 4.3 to
+1 on the window and lower on glass), and Daylight uses darker versions of the family
+colours. Added tokens the plan did not list: `--bg-2`, `--bg-3`, `--bg-float`, `--scrim`,
+`--line-strong`, `--fuel` (nutrition), `--worse`, `--neutral`, `--danger`, `--focus`,
+`--select` and a two-colour brand gradient that is never used for data. The colour-vision
+check of PLAN.md 11.1 is still to do.
+
+**U4. HRV metrics use the recovery colour.** The contract puts them in the `heart` family;
+`colorForMetric` returns `recover` for ids starting `hrv`. Families without a colour of
+their own share one: workouts with activity, mobility with body, logs and reproductive with
+mind.
+
+**U5. One frame loop, fixed-step springs.** `src/ui/motion/frame.ts` is the only caller of
+`requestAnimationFrame`; springs integrate at a fixed 1/240 s step, sleep when at rest, and
+`advance(ms)` drives time by hand in tests. With reduced motion on, `spring.set` arrives at
+once and CSS turns transitions into 120 ms cross-fades. `data-motion="reduced"` or `"full"`
+on the root element is Meridian's own override of the system setting.
+
+**U6. Every view has a `demo.tsx` and is checked by screenshot.** `node tests/ui/preview.mjs
+<name>` builds `src/**/<name>/demo.tsx` into one artifact-shaped HTML file in
+`dist/preview/`; `node tests/ui/shoot.mjs <name>` screenshots it in both themes at 1440x900
+and 400x860, reports console errors and sideways scrolling, and can measure frame rate.
+Headless Chromium has WebGL2 through SwiftShader, so 3D views can be checked in the cloud;
+frame rates measured there are a floor, not what a Mac shows.
