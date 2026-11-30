@@ -15,12 +15,18 @@ export const PREFS_SECTIONS: { id: PrefsSection; label: string }[] = [
   { id: "about", label: "About" },
 ];
 
-export const vaultPlace: Record<VaultInfo["location"], { where: string; note: string }> = {
+const PLACES: Record<VaultInfo["location"], { where: string; note: string }> = {
   desktop: { where: "In a folder on this Mac", note: "Health data never leaves this Mac unless you ask Claude about it." },
   opfs: { where: "In this browser's private storage", note: "It stays on this device. Clearing the browser's site data removes it." },
   indexeddb: { where: "In this browser's database", note: "It stays on this device. Clearing the browser's site data removes it." },
-  memory: { where: "In memory only", note: "This is demo data. Nothing is written to disk, and it is gone when the window closes." },
+  memory: { where: "In memory only", note: "Nothing is written to disk, so what you import is gone when the window closes." },
 };
+
+/** Where the vault is, in words. `demo` is true for the invented data of the demo vault. */
+export function placeWords(info: Pick<VaultInfo, "location">, demo: boolean): { where: string; note: string } {
+  if (info.location === "memory" && demo) return { where: "In memory only", note: "This is demo data. Nothing is written to disk, and it is gone when the window closes." };
+  return PLACES[info.location];
+}
 
 export const vaultProtection: Record<VaultInfo["encrypted"], { label: string; note: string; ok: boolean | null }> = {
   filevault: { label: "Protected by FileVault", note: "The disk the vault is on is encrypted by macOS.", ok: true },
@@ -95,11 +101,31 @@ export function zoneWords(zone: string): string {
 }
 
 /**
- * What the protection row says. Demo data in memory is not "unencrypted": nothing is on a
- * disk, so there is nothing to protect yet, and the row says that instead of a warning.
+ * Time zones grouped by region for a menu, cities in alphabetical order inside each region,
+ * so typing the start of a city's name finds it. Zones without a region ("UTC") come last.
  */
-export function protectionWords(info: Pick<VaultInfo, "location" | "encrypted">): { label: string; note: string; ok: boolean | null; chip: string } {
-  if (info.location === "memory") return { label: "Nothing on disk to protect", note: "Demo data is held in memory. Once a vault is kept on this device, this row says what encrypts it.", ok: null, chip: "Demo data" };
+export function zoneGroups(zones: readonly string[]): { region: string; zones: { id: string; city: string }[] }[] {
+  const groups = new Map<string, { id: string; city: string }[]>();
+  for (const id of zones) {
+    const parts = id.split("/");
+    const region = parts.length > 1 ? parts[0]!.replace(/_/g, " ") : "Other";
+    const city = parts.length > 1 ? [parts[parts.length - 1]!, ...parts.slice(1, -1)].join(", ").replace(/_/g, " ") : id;
+    if (!groups.has(region)) groups.set(region, []);
+    groups.get(region)!.push({ id, city });
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === "Other" ? 1 : b === "Other" ? -1 : a.localeCompare(b)))
+    .map(([region, list]) => ({ region, zones: list.sort((a, b) => a.city.localeCompare(b.city)) }));
+}
+
+/**
+ * What the protection row says. A vault held in memory is not "unencrypted": nothing is on
+ * a disk, so there is nothing to protect yet, and the row says that instead of a warning.
+ */
+export function protectionWords(info: Pick<VaultInfo, "location" | "encrypted">, demo: boolean): { label: string; note: string; ok: boolean | null; chip: string } {
+  if (info.location === "memory") {
+    return { label: "Nothing on disk to protect", note: `${demo ? "Demo data" : "This vault"} is held in memory. Once a vault is kept on this device, this row says what encrypts it.`, ok: null, chip: demo ? "Demo data" : "In memory" };
+  }
   const p = vaultProtection[info.encrypted];
   return { ...p, chip: p.ok === true ? "Encrypted" : p.ok === false ? "Open" : "Unknown" };
 }

@@ -18,7 +18,7 @@ import { displayZone, setDisplayZone, viewSnapshot } from "../../selection";
 import { announce, appearance, motionChoice, type Appearance, type MotionChoice } from "../../ui";
 import { openEvidenceSection } from "../evidence/state";
 import { openOnboarding } from "./onboarding-state";
-import { GOALS, PREFS_SECTIONS, goalWords, motionToSetting, moveInOrder, orderSources, protectionWords, recomputes, toggleGoal, vaultPlace, zoneChoices, zoneWords, type PrefsSection } from "./prefs-rules";
+import { GOALS, PREFS_SECTIONS, goalWords, motionToSetting, moveInOrder, orderSources, placeWords, protectionWords, recomputes, toggleGoal, zoneChoices, zoneGroups, zoneWords, type PrefsSection } from "./prefs-rules";
 import "./prefs.css";
 
 export type Save = (patch: Partial<Settings>, what: string) => Promise<boolean>;
@@ -106,7 +106,7 @@ export function ZoneControl(props: { settings: Settings; save: Save }) {
     } catch {
       supported = undefined;
     }
-    return zoneChoices(props.settings.displayZone, supported);
+    return zoneGroups(zoneChoices(props.settings.displayZone, supported));
   }, [props.settings.displayZone]);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   useEffect(() => {
@@ -114,14 +114,18 @@ export function ZoneControl(props: { settings: Settings; save: Save }) {
     return () => clearInterval(t);
   }, []);
   return (
-    <Row title="Time zone" note={`Days, nights and weeks are cut in this zone.${clockIn(props.settings.displayZone, now)}`}>
+    <Row title="Time zone" note={`Days, nights and weeks are cut in this zone: ${zoneWords(props.settings.displayZone)}.${clockIn(props.settings.displayZone, now)}`}>
       <label class="pf-select">
         <span class="visually-hidden">Time zone</span>
         <select value={props.settings.displayZone} onChange={(e) => void props.save({ displayZone: (e.target as HTMLSelectElement).value }, "Time zone")}>
-          {zones.map((z) => (
-            <option key={z} value={z}>
-              {zoneWords(z)}
-            </option>
+          {zones.map((g) => (
+            <optgroup key={g.region} label={g.region}>
+              {g.zones.map((z) => (
+                <option key={z.id} value={z.id}>
+                  {z.city}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
@@ -269,8 +273,9 @@ export function Prefs() {
     );
   }
   const v = vault.data;
-  const place = vaultPlace[v.location];
-  const guard = protectionWords(v);
+  const demo = c.mode === "mock";
+  const place = placeWords(v, demo);
+  const guard = protectionWords(v, demo);
   const head = v.snapshots.find((s) => s.id === v.head);
   const jump = (id: PrefsSection) => document.getElementById(`pf-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
 

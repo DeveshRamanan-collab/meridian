@@ -17,7 +17,7 @@ import { openImport } from "../../import/state";
 import { announce } from "../../ui";
 import { ClaudeControl, GoalCards, Row, TimeControls, useSettings } from "./Prefs";
 import { closeOnboarding, demoVault, goToStep, onboardingOpen, onboardingStep } from "./onboarding-state";
-import { ONBOARDING_STEPS, protectionWords, stepFrom, stepWords, vaultPlace } from "./prefs-rules";
+import { ONBOARDING_STEPS, placeWords, protectionWords, stepFrom, stepWords } from "./prefs-rules";
 import "./onboarding.css";
 
 function Point(props: { icon: IconName; title: string; children: ComponentChildren }) {
@@ -34,11 +34,11 @@ function Point(props: { icon: IconName; title: string; children: ComponentChildr
   );
 }
 
-function VaultStep(props: { info: VaultInfo | undefined }) {
+function VaultStep(props: { info: VaultInfo | undefined; demo: boolean }) {
   const v = props.info;
   if (!v) return <Skeleton shape="block" height={132} label="Checking where the vault is" />;
-  const place = vaultPlace[v.location];
-  const guard = protectionWords(v);
+  const place = placeWords(v, props.demo);
+  const guard = protectionWords(v, props.demo);
   return (
     <div class="ob-rows">
       <Row title={place.where} note={v.path ? <span class="mono">{v.path}</span> : place.note}>
@@ -174,7 +174,7 @@ function Layer() {
                 </Point>
               </ul>
             ) : step === "vault" ? (
-              <VaultStep info={vault.data} />
+              <VaultStep info={vault.data} demo={c?.mode === "mock"} />
             ) : !settings ? (
               step === "ready" ? null : (
                 <Skeleton shape="block" height={160} label="Loading your settings" />

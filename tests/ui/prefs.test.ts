@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SourceInfo } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
 import { closeOnboarding, goToStep, onboardingOpen, onboardingStep, openOnboarding, wasOnboarded } from "@/app/views/prefs/onboarding-state";
-import { GOALS, ONBOARDING_STEPS, PREFS_SECTIONS, isOnboardingStep, motionFromSetting, motionToSetting, moveInOrder, orderSources, protectionWords, recomputes, shouldOnboard, stepFrom, stepWords, toggleGoal, vaultPlace, zoneChoices, zoneWords } from "@/app/views/prefs/prefs-rules";
+import { GOALS, ONBOARDING_STEPS, PREFS_SECTIONS, isOnboardingStep, motionFromSetting, motionToSetting, moveInOrder, orderSources, placeWords, protectionWords, recomputes, shouldOnboard, stepFrom, stepWords, toggleGoal, zoneChoices, zoneGroups, zoneWords } from "@/app/views/prefs/prefs-rules";
 
 const source = (id: string, priority: number): SourceInfo => ({ id, label: id, category: "other", name: id, priority, first: 0, last: 1, recordCount: 1 });
 
@@ -51,22 +51,44 @@ describe("Settings: the small rules", () => {
     expect(zoneWords("UTC")).toBe("UTC");
   });
 
+  it("groups time zones by region with cities in order, so typing a city's name finds it", () => {
+    const groups = zoneGroups(["UTC", "Europe/Paris", "Australia/Sydney", "America/Argentina/Buenos_Aires", "Australia/Adelaide", "Europe/Berlin"]);
+    expect(groups.map((g) => g.region)).toEqual(["America", "Australia", "Europe", "Other"]);
+    expect(groups[1]!.zones).toEqual([
+      { id: "Australia/Adelaide", city: "Adelaide" },
+      { id: "Australia/Sydney", city: "Sydney" },
+    ]);
+    expect(groups[0]!.zones[0]).toEqual({ id: "America/Argentina/Buenos_Aires", city: "Buenos Aires, Argentina" });
+    expect(groups[3]!.zones).toEqual([{ id: "UTC", city: "UTC" }]);
+    expect(zoneGroups([])).toEqual([]);
+  });
+
   it("stores the motion choice in the vault's words and reads it back", () => {
     for (const choice of ["system", "reduced", "full"] as const) expect(motionFromSetting(motionToSetting(choice))).toBe(choice);
     expect(motionToSetting("reduced")).toBe("on");
     expect(motionToSetting("full")).toBe("off");
   });
 
-  it("does not call demo data in memory unencrypted, and warns only about a real unencrypted disk", () => {
-    const demo = protectionWords({ location: "memory", encrypted: "no" });
+  it("does not call a vault in memory unencrypted, and warns only about a real unencrypted disk", () => {
+    const demo = protectionWords({ location: "memory", encrypted: "no" }, true);
     expect(demo.ok).toBeNull();
     expect(demo.chip).toBe("Demo data");
     expect(demo.label).not.toMatch(/not encrypted/i);
-    expect(protectionWords({ location: "desktop", encrypted: "no" })).toMatchObject({ ok: false, chip: "Open", label: "Not encrypted" });
-    expect(protectionWords({ location: "desktop", encrypted: "filevault" })).toMatchObject({ ok: true, chip: "Encrypted" });
-    expect(protectionWords({ location: "desktop", encrypted: "volume" }).ok).toBe(true);
-    expect(protectionWords({ location: "opfs", encrypted: "unknown" })).toMatchObject({ ok: null, chip: "Unknown" });
-    expect(Object.keys(vaultPlace).sort()).toEqual(["desktop", "indexeddb", "memory", "opfs"]);
+    expect(protectionWords({ location: "desktop", encrypted: "no" }, false)).toMatchObject({ ok: false, chip: "Open", label: "Not encrypted" });
+    expect(protectionWords({ location: "desktop", encrypted: "filevault" }, false)).toMatchObject({ ok: true, chip: "Encrypted" });
+    expect(protectionWords({ location: "desktop", encrypted: "volume" }, false).ok).toBe(true);
+    expect(protectionWords({ location: "opfs", encrypted: "unknown" }, false)).toMatchObject({ ok: null, chip: "Unknown" });
+  });
+
+  it("calls data in memory demo data only when it is the demo vault", () => {
+    expect(placeWords({ location: "memory" }, true).note).toMatch(/demo data/i);
+    const real = placeWords({ location: "memory" }, false);
+    expect(real.note).not.toMatch(/demo/i);
+    expect(real.note).toMatch(/gone when the window closes/);
+    const guard = protectionWords({ location: "memory", encrypted: "unknown" }, false);
+    expect(guard.chip).toBe("In memory");
+    expect(guard.note).not.toMatch(/demo/i);
+    for (const location of ["desktop", "opfs", "indexeddb"] as const) expect(placeWords({ location }, false).where.length).toBeGreaterThan(0);
   });
 });
 
@@ -161,7 +183,7 @@ describe("Settings and first run: against the mock core", () => {
     const c = createMockMeridian({ empty: true, latencyMs: 0, timeScale: 0 });
     const info = await c.vault.info();
     expect(shouldOnboard(info, false)).toBe(true);
-    expect(protectionWords(info).chip).toBe("Demo data");
+    expect(protectionWords(info, c.mode === "mock").chip).toBe("Demo data");
     const before = await c.vault.settings();
     const after = await c.vault.updateSettings({ weekStart: 7, sleepDateRule: "start_date", goals: toggleGoal(before.goals, "training"), fullDataMode: false });
     expect(after).toMatchObject({ weekStart: 7, sleepDateRule: "start_date", fullDataMode: false });
