@@ -10,7 +10,7 @@
  * the small round marks in the text open the evidence drawer.
  */
 import { useMemo } from "preact/hooks";
-import type { Briefing, BriefingItem, Fact, ImportReceipt, IsoDate, VaultInfo } from "@/contracts";
+import type { Briefing, BriefingItem, BriefingReaction, Fact, ImportReceipt, IsoDate, IsoWeek, VaultInfo } from "@/contracts";
 import { formatDay, formatInstant, formatWeek } from "@/ui/format";
 import { Button, Chip, Delta, EmptyState, Icon, MaturityBadge, Panel, RollingNumber, Skeleton, toneStyle, type IconName, type Tone } from "@/ui/kit";
 import { ReceiptSummary } from "@/ui/portal/Portal";
@@ -26,6 +26,8 @@ import { go } from "../../routes";
 import { displayZone, propose, viewSnapshot, week, weekRange } from "../../selection";
 import { useMetricName, useTones } from "../../tones";
 import { openEvidence } from "../../ui";
+import { Reactions } from "./Reactions";
+import { latestByItem } from "./reaction-rules";
 import "./week.css";
 
 // ───────────────────────────────────────────────────────────── data
@@ -76,8 +78,9 @@ function Confidence(props: { level: BriefingItem["confidence"] }) {
   );
 }
 
-function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: string | undefined) => Tone | undefined; index: number; days: { from: IsoDate; to: IsoDate } }) {
+function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: string | undefined) => Tone | undefined; index: number; days: { from: IsoDate; to: IsoDate }; week: IsoWeek; reaction: BriefingReaction | undefined }) {
   const { item, facts } = props;
+  const nameOf = useMetricName();
   const primary = item.ids.map((id) => facts.get(id)).find((f): f is Fact => !!f);
   const metric = primary?.metric ?? item.chart?.metric;
   const tone = props.tone(metric);
@@ -167,6 +170,7 @@ function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: s
           </Button>
         </span>
       </footer>
+      <Reactions target={{ week: props.week, item: `changed:${props.index}`, metric, weekEnd: props.days.to }} current={props.reaction} subject={item.title} metricName={metric ? nameOf(metric) : undefined} />
     </article>
   );
 }
@@ -180,7 +184,7 @@ const held: Record<Briefing["heldUp"][number]["status"], { label: string; icon: 
   retired: { label: "Retired", icon: "close", tip: "No longer supported, so it has been dropped" },
 };
 
-function HeldUp(props: { b: Briefing; facts: FactMap }) {
+function HeldUp(props: { b: Briefing; facts: FactMap; weekEnd: IsoDate; reacted: Map<string, BriefingReaction> }) {
   const { b, facts } = props;
   if (b.heldUp.length === 0 && !b.planVsActual) {
     return (
@@ -201,6 +205,7 @@ function HeldUp(props: { b: Briefing; facts: FactMap }) {
                   {s.label}
                 </Chip>
                 <Cited text={h.body} facts={facts} class="t-13 c-2" />
+                <Reactions target={{ week: b.week, item: `heldUp:${h.insightId}`, weekEnd: props.weekEnd }} current={props.reacted.get(`heldUp:${h.insightId}`)} subject={stripCitations(h.body)} />
               </li>
             );
           })}
@@ -325,6 +330,9 @@ export function Week() {
     const r = weekRange(w, zone);
     return { from: isoDate(localDayOf(zone, r.start)), to: isoDate(localDayOf(zone, r.end - 1)) };
   }, [w, zone]);
+  // Your reactions to this week's cards. While another week loads, the previous week's are not shown on its cards.
+  const reactions = useResource<BriefingReaction[]>(c && hasData ? `reactions:${w}` : null, () => c!.briefing.reactions(w));
+  const reacted = useMemo(() => latestByItem((reactions.data ?? []).filter((r) => r.week === b?.week)), [reactions.data, b?.week]);
 
   if (!c || (vault.loading && !vault.data)) return <LoadingWeek />;
   if (!hasData) {
@@ -364,7 +372,7 @@ export function Week() {
   }
   if (!b) return <LoadingWeek />;
 
-  const latest = receipts.data?.find((r) => r.snapshot === snapshot) ?? receipts.data?.[receipts.data.length - 1];
+  const latest = receipts.data?.find((r) => r.snapshot === snapshot) ?? receipts.data?.reduce<ImportReceipt | undefined>((a, r) => (!a || (r.exportDate ?? 0) > (a.exportDate ?? 0) ? r : a), undefined);
   const imported = vault.data?.snapshots.find((s) => s.id === snapshot);
   return (
     <div class={"week" + (briefing.stale ? " is-stale" : "")} aria-busy={briefing.stale}>
@@ -400,11 +408,11 @@ export function Week() {
               Week-to-week wobble is normal. A change appears here only when it clears your own threshold.
             </EmptyState>
           ) : (
-            b.changed.map((item, i) => <ClaimCard key={item.title} item={item} facts={facts} tone={tone} index={i} days={days} />)
+            b.changed.map((item, i) => <ClaimCard key={item.title} item={item} facts={facts} tone={tone} index={i} days={days} week={b.week} reaction={reacted.get(`changed:${i}`)} />)
           )}
         </Column>
         <Column title="Held up" count={b.heldUp.length}>
-          <HeldUp b={b} facts={facts} />
+          <HeldUp b={b} facts={facts} weekEnd={days.to} reacted={reacted} />
         </Column>
         <Column title="Worth measuring next" count={b.measureNext.length + (b.experimentSuggestion ? 1 : 0)}>
           <MeasureNext b={b} facts={facts} />
