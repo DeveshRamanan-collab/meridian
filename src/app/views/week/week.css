@@ -427,7 +427,18 @@
 @media (pointer: coarse) {
   .react-btn {
     height: 36px;
-    padding: 0 12px;
+  }
+}
+
+/* At phone width the five words share one line. */
+@media (max-width: 719.98px) {
+  .react-row {
+    gap: 0;
+    margin: -2px -8px;
+  }
+
+  .react-btn {
+    padding: 0 8px;
   }
 }
 
