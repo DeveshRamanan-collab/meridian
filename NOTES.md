@@ -441,8 +441,9 @@ that builds the table from the same layers, plus a keyboard path for the needle.
 scheduled only through `onFrame`. Measured in headless Chromium: moving the needle costs
 1.2 to 1.6 ms on average and at most 8.4 ms, and a zoom step about 2 ms.
 Known limits: the selection lens is tinted, not blurred, to keep lines crisp; there is no
-touch pinch yet; day bins are fixed-width, so after a daylight-saving change they sit an
-hour off local midnight until the query layer supplies zone-aware bin edges.
+touch pinch yet. Bins are placed at `SeriesSlice.starts[i]` when the slice carries it (the
+real query layer always does), so a 23- or 25-hour local day keeps its real width; a slice
+without `starts` falls back to `t0 + i * step`.
 Two layers were added for small charts (same day): `rule`, one reference value as a dashed
 line, and `span`, a faint backdrop for the period a chart is about. Both are named in the
 legend and never as words inside the plot, because an in-plot label hid an isolated point

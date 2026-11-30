@@ -10,8 +10,8 @@ const DAY = 86400;
 
 /**
  * One column of a day table as a daily series, or null when the table does not have it.
- * Bins are a fixed 24 hours from the first day's local midnight, as `SeriesSlice` requires,
- * so across a daylight-saving change later bins sit an hour off local midnight.
+ * Each bin starts at its own day's local midnight (`starts`), so a 23- or 25-hour day keeps
+ * its real width.
  */
 export function daySeries(table: DayTable, column: string, zone: string): SeriesSlice | null {
   const values = table.columns[column];
@@ -24,14 +24,16 @@ export function daySeries(table: DayTable, column: string, zone: string): Series
   const min = new Float64Array(n).fill(NaN);
   const max = new Float64Array(n).fill(NaN);
   const last = new Float64Array(n).fill(NaN);
+  const starts = new Float64Array(n);
   for (let i = 0; i < n; i++) {
+    starts[i] = dayStartUtc(zone, parseIsoDate(table.dates[i]!));
     const v = values[i];
     if (v === undefined || !Number.isFinite(v)) continue;
     count[i] = 1;
     coverage[i] = 1;
     sum[i] = min[i] = max[i] = last[i] = v;
   }
-  return { metric: column, snapshot: table.snapshot, t0: dayStartUtc(zone, parseIsoDate(table.dates[0]!)), step: DAY, count, sum, min, max, last, coverage, unit: info.unit, maturity: info.maturity };
+  return { metric: column, snapshot: table.snapshot, t0: starts[0]!, step: DAY, count, sum, min, max, last, coverage, starts, unit: info.unit, maturity: info.maturity };
 }
 
 /** The whole local days from `from` to `to`, both included, as a time range. */

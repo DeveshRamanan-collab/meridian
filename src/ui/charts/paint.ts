@@ -356,7 +356,7 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
   const domain: [number, number] = Array.isArray(opts.yDomain) ? [opts.yDomain[0], opts.yDomain[1]] : niceDomain(lo, hi, 5, zero, ladder);
 
   const gaps: TimeRange[] = [];
-  if (opts.hatchGaps !== false && primary) gaps.push(...emptySpans(primary.values, primary.layer.series.t0, primary.layer.series.step, 1));
+  if (opts.hatchGaps !== false && primary) gaps.push(...emptySpans(primary.values, primary.layer.series, 1));
   for (const layer of layers) if (layer.kind === "hatch") gaps.push(...layer.spans);
 
   const legend: LegendItem[] = [];

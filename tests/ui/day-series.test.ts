@@ -27,6 +27,14 @@ describe("a day-table column as a daily series", () => {
     expect(s.maturity).toBe("device_estimate");
   });
 
+  it("starts each bin at its own local midnight, across the start of daylight saving", () => {
+    // Sydney clocks go forward on Sunday 4 Oct 2026, so that local day has 23 hours.
+    const s = daySeries(table(["2026-10-03", "2026-10-04", "2026-10-05"], [57, 56, 55]), "hr.resting", ZONE)!;
+    expect(s.starts![1]! - s.starts![0]!).toBe(86400);
+    expect(s.starts![2]! - s.starts![1]!).toBe(82800);
+    expect(s.starts![2]).toBe(dayStartUtc(ZONE, parseIsoDate("2026-10-05")));
+  });
+
   it("returns null for a column the table does not have, and for an empty table", () => {
     expect(daySeries(table(["2026-11-23"], [57]), "steps", ZONE)).toBeNull();
     expect(daySeries(table([], []), "hr.resting", ZONE)).toBeNull();

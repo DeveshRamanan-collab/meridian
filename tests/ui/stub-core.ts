@@ -117,12 +117,14 @@ export function createStubCore(opts: { empty?: boolean; weeks?: number } = {}): 
     }),
     fact("f:hr.resting.week.mean", "Resting heart rate", "56 bpm", 56, "count/min", "device_estimate", {
       metric: "hr.resting",
+      n: { days: 7, of: 7 },
       meaningful: true,
       direction: "down",
       comparison: { baseline: "58 bpm", baselineRaw: 58, window: "previous 28 days", rule: "mean of daily values", delta: "2 bpm lower", z: -1.4 },
     }),
     fact("f:steps.week.mean", "Steps per day", "9,480", 9480, "count", "device_estimate", {
       metric: "steps",
+      n: { days: 7, of: 7 },
       meaningful: false,
       direction: "flat",
       comparison: { baseline: "9,310", baselineRaw: 9310, window: "previous 28 days", rule: "mean of daily totals", delta: "170 more" },
