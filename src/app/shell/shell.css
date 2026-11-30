@@ -563,14 +563,31 @@ button.crumb:focus-visible {
   padding: var(--s-4) var(--s-3) var(--s-3) var(--s-5);
 }
 
+/* Who answers, and what that means for your data: always in view, above the conversation. */
+.ask-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: 0 var(--s-5) var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+
 .ask-body {
+  position: relative;
   flex: 1;
   display: grid;
   align-content: start;
   gap: var(--s-4);
   min-height: 0;
-  padding: var(--s-2) var(--s-5) var(--s-4);
+  padding: var(--s-4) var(--s-5) var(--s-4);
   overflow-y: auto;
+}
+
+/* Room below the newest turn, so its question can sit at the top while the answer is short. */
+.ask-turns::after {
+  content: "";
+  height: 40vh;
 }
 
 .ask-examples {
@@ -636,6 +653,154 @@ button.crumb:focus-visible {
 
 .ask-form textarea::placeholder {
   color: var(--text-3);
+}
+
+/* The conversation: each turn is the question, what was run, the answer and its charts. */
+
+.ask-head-actions {
+  display: inline-flex;
+  gap: var(--s-1);
+}
+
+.ask-turns {
+  display: grid;
+  gap: var(--s-6);
+}
+
+.ask-turn {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.ask-question {
+  justify-self: end;
+  max-width: 88%;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-2) var(--r-2) 4px var(--r-2);
+  background: var(--bg-3);
+  overflow-wrap: anywhere;
+}
+
+.ask-status {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/* A slow pulse while the core works: it shows the answer is coming, not how far it is. */
+.ask-pulse {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand-a);
+  animation: ask-pulse 1.4s var(--ease-in-out, ease-in-out) infinite;
+}
+
+@keyframes ask-pulse {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+
+.ask-query {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-radius: var(--r-2);
+}
+
+.ask-defs {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.ask-defs > div {
+  display: grid;
+  grid-template-columns: minmax(84px, 30%) minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: baseline;
+}
+
+.ask-defs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ask-def-input {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-1);
+  color: var(--text-1);
+  font: inherit;
+}
+
+.ask-def-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ask-query-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.ask-answer {
+  overflow-wrap: anywhere;
+}
+
+.ask-chart {
+  min-width: 0;
+  padding: var(--s-2) var(--s-2) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+}
+
+.ask-removed > summary {
+  cursor: pointer;
+}
+
+.ask-removed ul {
+  display: grid;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  padding-left: var(--s-3);
+  border-left: 1px solid var(--line);
+}
+
+.ask-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.ask-problem > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--worse);
+}
+
+.ask-turn-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .ask-pulse {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] .ask-pulse {
+  animation: none;
 }
 
 /* ─────────────────────────────────────────────── bottom bar and its sheet (below 720 px) */

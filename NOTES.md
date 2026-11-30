@@ -561,3 +561,17 @@ sentence beside a region is the core's `label`. The amber "worse" colour and the
 watch tone on a difference appear only when the state carries a verdict (U19 still holds).
 The line above the body now says what hatching means.
 
+**U23. The Ask panel runs on `core.ask`.** (30 Nov 2026.) The panel is a conversation, one
+question at a time: a second question is ignored until the first has finished or been
+stopped. Each turn folds the core's stream (`applyDelta` in `src/app/ask/state.ts`, a pure
+function) and is then replaced by the validated answer, so nothing that streamed and was
+later removed stays on screen. Before any number appears the turn shows what was run, in
+words, with each definition the question relied on ("this week", "your normal"); "Edit
+definitions" lets you change them and asks again with yours (PLAN.md 10.8, A74). Answers
+are drawn like briefing sentences: text nodes with evidence chips resolved through
+`evidence.factsByIds`, charts from the chart kit on the day table, and "Go to" buttons that
+change the shared selection so it can be undone. Sentences the validator removed are
+listed under a disclosure with the reason. Who answers (Fable, Fable Deep or Offline) is a
+control that stays in view above the conversation, with one line on what that choice means
+for your data. A new question scrolls to the top of the panel so its answer reads from the
+start. The current selection goes with every question.

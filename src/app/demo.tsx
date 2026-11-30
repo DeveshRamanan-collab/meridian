@@ -5,6 +5,7 @@
  * `window.demo` gives the screenshot tool handles for states that need a gesture.
  */
 import { createMockMeridian } from "@/contracts/mock";
+import { askQuestion } from "./ask/state";
 import { boot } from "./boot";
 import { core } from "./core";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
@@ -44,7 +45,10 @@ Object.assign(window, {
       const r = all.find((x) => x.outcome === outcome);
       if (r) openReceipt(r.importId);
     },
-    ask: () => (askOpen.value = true),
+    ask: (q?: string) => {
+      askOpen.value = true;
+      if (q) askQuestion(q);
+    },
     evidence: () => document.querySelector<HTMLElement>(".claim-open")?.click(),
     narrow: () => {
       propose({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Sleep onset");
