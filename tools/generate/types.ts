@@ -372,15 +372,15 @@ export interface Reconciliation {
   /** Label and export instant (UTC seconds) of the snapshot compared against. */
   previousLabel: string;
   previousExport: number;
-  /** Added elements that start at or after the previous export (NOTES.md S13). */
+  /** Added elements that end at or after the previous export (NOTES.md S13, S17). */
   added: TypeCounts;
-  /** Added elements that start before the previous export. `planted` counts those from the planted late-sync windows. */
+  /** Added elements that ended before the previous export. `planted` counts those from the planted late-sync windows. */
   late: TypeCounts & { planted: number };
   /** Pairs of a removed and an added element with the same kind, type, source, start and end. */
   revised: TypeCounts;
   /** Removed elements with no replacement. */
   removed: TypeCounts;
-  /** Elements present in both whose unit (and so value) changed with a unit preference. */
+  /** Elements present in both whose unit (and so value) changed with a unit preference, and nothing else. */
   unitChanged: TypeCounts;
   /** Elements present in both whose source name changed because the device was renamed (NOTES.md E9). */
   renamed: TypeCounts;

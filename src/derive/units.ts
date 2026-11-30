@@ -63,3 +63,19 @@ export function convert(value: number, appleUnit: string, canonical: CanonicalUn
   const f = converter(appleUnit, canonical);
   return f ? f(value) : NaN;
 }
+
+/**
+ * Converts a value between two Apple units of one quantity (kJ to kcal, km to mi, degF to degC);
+ * NaN when the two are not units of one quantity this table knows.
+ */
+export function convertBetween(value: number, from: string, to: string): number {
+  for (const table of Object.values(TABLE)) {
+    const f = table?.[from];
+    const g = table?.[to];
+    if (!f || !g) continue;
+    // every converter is affine, so the inverse of g follows from two points
+    const g0 = g(0);
+    return (f(value) - g0) / (g(1) - g0);
+  }
+  return NaN;
+}

@@ -117,15 +117,18 @@ pass 200 KB.
 
 **`two-exports` reconciliation cases.** Export `week-9` compared with `week-8`:
 
-- 9,543 new records and elements.
-- 938 late additions. 887 come from a Watch that synced three days late, 37 are the
-  corrected night's new sleep intervals, and 14 are records that start before the previous
+- 9,556 new records and elements (a record that ended at or after the previous export is new
+  even if it started before it, NOTES.md S17).
+- 931 late additions. 889 come from a Watch that synced three days late, 37 are the
+  corrected night's new sleep intervals, and 5 are records that ended before the previous
   export but were written after it.
 - A night whose sleep stages were corrected (same times, new stage: 4 revised records), and a
   night whose times were corrected (32 intervals removed, 37 added late).
 - A scale weight corrected by 2.4 kg (1 revised record).
+- Two activity summaries whose days the late sync changed (2 revised; their unit changed too).
 - A step-counting app's 141 records for eight days removed.
-- Energy switched from kJ to kcal (18,019 elements change unit).
+- Energy switched from kJ to kcal (18,017 records, workouts and activity summaries change unit
+  and nothing else, NOTES.md S28).
 - A Watch software update, and a new Watch with two days of overlap with the old one.
 - The export offset changing from +1000 to +1100 when daylight saving starts on
   4 October 2026, so every date in the file changes its offset.

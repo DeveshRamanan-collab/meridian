@@ -15,8 +15,7 @@ import type { ChangeGroup, ImportPhase, ImportProgress, ImportReceipt, SnapshotI
 import { Hash4, LANES } from "../util/hash";
 import { Sha256 } from "../util/sha256";
 import { digestHex } from "../util/hash";
-import { hashElement } from "../ingest/identity";
-import { HealthScanner, type ScanResult } from "../ingest/scanner";
+import { HealthScanner, makeGenericElement, type ScanResult } from "../ingest/scanner";
 import { type ByteSource, readZipDirectory, readZipEntry, readZipEntryBytes, ZipError, type ZipEntry } from "../ingest/zip";
 import { type GenericElement, monthKey, RecordTable } from "../ingest/model";
 import { decodeElementBucket, decodeRecordBucket, digestOfElements, encodeElementBucket, encodeRecordBucket } from "./codec";
@@ -31,7 +30,7 @@ import {
   type SnapshotManifest,
   snapshotIdFor,
 } from "./manifest";
-import { affectedRange, type BucketPair, type ElementSide, elementIdentity, type GroupDetail, reconcile, type RecordSide } from "./reconcile";
+import { affectedRange, type BucketPair, type ElementSide, elementIdentity, elementUnitIndex, type GroupDetail, reconcile, type RecordSide } from "./reconcile";
 import { copyRow, identityHex } from "./table";
 import type { PackWriter, Vault } from "./vault";
 import { count, rangeText } from "./words";
@@ -246,6 +245,11 @@ export async function importArchive(vault: Vault, opts: ImportOptions): Promise<
         if (++k % 10 === 0) progress(`Stored ${k} of ${attachments.length} attached files`);
       }
     }
+    // A route file's name follows the export's clock (NOTES.md E10), and a stored workout keeps
+    // the name it was first stored with, so older names stay listed beside the new ones.
+    for (const [name, ref] of Object.entries(head?.attachments ?? {})) {
+      if (name.startsWith("workout-routes/") && !(name in attachmentRefs)) attachmentRefs[name] = ref;
+    }
 
     // ── diff
     phase = "diff";
@@ -299,10 +303,15 @@ export async function importArchive(vault: Vault, opts: ImportOptions): Promise<
       pairs.push(pair);
     }
     const unitIndex = typeUnitIndex(scan.records);
+    let elementUnits: Set<string> | null = null;
     const rec = reconcile(pairs, {
       zone,
       previousExportDate: head ? head.exportDate : null,
       nextHasUnit: (type, unit) => unitIndex.has(`${type}\u0000${unit}`),
+      nextHasElementUnit: (type, unit) => {
+        elementUnits ??= elementUnitIndex([...next.values()].flatMap((b) => b.elements ?? []));
+        return elementUnits.has(`${type}\u0000${unit}`);
+      },
       nextHasSource: (source) => scan.records.strings.find(source) !== 0 && sourceUsed(scan.records, source),
       isKnownType: opts.isKnownType,
     });
@@ -637,19 +646,8 @@ function digestRows(t: RecordTable): string {
 
 async function elementsOf(vault: Vault, ref: BucketRef, stagingDir?: string): Promise<GenericElement[]> {
   const d = decodeElementBucket(await vault.readObject(ref, stagingDir));
-  return d.nodes.map((node) => {
-    const subtype = node[1].find((a) => a[0] === "type" || a[0] === "workoutActivityType")?.[1] ?? "";
-    const startText = node[1].find((a) => a[0] === "startDate" || a[0] === "creationDate")?.[1];
-    const start = startText ? parseAppleUtc(startText) : NaN;
-    return { node, tag: node[0], subtype, start, month: d.header.month, hash: hashElement(node) };
-  });
-}
-
-function parseAppleUtc(text: string): number {
-  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2})(\d{2})$/.exec(text);
-  if (!m) return NaN;
-  const off = (m[7] === "-" ? -1 : 1) * (+m[8]! * 3600 + +m[9]! * 60);
-  return Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!) / 1000 - off;
+  // dated exactly as the scanner dates the new export's elements, so the two sides pair
+  return d.nodes.map((node) => ({ ...makeGenericElement(node), month: d.header.month }));
 }
 
 function typeCounts(buckets: Record<string, BucketRef>): Map<string, number> {

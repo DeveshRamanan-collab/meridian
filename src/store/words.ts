@@ -24,6 +24,7 @@ const NAMES: Record<string, string> = {
 export function typeLabel(type: string): string {
   const known = NAMES[type];
   if (known) return known;
+  if (type.startsWith("HKWorkoutActivityType")) return `${typeLabel(type.slice(21))} workout`;
   let s = type;
   for (const p of PREFIXES) if (s.startsWith(p)) s = s.slice(p.length);
   s = s.replace(/^Apple/, "");

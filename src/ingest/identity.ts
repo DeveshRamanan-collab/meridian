@@ -87,6 +87,9 @@ export function canonicalAttr(name: string, value: string): string {
     if (utc === utc) return `@${utc}`;
   }
   if (name === "device") return canonicalDevice(value);
+  // A route file is named after the workout's end on the export's clock, so its name changes
+  // with the offset (NOTES.md E1, E10); the workout already identifies its route.
+  if (name === "path" && value.startsWith("/workout-routes/")) return "/workout-routes/";
   return value;
 }
 

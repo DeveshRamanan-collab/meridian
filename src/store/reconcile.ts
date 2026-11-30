@@ -8,6 +8,8 @@
  *
  *  1. Pair removed with added records by (type, source, start, end). A pair that differs
  *     only in unit (and so in value) is a unit-change candidate; any other pair is a revision.
+ *     Elements (workouts, activity rings) pair the same way, and are unit-change candidates
+ *     when only unit attributes and the numbers measured in them changed (NOTES.md S28).
  *  2. Pair what is left by (type, start, end, value) across different sources: a rename
  *     candidate (Health rewrites `sourceName` when a device is renamed).
  *  3. A candidate becomes one uniform group only when it explains a whole source or type:
@@ -25,7 +27,8 @@ import type { ChangeClass, ChangeGroup } from "../contracts/types";
 import { LANES } from "../util/hash";
 import { localDayOf, isoDate } from "../util/tz";
 import type { GenericElement, RecordTable, XmlNode } from "../ingest/model";
-import { canonicalText } from "../ingest/identity";
+import { convertBetween } from "../derive/units";
+import { canonicalAttr, canonicalText } from "../ingest/identity";
 import { differingFields, identityHex, valueKey } from "./table";
 import { count, plural, rangeText, typeLabel } from "./words";
 
@@ -67,6 +70,11 @@ export interface ReconcileOptions {
   previousExportDate: number | null;
   /** True when the new export still has records of `type` written with `unit`. */
   nextHasUnit: (type: string, unit: string) => boolean;
+  /**
+   * True when the new export still has elements of `type` (subtype, else tag) carrying `unit` in
+   * any unit attribute. Default: looks only at the changed buckets' new elements.
+   */
+  nextHasElementUnit?: (type: string, unit: string) => boolean;
   /** True when the new export still has records from `source`. */
   nextHasSource: (source: string) => boolean;
   /** Types Meridian's registry knows. Default: every type is known. */
@@ -233,7 +241,7 @@ export function reconcile(pairs: BucketPair[], opts: ReconcileOptions): Reconcil
     else byExact.set(k, [r]);
   }
   const pairedRemoved = new Set<Ref>();
-  const unitCandidates: { added: Ref; removed: Ref; oldUnit: string; newUnit: string }[] = [];
+  const unitCandidates: { added: Ref; removed: Ref; olds: string[]; news: string[] }[] = [];
   const revisions: { added: Ref; removed: Ref }[] = [];
   const leftoverAdded: Ref[] = [];
   for (const r of addedRefs) {
@@ -254,9 +262,15 @@ export function reconcile(pairs: BucketPair[], opts: ReconcileOptions): Reconcil
         unitCandidates.push({
           added: r,
           removed: partner,
-          newUnit: a.table.strings.get(a.table.unit[rec(a, r.row)]!),
-          oldUnit: b.table.strings.get(b.table.unit[rec(b, partner.row)]!),
+          news: [a.table.strings.get(a.table.unit[rec(a, r.row)]!)],
+          olds: [b.table.strings.get(b.table.unit[rec(b, partner.row)]!)],
         });
+        continue;
+      }
+    } else {
+      const change = elementUnitChange(prevEl(partner).node, nextEl(r).node);
+      if (change) {
+        unitCandidates.push({ added: r, removed: partner, olds: change.map((c) => c.from), news: change.map((c) => c.to) });
         continue;
       }
     }
@@ -316,15 +330,24 @@ export function reconcile(pairs: BucketPair[], opts: ReconcileOptions): Reconcil
   }
   const unitByType = new Map<string, typeof unitCandidates>();
   for (const u of unitCandidates) {
-    const t = info(u.added, "next").type;
+    const t = `${isRecords(u.added) ? "R" : "E"}\u0000${info(u.added, "next").type}`;
     const list = unitByType.get(t);
     if (list) list.push(u);
     else unitByType.set(t, [u]);
   }
-  for (const [type, list] of unitByType) {
-    const olds = new Set(list.map((u) => u.oldUnit));
-    const news = new Set(list.map((u) => u.newUnit));
-    const uniform = [...olds].every((u) => !opts.nextHasUnit(type, u));
+  let changedElementUnits: Set<string> | null = null;
+  const nextHasElementUnit =
+    opts.nextHasElementUnit ??
+    ((type: string, unit: string) => {
+      changedElementUnits ??= elementUnitIndex(pairs.flatMap((p) => (p.kind === "elements" && p.next ? (p.next as ElementSide).elements : [])));
+      return changedElementUnits.has(`${type}\u0000${unit}`);
+    });
+  for (const [key, list] of unitByType) {
+    const type = key.slice(2);
+    const has = key[0] === "R" ? opts.nextHasUnit : nextHasElementUnit;
+    const olds = new Set(list.flatMap((u) => u.olds));
+    const news = new Set(list.flatMap((u) => u.news));
+    const uniform = [...olds].every((u) => !has(type, u));
     if (uniform) {
       const g = groupFor("unit_change", type, "", { from: [...olds].join(", "), to: [...news].join(", ") });
       for (const u of list) addTo(g, u.added, u.removed, info(u.added, "next").source);
@@ -385,6 +408,11 @@ export function reconcile(pairs: BucketPair[], opts: ReconcileOptions): Reconcil
   return { groups, added: addedRefs.length, removed: removedRefs.length, affectedDays, matched };
 }
 
+/** " from “Alex’s Apple Watch”", or nothing for an element with no source (an activity summary). */
+function from(source: string): string {
+  return source ? ` from “${source}”` : "";
+}
+
 function summarize(a: Acc, range: { start: number; end: number }, zone: string): string {
   const n = a.count;
   const what = a.type ? typeLabel(a.type) : "";
@@ -395,9 +423,9 @@ function summarize(a: Acc, range: { start: number; end: number }, zone: string):
     case "late_addition":
       return `${count(n)} ${what} ${plural(n, "record")} added to older days (${when}), likely a late sync`;
     case "revision":
-      return `${count(n)} ${what} ${plural(n, "record")} from “${a.source}” ${n === 1 ? "was" : "were"} revised (${when})`;
+      return `${count(n)} ${what} ${plural(n, "record")}${from(a.source)} ${n === 1 ? "was" : "were"} revised (${when})`;
     case "possible_removal":
-      return `Possible removal: ${count(n)} ${what} ${plural(n, "record")} from “${a.source}” (${when})`;
+      return `Possible removal: ${count(n)} ${what} ${plural(n, "record")}${from(a.source)} (${when})`;
     case "unknown_type":
       return `${count(n)} ${plural(n, "record")} of a type Meridian does not know yet (${a.type})`;
     case "unit_change":
@@ -431,6 +459,92 @@ export function affectedRange(days: Set<number>): { from: string; to: string; co
     if (d > hi) hi = d;
   }
   return { from: isoDate(lo), to: isoDate(hi), count: days.size };
+}
+
+/** Unit attributes: `unit`, or a name ending in `Unit` (a workout's `totalEnergyBurnedUnit`). */
+function isUnitAttr(name: string): boolean {
+  return name === "unit" || (name.length > 4 && name.endsWith("Unit"));
+}
+
+function isNumber(v: string): boolean {
+  return v.trim() !== "" && Number.isFinite(Number(v));
+}
+
+/** Half a unit in the last place the text was written to: how far rounding can move it. */
+function halfLastPlace(text: string): number {
+  const v = Math.abs(Number(text));
+  if (/e/i.test(text)) return v * 5e-7;
+  const dot = text.indexOf(".");
+  return 0.5 * 10 ** -(dot < 0 ? 0 : text.length - dot - 1);
+}
+
+/**
+ * Whether `next` is `old` converted from one unit to the other, allowing for the rounding of both
+ * texts and 0.001 % more (a day's total is a sum of rounded values, in each unit separately).
+ */
+function isConversion(old: string, next: string, from: string, to: string): boolean {
+  const want = convertBetween(Number(old), from, to);
+  if (want !== want) return false;
+  const scale = Math.abs(convertBetween(1, from, to) - convertBetween(0, from, to));
+  return Math.abs(Number(next) - want) <= halfLastPlace(next) + scale * halfLastPlace(old) + 1e-5 * Math.abs(want);
+}
+
+/**
+ * Whether the new version of an element differs from the old only by a change of unit (NOTES.md
+ * S28): the same tree shape, at least one unit attribute changed, and every other changed
+ * attribute is a number in a unit that changed on the same node, converted and nothing more.
+ * Both units must be of one quantity Meridian can convert (src/derive/units.ts).
+ * `unit` covers the whole node (a workout statistic); `activeEnergyBurnedUnit` covers
+ * `activeEnergyBurned` and `activeEnergyBurnedGoal`. Dates compare by instant. Returns the old
+ * and new units, or null.
+ */
+export function elementUnitChange(old: XmlNode, next: XmlNode): { from: string; to: string }[] | null {
+  const found = new Map<string, { from: string; to: string }>();
+  const walk = (o: XmlNode, n: XmlNode): boolean => {
+    if (o[0] !== n[0] || o[1].length !== n[1].length || o[2].length !== n[2].length) return false;
+    const nAttrs = new Map(n[1]);
+    const units = new Map<string, { from: string; to: string }>();
+    const numbers: [name: string, old: string, next: string][] = [];
+    for (const [k, ov] of o[1]) {
+      const nv = nAttrs.get(k);
+      if (nv === undefined) return false;
+      if (ov === nv || canonicalAttr(k, ov) === canonicalAttr(k, nv)) continue;
+      if (isUnitAttr(k)) {
+        // units of one quantity only, so the values can be checked
+        if (!Number.isFinite(convertBetween(1, ov, nv))) return false;
+        units.set(k, { from: ov, to: nv });
+        found.set(`${ov}\u0000${nv}`, { from: ov, to: nv });
+      } else if (isNumber(ov) && isNumber(nv)) numbers.push([k, ov, nv]);
+      else return false;
+    }
+    for (const [k, ov, nv] of numbers) {
+      // the unit attribute that measures k: `unit`, or the longest `<prefix>Unit` k starts with
+      let by: { from: string; to: string } | undefined;
+      let best = -1;
+      for (const [u, change] of units) {
+        const prefix = u === "unit" ? "" : u.slice(0, -4);
+        if (k.startsWith(prefix) && prefix.length > best) {
+          by = change;
+          best = prefix.length;
+        }
+      }
+      if (!by || !isConversion(ov, nv, by.from, by.to)) return false;
+    }
+    for (let i = 0; i < o[2].length; i++) if (!walk(o[2][i]!, n[2][i]!)) return false;
+    return true;
+  };
+  return walk(old, next) && found.size > 0 ? [...found.values()] : null;
+}
+
+/** `type\0unit` for every unit attribute anywhere in these elements (type: subtype, else tag). */
+export function elementUnitIndex(elements: Iterable<{ node: XmlNode; subtype: string; tag: string }>): Set<string> {
+  const out = new Set<string>();
+  const walk = (type: string, n: XmlNode): void => {
+    for (const [k, v] of n[1]) if (isUnitAttr(k)) out.add(`${type}\u0000${v}`);
+    for (const c of n[2]) walk(type, c);
+  };
+  for (const e of elements) walk(e.subtype || e.tag, e.node);
+  return out;
 }
 
 /** Text that identifies an element, for decisions applied after a restart. */
