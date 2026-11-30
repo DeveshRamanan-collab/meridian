@@ -6,7 +6,7 @@
  * so it assumes nothing about the data except that there is some: a few weeks of steps, heart
  * rate and sleep, and at least one published snapshot.
  */
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it as vitestIt } from "vitest";
 import type { Briefing, CoreError, EngineMethod, ImportPhase, ImportProgress, MeridianCore } from "@/contracts";
 import { dayStartUtc, isoDate, localDayOf, transitionsBetween } from "@/util/tz";
 import { check, ENGINE_SHAPES, FACT_SHAPE, RAW_SHAPE, RECEIPT_SHAPE, SERIES_SHAPE, SESSION_SHAPE } from "./shapes";
@@ -16,6 +16,11 @@ export interface SuiteCaps {
   makeEmpty?: () => MeridianCore | Promise<MeridianCore>;
   /** The core can import arbitrary bytes (the mock can; the real core needs a real export). */
   importsAnyFile?: boolean;
+  /**
+   * Tests this core does not pass yet, by name, with the reason in a comment where the suite is
+   * run. They are reported as skipped, so the gap stays visible.
+   */
+  pending?: string[];
 }
 
 type MakeCore = (opts: { seed: number }) => MeridianCore | Promise<MeridianCore>;
@@ -54,6 +59,7 @@ export function briefingTexts(b: Briefing): { where: string; text: string }[] {
 }
 
 export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps = {}): void {
+  const it = (title: string, fn: () => Promise<void>, timeout?: number) => (caps.pending?.includes(title) ? vitestIt.skip : vitestIt)(title, fn, timeout);
   describe(`contract: ${name}`, () => {
     let core: MeridianCore;
     let zone: string;
@@ -111,7 +117,7 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       }
     });
 
-    it("kept raw points add up to the resolved total and the day table", async () => {
+    it("the counted share of raw points adds up to the resolved total and the day table", async () => {
       const d = lastDay - 2;
       const t = await core.query.days({ from: isoDate(d), to: isoDate(d), columns: ["steps"] });
       const res = await core.query.resolution({ metric: "steps", date: isoDate(d) });
@@ -121,7 +127,10 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       let all = 0;
       for (let i = 0; i < raw.v.length; i++) {
         all += raw.v[i]!;
-        if (raw.kept[i]) kept += raw.v[i]!;
+        expect(raw.share[i]!).toBeGreaterThanOrEqual(0);
+        expect(raw.share[i]!).toBeLessThanOrEqual(1);
+        if (raw.share[i] === 0 || raw.share[i] === 1) expect(raw.kept[i]).toBe(raw.share[i]);
+        kept += raw.v[i]! * raw.share[i]!;
       }
       expect(all).toBeGreaterThan(kept); // two sources overlap, so some points lose
       expect(kept).toBeCloseTo(res.resolvedTotal, 6);

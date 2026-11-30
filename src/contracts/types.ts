@@ -274,6 +274,12 @@ export interface RawPoints {
   source: Uint16Array; // index into `sources`
   sources: SourceId[];
   kept: Uint8Array; // 1 if this point won source resolution, 0 if overridden by a higher priority
+  /**
+   * The fraction of each point's value that counted after source resolution: equal to `kept` for
+   * discrete metrics; for a cumulative record that won only some of the minutes it spans, the
+   * share of its value in those minutes (W8). Σ v × share over a day is the day's total.
+   */
+  share: Float64Array;
   nextCursor: string | null;
 }
 

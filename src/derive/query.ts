@@ -157,12 +157,17 @@ export function raw(d: Derived, q: { metric: MetricId; range: TimeRange; resolve
   const v: number[] = [];
   const src: number[] = [];
   const kept: number[] = [];
+  const share: number[] = [];
   const winnerAt = m.minutes ? minuteWinner(m) : null;
   let next: string | null = null;
   for (; i < s.n && s.t0[i]! < q.range.end; i++) {
     let k = 1;
-    if (m.kept) k = m.kept[i]!;
-    else if (winnerAt) k = winnerAt(Math.floor((s.t0[i]! + s.t1[i]!) / 120)) === s.src[i] ? 1 : 0;
+    let part = 1;
+    if (m.kept) k = part = m.kept[i]!;
+    else if (winnerAt) {
+      k = winnerAt(Math.floor((s.t0[i]! + s.t1[i]!) / 120)) === s.src[i] ? 1 : 0;
+      part = wonShare(winnerAt, s.t0[i]!, s.t1[i]!, s.src[i]!);
+    }
     if (q.resolved && !k) continue;
     if (t.length === RAW_PAGE) {
       next = String(i);
@@ -179,6 +184,7 @@ export function raw(d: Derived, q: { metric: MetricId; range: TimeRange; resolve
     v.push(s.v[i]!);
     src.push(si);
     kept.push(k);
+    share.push(part);
   }
   return {
     metric: q.metric,
@@ -189,8 +195,24 @@ export function raw(d: Derived, q: { metric: MetricId; range: TimeRange; resolve
     source: Uint16Array.from(src),
     sources,
     kept: Uint8Array.from(kept),
+    share: Float64Array.from(share),
     nextCursor: next,
   };
+}
+
+/**
+ * The fraction of a cumulative record's value that counted: its value is spread over the minutes
+ * it spans in proportion to overlap (src/derive/cumulative.ts), and it counts in the minutes its
+ * source won. A record with no duration counts whole in the minute it starts, or not at all.
+ */
+function wonShare(winnerAt: (minute: number) => number, t0: number, t1: number, src: number): number {
+  if (!(t1 > t0)) return winnerAt(Math.floor(t0 / 60)) === src ? 1 : 0;
+  let won = 0;
+  for (let mi = Math.floor(t0 / 60); mi * 60 < t1; mi++) {
+    const overlap = Math.min(t1, (mi + 1) * 60) - Math.max(t0, mi * 60);
+    if (overlap > 0 && winnerAt(mi) === src) won += overlap;
+  }
+  return won / (t1 - t0);
 }
 
 function lowerBoundF(a: Float64Array, n: number, x: number): number {

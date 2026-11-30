@@ -726,6 +726,8 @@ export class DataStore {
       source: Uint16Array.from(src.slice(lo, hi).map((s) => local.get(s)!)),
       sources: present.map((s) => SOURCE_IDS[s]!),
       kept: Uint8Array.from(kept.slice(lo, hi)),
+      // the mock resolves whole records, so a record counts entirely or not at all
+      share: Float64Array.from(kept.slice(lo, hi)),
       nextCursor: hi < total ? `o:${hi}` : null,
     };
   }
