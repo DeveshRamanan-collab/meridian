@@ -13,7 +13,7 @@
 import * as nfs from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { Commands, MAX_RUNNING } from "@/platform/commands";
-import { errorCode } from "@/platform/desktop";
+import { applyWindowOptions, errorCode, installState, requestInstall, WINDOW_OPTIONS, type Desktop } from "@/platform/desktop";
 import { fileVaultState, parseFdesetup } from "@/platform/filevault";
 import { mountPointIn } from "@/platform/hdiutil";
 import { Keychain, newPassphrase } from "@/platform/keychain";
@@ -131,19 +131,30 @@ describe("the real core on the Mac's vault folder", () => {
     // backup: the core writes a folder, the platform seals it and removes the unencrypted copy
     const b = await core.vault.backup().done;
     expect(await nfs.stat(`${m.home}/Library/Application Support/Meridian/backups/${b.path}/backup.json`)).toBeTruthy();
-    await nfs.mkdir(`${m.home}/Backups`);
-    const sealed = await platform.sealBackup(b, "~/Backups");
-    expect(sealed.image).toBe(`${m.home}/Backups/${b.path}.dmg`);
+    // the destination folder is created when it is missing
+    const sealed = await platform.sealBackup(b, "~/Backups/Meridian Backups");
+    expect(sealed.image).toBe(`${m.home}/Backups/Meridian Backups/${b.path}.dmg`);
     expect(sealed.bytes).toBeGreaterThan(0);
     expect(await nfs.readdir(`${m.home}/Library/Application Support/Meridian/backups`)).toEqual([]);
     const pass = m.keychain.get("Meridian|backup-passphrase")!;
     expect(pass).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(await platform.backupPassphrase()).toBe(pass);
-    expect(errorCode(await rejection(platform.sealBackup(b, "~/Backups")))).toBe("ENOENT");
+    expect(errorCode(await rejection(platform.sealBackup(b, "~/Backups/Meridian Backups")))).toBe("ENOENT");
+
+    // the restore list: Meridian's images in a folder, newest first; nothing else, and nothing for a missing folder
+    await nfs.writeFile(`${m.home}/Backups/Meridian Backups/meridian-20200101-000000.dmg`, "older");
+    await nfs.utimes(`${m.home}/Backups/Meridian Backups/meridian-20200101-000000.dmg`, new Date("2020-01-01T00:00:00Z"), new Date("2020-01-01T00:00:00Z"));
+    await nfs.writeFile(`${m.home}/Backups/Meridian Backups/Installer.dmg`, "not a backup");
+    await nfs.mkdir(`${m.home}/Backups/Meridian Backups/meridian-folder.dmg`);
+    const listed = await platform.listBackups("~/Backups/Meridian Backups");
+    expect(listed.map((x) => x.name)).toEqual([b.path, "meridian-20200101-000000"]);
+    expect(listed[0]).toEqual({ image: sealed.image, name: b.path, bytes: sealed.bytes, modifiedAt: expect.any(Number) });
+    expect(listed[1]!.modifiedAt).toBe(Date.parse("2020-01-01T00:00:00Z") / 1000);
+    expect(await platform.listBackups("~/No Such Folder")).toEqual([]);
 
     // restore into an empty vault on the same Mac, from the image
     const fresh = await openMeridian({ fs: new DesktopVaultFs(m.desktop.fs, "~/restored/vault"), backups: vault.backups, now, zone: "Australia/Sydney" });
-    const opened = await platform.openBackupImage(sealed.image);
+    const opened = await platform.openBackupImage(listed[0]!.image);
     const restored = await fresh.vault.restore(opened.source).done;
     await opened.close();
     expect(restored.head).toBe(info.head);
@@ -251,5 +262,56 @@ describe("what the platform can tell", () => {
     const m = await mac();
     expect(await openMacPlatform({ ...m.desktop, fs: undefined } as never)).toBeNull();
     expect(await openMacPlatform(m.desktop)).not.toBeNull();
+  });
+
+  it("offers the install outside the installed window, from a click", async () => {
+    expect(await installState(null)).toBe("unavailable");
+    const asked: string[] = [];
+    const outside = (state: string, answer: string | Error) =>
+      ({
+        install: {
+          state: async () => state,
+          request: async () => {
+            asked.push("request");
+            if (answer instanceof Error) throw answer;
+            return answer;
+          },
+        },
+      }) as unknown as Desktop;
+    expect(await installState(outside("available", "installed"))).toBe("available");
+    expect(await requestInstall(outside("available", "installed"))).toBe("installed");
+    expect(await requestInstall(outside("available", "cancelled"))).toBe("cancelled");
+    expect(await requestInstall(outside("available", new Error("ENOTSUP: not from a click")))).toBe("failed");
+    expect(await requestInstall(null)).toBe("unavailable");
+    expect(asked).toHaveLength(3);
+    const broken = { install: { state: async () => Promise.reject(new Error("EIO")) } } as unknown as Desktop;
+    expect(await installState(broken)).toBe("unavailable");
+  });
+
+  it("sets the same window options on every load and says when they apply", async () => {
+    const calls: unknown[] = [];
+    const win = (applied: "now" | "next_open", reloading = false) =>
+      ({
+        window: {
+          setOptions: async (o: unknown) => {
+            calls.push(o);
+            return { applied, reloading, options: o };
+          },
+        },
+      }) as unknown as Desktop;
+    expect(await applyWindowOptions(win("now"))).toEqual({ applied: "now", reloading: false });
+    expect(await applyWindowOptions(win("next_open"))).toEqual({ applied: "next_open", reloading: false });
+    expect(await applyWindowOptions(win("now", true))).toEqual({ applied: "now", reloading: true });
+    expect(await applyWindowOptions(null)).toEqual({ applied: "unavailable", reloading: false });
+    const refusing = { window: { setOptions: async () => Promise.reject(new Error("ENOTSUP")) } } as unknown as Desktop;
+    expect(await applyWindowOptions(refusing)).toEqual({ applied: "unavailable", reloading: false });
+    // byte for byte the same options each time, as PLAN.md 14 gives them
+    expect(new Set(calls.map((c) => JSON.stringify(c))).size).toBe(1);
+    expect(calls[0]).toEqual({
+      titleBarStyle: "hiddenInset", trafficLightPosition: { x: 18, y: 18 }, dragHeight: 44,
+      vibrancy: "under-window", visualEffectState: "followWindow",
+      width: 1440, height: 900, minWidth: 1100, minHeight: 720, backgroundColor: "#05070D",
+    });
+    expect(Object.isFrozen(WINDOW_OPTIONS)).toBe(true);
   });
 });

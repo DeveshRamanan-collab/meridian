@@ -224,6 +224,17 @@ already imported can be recognised without reading it into the page; `readExport
 `trashExport` moves only an export in Downloads to the Trash, and only when the person turned
 that on.
 
+**P12. Backups go to a typed folder, and the restore list is read from it.** (1 Dec 2026, asked by
+the interface thread, which has no folder picker.) `sealBackup` creates its destination folder
+(absolute or `~/...`) when it is missing, so a default such as "~/Documents/Meridian Backups"
+works the first time. `listBackups(folder)` lists the `meridian-*.dmg` images there, newest
+first, with size and time, and an empty list for a folder that does not exist; any other file,
+and a folder with that name, is left out. A backup given another name is sealed but not listed.
+Also in `src/platform/desktop.ts`: `installState` and `requestInstall` (from a click) for the
+install offer outside the installed window, and `applyWindowOptions`, which passes PLAN 14's
+fixed `WINDOW_OPTIONS` on every load and says whether they applied now, on next open (ask once
+to quit and reopen), or not at all.
+
 ## Apple Health export (calibrated on a real export, HealthKit Export Version 17)
 
 **E1. The offset on every date is the phone's offset at export time, not the record's.**

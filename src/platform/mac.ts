@@ -21,7 +21,7 @@ import type { VaultInfo } from "../contracts/types";
 import type { VaultFs } from "../store/fs";
 import { sha256Hex } from "../util/sha256";
 import { Commands } from "./commands";
-import { accessState, openDesktop, type Desktop } from "./desktop";
+import { accessState, errorCode, openDesktop, type Desktop } from "./desktop";
 import { EXPORT_NAME, fileDigest, findExports, readExport, watchExports, type FoundExport, type WatchOptions } from "./downloads";
 import { fileVaultState, type FileVaultState } from "./filevault";
 import { attach, createBackupImage, createVolume, detach } from "./hdiutil";
@@ -46,6 +46,20 @@ export interface SealedBackup {
   image: string;
   bytes: number;
 }
+
+/** A sealed backup image found in a folder, for the restore list. */
+export interface BackupImage {
+  /** Absolute path, for `openBackupImage`. */
+  image: string;
+  /** The backup's name (the file name without `.dmg`); untrusted text, shown as text only. */
+  name: string;
+  bytes: number;
+  /** Last modified, UTC seconds. */
+  modifiedAt: number;
+}
+
+/** The images `sealBackup` writes: `meridian-20261130-210500.dmg` and the like. */
+export const BACKUP_IMAGE = /^meridian-[A-Za-z0-9 ._-]{0,120}\.dmg$/i;
 
 export class MacPlatform {
   readonly commands: Commands;
@@ -122,14 +136,16 @@ export class MacPlatform {
 
   /**
    * Seals a backup the core wrote (`core.vault.backup()`'s result) in an AES-256 image in
-   * `destination` (an absolute folder, or `~/...`), checks that the image opens with the
-   * Keychain's passphrase and holds the same backup, then removes Meridian's unencrypted copy.
+   * `destination` (an absolute folder, or `~/...`, created when missing), checks that the image
+   * opens with the Keychain's passphrase and holds the same backup, then removes Meridian's
+   * unencrypted copy.
    */
   async sealBackup(backup: { path: string; digest: string }, destination: string): Promise<SealedBackup> {
     if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,120}$/.test(backup.path)) throw new Error(`EINVAL: not a backup name ("${backup.path}")`);
     const folder = `${this.backupsRoot}/${backup.path}`;
     if (!(await this.desktop.fs.exists(`${folder}/backup.json`))) throw new Error(`ENOENT: no backup folder ${backup.path}`);
     const dir = this.absolute(destination);
+    await this.desktop.fs.mkdir(dir, { recursive: true });
     const image = `${dir}/${backup.path}.dmg`;
     if (await this.desktop.fs.exists(image)) throw new Error(`EEXIST: ${image} already exists`);
     const passphrase = await this.keychain.getOrCreate("backup-passphrase");
@@ -168,6 +184,30 @@ export class MacPlatform {
         await this.desktop.fs.rmdir(mountPoint).catch(() => undefined);
       },
     };
+  }
+
+  /**
+   * The backup images in `folder` (absolute or `~/...`), newest first; an empty list when the
+   * folder does not exist. Only names of the shape `sealBackup` writes are listed.
+   */
+  async listBackups(folder: string): Promise<BackupImage[]> {
+    const dir = this.absolute(folder);
+    let entries: ClaudeDesktop.DirEntry[];
+    try {
+      entries = await this.desktop.fs.readdir(dir);
+    } catch (e) {
+      if (errorCode(e) === "ENOENT" || errorCode(e) === "ENOTDIR") return [];
+      throw e;
+    }
+    const out: BackupImage[] = [];
+    for (const e of entries) {
+      if (!e.isFile || !BACKUP_IMAGE.test(e.name)) continue;
+      const image = `${dir}/${e.name}`;
+      const st = await this.desktop.fs.stat(image).catch(() => null);
+      if (!st?.isFile) continue;
+      out.push({ image, name: e.name.slice(0, -4), bytes: st.size, modifiedAt: Math.floor(st.mtimeMs / 1000) });
+    }
+    return out.sort((a, b) => b.modifiedAt - a.modifiedAt || (a.name < b.name ? 1 : -1));
   }
 
   /** The Downloads folder, where AirDrop puts the iPhone's Health export. */
