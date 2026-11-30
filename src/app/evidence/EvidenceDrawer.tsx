@@ -11,9 +11,12 @@ import { useEffect, useState } from "preact/hooks";
 import type { EvidenceReceipt, Fact, ReproduceResult } from "@/contracts";
 import { formatDay, formatInt, formatPercent, formatWeekday } from "@/ui/format";
 import { Button, Chip, Delta, Drawer, Field, Icon, MaturityBadge, Skeleton, maturityInfo } from "@/ui/kit";
+import { DayChart } from "../charts/DayChart";
+import { spanForScope } from "../charts/day-series";
 import { core, useResource } from "../core";
 import { go } from "../routes";
-import { propose, viewSnapshot } from "../selection";
+import { displayZone, propose, viewSnapshot, weekRange } from "../selection";
+import { useTones } from "../tones";
 import { announce, closeEvidence, evidenceShown, evidenceTarget } from "../ui";
 import { sampleLabel } from "./text";
 import "./evidence.css";
@@ -95,6 +98,9 @@ export function EvidenceDrawer() {
   const r = receipt.data;
   const title = f?.label ?? r?.title ?? "Evidence";
   const samples = f ? sampleLabel(f.n) : null;
+  const zone = displayZone.value;
+  const tone = useTones();
+  const span = f?.metric ? spanForScope(f.scope, zone, (w) => weekRange(w, zone)) : null;
 
   const openTimeline = () => {
     if (f?.metric) propose({ metrics: [f.metric] }, { view: "evidence-drawer", gesture: "link" }, f.label);
@@ -160,6 +166,26 @@ export function EvidenceDrawer() {
         <p class="t-13 c-2" role="status">
           This value could not be loaded: {fact.error.message}
         </p>
+      ) : null}
+
+      {f?.metric && span ? (
+        <section class="evidence-chart" aria-label="Day by day">
+          <DayChart
+            metric={f.metric}
+            from={span.from}
+            to={span.to}
+            label={f.label}
+            color={tone(f.metric) ?? "text2"}
+            usual={f.comparison?.baselineRaw}
+            usualUnit={f.unit}
+            onlyUnit={f.unit}
+            focus={{ ...span.focus, label: f.scope.week ? "this week" : undefined }}
+            height={176}
+            gutter={f.unit === "clock" ? 58 : 42}
+            ground="bgFloat"
+            ariaLabel={`${f.label}, day by day, ${formatDay(span.from)} to ${formatDay(span.to)}`}
+          />
+        </section>
       ) : null}
 
       <section class="evidence-receipt" aria-label="Receipt">

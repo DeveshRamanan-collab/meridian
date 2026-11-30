@@ -10,16 +10,18 @@
  * the small round marks in the text open the evidence drawer.
  */
 import { useMemo } from "preact/hooks";
-import type { Briefing, BriefingItem, Fact, ImportReceipt, MetricInfo, VaultInfo } from "@/contracts";
-import { colorForMetric } from "@/design/tokens";
+import type { Briefing, BriefingItem, Fact, ImportReceipt, IsoDate, VaultInfo } from "@/contracts";
 import { formatDay, formatInstant, formatWeek } from "@/ui/format";
 import { Button, Chip, Delta, EmptyState, Icon, MaturityBadge, Panel, RollingNumber, Skeleton, toneStyle, type IconName, type Tone } from "@/ui/kit";
 import { ReceiptSummary } from "@/ui/portal/Portal";
+import { isoDate, localDayOf } from "@/util/tz";
+import { DayChart } from "../../charts/DayChart";
 import { core, invalidateResources, useResource } from "../../core";
 import { Cited, stripCitations, type FactMap } from "../../evidence/Cited";
 import { sampleLabel } from "../../evidence/EvidenceDrawer";
 import { go } from "../../routes";
-import { displayZone, propose, viewSnapshot, week } from "../../selection";
+import { displayZone, propose, viewSnapshot, week, weekRange } from "../../selection";
+import { useTones } from "../../tones";
 import { openEvidence } from "../../ui";
 import "./week.css";
 
@@ -48,16 +50,6 @@ function useFacts(b: Briefing | undefined): FactMap {
   return useMemo(() => new Map((res.data ?? []).map((f) => [f.id, f])), [res.data]);
 }
 
-function useTones(): (metric: string | undefined) => Tone | undefined {
-  const c = core.value;
-  const snapshot = viewSnapshot.value;
-  const metrics = useResource<MetricInfo[]>(c ? `metrics:${snapshot}` : null, () => c!.query.metrics());
-  return useMemo(() => {
-    const family = new Map((metrics.data ?? []).map((m) => [m.id, m.family]));
-    return (metric) => (metric ? colorForMetric(metric, family.get(metric) ?? "other") : undefined);
-  }, [metrics.data]);
-}
-
 // ───────────────────────────────────────────────────────────── column 1: changed
 
 const confidenceWords = { low: "Low confidence", medium: "Medium confidence", high: "High confidence" } as const;
@@ -81,7 +73,7 @@ function Confidence(props: { level: BriefingItem["confidence"] }) {
   );
 }
 
-function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: string | undefined) => Tone | undefined; index: number }) {
+function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: string | undefined) => Tone | undefined; index: number; days: { from: IsoDate; to: IsoDate } }) {
   const { item, facts } = props;
   const primary = item.ids.map((id) => facts.get(id)).find((f): f is Fact => !!f);
   const metric = primary?.metric ?? item.chart?.metric;
@@ -126,6 +118,24 @@ function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: s
               </span>
             ) : null}
           </div>
+        </div>
+      ) : null}
+      {item.chart ? (
+        <div class="claim-chart">
+          <DayChart
+            metric={item.chart.metric}
+            from={item.chart.from}
+            to={item.chart.to}
+            label={primary?.label ?? item.title}
+            color={tone ?? "text2"}
+            usual={item.chart.overlay === "baseline" ? primary?.comparison?.baselineRaw : null}
+            usualUnit={primary?.unit}
+            focus={{ ...props.days, label: "this week" }}
+            height={128}
+            gutter={primary?.unit === "clock" ? 58 : 40}
+            ariaLabel={`${primary?.label ?? item.title}, day by day, ${formatDay(item.chart.from)} to ${formatDay(item.chart.to)}`}
+            onPointClick={open}
+          />
         </div>
       ) : null}
       <Cited text={item.body} facts={facts} class="claim-body t-13 c-2" />
@@ -307,6 +317,10 @@ export function Week() {
   const b = briefing.data;
   const facts = useFacts(b);
   const tone = useTones();
+  const days = useMemo(() => {
+    const r = weekRange(w, zone);
+    return { from: isoDate(localDayOf(zone, r.start)), to: isoDate(localDayOf(zone, r.end - 1)) };
+  }, [w, zone]);
 
   if (!c || (vault.loading && !vault.data)) return <LoadingWeek />;
   if (!hasData) {
@@ -382,7 +396,7 @@ export function Week() {
               Week-to-week wobble is normal. A change appears here only when it clears your own threshold.
             </EmptyState>
           ) : (
-            b.changed.map((item, i) => <ClaimCard key={item.title} item={item} facts={facts} tone={tone} index={i} />)
+            b.changed.map((item, i) => <ClaimCard key={item.title} item={item} facts={facts} tone={tone} index={i} days={days} />)
           )}
         </Column>
         <Column title="Held up" count={b.heldUp.length}>
