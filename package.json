@@ -14,7 +14,8 @@
     "bench": "tsx tools/bench.ts",
     "f0": "node spike/f0/build.mjs",
     "serve": "node scripts/serve.mjs",
-    "e2e": "vitest run --config vitest.e2e.config.ts"
+    "e2e": "vitest run --config vitest.e2e.config.ts",
+    "e2e:harness": "vitest run --config tests/harness/vitest.harness.config.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

@@ -51,12 +51,14 @@ function templateLiteral(text) {
 const workerPlugin = {
   name: "f0-workers",
   setup(build) {
-    build.onResolve({ filter: /\?worker$/ }, (args) => ({
-      path: path.resolve(args.resolveDir, args.path.slice(0, -"?worker".length)),
-      namespace: "f0-worker",
-    }));
+    // The path is kept relative to the repository so the build machine's folders never reach
+    // the page (esbuild writes it into a comment above the worker's code).
+    build.onResolve({ filter: /\?worker$/ }, (args) => {
+      const file = path.resolve(args.resolveDir, args.path.slice(0, -"?worker".length));
+      return { path: path.relative(root, file), namespace: "f0-worker", pluginData: { file } };
+    });
     build.onLoad({ filter: /.*/, namespace: "f0-worker" }, async (args) => {
-      const result = await esbuild.build({ ...common, format: "iife", entryPoints: [args.path], outfile: "worker.js" });
+      const result = await esbuild.build({ ...common, format: "iife", entryPoints: [args.pluginData.file], outfile: "worker.js" });
       const code = result.outputFiles.map((file) => file.text).join("\n");
       return { contents: `export default ${templateLiteral(code)};\n`, loader: "js" };
     });
