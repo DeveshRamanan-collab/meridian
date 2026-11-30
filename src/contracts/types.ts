@@ -1,0 +1,540 @@
+/**
+ * Data shapes shared by the core (ingest, store, derive, engine, evidence, planner, ai) and the UI.
+ *
+ * Ownership: the core thread owns this file. The UI thread asks for changes; nothing here
+ * changes shape without both agreeing. Additive changes (new optional fields, new union
+ * members) are always safe. Everything is plain, structured-clone-safe data so it can cross
+ * a worker boundary; large numeric payloads are typed arrays so they transfer without copies.
+ *
+ * Conventions
+ *  - Instants are UTC seconds (`UtcSeconds`). Never JS Date objects across the boundary.
+ *  - Calendar days are local to the display zone and written `YYYY-MM-DD` (`IsoDate`).
+ *  - Weeks start on Monday and are written `YYYY-Www` (`IsoWeek`, ISO 8601 week numbering).
+ *  - Missing numeric values are `NaN` inside typed arrays and `null` in JSON objects.
+ *  - Units are canonical SI-ish units (`CanonicalUnit`); display conversion is a UI concern
+ *    driven by `MetricInfo.displayUnits` and `Settings.units`.
+ */
+
+// ───────────────────────────────────────────────────────────── identifiers
+
+export type UtcSeconds = number;
+export type IsoDate = string; // "2026-11-24"
+export type IsoWeek = string; // "2026-W48"
+export type SnapshotId = string; // "s_2026-11-30T03:12:00Z_ab12"
+export type MetricId = string; // "steps", "hr", "hrv.sdnn", "sleep.asleep", "sleep.onset"
+export type FactId = string; // "f:sleep.onset.week.median"
+export type ReceiptId = string; // "r:sleep-onset-w48" (evidence receipt) or tool result id
+export type SourceId = string; // "src:3" (source + device pair)
+export type EventId = string; // "ev:sleep:2026-11-24", "ev:workout:<hash>"
+export type BodyRegionId = string; // owned by the Atlas; core treats it as opaque
+export type CohortId = string;
+export type ViewId = string;
+
+export interface TimeRange {
+  start: UtcSeconds;
+  end: UtcSeconds; // exclusive
+}
+
+/** The seven evidence kinds of PLAN.md 11.5. Every value, mark and sentence carries one. */
+export type Maturity =
+  | "recorded_event"
+  | "device_estimate"
+  | "exact_arithmetic"
+  | "calculated"
+  | "association"
+  | "experiment_result"
+  | "forecast";
+
+export type CanonicalUnit =
+  | "count"
+  | "count/min"
+  | "ms"
+  | "s"
+  | "min"
+  | "kcal"
+  | "m"
+  | "kg"
+  | "%"
+  | "degC"
+  | "mg/dL"
+  | "mmHg"
+  | "mL/(kg·min)"
+  | "dBASPL"
+  | "lx"
+  | "clock" // minutes since local midnight, may exceed 1440 for after-midnight times
+  | "score"
+  | "none";
+
+/** Version stamps carried by every derived table, fact and insight (PLAN.md 16.5 step 10). */
+export interface VersionStamps {
+  importer: string;
+  derive: string;
+  method?: string;
+  formula?: string;
+}
+
+// ───────────────────────────────────────────────────────────── vault and snapshots
+
+export type SnapshotStatus = "published" | "staged" | "ambiguous" | "incomplete" | "superseded";
+
+export interface SnapshotInfo {
+  id: SnapshotId;
+  status: SnapshotStatus;
+  exportDate: UtcSeconds;
+  importedAt: UtcSeconds;
+  archiveDigest: string; // hex SHA-256 of the archive bytes
+  recordCount: number;
+  typeCount: number;
+  firstRecord: UtcSeconds;
+  lastRecord: UtcSeconds;
+  versions: VersionStamps;
+}
+
+export interface VaultInfo {
+  location: "desktop" | "opfs" | "indexeddb" | "memory";
+  persistent: boolean;
+  path?: string;
+  head: SnapshotId | null;
+  snapshots: SnapshotInfo[];
+  encrypted: "filevault" | "volume" | "no" | "unknown";
+  bytesUsed?: number;
+}
+
+// ───────────────────────────────────────────────────────────── import
+
+export type ImportPhase =
+  | "digest" // hashing archive bytes
+  | "unzip"
+  | "scan" // byte scanner over export.xml
+  | "attachments" // GPX, ECG, clinical JSON
+  | "diff" // bucket digests vs HEAD, full parse of changed buckets
+  | "stage" // writing objects
+  | "derive" // rebuilding derived tables for affected days
+  | "facts"
+  | "review" // waiting on the user (ambiguous snapshot)
+  | "publish"
+  | "done"
+  | "failed"
+  | "cancelled";
+
+export interface ImportProgress {
+  importId: string;
+  phase: ImportPhase;
+  bytesRead: number;
+  bytesTotal: number | null;
+  records: number;
+  mbPerSecond: number;
+  /** Per-type record counts so far, for the Portal visualization. Keys are metric family ids. */
+  familyCounts?: Record<string, number>;
+  elapsedMs: number;
+  message?: string; // a real step: "Comparing 1,214 month buckets with your last export"
+}
+
+export type ChangeClass = "new" | "late_addition" | "revision" | "possible_removal" | "unknown_type" | "unit_change";
+
+export interface ChangeGroup {
+  id: string;
+  cls: ChangeClass;
+  type: string; // Apple type identifier
+  metric?: MetricId;
+  count: number;
+  range: TimeRange;
+  sources: string[]; // display labels
+  summary: string; // receipt wording, e.g. "14 sleep intervals on 12 Nov were revised"
+  /** Only for ambiguous snapshots: the user's decision, once made. */
+  decision?: "accept" | "keep_previous";
+  ambiguous: boolean;
+}
+
+export interface ImportReceipt {
+  importId: string;
+  snapshot: SnapshotId | null; // null when refused or still staged
+  previous: SnapshotId | null;
+  outcome: "published" | "identical" | "staged_for_review" | "refused_incomplete" | "failed" | "cancelled";
+  refusalReasons: string[];
+  archiveDigest: string;
+  archiveName: string;
+  exportDate: UtcSeconds | null;
+  durationMs: number;
+  mbPerSecond: number;
+  recordsScanned: number;
+  malformedSkipped: number;
+  changes: ChangeGroup[];
+  newSources: string[];
+  thinCoverageDays: IsoDate[];
+  affectedDays: { from: IsoDate; to: IsoDate; count: number } | null;
+  versions: VersionStamps;
+  /** Plain sentence for a notification or the Portal's last frame. */
+  headline: string;
+}
+
+// ───────────────────────────────────────────────────────────── metrics, sources and coverage
+
+export type MetricKind = "cumulative" | "discrete" | "category" | "interval" | "derived";
+
+export interface MetricInfo {
+  id: MetricId;
+  label: string; // "Resting heart rate"
+  family: MetricFamily;
+  kind: MetricKind;
+  unit: CanonicalUnit;
+  displayUnits: string[]; // first is the default, e.g. ["kg", "lb"]
+  maturity: Maturity;
+  appleTypes: string[];
+  first: UtcSeconds | null;
+  last: UtcSeconds | null;
+  sources: SourceId[];
+  /** Fraction of days in the last 90 with any sample. */
+  coverage90: number;
+  accuracyNote?: string;
+  /** Pyramid levels available for this metric, in seconds per bin. */
+  resolutions: number[];
+}
+
+export type MetricFamily =
+  | "activity"
+  | "heart"
+  | "sleep"
+  | "breathing"
+  | "body"
+  | "mobility"
+  | "environment"
+  | "nutrition"
+  | "mind"
+  | "reproductive"
+  | "workouts"
+  | "logs"
+  | "other";
+
+export interface SourceInfo {
+  id: SourceId;
+  label: string; // "Apple Watch", "iPhone", "HidrateSpark"
+  category: "watch" | "phone" | "scale" | "cuff" | "app" | "other";
+  name: string; // sourceName as exported
+  device?: string; // device model, without the memory address
+  priority: number; // lower wins
+  first: UtcSeconds;
+  last: UtcSeconds;
+  recordCount: number;
+}
+
+// ───────────────────────────────────────────────────────────── series and the day table
+
+/**
+ * One pyramid level for one metric over one range: fixed-width bins starting at `t0`.
+ * All arrays have the same length. Bins with no samples have count 0 and NaN values.
+ */
+export interface SeriesSlice {
+  metric: MetricId;
+  snapshot: SnapshotId;
+  t0: UtcSeconds;
+  step: number; // seconds per bin: 60, 300, 3600, 86400 or 604800
+  count: Uint32Array;
+  sum: Float64Array;
+  min: Float64Array;
+  max: Float64Array;
+  last: Float64Array;
+  coverage: Float32Array; // 0..1, fraction of the bin with samples
+  unit: CanonicalUnit;
+  maturity: Maturity;
+}
+
+/** Raw points for a short range (below a day), already source-resolved unless asked otherwise. */
+export interface RawPoints {
+  metric: MetricId;
+  snapshot: SnapshotId;
+  t: Float64Array; // UTC seconds
+  dur: Float32Array; // seconds, 0 for instants
+  v: Float64Array;
+  source: Uint16Array; // index into `sources`
+  sources: SourceId[];
+  kept: Uint8Array; // 1 if this point won source resolution, 0 if overridden by a higher priority
+  nextCursor: string | null;
+}
+
+export interface DayColumnInfo {
+  id: string; // "steps", "sleep.asleep", "hr.resting", "log.fog", "cov.heart"
+  label: string;
+  unit: CanonicalUnit;
+  family: MetricFamily;
+  maturity: Maturity;
+}
+
+/** Columnar day table: one row per local day, `dates[i]` labels row i of every column. */
+export interface DayTable {
+  snapshot: SnapshotId;
+  dates: IsoDate[];
+  columns: Record<string, Float64Array>;
+  info: DayColumnInfo[];
+}
+
+export interface CoverageMap {
+  metric: MetricId;
+  from: IsoDate;
+  /** Samples per hour per day: hours[day * 24 + hour]. */
+  hours: Uint16Array;
+  days: number;
+  bySource?: Record<SourceId, Uint16Array>;
+}
+
+// ───────────────────────────────────────────────────────────── events: nights, workouts, logs
+
+export type SleepStage = "in_bed" | "asleep" | "core" | "deep" | "rem" | "awake";
+
+export interface SleepInterval {
+  start: UtcSeconds;
+  end: UtcSeconds;
+  stage: SleepStage;
+  source: SourceId;
+}
+
+export interface SleepSession {
+  id: EventId;
+  date: IsoDate; // the night's label under the sleep date rule (wake date for main sleep)
+  kind: "main" | "nap" | "split";
+  start: UtcSeconds;
+  end: UtcSeconds;
+  inBedMin: number | null;
+  asleepMin: number | null;
+  stagesMin: Partial<Record<SleepStage, number>>;
+  awakenings: number;
+  wasoMin: number | null;
+  efficiency: number | null; // 0..1
+  onsetClock: number | null; // minutes since local midnight of the evening before, may exceed 1440
+  wakeClock: number | null;
+  primarySource: SourceId;
+  intervals: SleepInterval[];
+}
+
+export interface WorkoutSummary {
+  id: EventId;
+  activity: string; // "running", "traditionalStrengthTraining", "climbing"
+  label: string;
+  start: UtcSeconds;
+  end: UtcSeconds;
+  durationMin: number;
+  energyKcal: number | null;
+  distanceM: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
+  effort: number | null;
+  indoor: boolean | null;
+  hasRoute: boolean;
+  source: SourceId;
+  mergedFrom?: EventId[];
+}
+
+export interface WorkoutDetail extends WorkoutSummary {
+  hrCurve: { t: Float64Array; v: Float64Array }; // 30-second bins
+  events: { type: string; at: UtcSeconds; durationS?: number }[];
+  statistics: { type: string; sum?: number; avg?: number; min?: number; max?: number; unit: CanonicalUnit }[];
+  zones?: { minimum?: number; maximum?: number; durationMin: number }[];
+  route?: { lat: Float64Array; lon: Float64Array; ele: Float32Array; t: Float64Array };
+  strength?: { exercise: string; sets: { reps?: number; loadKg?: number }[] }[];
+}
+
+export interface NightDetail {
+  session: SleepSession | null;
+  naps: SleepSession[];
+  overnight: {
+    hrMedian: number | null;
+    hrvMedian: number | null;
+    respiratory: number | null;
+    wristTempDev: number | null;
+    spo2: number | null;
+  };
+  nextDayLogs: LogEntry[];
+  facts: FactId[];
+}
+
+export type DayEventKind =
+  | "sleep"
+  | "nap"
+  | "workout"
+  | "hr_notification"
+  | "irregular_rhythm"
+  | "ecg"
+  | "symptom"
+  | "meal"
+  | "checkin"
+  | "tag"
+  | "life_event"
+  | "chapter"
+  | "travel"
+  | "device_change"
+  | "experiment"
+  | "calendar";
+
+export interface DayEvent {
+  id: EventId;
+  kind: DayEventKind;
+  start: UtcSeconds;
+  end: UtcSeconds;
+  label: string;
+  maturity: Maturity;
+  ref?: string; // id of the session, workout or log entry this points to
+}
+
+export type LogKind = "rating" | "symptom" | "tag" | "note" | "meal" | "strength" | "climb" | "study" | "life_event";
+
+export interface LogEntry {
+  id: string;
+  version: number;
+  kind: LogKind;
+  key: string; // "fog", "energy", "mood", "caffeine", a tag name
+  value: number | string | null;
+  recordedAt: UtcSeconds;
+  refersTo: TimeRange;
+  note?: string;
+  lane: "app" | "shortcut" | "inbox" | "csv";
+}
+
+// ───────────────────────────────────────────────────────────── evidence
+
+export interface Fact {
+  id: FactId;
+  label: string;
+  /** Display string already rounded as shown ("00:52", "7 h 12 min", "62"); the validator compares against this. */
+  value: string;
+  /** Machine value in canonical units, for charts and comparisons. */
+  raw: number | null;
+  unit: CanonicalUnit;
+  kind: Maturity;
+  comparison?: { baseline: string; baselineRaw: number | null; window: string; rule: string; delta?: string; z?: number };
+  n: { days?: number; nights?: number; of?: number; samples?: number };
+  coverage: number | null;
+  sources: string[];
+  exclusions: string[];
+  snapshot: SnapshotId;
+  versions: VersionStamps;
+  receipt: ReceiptId;
+  /** Where the fact applies: a week, a day, a range. */
+  scope: { week?: IsoWeek; date?: IsoDate; range?: TimeRange };
+  metric?: MetricId;
+  /** True when the meaningful-change threshold was crossed against the baseline. */
+  meaningful?: boolean;
+  direction?: "up" | "down" | "flat";
+}
+
+export interface EvidenceReceipt {
+  id: ReceiptId;
+  factId?: FactId;
+  title: string;
+  formulaWords: string;
+  formulaSymbols?: string;
+  sources: { label: string; records: number }[];
+  recordCount: number;
+  distinctDays: number;
+  coverageByDay: { date: IsoDate; coverage: number }[];
+  exclusions: { reason: string; count: number }[];
+  snapshot: SnapshotId;
+  versions: VersionStamps;
+  /** Serializable query that reproduces the computation (Meridian Query, PLAN.md 17.6). */
+  query: unknown;
+}
+
+export interface ReproduceResult {
+  receipt: ReceiptId;
+  identical: boolean;
+  before: string;
+  after: string;
+  diff?: string;
+}
+
+// ───────────────────────────────────────────────────────────── briefing
+
+export interface BriefingItem {
+  title: string;
+  body: string; // text with [f:…]/[r:…] citations
+  ids: string[];
+  maturity: Maturity;
+  contraryExample?: { date: IsoDate; body: string; ids: string[] };
+  chart?: { metric: MetricId; from: IsoDate; to: IsoDate; overlay: string | null };
+  confidence: "low" | "medium" | "high";
+}
+
+export interface Briefing {
+  week: IsoWeek;
+  snapshot: SnapshotId;
+  origin: "deterministic" | "fable" | "fallback_model";
+  model?: string;
+  headline: string;
+  coverageNote: string | null;
+  changed: BriefingItem[];
+  heldUp: { insightId: string; status: "supported" | "weakened" | "replicated" | "retired"; body: string; ids: string[] }[];
+  planVsActual: { body: string; ids: string[] } | null;
+  measureNext: { question: string; smallestInput: string; why: string; ids: string[] }[];
+  experimentSuggestion: { question: string; conditions: string[]; outcome: string; durationDays: number } | null;
+  questionsForYou: string[];
+  /** Sentences the validator removed, with the reason; the raw reply is in the Transparency Ledger. */
+  removed: { text: string; reason: string }[];
+  ledgerId?: string;
+  createdAt: UtcSeconds;
+}
+
+/** Streaming delta while Fable writes; `item` arrives complete and already validated. */
+export type BriefingDelta =
+  | { type: "status"; text: string }
+  | { type: "headline"; text: string }
+  | { type: "item"; section: "changed" | "heldUp" | "measureNext"; index: number; item: BriefingItem }
+  | { type: "removed"; text: string; reason: string }
+  | { type: "done"; briefing: Briefing }
+  | { type: "error"; code: string; message: string };
+
+// ───────────────────────────────────────────────────────────── selection (PLAN.md 9.1)
+
+export interface EventRef {
+  kind: DayEventKind;
+  id?: EventId;
+}
+
+export interface EntityRef {
+  kind: "night" | "workout" | "log" | "claim" | "scenario" | "experiment" | "fact" | "day";
+  id: string;
+}
+
+export interface Selection {
+  snapshot: SnapshotId;
+  ranges: TimeRange[];
+  focus?: UtcSeconds;
+  alignment: "clock" | "sinceWake" | "sinceWorkoutEnd" | "sinceEvent";
+  alignAnchor?: EventRef;
+  region?: BodyRegionId;
+  metrics: MetricId[];
+  cohort?: CohortId;
+  entity?: EntityRef;
+  origin: { view: ViewId; gesture: "brush" | "click" | "keyboard" | "query" | "link" };
+}
+
+// ───────────────────────────────────────────────────────────── settings
+
+export interface Settings {
+  displayZone: string; // IANA, default "Australia/Sydney"
+  weekStart: 1 | 7; // 1 Monday (default), 7 Sunday
+  sleepDateRule: "wake_date" | "start_date";
+  napWindow: { earliestMin: number; latestMin: number; maxHours: number };
+  units: Record<string, string>; // metric id -> display unit
+  sourcePriority: SourceId[];
+  baselineDays: 28 | 60 | 90;
+  fullDataMode: boolean;
+  goals: ("sleep" | "energy_fog" | "training")[];
+  reducedMotion: "system" | "on" | "off";
+}
+
+// ───────────────────────────────────────────────────────────── errors
+
+export type CoreErrorCode =
+  | "no_snapshot"
+  | "not_found"
+  | "cancelled"
+  | "stale_snapshot"
+  | "invalid_query"
+  | "storage_unavailable"
+  | "permission_denied"
+  | "internal";
+
+export interface CoreError {
+  code: CoreErrorCode;
+  message: string;
+  detail?: unknown;
+}

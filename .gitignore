@@ -20,3 +20,6 @@ workout-routes/
 # Generated fixtures are rebuilt from the seeded generator; only small ones are committed.
 fixtures/generated/
 tmp/
+
+# Helper-agent worktrees
+.claude/worktrees/
