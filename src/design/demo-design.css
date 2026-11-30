@@ -1,0 +1,141 @@
+/* Styles for the design-system reference page only. */
+
+.sw-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--s-3);
+}
+
+.sw {
+  display: grid;
+  gap: 2px;
+  padding: var(--s-2);
+  min-width: 0;
+}
+
+.sw-chip {
+  height: 44px;
+  border-radius: var(--r-0);
+  border: 1px solid var(--line);
+  margin-bottom: var(--s-1);
+}
+
+.sw-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.type-list {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-5);
+}
+
+.type-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+.surface-stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--s-4);
+  padding: var(--s-6);
+  border-radius: var(--r-3);
+  background:
+    radial-gradient(240px 160px at 20% 30%, color-mix(in srgb, var(--sleep) 55%, transparent), transparent 70%),
+    radial-gradient(260px 180px at 75% 70%, color-mix(in srgb, var(--recover) 45%, transparent), transparent 70%),
+    var(--bg-0);
+  border: 1px solid var(--line);
+}
+
+.surface-card {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-4);
+  min-height: 110px;
+  align-content: start;
+}
+
+.absence-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--s-4);
+}
+
+.absence-cell {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4);
+}
+
+.absence-fill,
+.plan-box,
+.forecast-fan {
+  height: 64px;
+  border-radius: var(--r-0);
+}
+
+.absence-fill {
+  border: 1px solid var(--line);
+}
+
+.plan-box {
+  border: 1.5px dashed var(--plan);
+}
+
+.forecast-fan {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--forecast) 35%, transparent),
+    color-mix(in srgb, var(--forecast) 12%, transparent)
+  );
+  clip-path: polygon(0 44%, 100% 0, 100% 100%, 0 56%);
+}
+
+.glow-canvas {
+  width: 100%;
+  height: 220px;
+}
+
+.spring-list {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.spring-row {
+  display: grid;
+  grid-template-columns: 120px 150px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  text-align: left;
+}
+
+.spring-track {
+  position: relative;
+  height: 14px;
+  border-radius: var(--r-pill);
+  background: var(--bg-3);
+}
+
+.spring-dot {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 14px;
+  border-radius: 50%;
+  background: var(--text-1);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--text-1) 50%, transparent);
+}
+
+@media (max-width: 560px) {
+  .spring-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .spring-track {
+    grid-column: 1 / -1;
+  }
+}
