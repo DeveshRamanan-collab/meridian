@@ -21,6 +21,7 @@ export function defaultSettings(zone: string, sources: SourceId[] = []): Setting
     baselineDays: 28,
     fullDataMode: true,
     goals: ["sleep", "energy_fog", "training"],
+    goalsInOwnWords: "",
     reducedMotion: "system",
   };
 }
@@ -87,6 +88,10 @@ export function applySettingsPatch(current: Settings, patch: Partial<Settings>, 
         next.goals = [...g];
         break;
       }
+      case "goalsInOwnWords":
+        if (typeof v !== "string" || v.length > 2000) throw bad("goalsInOwnWords must be text of at most 2000 characters.");
+        next.goalsInOwnWords = v;
+        break;
       case "reducedMotion":
         if (v !== "system" && v !== "on" && v !== "off") throw bad("reducedMotion must be system, on or off.");
         next.reducedMotion = v;
@@ -105,6 +110,11 @@ export async function loadSettings(fs: VaultFs, zone: string): Promise<Settings>
 
 export async function saveSettings(fs: VaultFs, s: Settings): Promise<void> {
   await writeAtomic(fs, SETTINGS_PATH, JSON.stringify(s, null, 1));
+}
+
+/** True when two sets of settings assemble the days differently, so a change needs a new derivation. */
+export function rederives(a: Settings, b: Settings): boolean {
+  return JSON.stringify(deriveSettingsOf(a)) !== JSON.stringify(deriveSettingsOf(b));
 }
 
 /** The derive settings a set of user settings implies (the derived cache is keyed by them). */

@@ -65,6 +65,18 @@ phone record that fills a gap in the watch's counts in part; `kept` (1 when its 
 minute at its midpoint) cannot add up to the day's total, but Σ v × share does, and the suite
 now checks that. The mock resolves whole records, so its share is 0 or 1.
 
+**W9. Settings can be previewed, and goals can be written in your own words** (1 Dec 2026,
+asked for by the Settings screen). `vault.previewSettings(patch, { columns? })` validates the
+patch as `updateSettings` does, derives HEAD under the settings that would apply without saving
+them, and returns the sleep sessions whose date or kind would change, every day whose value would
+change, and the weekly totals that would change (weeks of the settings that would apply, labelled
+by their first day). It compares the sleep totals unless told otherwise. Both cores build the two
+sides from their own derivation and compare them with one function (`src/derive/preview.ts`), so
+the preview equals the applied result, which the contract suite checks day by day (F1 acceptance
+test 8). The real core keeps a preview's derivation in memory only, so applying right after costs
+nothing and previewing writes nothing to the vault. `Settings.goalsInOwnWords` holds up to 2000
+characters of the person's own text, stored as given and rendered with `textContent`.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
@@ -294,6 +306,22 @@ evidence by those plus the baseline length and the log's version. Gaps, each to 
 own change: Fable's briefing and Ask answers (Ask answers offline from the week's facts and says
 it fell back); the import's derive and facts phases (derive runs after publishing, so the
 progress shows no derive phase yet); import lane B needs `openPath` from the platform.
+
+**S23. The core runs in a worker and the page talks to it in messages.** (1 Dec 2026.)
+`createCore()` in `src/workers/start.ts` starts the real core in a worker and returns a
+`MeridianCore` whose every member is a message (`src/workers/rpc.ts`): plain calls are request
+and reply, the six long operations stream progress and can be cancelled, `onChange` and
+`onImported` are subscriptions, and errors cross as `CoreError` objects. Arrays cross by copy,
+never by transfer, because the core keeps its cached arrays. The vault's files stay on the
+page's side, because only the page can reach `desktop.fs`: the page serves them on a second port
+and the worker's `PortFs` sends each file call there (`src/workers/fsrpc.ts`), copying bytes so
+neither side holds a detached buffer. `createDemoCore()` serves the mock's synthetic person from
+the same worker, so even the demo's statistics stay off the page's thread. One core runs at a
+time: starting one stops the last, and calls still waiting on a stopped core reject with
+`cancelled` rather than hanging. Checked in Chromium (`tests/e2e/core-worker.e2e.ts`): a tiny
+synthetic export imports through the worker, its day table equals the in-process core's, a
+fresh worker reopens the vault from the page's side, and the page's timer never waited more
+than about 6 ms during the import. The contract suite also passes over a `MessageChannel`.
 
 ## Derive
 
