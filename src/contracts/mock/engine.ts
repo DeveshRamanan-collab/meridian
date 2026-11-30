@@ -670,7 +670,12 @@ function lagScan(p: Record<string, unknown>, c: Ctx) {
   for (let lag = 0; lag <= maxLag; lag++) {
     const { xs, ys } = pairsFor(c, x, y, a, b, lag);
     const rho = xs.length >= 4 ? spearman(xs, ys) : 0;
-    lags.push({ lag, rho: round(rho), p: round(corrP(rho, xs.length), 5), q: 1, n: xs.length });
+    // Fisher z interval on n (the mock does not correct for autocorrelation, so nEff = n).
+    const z = Math.atanh(Math.max(-0.999999, Math.min(0.999999, rho)));
+    const se = xs.length > 3 ? 1 / Math.sqrt(xs.length - 3) : Infinity;
+    const low = Number.isFinite(se) ? Math.tanh(z - 1.96 * se) : -1;
+    const high = Number.isFinite(se) ? Math.tanh(z + 1.96 * se) : 1;
+    lags.push({ lag, rho: round(rho), p: round(corrP(rho, xs.length), 5), q: 1, n: xs.length, nEff: xs.length, low: round(low), high: round(high) });
   }
   const q = bh(lags.map((l) => l.p));
   lags.forEach((l, i) => (l.q = round(q[i]!, 5)));
@@ -818,7 +823,17 @@ function changepoints(p: Record<string, unknown>, c: Ctx) {
         const seg = segs.findIndex(([s]) => s === i);
         const before = segMedian(segs[seg - 1]![0], i);
         const after = segMedian(i, segs[seg]![1]);
-        return { date: isoDate(days[i]!), probability: round(1 - Math.exp(-(stat - threshold + 1)), 3), before: round(before, 2), after: round(after, 2), delta: round(after - before, 2) };
+        // The mock's interval is the split day give or take 4 days, kept inside its neighbouring segments.
+        const lo = Math.max(segs[seg - 1]![0] + 1, i - 4);
+        const hi = Math.min(segs[seg]![1] - 1, i + 4);
+        return {
+          date: isoDate(days[i]!),
+          probability: round(1 - Math.exp(-(stat - threshold + 1)), 3),
+          before: round(before, 2),
+          after: round(after, 2),
+          delta: round(after - before, 2),
+          interval: { from: isoDate(days[lo]!), to: isoDate(days[hi]!), level: 0.95 },
+        };
       }),
     segments: segs.map(([s, e]) => ({ from: isoDate(days[s]!), to: isoDate(days[e - 1]!), median: round(segMedian(s, e), 2), days: e - s })),
   };
@@ -999,9 +1014,39 @@ function counterexamples(p: Record<string, unknown>, c: Ctx) {
         ? `A night of ${show(ev, "sleep.asleep", c.v("sleep.asleep", d))} asleep was followed by an afternoon fog of only ${show(ev, "log.fog", c.v("log.fog", d))}.`
         : `After an evening with alcohol, overnight HRV was ${show(ev, "hrv.night", c.v("hrv.night", d))}, at or above the usual level.`,
   }));
-  const result: CounterexamplesResult = { claim, examples, against: against.length, of: exposedDays.length };
+  const result: CounterexamplesResult = { claim, examples, against: against.length, of: exposedDays.length, influence: weekInfluence(c, claim, a, b) };
   const summary = `${against.length} of ${exposedDays.length} qualifying days went against the ${claim === "short_sleep_fog" ? "short-sleep and fog" : "alcohol and HRV"} link.`;
   return { result, summary, days: b - a + 1 };
+}
+
+/** Leave-one-week-out: the week whose removal moves the claim's difference of means most. */
+function weekInfluence(c: Ctx, claim: "short_sleep_fog" | "alcohol_hrv", a: number, b: number): CounterexamplesResult["influence"] {
+  const col = claim === "short_sleep_fog" ? "log.fog" : "hrv.night";
+  const exposed = new Set(claimData(c, claim, a, b, {}).exposedDays);
+  const diff = (skip: number | null) => {
+    const keep = (d: number) => skip === null || weekStartOf(d) !== skip;
+    const ex: number[] = [];
+    const ot: number[] = [];
+    for (let d = a; d <= b; d++) {
+      const v = c.v(col, d);
+      if (!Number.isFinite(v) || !keep(d)) continue;
+      if (exposed.has(d)) ex.push(v);
+      else if (claim === "alcohol_hrv" ? c.v("cov.sleep", d) >= 0.6 && !(c.v("log.alcohol", d - 1) >= 1) : c.v("sleep.asleep", d) >= SHORT_NIGHT_MIN && c.v("cov.sleep", d) >= 0.6) ot.push(v);
+    }
+    return ex.length && ot.length ? meanOf(ex) - meanOf(ot) : NaN;
+  };
+  const weeks: number[] = [];
+  for (let w = weekStartOf(a); w <= b; w += 7) weeks.push(w);
+  const all = diff(null);
+  if (weeks.length < 3 || !Number.isFinite(all)) return null;
+  let best: { week: number; without: number } | null = null;
+  for (const w of weeks) {
+    const without = diff(w);
+    if (Number.isFinite(without) && (!best || Math.abs(without - all) > Math.abs(best.without - all))) best = { week: w, without };
+  }
+  if (!best) return null;
+  const driven = Math.sign(best.without) !== Math.sign(all) || Math.abs(best.without) < Math.abs(all) / 2;
+  return { week: isoDate(best.week), estimateAll: round(all, 3), estimateWithout: round(best.without, 3), driven };
 }
 
 // ───────────────────────────────────────────────────────────── search and cohorts

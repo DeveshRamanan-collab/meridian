@@ -77,6 +77,14 @@ test 8). The real core keeps a preview's derivation in memory only, so applying 
 nothing and previewing writes nothing to the vault. `Settings.goalsInOwnWords` holds up to 2000
 characters of the person's own text, stored as given and rendered with `textContent`.
 
+**W10. Engine results carry the engine's additions** (1 Dec 2026, from N11). Each change point
+has `interval` (a 95% interval for its first day, with its level); each lag-scan entry has `nEff`,
+`low` and `high`; counterexamples have `influence` (the leave-one-week-out check, null with fewer
+than three weeks). They are required in `src/contracts/engine.ts` and the shape checker, and the
+mock fills them in its own simpler way (its change-point interval is the split day give or take
+four days; its lag intervals take every pair as independent), so screens can be built against
+the mock today.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
@@ -323,6 +331,19 @@ synthetic export imports through the worker, its day table equals the in-process
 fresh worker reopens the vault from the page's side, and the page's timer never waited more
 than about 6 ms during the import. The contract suite also passes over a `MessageChannel`.
 
+**S24. The statistics engine runs inside the core and its results are citable.** (1 Dec 2026.)
+`src/workers/core/engine.ts` runs `runEngine` on the same day frame the evidence system reads
+(the derived day table plus your log's columns), with the last complete day (the day before the
+export), the baseline length from Settings, the display zone and the snapshot's workouts. Each
+result's id is `r:engine:<method>:<hash>` of the method, its parameters, the snapshot, the
+baseline length and the log's version; `evidence.receipt` and `evidence.reproduce` route those ids
+to the engine, and reproducing derives the snapshot afresh from the vault. Results are kept in
+memory (the latest 500), so a receipt from an earlier session does not resolve yet; they will be
+kept with the Transparency Ledger when the Fable lane lands. The engine runs in the core's worker:
+its slowest run on ten years of days takes about half a second and holds the worker for that
+time, which a worker of its own would avoid later. The contract suite's engine test now runs on
+the real core, with the synthetic person's log entered through `logs.add` as the app would.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
@@ -459,6 +480,128 @@ citing an association may not use causal verbs, and one citing a device estimate
 it measured exactly. A card whose body loses every sentence is dropped. The deterministic
 briefing passes it untouched in every week of the synthetic `patterns` export (a test), so the
 same check can guard Fable's briefing and Ask answers.
+
+## Engine
+
+**N1. One synchronous entry point.** (30 Nov 2026.) `runEngine(frame, method, params, ctx)` in
+`src/engine/run.ts` runs one of the 15 contract methods on the day frame and returns the typed
+result, a one-sentence summary, the method's version stamp (`name@1`, raised whenever a method's
+numbers can change) and the number of distinct days or nights the result rests on. It is plain
+TypeScript with no DOM or Node APIs, so the engine worker and the tests run the same code.
+Unknown parameters, unknown columns, out-of-range values and a `from` after `to` throw
+`invalid_query`; a window with no data or too little throws `not_found`, with a plain sentence
+saying what was missing. The context carries what the frame lacks: the last complete day, the
+default baseline length, the zone, and the workout list (for look-alike workouts).
+
+**N2. Change points are Bayesian, with a probability and an interval for each start.**
+(30 Nov 2026.) PLAN.md 19.3 asks for Bayesian online detection with a credible interval for each
+start; binary segmentation, which the contract's comment mentions, gives neither. The model is a
+product partition: segments with a geometric length
+(about one change in 180 days, at least 7 days long) and a normal level, values standardised by
+the day-to-day noise. A forward pass (the online run-length recursion) and a backward pass give
+each day's probability of starting a new level; a change is reported when at least half a
+probability sits within 10 days, dated at its median, with the 2.5% and 97.5% points as its 95%
+interval. Day-to-day noise comes from successive differences, inflated for autocorrelation
+(lag-1 of the values around a 15-day running median, capped at 0.7), and standardised values are
+capped at 4 so one strange day cannot open a segment. A slow drift can still look like a step:
+on the null preset at density 0.3, the generator's slow 40-day wave in night HRV comes out as a
+4.6 ms change with probability 0.96, below the 8 ms floor. So the engine reports statistical changes and the meaningful-change
+floor (N12) decides what is worth telling. The plan has the detector update incrementally with
+each import; it is recomputed on each run instead, because that takes a few milliseconds for a
+year and about a quarter of a second for ten years (the exact recursion is quadratic in the
+window), and the backward pass lets later days sharpen the interval for a start.
+
+**N3. Trend tests correct for autocorrelation over a short lag window.** (30 Nov 2026.) The
+Mann–Kendall variance uses the Hamed–Rao correction from the rank autocorrelations of the
+Theil–Sen-detrended values, keeping only lags that are significant at 5% and only up to
+ceil(10·log10 n) lags, the usual default. Summing every lag up to n − 3 let noisy far lags cancel
+the real ones: on autocorrelated test series the factor came out near 1.2 instead of about 3.8.
+Sen's slope interval uses the same corrected variance, so the test and the interval agree.
+
+**N4. Bootstraps resample whole weeks, are seeded, and are widened when weeks are few.**
+(30 Nov 2026.) Every interval that needs a bootstrap resamples Monday-to-Sunday weeks, which
+keeps the autocorrelation inside a week and the weekday pattern intact. The random generator is
+seeded from a hash of the method, its parameters (in a fixed key order), the columns and the
+window, so the same question gives the same interval. A plain percentile interval covered only
+88% of the time with 12 weeks, so intervals are widened around the estimate by
+√(G/(G−1))·t(G−1)/z for G weeks; with that, coverage tests at 12 weeks pass for independent and
+autocorrelated days.
+
+**N5. Lag scans use Spearman with an effective sample size.** (30 Nov 2026.) The contract asks
+for Spearman's ρ per lag with Benjamini–Hochberg q-values. Daily series are autocorrelated, so
+each p-value uses n_eff = n(1 − r_x·r_y)/(1 + r_x·r_y) from the lag-1 autocorrelations of the
+ranks; without it, slow drifts in both series make the p-values too small. All lags of one
+scan are one family for Benjamini–Hochberg, and the best lag is the strongest with q < 0.05.
+
+**N6. When an exposure counts, and how days are matched.** (30 Nov 2026.) A night outcome
+(sleep, night HRV, night breathing; the row is the night ending that morning, D7) is paired with
+an exposure on the day before; a daytime outcome with the same day; alcohol is always the evening
+before. A short night is under 6 hours asleep, on well-recorded nights only. Matched days are
+exact on weekday or weekend, then nearest on a Gower distance over covariates measured the day
+before the outcome (so nothing the exposure could change is matched on) plus the calendar date
+(so slow drifts stay out), within a caliper of 0.2. Each exposed day takes up to 3 unexposed
+days: with one, the planted −6 ms alcohol effect came out at −3.5 ms with a wide interval; with
+three it is −4.8 ms (−6.8 to −2.8).
+
+**N7. The golden tests render the patterns and null worlds at density 0.3.** (30 Nov 2026.) At
+the presets' density of 0.05 the generator's daylight emitter writes too few daylight records,
+so the planted lag-2 link from daylight to deep sleep is not in the export and no method could
+find it. The tests use the same world, seed and planted patterns, rendered at 0.3 through the
+generator's options. The emitter should be fixed in `tools/generate` and the tests moved back to
+the presets as they are.
+
+**N8. The robustness multiverse.** (30 Nov 2026.) A claim is re-estimated under every
+combination of: window (the requested one, the last 90 days, the last 365 days); definition
+(short night under 5 h 30, 6 h or 6 h 30; for alcohol, comparison nights after one or after two
+alcohol-free evenings); nights (well-recorded only, or all); outliers (kept, or beyond 3 robust
+spreads left out); and comparison (difference of means, or within weekdays and within weekends).
+That is 72 specifications for short sleep and fog and 48 for alcohol and HRV, each with a
+200-replicate week bootstrap. A specification agrees when its interval excludes zero in the
+claim's own direction, fixed by the claim rather than the data. The verdict is "robust" when at
+least 80% agree, "reversed" when more than half point the other way, else "fragile". On the
+patterns preset at density 0.3 both claims are robust (72 of 72, 44 of 48); on the null preset
+both are fragile (8 of 72, 0 of 48).
+
+**N9. Response-curve shapes are tested, not eyeballed.** (30 Nov 2026.) The driver is cut into
+equal-count bins (ties kept together); each bin's mean outcome has a week-bootstrap standard
+error. The curve is "flat" when a chi-square test finds no difference between bins; otherwise a
+weighted isotonic fit up or down is tried, and if its residual is too large for chi-square with
+k − 2 degrees of freedom the shape is "u_shaped"; a monotone fit with one step carrying at least
+60% of the rise is a "threshold". Fewer bins see less: short sleep and fog is "flat" with 5 bins
+and "threshold" with 8 on the patterns preset at density 0.3.
+
+**N10. The backtest model.** (30 Nov 2026.) The forecast is a ridge regression on four values
+known at the forecast origin: the weekday median of the last 4 comparable weeks, the 28-day
+median, the latest value and the 7-day mean, refitted each week on the 180 days before. It is
+scored against the weekday median alone (the plan's simple baseline) over the last 8 weeks.
+Each day's 80% interval is split-conformal from the model's own out-of-sample errors over the
+8 weeks before its origin, so nothing uses the future. Skill is 1 − MAE/baseline MAE, and the
+summary says whether it reaches the gate of 0.1.
+
+**N11. Results carry three additions to the contract's shapes.** (30 Nov 2026.) Each change
+point has `interval` (its 95% start interval); each lag has `nEff`, `low` and `high`; and
+counterexamples have `influence` (the leave-one-week-out check: which week moves the claim most
+and whether leaving it out flips or halves it). They are extra fields, so the contract's types
+still hold; they should be added to `src/contracts/engine.ts`.
+
+**N12. Meaningful-change floors live in the engine.** (30 Nov 2026.) `CHANGE_FLOORS` in
+`src/engine/data.ts` holds each metric's floor in its unit (2 bpm for resting heart rate, 8 ms
+for night HRV, 30 minutes for time asleep, …), copied from the mock's weekly facts. The baseline's
+threshold is the larger of half a spread and the floor. Evidence should read the same table
+rather than keep its own.
+
+**N13. Similar days and workouts use a Gower distance.** (30 Nov 2026.) Each numeric feature is
+scaled by its robust range in the window (2.5% to 97.5%), missing features are left out, and a
+pair needs at least half the features on both sides; similarity is 1 − distance. Analogues only
+consider days at least two days before the target, so what followed each one was already known.
+Workouts add the activity as a category with double weight.
+
+**N14. Decomposing a change.** (30 Nov 2026.) Time asleep splits exactly by the night's identity
+(asleep = wake − onset − awake after sleep onset) on nights where all four were recorded, into
+falling asleep later or earlier, waking later or earlier, and time awake in the night. Other
+metrics use a Kitagawa decomposition over weekday or weekend crossed with workout or rest day: a
+part for the changed mix of day types and a part for the change within each type. Both are exact,
+so the residual is zero up to rounding.
 
 ## Interface
 

@@ -42,7 +42,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 | A6 | Planned | Day replay: workouts, walks, meals and sleep on one clock, animating only measured intervals, skipping to changes or gaps | F2 | XML, Log | Timeline replay mode with a clock face; `J`/`K` jump | | Replay skips a planted 3-hour gap and stops at a planted change |
 | A7 | In progress | Zoom from years to samples, showing the aggregation and keeping short peaks | F2 | XML | Pyramids, min/max envelopes, LTTB (17.3) | | A planted 2-minute heart-rate spike is visible at every zoom level |
 | A8 | Planned | Event-aligned timelines: stack gym evenings around workout end or mornings around waking | F2 | XML | `Selection.alignment`; query worker re-indexes series around anchors; median and spread | | Two sessions ending at 19:00 and 21:00 overlay at t = 0 |
-| A9 | Planned | Visual pattern search: sketch a shape, retrieve similar segments with timing tolerance, coverage and an explanation | F5 | XML | MASS plus banded DTW on pyramids (19.12) | Very long ranges at fine resolution are searched at a coarser level first | A planted rise-and-fall shape is retrieved in the top 3 |
+| A9 | In progress | Visual pattern search: sketch a shape, retrieve similar segments with timing tolerance, coverage and an explanation | F5 | XML | MASS plus banded DTW on pyramids (19.12) | Very long ranges at fine resolution are searched at a coarser level first | A planted rise-and-fall shape is retrieved in the top 3 |
 | A10 | Planned | Metric relationship map: select a metric, unfold associated variables; each edge opens matched days, difference and a counterexample | F5 | XML, Log | Associations that pass FDR and matched-day support (19.6) | Associations, not causes; labelled | Planted lag-2 association appears; null dataset shows no edges |
 
 ### 29.3 Read sleep and daily rhythms (A11–A20)
@@ -58,7 +58,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 | A17 | Planned | Schedule-shift recovery: mark travel, daylight saving or end of exams; count nights to return to your range | F6 | Watch, Log | 19.13 | Needs well-recorded nights | Planted shift returns after the known number of nights |
 | A18 | Planned | Light-timing comparison: earlier versus later daylight with later sleep timing, matched on season and wake time | F6 | XML (time in daylight) | Matched-day method on daylight timing | Daylight is a device estimate; needs a recent Watch | Absent data shows the empty state |
 | A19 | Planned | Competing nightly signals: ordinary duration but unusual breathing, temperature or rating | F6 | Watch, Log | 19.4 | | Planted night with high respiratory rate and normal duration is listed |
-| A20 | Planned | Next-night forecast with a benchmark: onset or duration range only if it beats the weekday median; error in minutes | F4 | Watch | Backtest gate, conformal intervals (19.9) | Often fails the gate; then hidden with a reason | Null-ish fixture hides the forecast with "did not beat baseline" |
+| A20 | In progress | Next-night forecast with a benchmark: onset or duration range only if it beats the weekday median; error in minutes | F4 | Watch | Backtest gate, conformal intervals (19.9) | Often fails the gate; then hidden with a reason | Null-ish fixture hides the forecast with "did not beat baseline" |
 
 ### 29.4 Understand movement, workouts and recovery (A21–A30)
 
@@ -94,16 +94,16 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 
 | ID | State | Feature | F | Needs | How it is built | Limits | Test |
 |---|---|---|---|---|---|---|---|
-| A41 | Planned | Matched-day comparisons: pair on weekday, prior sleep and schedule; open every pair and the unmatched days | F2 | XML, Log, Cal | 19.5 | Small pools give wide intervals; shown | Planted effect recovered within its interval; unmatched days listed with reasons |
-| A42 | Planned | Lag explorer: hours to days; how the relationship varies; extra comparisons flagged | F5 | XML, Log | 19.6 | | Planted lag-2 effect peaks at lag 2 |
+| A41 | In progress | Matched-day comparisons: pair on weekday, prior sleep and schedule; open every pair and the unmatched days | F2 | XML, Log, Cal | 19.5 | Small pools give wide intervals; shown | Planted effect recovered within its interval; unmatched days listed with reasons |
+| A42 | In progress | Lag explorer: hours to days; how the relationship varies; extra comparisons flagged | F5 | XML, Log | 19.6 | | Planted lag-2 effect peaks at lag 2 |
 | A43 | Planned | Change-point detective: sustained changes with an onset interval; context on the same timeline | F5 | XML | 19.3 | | Planted change found with its true date inside the interval |
 | A44 | Planned | Routine archetypes: cluster days; show why; rename or reject | F5 | XML, Log, Cal | 19.11 | | Three planted day types recovered |
 | A45 | Planned | Within-week versus between-week effects, both visible | F5 | XML, Log | 19.7 | | Planted reversal shows opposite signs |
 | A46 | Planned | Interaction explorer: subgroup estimates with counts and uncertainty | F5 | XML, Log | 19.7 | Subgroups shrink fast; counts always shown | Planted interaction detected; null shows none |
-| A47 | Planned | Look-alike day finder: closest historical days with features and differences listed | F3 | XML, Log, Plan | 19.5 | | Query day's nearest neighbours match the fixture's ground truth |
-| A48 | Planned | Robustness controls: recompute across windows, sources, matching and outlier rules | F5 | | Multiverse and specification curve (19.8) | | Planted fragile finding flips under one choice and says which |
+| A47 | In progress | Look-alike day finder: closest historical days with features and differences listed | F3 | XML, Log, Plan | 19.5 | | Query day's nearest neighbours match the fixture's ground truth |
+| A48 | In progress | Robustness controls: recompute across windows, sources, matching and outlier rules | F5 | | Multiverse and specification curve (19.8) | | Planted fragile finding flips under one choice and says which |
 | A49 | Planned | False-discovery control with reproduction on unseen weeks | F5 | | BH within families; growing holdout (19.8) | | Null dataset yields no promoted findings over 52 simulated weeks |
-| A50 | Planned | Counterexample finder: well-recorded opposite days; one-week-driven results flagged | F2 (basic), F5 (influence) | | 19.8 | | Planted one-week outlier flagged by the influence check |
+| A50 | In progress | Counterexample finder: well-recorded opposite days; one-week-driven results flagged | F2 (basic), F5 (influence) | | 19.8 | | Planted one-week outlier flagged by the influence check |
 
 ### 29.7 Change your plans and inspect possible futures (A51–A60)
 
@@ -111,8 +111,8 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 |---|---|---|---|---|---|---|---|
 | A51 | Planned | Editable future week: drag sleep, study, meals, workouts and commitments; free time, opportunity, conflicts and buffers recalculate immediately | F3 | Plan, Cal | Section 21 | | Four-night example; cross-midnight shift; two simultaneous commitments flagged |
 | A52 | Planned | Side-by-side futures: usual week and two alternatives with shared constraints | F3 | Plan | Shared constraint set across scenarios | | A locked class appears identically in all three |
-| A53 | Planned | Historical analogue forecast: most similar past days, dates and closeness | F3 | XML, Log | 19.5 | Thin history means weak analogues; quality bar shows it | Fixture plan retrieves the planted analogue days |
-| A54 | Planned | Personal response curves with prediction intervals and data density | F4 | XML, Log | 19.10 | Stops outside the observed range | Curve truncates at the observed bedtime range |
+| A53 | In progress | Historical analogue forecast: most similar past days, dates and closeness | F3 | XML, Log | 19.5 | Thin history means weak analogues; quality bar shows it | Fixture plan retrieves the planted analogue days |
+| A54 | In progress | Personal response curves with prediction intervals and data density | F4 | XML, Log | 19.10 | Stops outside the observed range | Curve truncates at the observed bedtime range |
 | A55 | Planned | Time-budget substitution: where 30 minutes would come from, with arithmetic | F3 | Plan | 21.3 | | Arithmetic matches hand calculation for three sources |
 | A56 | Planned | Schedule trade-off frontier: materially different feasible weeks with costs in hours | F3 | Plan | 21.5 | Heuristic beyond simple goals; gap reported | Frontier on a small exhaustive case equals brute force |
 | A57 | Planned | Uncertainty fan: 1, 2, 4 weeks; stops where skill is lost; baseline beside | F4 | | 19.9 | | Fan stops at the horizon where the fixture model loses skill |
@@ -172,7 +172,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 | A91 | Planned | Persistent comparison canvas: nights, workouts, claims and scenarios on one board; synced axes; notes; survives imports | F7 | | Board store (17.5); cards are serialised selections | | Board reopens after an import with cards pinned to their snapshots |
 | A92 | Planned | Clock-time versus body-time toggle | F2 | XML | `Selection.alignment` (9.1) | | Planted "3 pm dip" that is really "6 h after waking" disappears under clock alignment and appears under wake alignment |
 | A93 | Planned | Multi-scale calendar lens: semester heat map, magnify in place, compare weekdays with surrounding weeks | F7 | XML | Fisheye calendar (10.4) | | Magnified week keeps neighbouring context visible |
-| A94 | Planned | Visual cohort builder with survivor counts per filter | F5 | | MQ filter chains (17.6) | | Counts at each step match a direct SQL count |
+| A94 | In progress | Visual cohort builder with survivor counts per filter | F5 | | MQ filter chains (17.6) | | Counts at each step match a direct SQL count |
 | A95 | Planned | Interactive overlap diagram: intersections with counts, outcomes and dates | F5 | | UpSet-style matrix (12.7) | | Clicking an intersection selects exactly those dates |
 | A96 | Planned | Audio chart exploration: pitch, silence for gaps, spoken values, keyboard control | F7 | | Web Audio and `tts`/`say` (12.7) | | Gap produces silence; `V` speaks the needle value |
 | A97 | Planned | Private annotated route atlas with a shareable redacted view | F6 | GPX | Route clustering by start, end and shape; segment splits; redaction (25.1) | No basemap offline | Shared view contains no points within 500 m of home or work |
