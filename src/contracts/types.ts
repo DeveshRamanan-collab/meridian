@@ -205,6 +205,8 @@ export interface MetricInfo {
   accuracyNote?: string;
   /** Pyramid levels available for this metric, in seconds per bin. */
   resolutions: number[];
+  /** Which direction counts as better than your normal; absent when the catalogue makes no judgement. */
+  better?: "higher" | "lower";
 }
 
 export type MetricFamily =
@@ -398,7 +400,7 @@ export interface DayEvent {
   ref?: string; // id of the session, workout or log entry this points to
 }
 
-export type LogKind = "rating" | "symptom" | "tag" | "note" | "meal" | "strength" | "climb" | "study" | "life_event";
+export type LogKind = "rating" | "symptom" | "tag" | "note" | "meal" | "strength" | "climb" | "study" | "life_event" | "soreness";
 
 export interface LogEntry {
   id: string;
@@ -410,6 +412,20 @@ export interface LogEntry {
   refersTo: TimeRange;
   note?: string;
   lane: "app" | "shortcut" | "inbox" | "csv";
+  /**
+   * A soreness pin (kind "soreness"): where on the body, how strong and what it felt like. The
+   * entry's `value` repeats the intensity so lists and charts can treat it like a rating.
+   */
+  pin?: SorenessPin;
+}
+
+export interface SorenessPin {
+  region: BodyRegionId;
+  /** A point on the Atlas surface in model coordinates, when the pin was placed precisely. */
+  point?: [number, number, number];
+  /** 0 to 10. */
+  intensity: number;
+  type: "ache" | "tight" | "sharp" | "stiff" | "tender" | "other";
 }
 
 // ───────────────────────────────────────────────────────────── evidence
@@ -502,6 +518,96 @@ export type BriefingDelta =
   | { type: "item"; section: "changed" | "heldUp" | "measureNext"; index: number; item: BriefingItem }
   | { type: "removed"; text: string; reason: string }
   | { type: "done"; briefing: Briefing }
+  | { type: "error"; code: string; message: string };
+
+/** A metric's week against your normal, for the Body screen and the Week cards. */
+export interface MetricState {
+  metric: MetricId;
+  week: IsoWeek;
+  /** The week's typical value, in the day column's own unit. */
+  value: number | null;
+  /** Your normal before this week, in the same unit. */
+  baseline: number | null;
+  /** value − baseline, in the same unit. */
+  deviation: number | null;
+  /** The deviation in units of your usual week-to-week spread. */
+  z: number | null;
+  /** 0..1, share of the week's days with data. */
+  coverage: number;
+  /** Better or worse than your normal; absent when the catalogue makes no judgement or nothing changed meaningfully. */
+  verdict?: "better" | "worse";
+  /** "Resting heart rate 52 bpm, 2 below your normal". */
+  label: string;
+  /** The fact that backs the numbers, citable as [f:…]. */
+  factId: FactId | null;
+}
+
+export type BriefingReactionKind = "useful" | "already_knew" | "wrong" | "tell_me_more" | "snooze";
+
+/** Your reaction to one briefing card (PLAN.md 10.1); the next briefing reads them. */
+export interface BriefingReaction {
+  week: IsoWeek;
+  /** The card: "changed:<index>", "heldUp:<insightId>", "measureNext:<index>" or "headline". */
+  item: string;
+  reaction: BriefingReactionKind;
+  note?: string;
+  /** For "snooze": the metric to leave out, and until when. */
+  snooze?: { metric: MetricId; until: IsoDate };
+  at: UtcSeconds;
+}
+
+// ───────────────────────────────────────────────────────────── ask (PLAN.md 10.8)
+
+export type AskMode = "fable" | "fable_deep" | "offline";
+
+/** A term the answer defined before running a query, which you can edit and ask again (A74). */
+export interface AskDefinition {
+  term: string; // "late"
+  meaning: string; // "workout ending after 8 pm"
+}
+
+export interface AskRequest {
+  question: string;
+  /** Default "fable"; "offline" uses the local grammar and needs no network. */
+  mode?: AskMode;
+  /** Continue an earlier conversation. */
+  conversationId?: string;
+  /** What is on screen, so "this week" and "that spike" resolve. */
+  selection?: Selection;
+  /** Edited definitions from a previous answer, to run the same question again under them. */
+  definitions?: AskDefinition[];
+  effort?: "medium" | "high" | "xhigh";
+}
+
+export interface AskAnswer {
+  id: string;
+  conversationId: string;
+  question: string;
+  mode: AskMode;
+  model?: string;
+  /** Text with [f:…]/[r:…] citations, already validated. */
+  body: string;
+  ids: string[];
+  /** The queries the answer ran, in plain English with their definitions. */
+  queries: { plain: string; definitions: AskDefinition[]; receipt?: ReceiptId }[];
+  /** Charts the app draws inline. */
+  charts: { metric: MetricId; from: IsoDate; to: IsoDate; overlay: string | null }[];
+  /** "Go to" chips that apply a selection. */
+  goTo: { label: string; selection: Partial<Selection> }[];
+  /** Sentences the validator removed, with the reason. */
+  removed: { text: string; reason: string }[];
+  /** True when a fallback model answered (labelled in the interface). */
+  fallback: boolean;
+  createdAt: UtcSeconds;
+}
+
+export type AskDelta =
+  | { type: "status"; text: string }
+  | { type: "query"; plain: string; definitions: AskDefinition[] }
+  | { type: "text"; text: string }
+  | { type: "chart"; chart: AskAnswer["charts"][number] }
+  | { type: "removed"; text: string; reason: string }
+  | { type: "done"; answer: AskAnswer }
   | { type: "error"; code: string; message: string };
 
 // ───────────────────────────────────────────────────────────── selection (PLAN.md 9.1)

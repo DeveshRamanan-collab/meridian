@@ -6,7 +6,7 @@
  * Runs in a browser, a Web Worker or Node: no Node APIs and no DOM beyond reading a `File`.
  */
 import type { MeridianCore, SeriesQuery } from "../clients";
-import type { Briefing, BriefingDelta, DayEventKind, DayTable, IsoWeek, MetricInfo, SeriesSlice, SourceInfo } from "../types";
+import type { AskAnswer, AskDelta, Briefing, BriefingDelta, BriefingReaction, BriefingReactionKind, DayEventKind, DayTable, IsoWeek, MetricInfo, SeriesSlice, SourceInfo } from "../types";
 import { dayStartUtc, isoDate, localDayOf } from "../../util/tz";
 import { buildBriefing } from "./briefing";
 import { COLUMN_BY_ID, METRIC_BY_ID, METRICS, RAW_METRICS, SOURCES, resolutionsOf } from "./catalog";
@@ -15,6 +15,8 @@ import { MockEngine } from "./engine";
 import { Evidence } from "./facts";
 import { MockVault } from "./ingest";
 import { LogStore } from "./logs";
+import { metricStates, planAnswer } from "./states";
+import { betterDirection } from "../../derive/catalog";
 import { DEFAULT_NOW, DEFAULT_SEED, DEFAULT_ZONE, MOCK_TRUTH, mockTruth, type MockTruth } from "./truth";
 import { coreError, createHandle, delay, parseDateOrThrow, respond } from "./util";
 import { World } from "./world";
@@ -57,6 +59,9 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
   const ev = new Evidence(data, () => vault.settings.baselineDays);
   const engine = new MockEngine(ev, (id) => vault.viewFor(id), () => vault.settings.baselineDays, () => 150 * timeScale);
   const savedBriefings = new Map<string, Briefing>();
+  const reactions = new Map<string, BriefingReaction[]>();
+  const conversations = new Map<string, AskAnswer[]>();
+  let askSeq = 0;
   let seeded = false;
 
   const ask = <T>(fn: () => T | Promise<T>) => respond(latency, fn);
@@ -167,6 +172,8 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         resolutions: m.derivedFrom ? [86400, 604800] : resolutionsOf(m),
       };
       if (m.accuracyNote) info.accuracyNote = m.accuracyNote;
+      const better = betterDirection(m.id);
+      if (better) info.better = better;
       return info;
     });
   };
@@ -296,6 +303,18 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
           return structuredClone(facts);
         }),
       fact: (id, snapshot) => ask(() => structuredClone(ev.fact(id, view(snapshot)).fact)),
+      factsByIds: (ids, snapshot) =>
+        ask(() => {
+          if (!Array.isArray(ids)) throw coreError("invalid_query", "ids must be a list of fact ids.");
+          const snap = view(snapshot);
+          return ids.map((id) => structuredClone(ev.fact(id, snap).fact));
+        }),
+      metricStates: (q) =>
+        ask(() => {
+          if (!q || !Array.isArray(q.metrics)) throw coreError("invalid_query", "metrics must be a list of metric ids.");
+          const snap = view(q.snapshot);
+          return metricStates(ev, q.week ?? ev.weeks(snap)[0]!, q.metrics, snap);
+        }),
       receipt: (id, snapshot) =>
         ask(() => {
           if (typeof id === "string" && id.startsWith("r:engine:")) return engine.receipt(id);
@@ -343,6 +362,48 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
           return b ? structuredClone(b) : null;
         }),
       weeks: () => ask(() => ev.weeks(view())),
+      react: (r) =>
+        ask(() => {
+          if (!r || typeof r.week !== "string" || typeof r.item !== "string" || !REACTIONS.includes(r.reaction)) throw coreError("invalid_query", "A reaction needs a week, a card and one of useful, already_knew, wrong, tell_me_more or snooze.");
+          if (r.reaction === "snooze" && !r.snooze) throw coreError("invalid_query", "A snooze needs a metric and an end date.");
+          const saved: BriefingReaction = { ...structuredClone(r), at: vault.clock() };
+          const list = (reactions.get(r.week) ?? []).filter((x) => x.item !== r.item);
+          list.push(saved);
+          reactions.set(r.week, list);
+          return structuredClone(saved);
+        }),
+      reactions: (week) => ask(() => structuredClone(reactions.get(week) ?? [])),
+    },
+
+    ask: {
+      ask: (q) =>
+        createHandle<AskAnswer, AskDelta>(`ask:${++askSeq}`, async ({ emit, cancelled, signalCancelled }) => {
+          if (!q || typeof q.question !== "string" || !q.question.trim()) throw coreError("invalid_query", "Ask needs a question.");
+          const snap = view();
+          const conversationId = q.conversationId ?? `conv:${askSeq}`;
+          if (q.conversationId !== undefined && !conversations.has(q.conversationId)) throw coreError("not_found", `No conversation ${q.conversationId}.`);
+          const plan = planAnswer(ev, q, ev.weeks(snap)[0]!, snap, { answer: `ask:${askSeq}`, conversation: conversationId }, vault.clock());
+          for (const d of plan.deltas) {
+            await delay((latency + 60) * timeScale);
+            if (cancelled()) throw signalCancelled();
+            emit(d);
+          }
+          const list = conversations.get(conversationId) ?? [];
+          list.push(plan.answer);
+          conversations.set(conversationId, list);
+          emit({ type: "done", answer: plan.answer });
+          return structuredClone(plan.answer);
+        }),
+      conversations: () =>
+        ask(() =>
+          [...conversations].map(([id, answers]) => ({ id, title: answers[0]!.question.slice(0, 80), updatedAt: answers[answers.length - 1]!.createdAt })).sort((a, b) => b.updatedAt - a.updatedAt),
+        ),
+      conversation: (id) =>
+        ask(() => {
+          const c = conversations.get(id);
+          if (!c) throw coreError("not_found", `No conversation ${id}.`);
+          return structuredClone(c);
+        }),
     },
 
     logs: {
@@ -367,3 +428,5 @@ function infoOf(id: string) {
   const c = COLUMN_BY_ID.get(id)!;
   return { id: c.id, label: c.label, unit: c.unit, family: c.family, maturity: c.maturity };
 }
+
+const REACTIONS: BriefingReactionKind[] = ["useful", "already_knew", "wrong", "tell_me_more", "snooze"];
