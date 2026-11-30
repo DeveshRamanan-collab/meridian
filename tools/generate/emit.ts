@@ -45,7 +45,12 @@ export interface Rec {
   beatBpm: number[];
   beatT: number[];
   beatOff: number;
-  /** Sleep and night-vitals session key: day * 8 + (1 night, 2 daytime nap, 3 nap after midnight), or 0. */
+  /**
+   * The plan day a record belongs to, for the ground truth: day * 8 + kind, where kind is 1 for
+   * the night ending on that day (sleep and night vitals), 2 for a daytime nap, 3 for a nap after
+   * midnight, and 4 for the day's once-a-day summaries (resting and walking heart rate); 0 for
+   * everything else. During a trip a plan day runs on the destination's clock.
+   */
   sess: number;
   flag: number;
   /** Index of the planted event the flag refers to. */
@@ -668,6 +673,9 @@ function emitHrv(E: Ctx): void {
   }
 }
 
+/** Session kind of a once-a-day summary record (see `Rec.sess`). */
+export const SESS_DAILY = 4;
+
 function emitDailyHeart(E: Ctx, which: "restingHr" | "walkingHr"): void {
   const { w, p } = E;
   if (p.transit) return;
@@ -675,6 +683,7 @@ function emitDailyHeart(E: Ctx, which: "restingHr" | "walkingHr"): void {
   if (which === "restingHr") {
     const s = p.b0 + r.int(60, 2400);
     const e = Math.min(p.b1 - 60, p.b0 + r.int(66600, 81000));
+    E.sess = p.d * 8 + SESS_DAILY;
     E.wq(T("restingHr"), w.watchIdxAt(e), s, e, p.lat.rhr, r.int(30, 900));
     return;
   }
@@ -687,7 +696,10 @@ function emitDailyHeart(E: Ctx, which: "restingHr" | "walkingHr"): void {
     e = Math.min(b.e, p.b1 - 1);
     worn = b.worn;
   }
-  if (s && e > s) E.wq(T("walkingHr"), worn, s, e, p.lat.walkHr, r.int(300, 1500));
+  if (s && e > s) {
+    E.sess = p.d * 8 + SESS_DAILY;
+    E.wq(T("walkingHr"), worn, s, e, p.lat.walkHr, r.int(300, 1500));
+  }
 }
 
 /* ------------------------------------------------------------------------------------------ */

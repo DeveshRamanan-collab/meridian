@@ -160,8 +160,19 @@ sync that is still invisible at `week-9`.
   exercise minutes and basal energy it holds three totals: `actual` (what Alex did),
   `bySource` (each source's raw sum) and `resolved` (the reference rule below). It also
   holds the night's sleep with seconds per stage, naps, workouts, resting and walking heart
-  rate, the median night HRV, the night respiratory rate, daylight minutes, body mass, and
-  what the day's `ActivitySummary` says.
+  rate, the night HRV and respiratory rate, daylight minutes, body mass, and what the day's
+  `ActivitySummary` says.
+  - **Night HRV and respiratory rate** (`hrvNightMedian`, `respiratoryRateNight`) are both
+    medians, as NOTES.md D7 defines them. Each is the median of that night's samples that
+    start between sleep onset and final wake. Sleep onset is the start of the first asleep
+    interval (core, deep, REM or unspecified), and final wake is the end of the last one;
+    both are given in `sleep.onset` and `sleep.finalWake`.
+  - **Resting and walking heart rate** are written once for each of Alex's days. A record
+    belongs to the date its end falls on, on the clock of the day's `zone`. During a trip that
+    is the destination's clock, which can differ from the Sydney date of the record's start.
+    Days with a flight have neither.
+  - **Standing hours, daylight minutes and body mass** count the records that start on that
+    Sydney date.
 - `planted`: every planted case and where it is. This covers daylight saving, the trip, late
   nights, the nap, midnight records, nights without the Watch, duplicates, unknown types,
   late syncs, sleep and weight corrections, the removed source, the rename, software

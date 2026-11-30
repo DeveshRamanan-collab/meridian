@@ -14,7 +14,7 @@
  */
 import { dayLengthSeconds, isoDate, localDayOf, transitionsBetween } from "../../src/util/tz";
 import { CUMULATIVE, NAME_PHONE, NAME_SLEEP_APP, NAME_WATCH, T, TYPES, convert } from "./catalog";
-import { F_CORR_NEW, F_CORR_OLD, F_DUP, F_LATE, F_MIDNIGHT, F_REMOVED, F_WEIGHT_NEW, F_WEIGHT_OLD, TRICKLE_KJ, BASAL_ASLEEP, BASAL_AWAKE, type Rec } from "./emit";
+import { F_CORR_NEW, F_CORR_OLD, F_DUP, F_LATE, F_MIDNIGHT, F_REMOVED, F_WEIGHT_NEW, F_WEIGHT_OLD, TRICKLE_KJ, BASAL_ASLEEP, BASAL_AWAKE, SESS_DAILY, type Rec } from "./emit";
 import type { TopEl } from "./elements";
 import {
   HOME_ZONE,
@@ -31,7 +31,12 @@ import {
 } from "./types";
 import { NAP, SLEEP, type World } from "./world";
 
-export const GENERATOR_VERSION = 1;
+/**
+ * Changes when the ground truth's meaning changes, so a saved truth.json can be told apart.
+ * 2: resting and walking heart rate keyed by the person's day (not the Sydney date of the
+ * start); night respiratory rate a median; night medians limited to onset..final wake.
+ */
+export const GENERATOR_VERSION = 2;
 
 const SLOTS = 8;
 const STAGE_NAME: Record<string, string> = {
@@ -169,6 +174,9 @@ interface CumAcc {
 interface SleepAcc {
   bed: number;
   wake: number;
+  /** Start of the first and end of the last asleep interval (core, deep, REM, unspecified). */
+  onset: number;
+  finalWake: number;
   n: number;
   seconds: Record<string, number>;
   zone: string;
@@ -180,9 +188,11 @@ interface DayAcc {
   /** Main sleep (session key day*8+1) by source name. */
   sleep: Map<string, SleepAcc>;
   naps: Map<string, SleepAcc & { key: number }>;
-  hrvNight: number[];
-  respSum: number;
-  respN: number;
+  /** Night HRV and respiratory-rate samples (session key day*8+1): start instants and values. */
+  hrvT: number[];
+  hrvV: number[];
+  respT: number[];
+  respV: number[];
   restingHr: number | null;
   walkingHr: number | null;
   daylight: number;
@@ -197,9 +207,10 @@ function newDay(): DayAcc {
     standHours: 0,
     sleep: new Map(),
     naps: new Map(),
-    hrvNight: [],
-    respSum: 0,
-    respN: 0,
+    hrvT: [],
+    hrvV: [],
+    respT: [],
+    respV: [],
     restingHr: null,
     walkingHr: null,
     daylight: 0,
@@ -477,7 +488,7 @@ export class TruthBuilder {
       else {
         const k = `${name}|${kind}`;
         let a = day.naps.get(k);
-        if (!a) day.naps.set(k, (a = { bed: r.start, wake: r.end, n: 0, seconds: {}, zone, key: kind }));
+        if (!a) day.naps.set(k, (a = { bed: r.start, wake: r.end, onset: Infinity, finalWake: -Infinity, n: 0, seconds: {}, zone, key: kind }));
         a.bed = Math.min(a.bed, r.start);
         a.wake = Math.max(a.wake, r.end);
         a.n++;
@@ -489,20 +500,30 @@ export class TruthBuilder {
       if ((r.sess & 7) !== 1) return;
       const day = this.dayAcc(Math.floor(r.sess / 8));
       if (!day) return;
-      if (ti === TI.hrv) day.hrvNight.push(value);
-      else {
-        day.respSum += value;
-        day.respN++;
+      if (ti === TI.hrv) {
+        day.hrvT.push(r.start);
+        day.hrvV.push(value);
+      } else {
+        day.respT.push(r.start);
+        day.respV.push(value);
       }
+      return;
+    }
+    if (ti === TI.restingHr || ti === TI.walkingHr) {
+      // Once-a-day summaries belong to the plan day that wrote them, which runs on the clock of
+      // wherever the person is: during a trip that is not the Sydney date of the record's start.
+      if ((r.sess & 7) !== SESS_DAILY) return;
+      const day = this.dayAcc(Math.floor(r.sess / 8));
+      if (!day) return;
+      if (ti === TI.restingHr) day.restingHr = value;
+      else day.walkingHr = value;
       return;
     }
     const day = this.dayAcc(localDayOf(HOME_ZONE, r.start));
     if (!day) return;
     if (ti === TI.standHour) {
       if (r.cat === "HKCategoryValueAppleStandHourStood") day.standHours++;
-    } else if (ti === TI.restingHr) day.restingHr = value;
-    else if (ti === TI.walkingHr) day.walkingHr = value;
-    else if (ti === TI.daylight) day.daylight += value;
+    } else if (ti === TI.daylight) day.daylight += value;
     else if (ti === TI.bodyMass) day.bodyMass.push(value);
   }
 
@@ -591,6 +612,8 @@ export class TruthBuilder {
         for (const s of sl.order) if (c.bySlot[s]! !== 0) bySource[sl.names[s]!] = c.bySlot[s]!;
         return { actual: actual[d - this.firstDay]![ci]!, resolved: c.resolved, bySource };
       };
+      const sleep = mainSleep(a.sleep);
+      const hrv = inSleep(sleep, a.hrvT, a.hrvV);
       days.push({
         date: isoDate(d),
         day: d - w.startDay,
@@ -604,16 +627,16 @@ export class TruthBuilder {
         exerciseMinutes: cum(4),
         basalEnergy: cum(5),
         standHours: a.standHours,
-        sleep: mainSleep(a.sleep),
+        sleep,
         naps: [...a.naps.entries()]
           .map(([k, n]) => ({ start: n.bed, end: n.wake, source: k.split("|")[0]!, asleepSeconds: asleep(n.seconds), afterMidnight: n.key === 3 }))
           .sort((x, y) => x.start - y.start),
         workouts: a.workouts.sort((x, y) => x.start - y.start || (x.legacyAttributes ? 1 : 0) - (y.legacyAttributes ? 1 : 0)),
         restingHeartRate: a.restingHr,
         walkingHeartRate: a.walkingHr,
-        hrvNightMedian: median(a.hrvNight),
-        hrvNightCount: a.hrvNight.length,
-        respiratoryRateNight: a.respN ? a.respSum / a.respN : null,
+        hrvNightMedian: median(hrv),
+        hrvNightCount: hrv.length,
+        respiratoryRateNight: median(inSleep(sleep, a.respT, a.respV)),
         daylightMinutes: a.daylight,
         bodyMass: a.bodyMass,
         activitySummary: a.activitySummary,
@@ -761,9 +784,13 @@ function sortRecord(m: Record<string, number>): Record<string, number> {
 
 function addSleep(m: Map<string, SleepAcc>, name: string, s: number, e: number, stage: string, zone: string): void {
   let a = m.get(name);
-  if (!a) m.set(name, (a = { bed: s, wake: e, n: 0, seconds: {}, zone }));
+  if (!a) m.set(name, (a = { bed: s, wake: e, onset: Infinity, finalWake: -Infinity, n: 0, seconds: {}, zone }));
   a.bed = Math.min(a.bed, s);
   a.wake = Math.max(a.wake, e);
+  if (ASLEEP.has(stage)) {
+    a.onset = Math.min(a.onset, s);
+    a.finalWake = Math.max(a.finalWake, e);
+  }
   a.n++;
   a.seconds[stage] = (a.seconds[stage] ?? 0) + (e - s);
 }
@@ -785,7 +812,16 @@ function mainSleep(m: Map<string, SleepAcc>): SleepTruth | null {
   const [source, a] = best;
   const seconds: Record<string, number> = {};
   for (const k of Object.keys(a.seconds).sort()) seconds[k] = a.seconds[k]!;
-  return { bed: a.bed, wake: a.wake, source, timeZone: a.zone, intervals: a.n, asleepSeconds: asleep(a.seconds), seconds };
+  const slept = a.onset <= a.finalWake;
+  return { bed: a.bed, wake: a.wake, onset: slept ? a.onset : null, finalWake: slept ? a.finalWake : null, source, timeZone: a.zone, intervals: a.n, asleepSeconds: asleep(a.seconds), seconds };
+}
+
+/** The night samples between the main sleep's onset and final wake (NOTES.md D7). */
+function inSleep(sleep: SleepTruth | null, t: number[], v: number[]): number[] {
+  if (!sleep || sleep.onset === null || sleep.finalWake === null) return [];
+  const out: number[] = [];
+  for (let i = 0; i < t.length; i++) if (t[i]! >= sleep.onset && t[i]! <= sleep.finalWake) out.push(v[i]!);
+  return out;
 }
 
 function median(v: number[]): number | null {

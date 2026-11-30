@@ -71,10 +71,21 @@ describe("fortnight preset through import and derive", () => {
     }
   });
 
-  it("matches the median overnight HRV", () => {
+  it("matches the median overnight HRV and breathing rate", () => {
     for (const t of truth.days) {
       if (t.hrvNightMedian === null) expect(Number.isNaN(cell("hrv.night", t.date)), `no HRV ${t.date}`).toBe(true);
       else expect(cell("hrv.night", t.date), `HRV ${t.date}`).toBeCloseTo(t.hrvNightMedian, 6);
+      if (t.respiratoryRateNight === null) expect(Number.isNaN(cell("resp.night", t.date)), `no breathing rate ${t.date}`).toBe(true);
+      else expect(cell("resp.night", t.date), `breathing rate ${t.date}`).toBeCloseTo(t.respiratoryRateNight, 6);
+    }
+  });
+
+  it("files resting and walking heart rate on the day they describe, including days abroad", () => {
+    for (const t of truth.days) {
+      if (t.restingHeartRate === null) expect(Number.isNaN(cell("hr.resting", t.date)), `no resting HR ${t.date}`).toBe(true);
+      else expect(cell("hr.resting", t.date), `resting HR ${t.date}`).toBe(t.restingHeartRate);
+      if (t.walkingHeartRate === null) expect(Number.isNaN(cell("hr.walking", t.date)), `no walking HR ${t.date}`).toBe(true);
+      else expect(cell("hr.walking", t.date), `walking HR ${t.date}`).toBe(t.walkingHeartRate);
     }
   });
 
