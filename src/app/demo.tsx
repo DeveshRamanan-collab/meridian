@@ -9,15 +9,19 @@ import { askQuestion } from "./ask/state";
 import { boot } from "./boot";
 import { core, startProblem } from "./core";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
-import { propose, refine } from "./selection";
+import { propose, refine, week } from "./selection";
 import { askOpen, paletteOpen, shortcutsOpen } from "./ui";
 import { openDemoVault, openOwnVault, setVaultStarters } from "./vaults";
+import { openLedger } from "./views/evidence/state";
 import { openOnboarding } from "./views/prefs/onboarding-state";
 import type { OnboardingStep } from "./views/prefs/prefs-rules";
+import { writeWithClaude } from "./views/week/fable-state";
 
 const host = document.getElementById("app")!;
 const empty = new URLSearchParams(location.search).has("empty");
-boot(host, createMockMeridian({ empty }));
+// `?noclaude` is a window where Claude cannot be asked: the app hides Claude's controls and answers offline.
+const claude = !new URLSearchParams(location.search).has("noclaude");
+boot(host, createMockMeridian({ empty, claude }));
 // As on the real page, "Look around with demo data" in the first-run setup swaps the vault the
 // preview started with for the invented one, and "Leave demo" brings the first one back.
 // `?fail` makes the own vault refuse to open, to show what the app says then.
@@ -25,7 +29,7 @@ const fail = new URLSearchParams(location.search).has("fail");
 setVaultStarters({
   own: async () => {
     if (fail) throw { code: "storage_unavailable", message: "The vault folder could not be read (preview)." };
-    return createMockMeridian({ empty });
+    return createMockMeridian({ empty, claude });
   },
   demo: async () => createMockMeridian(),
 });
@@ -70,6 +74,12 @@ Object.assign(window, {
     /** The first-run setup at a step: welcome, vault, time, goals, claude or ready. Add `?empty` to the address for a vault with no imports. */
     onboarding: (step: OnboardingStep = "welcome") => openOnboarding(step),
     evidence: () => document.querySelector<HTMLElement>(".claim-open")?.click(),
+    /** Claude's briefing for the week on screen, and the newest record of what was sent to Claude. */
+    write: () => writeWithClaude(week.peek()),
+    ledger: async () => {
+      const [latest] = await core.peek()!.ai.ledger();
+      if (latest) openLedger(latest.id);
+    },
     narrow: () => {
       propose({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Sleep onset");
       refine({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Thursday night");

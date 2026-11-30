@@ -5,12 +5,13 @@
  * earlier weeks, and what is worth measuring next. Below them: the latest import in brief
  * and the questions only the user can answer.
  *
- * The screen shows the deterministic briefing, which the core builds from facts with
- * templates and which is always available. Every number in it is a fact with a receipt:
- * the small round marks in the text open the evidence drawer.
+ * The computed briefing, which the core builds from facts with templates, is always there
+ * and is on screen first. When Claude has written the same week from the same snapshot, its
+ * briefing is shown in place of it, and either can be read (ClaudeBar). Every number in
+ * both is a fact with a receipt: the small round marks in the text open the evidence drawer.
  */
 import { useMemo } from "preact/hooks";
-import type { Briefing, BriefingItem, BriefingReaction, Fact, ImportReceipt, IsoDate, IsoWeek, VaultInfo } from "@/contracts";
+import type { AiStatus, Briefing, BriefingItem, BriefingReaction, Fact, ImportReceipt, IsoDate, IsoWeek, VaultInfo } from "@/contracts";
 import { formatDay, formatInstant, formatWeek } from "@/ui/format";
 import { Button, Chip, Delta, EmptyState, Icon, MaturityBadge, Panel, RollingNumber, Skeleton, toneStyle, type IconName, type Tone } from "@/ui/kit";
 import { ReceiptSummary } from "@/ui/portal/Portal";
@@ -26,7 +27,10 @@ import { displayZone, propose, viewSnapshot, week, weekRange, weeks } from "../.
 import { useMetricName, useTones } from "../../tones";
 import { openEvidence } from "../../ui";
 import { openEvidenceSection } from "../evidence/state";
+import { ClaudeBar } from "./ClaudeBar";
 import { Reactions } from "./Reactions";
+import { authorWords, claudeOffer, pickBriefing, reactionItem, usable } from "./fable-rules";
+import { briefingChoice, fableDraft, fableWritten } from "./fable-state";
 import { latestByItem } from "./reaction-rules";
 import "./week.css";
 
@@ -78,7 +82,7 @@ function Confidence(props: { level: BriefingItem["confidence"] }) {
   );
 }
 
-function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: string | undefined) => Tone | undefined; index: number; days: { from: IsoDate; to: IsoDate }; week: IsoWeek; reaction: BriefingReaction | undefined }) {
+function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: string | undefined) => Tone | undefined; index: number; days: { from: IsoDate; to: IsoDate }; week: IsoWeek; reactionKey: string; reaction: BriefingReaction | undefined }) {
   const { item, facts } = props;
   const nameOf = useMetricName();
   const primary = item.ids.map((id) => facts.get(id)).find((f): f is Fact => !!f);
@@ -173,7 +177,7 @@ function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: s
           </Button>
         </span>
       </footer>
-      <Reactions target={{ week: props.week, item: `changed:${props.index}`, metric, weekEnd: props.days.to }} current={props.reaction} subject={item.title} metricName={metric ? nameOf(metric) : undefined} />
+      <Reactions target={{ week: props.week, item: props.reactionKey, metric, weekEnd: props.days.to }} current={props.reaction} subject={item.title} metricName={metric ? nameOf(metric) : undefined} />
     </article>
   );
 }
@@ -325,8 +329,16 @@ export function Week() {
   const hasData = !!vault.data?.head;
   const briefing = useResource<Briefing>(c && hasData && snapshot ? `briefing:${snapshot}:${w}` : null, () => c!.briefing.deterministic(w, snapshot));
   const receipts = useResource<ImportReceipt[]>(c && hasData ? `receipts:${snapshot}` : null, () => c!.ingest.receipts());
+  const status = useResource<AiStatus>(c ? "ai.status" : null, () => c!.ai.status());
+  const saved = useResource<Briefing | null>(c && hasData ? `briefing.saved:${w}` : null, () => c!.briefing.saved(w));
   // While another week loads, the previous briefing stays on screen, dimmed.
-  const b = briefing.data;
+  const computed = briefing.data;
+  const draft = fableDraft.value;
+  const written = fableWritten.value;
+  const choice = briefingChoice.value;
+  // The briefing Claude just finished is used at once; the saved copy takes over when it has been read back.
+  const pick = useMemo(() => (computed ? pickBriefing(computed, usable(written, computed) ? written : saved.data, choice, draft) : null), [computed, written, saved.data, choice, draft]);
+  const b = pick?.shown;
   const facts = useFacts(b);
   const tone = useTones();
   const days = useMemo(() => {
@@ -396,26 +408,23 @@ export function Week() {
       </div>
     );
   }
-  if (!b) return <LoadingWeek />;
+  if (!b || !pick) return <LoadingWeek />;
 
   const latest = receipts.data?.find((r) => r.snapshot === snapshot) ?? receipts.data?.reduce<ImportReceipt | undefined>((a, r) => (!a || (r.exportDate ?? 0) > (a.exportDate ?? 0) ? r : a), undefined);
   const imported = vault.data?.snapshots.find((s) => s.id === snapshot);
+  const author = authorWords(b, pick.from);
+  const offer = claudeOffer({ claude: status.data?.claude, atHead: b.snapshot === vault.data?.head, pick, draft });
   return (
-    <div class={"week" + (briefing.stale ? " is-stale" : "")} aria-busy={briefing.stale}>
+    <div class={"week" + (briefing.stale ? " is-stale" : "")} aria-busy={briefing.stale || pick.from === "writing"}>
       <header class="week-hero">
         <div class="week-kicker">
           <p class="eyebrow">{formatWeek(b.week, { dates: true })}</p>
-          {b.origin === "deterministic" ? (
-            <Chip icon="shield" dot={false} tip="Built on this Mac from your data with fixed templates. Nothing was sent anywhere.">
-              Computed on this Mac
-            </Chip>
-          ) : (
-            <Chip icon="spark" dot={false} tone="plan" tip="Written by Claude from the same facts. Every number was checked against the engine.">
-              Written by Claude, numbers checked
-            </Chip>
-          )}
+          <Chip icon={author.claude ? "spark" : "shield"} dot={false} tone={author.claude ? "plan" : undefined} tip={author.tip}>
+            {author.label}
+          </Chip>
         </div>
         <h1 class="week-headline">{b.headline}</h1>
+        <ClaudeBar b={b} pick={pick} offer={offer} draft={draft} />
         {b.coverageNote ? (
           <div class="week-coverage">
             <span class="week-coverage-hatch hatch" aria-hidden="true" />
@@ -434,7 +443,10 @@ export function Week() {
               Week-to-week wobble is normal. A change appears here only when it clears your own threshold.
             </EmptyState>
           ) : (
-            b.changed.map((item, i) => <ClaimCard key={item.title} item={item} facts={facts} tone={tone} index={i} days={days} week={b.week} reaction={reacted.get(`changed:${i}`)} />)
+            pick.cards.map((card, i) => {
+              const key = reactionItem(card.from, `changed:${card.index}`);
+              return <ClaimCard key={`${card.from}:${card.item.title}`} item={card.item} facts={facts} tone={tone} index={i} days={days} week={b.week} reactionKey={key} reaction={reacted.get(key)} />;
+            })
           )}
         </Column>
         <Column title="Held up" count={b.heldUp.length}>

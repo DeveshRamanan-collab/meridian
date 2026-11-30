@@ -2,8 +2,9 @@
  * The built page from its real entry point (src/app/main.tsx), in a browser: it starts the
  * real core in a worker with an empty vault and offers the first-run setup; the demo vault
  * opens from the setup and can be left again; an import asked for while the demo is on
- * screen goes into the person's own vault, through the real core, to a receipt; and Settings
- * previews a sleep-date rule on that vault before saving it.
+ * screen goes into the person's own vault, through the real core, to a receipt; Settings
+ * previews a sleep-date rule on that vault before saving it; and where Claude cannot be
+ * asked, nothing of Claude's is offered.
  *
  *   npm run e2e -- tests/e2e/app-start
  */
@@ -109,6 +110,26 @@ describe("the page from its real entry point", () => {
     expect(await a.page.evaluate(() => (document.querySelector(".pf-preview h3") as HTMLElement).innerText)).toBe("If a night belonged to the day you woke");
     await a.page.getByRole("button", { name: "Keep it as it is" }).click();
     expect(await chosen()).toContain("The day it began");
+  });
+
+  it("offers nothing of Claude's where Claude cannot be asked, and says that nothing was sent", async () => {
+    // This page has no Claude capability, so the real core reports that Claude cannot be asked here.
+    await a.page.evaluate(() => (location.hash = "evidence/claude"));
+    await a.page.waitForSelector(".ev-ledger-status", { timeout: 30_000 });
+    const sent = await a.page.evaluate(() => (document.querySelector(".ev-ledger") as HTMLElement).innerText.replace(/\s+/g, " "));
+    expect(sent).toContain("Claude cannot be asked in this window");
+    expect(sent).toContain("Nothing has been sent to Claude");
+    // Ask answers on this Mac and does not offer a choice of who answers.
+    await a.page.keyboard.press("/");
+    await a.page.waitForSelector('.ask[data-open="1"]');
+    const mode = await a.page.evaluate(() => (document.querySelector(".ask-mode") as HTMLElement).innerText.replace(/\s+/g, " "));
+    expect(mode).toContain("Answered by the engine on this Mac");
+    expect(await a.page.locator(".ask-mode [role=radio]").count()).toBe(0);
+    await a.page.keyboard.press("Escape");
+    // Settings says the same, and leads to the list.
+    await a.page.evaluate(() => (location.hash = "prefs"));
+    await a.page.waitForSelector("#pf-claude");
+    expect(await a.page.evaluate(() => (document.querySelector("#pf-claude") as HTMLElement).innerText.replace(/\s+/g, " "))).toContain("Claude cannot be asked in this window");
   });
 
   it("logs no errors along the way", () => {

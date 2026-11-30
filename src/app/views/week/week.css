@@ -45,6 +45,49 @@
   text-wrap: balance;
 }
 
+/* Claude's controls: asking for a briefing, its progress, and which of the two to read. */
+.week-claude {
+  display: grid;
+  gap: var(--s-2);
+  justify-items: start;
+}
+
+.week-claude p {
+  margin: 0;
+}
+
+.week-claude-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  min-height: 32px;
+}
+
+.week-claude-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--plan);
+  animation: week-claude-pulse 1.4s var(--ease-in-out, ease-in-out) infinite;
+}
+
+@keyframes week-claude-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.week-claude-problem {
+  color: var(--worse);
+}
+
 .week-coverage {
   display: flex;
   align-items: center;
@@ -621,11 +664,21 @@
   :root:not([data-motion="full"]) .react-btn.is-on > svg {
     animation: none;
   }
+
+  :root:not([data-motion="full"]) .week-claude-pulse {
+    animation: none;
+    opacity: 1;
+  }
 }
 
 :root[data-motion="reduced"] .claim,
 :root[data-motion="reduced"] .react-btn.is-on > svg {
   animation: none;
+}
+
+:root[data-motion="reduced"] .week-claude-pulse {
+  animation: none;
+  opacity: 1;
 }
 
 :root[data-motion="reduced"] .claim:hover {

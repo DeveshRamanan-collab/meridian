@@ -117,6 +117,18 @@ describe("Settings preview: the small rules", () => {
     expect(plain(exampleWords(e, "Australia/Sydney", false))).toBe("Your sleep of Sat 28 Nov, 11:00 pm–Sun 29 Nov, 7:00 am is counted on Sun 29 Nov now. It would be counted on Sat 28 Nov.");
     expect(plain(exampleWords(e, "Europe/London", true))).toBe("Your sleep of Sat 28 Nov, 12:00 pm–8:00 pm London time is counted on Sun 29 Nov now. It would be counted on Sat 28 Nov.");
     expect(exampleWords({ ...e, kind: "nap" }, "Australia/Sydney", false).startsWith("Your nap of ")).toBe(true);
+    // With the core's offsets the clock is the one where the night is dated, whatever zone the screen is in:
+    // a night recorded in Perth (eight hours ahead of UTC) reads in Perth's time on a screen set to Sydney.
+    const perth = { ...e, startOffsetMinutes: 480, endOffsetMinutes: 480 };
+    expect(plain(exampleWords(perth, "Australia/Sydney", false))).toBe("Your sleep of Sat 28 Nov, 8:00 pm–Sun 29 Nov, 4:00 am (the time where you were) is counted on Sun 29 Nov now. It would be counted on Sat 28 Nov.");
+    // Each end is read with its own offset.
+    expect(plain(exampleWords({ ...e, startOffsetMinutes: 480, endOffsetMinutes: 660 }, "Australia/Sydney", false))).toContain("Sat 28 Nov, 8:00 pm–Sun 29 Nov, 7:00 am (the time where you were)");
+    // Offsets that are the zone's own change nothing in the sentence.
+    expect(exampleWords({ ...e, startOffsetMinutes: 660, endOffsetMinutes: 660 }, "Australia/Sydney", false)).toBe(exampleWords(e, "Australia/Sydney", false));
+    const carried = previewExample({ sessions: [{ start: T0 - H, end: T0 + 7 * H, startOffsetMinutes: 0, endOffsetMinutes: 0, before: { date: "2026-11-29", kind: "main" }, after: { date: "2026-11-28", kind: "main" } }] })!;
+    expect(carried).toMatchObject({ startOffsetMinutes: 0, endOffsetMinutes: 0 });
+    expect(exampleWords(carried, "Europe/London", true)).toBe(exampleWords(e, "Europe/London", true));
+    expect(plain(exampleWords({ ...carried, startOffsetMinutes: 480, endOffsetMinutes: 480 }, "Europe/London", true))).toContain("4:00 am (the time where you were) is counted");
     expect(previewExample(nothing())).toBeNull();
     // A sleep that only changes kind, or is on one side only, is not an example of moving.
     expect(previewExample({ sessions: [preview().sessions[0]!, preview().sessions[4]!] })).toBeNull();

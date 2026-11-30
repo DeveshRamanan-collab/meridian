@@ -6,6 +6,7 @@
  */
 import type { IsoDate, Settings, SettingsPreview, SleepSession, UtcSeconds } from "@/contracts";
 import { formatDay, formatInt, formatRange } from "@/ui/format";
+import { offsetAt } from "@/util/tz";
 import { zoneWords } from "./prefs-rules";
 
 type Kind = SleepSession["kind"];
@@ -111,13 +112,19 @@ export interface PreviewExample {
   before: IsoDate;
   after: IsoDate;
   kind: Kind;
+  /** The clock's offset from UTC, in minutes, where the night is dated: at its start and at its end. */
+  startOffsetMinutes?: number;
+  endOffsetMinutes?: number;
 }
 
 /** The most recent sleep that would be counted on another day, to show the change on one real night. */
 export function previewExample(p: Pick<SettingsPreview, "sessions">): PreviewExample | null {
   for (let i = p.sessions.length - 1; i >= 0; i--) {
     const s = p.sessions[i]!;
-    if (s.before && s.after && s.before.date !== s.after.date) return { start: s.start, end: s.end, before: s.before.date, after: s.after.date, kind: s.after.kind };
+    if (s.before && s.after && s.before.date !== s.after.date) {
+      const clock = Number.isFinite(s.startOffsetMinutes) && Number.isFinite(s.endOffsetMinutes) ? { startOffsetMinutes: s.startOffsetMinutes, endOffsetMinutes: s.endOffsetMinutes } : {};
+      return { start: s.start, end: s.end, before: s.before.date, after: s.after.date, kind: s.after.kind, ...clock };
+    }
   }
   return null;
 }
@@ -128,13 +135,21 @@ function zoneCity(zone: string): string {
 }
 
 /**
- * The example as two sentences. The clock times are in the zone that would apply, and say so
- * when that is not the zone on screen now.
+ * The example as two sentences. The clock times are the ones on the clock the night is dated
+ * by, which the core gives as offsets from UTC: the zone that would apply, or the place the
+ * night was recorded when that was somewhere else. The sentence says which whenever it is
+ * not the zone on screen now. A core that gives no offsets is read in the zone that would apply.
  */
 export function exampleWords(e: PreviewExample, zone: string, zoneChanges: boolean): string {
   const what = e.kind === "nap" ? "nap" : "sleep";
-  const clock = formatRange({ start: e.start, end: e.end }, zone);
-  return `Your ${what} of ${clock}${zoneChanges ? ` ${zoneCity(zone)} time` : ""} is counted on ${formatDay(e.before)} now. It would be counted on ${formatDay(e.after)}.`;
+  let clock = formatRange({ start: e.start, end: e.end }, zone);
+  let whose = zoneChanges ? ` ${zoneCity(zone)} time` : "";
+  if (e.startOffsetMinutes !== undefined && e.endOffsetMinutes !== undefined) {
+    clock = formatRange({ start: e.start + e.startOffsetMinutes * 60, end: e.end + e.endOffsetMinutes * 60 }, "UTC");
+    const away = offsetAt(zone, e.start) !== e.startOffsetMinutes * 60 || offsetAt(zone, e.end) !== e.endOffsetMinutes * 60;
+    if (away) whose = " (the time where you were)";
+  }
+  return `Your ${what} of ${clock}${whose} is counted on ${formatDay(e.before)} now. It would be counted on ${formatDay(e.after)}.`;
 }
 
 /** The compared columns that have at least one changed day or week, in the core's order. */

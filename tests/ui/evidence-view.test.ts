@@ -7,9 +7,10 @@ const metric = (over: Partial<MetricInfo>): MetricInfo => ({ id: "hr", label: "H
 const source = (id: string, priority: number, label = id): SourceInfo => ({ id, label, category: "other", name: label, priority, first: 0, last: 1, recordCount: 1 });
 
 describe("Evidence: sections and the address", () => {
-  it("has six sections and reads the open one from the address", () => {
-    expect(EVIDENCE_TABS.map((t) => t.id)).toEqual(["inventory", "coverage", "sources", "duplicates", "snapshots", "imports"]);
+  it("has seven sections and reads the open one from the address", () => {
+    expect(EVIDENCE_TABS.map((t) => t.id)).toEqual(["inventory", "coverage", "sources", "duplicates", "snapshots", "imports", "claude"]);
     expect(tabFromHash("#evidence/coverage")).toBe("coverage");
+    expect(tabFromHash("#evidence/claude")).toBe("claude");
     expect(tabFromHash("#evidence/coverage?x=1")).toBe("coverage");
     expect(tabFromHash("#evidence")).toBeNull();
     expect(tabFromHash("#evidence/nonsense")).toBeNull();
