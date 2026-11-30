@@ -743,7 +743,12 @@ the presets' density of 0.05 the generator's daylight emitter writes too few day
 so the planted lag-2 link from daylight to deep sleep is not in the export and no method could
 find it. The tests use the same world, seed and planted patterns, rendered at 0.3 through the
 generator's options. The emitter should be fixed in `tools/generate` and the tests moved back to
-the presets as they are.
+the presets as they are. *Done 1 Dec 2026:* the emitter dropped any daylight record that did not
+fit at its planned place, so the export held 37% of the planned minutes at 0.05, 79% at 0.3 and
+94% at 1 (29 of 220 days under 80% even at full density). It now places a record that does not
+fit in the next free room, or splits it over the room left, and writes 100% at every density.
+The golden tests render the presets as they are and all pass, the lag-2 test included.
+`PINNED_TINY_1` changed with it (docs/synthetic-data.md).
 
 **N8. The robustness multiverse.** (30 Nov 2026.) A claim is re-estimated under every
 combination of: window (the requested one, the last 90 days, the last 365 days); definition

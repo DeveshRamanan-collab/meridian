@@ -268,6 +268,11 @@ If you change the generator's output on purpose, update `PINNED_TINY_1` in
 - **The export day.** The `ActivitySummary` for the day of the export holds that day so
   far, so the next export revises it. This counts as `revised` in the reconciliation
   (for example the one revision between `tiny`'s two exports).
+- **Daylight.** Every planned minute of `TimeInDaylight` is written. Records go near evenly
+  spaced points of the awake, watch-on time between about 6:40 am and 5:50 pm; one that does not
+  fit there goes into the next free room, or is split over the room left. Before 1 Dec 2026 a
+  record that did not fit was dropped, so at the presets' low density about two thirds of the
+  minutes were missing and the planted lag-2 link to deep sleep was not in the export (NOTES N7).
 - **Route file names.** A route's file name is its end time in the export's offset, so it
   changes when the offset changes, as at `week-9` of `two-exports`.
 - **Metadata.** Records carry about 0.48 metadata entries each, against about 0.8 in a real
