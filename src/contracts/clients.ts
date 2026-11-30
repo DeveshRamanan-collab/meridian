@@ -38,6 +38,7 @@ import type {
   ReproduceResult,
   SeriesSlice,
   Settings,
+  SettingsPreview,
   SleepSession,
   SnapshotId,
   SourceId,
@@ -90,6 +91,12 @@ export interface VaultService {
   restore(source: string): Handle<VaultInfo, { bytes: number; total: number }>;
   settings(): Promise<Settings>;
   updateSettings(patch: Partial<Settings>): Promise<Settings>;
+  /**
+   * What `updateSettings(patch)` would change in the days already imported, without writing
+   * anything. `columns` defaults to the sleep totals (sleep.asleep, sleep.inbed, sleep.naps,
+   * sleep.nap_min). Rejects with `invalid_query` for a bad patch or an unknown column.
+   */
+  previewSettings(patch: Partial<Settings>, o?: { columns?: string[] }): Promise<SettingsPreview>;
   onChange(cb: (info: VaultInfo) => void): Unsubscribe;
 }
 

@@ -6,7 +6,9 @@
  * Runs in a browser, a Web Worker or Node: no Node APIs and no DOM beyond reading a `File`.
  */
 import type { MeridianCore, SeriesQuery } from "../clients";
-import type { AskAnswer, AskDelta, Briefing, BriefingDelta, BriefingReaction, BriefingReactionKind, DayEventKind, DayTable, IsoWeek, MetricInfo, SeriesSlice, SourceInfo } from "../types";
+import type { AskAnswer, AskDelta, Briefing, BriefingDelta, BriefingReaction, BriefingReactionKind, DayEventKind, DayTable, IsoWeek, MetricInfo, SeriesSlice, Settings, SettingsPreview, SourceInfo } from "../types";
+import { compareSides, PREVIEW_COLUMNS, type PreviewSide } from "../../derive/preview";
+import { applySettingsPatch, deriveSettingsOf, rederives } from "../../store/settings";
 import { dayStartUtc, isoDate, localDayOf } from "../../util/tz";
 import { buildBriefing } from "./briefing";
 import { COLUMN_BY_ID, METRIC_BY_ID, METRICS, RAW_METRICS, SOURCES, resolutionsOf } from "./catalog";
@@ -54,7 +56,9 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
   const world = new World({ seed: opts.seed ?? DEFAULT_SEED, now, zone });
   let vault: MockVault;
   const logs = new LogStore(world, () => vault.clock());
-  const data = new DataStore(world, logs, () => vault.settings);
+  /** Settings a preview derives under, for the length of one synchronous comparison. */
+  let previewing: Settings | null = null;
+  const data = new DataStore(world, logs, () => previewing ?? vault.settings);
   vault = new MockVault(world, data, zone, () => timeScale, !!opts.empty);
   const ev = new Evidence(data, () => vault.settings.baselineDays);
   const engine = new MockEngine(ev, (id) => vault.viewFor(id), () => vault.settings.baselineDays, () => 150 * timeScale);
@@ -209,6 +213,36 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
       restore: (source) => vault.restore(source),
       settings: () => ask(() => structuredClone(vault.settings)),
       updateSettings: (patch) => ask(() => vault.updateSettings(patch)),
+      previewSettings: (patch, po) =>
+        ask((): SettingsPreview => {
+          const next = applySettingsPatch(vault.settings, patch, SOURCES.map((x) => x.id));
+          const columns = po?.columns ?? PREVIEW_COLUMNS;
+          if (!Array.isArray(columns) || columns.some((c) => typeof c !== "string")) throw coreError("invalid_query", "columns must be a list of column ids.");
+          for (const c of columns) if (!COLUMN_BY_ID.has(c)) throw coreError("invalid_query", `Unknown day-table column ${c}.`);
+          const base: SettingsPreview = { settings: structuredClone(next), rederives: rederives(vault.settings, next), from: "", to: "", columns: [...columns], sessions: [], days: [], weeks: [] };
+          let snap: SnapView;
+          try {
+            snap = view();
+          } catch {
+            return base; // nothing imported yet
+          }
+          const d0 = world.firstDay;
+          const d1 = Math.min(world.lastDay, localDayOf(world.zone, snap.end));
+          const range = { ...base, from: isoDate(d0), to: isoDate(d1) };
+          if (!base.rederives) return range;
+          const dates: string[] = [];
+          for (let d = d0; d <= d1; d++) dates.push(isoDate(d));
+          const side = (): PreviewSide => ({ dates, columns: data.dayColumns(d0, d1, columns, snap), sessions: data.sessions(d0, d1, snap).map((r) => r.session) });
+          const before = side();
+          previewing = next;
+          let after: PreviewSide;
+          try {
+            after = side();
+          } finally {
+            previewing = null;
+          }
+          return { ...range, ...compareSides(before, after, { columns, firstWeekday: deriveSettingsOf(next).firstWeekday }) };
+        }),
       onChange: (cb) => vault.onChange(cb),
     },
 

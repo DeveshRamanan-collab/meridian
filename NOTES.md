@@ -65,6 +65,18 @@ phone record that fills a gap in the watch's counts in part; `kept` (1 when its 
 minute at its midpoint) cannot add up to the day's total, but Σ v × share does, and the suite
 now checks that. The mock resolves whole records, so its share is 0 or 1.
 
+**W9. Settings can be previewed, and goals can be written in your own words** (1 Dec 2026,
+asked for by the Settings screen). `vault.previewSettings(patch, { columns? })` validates the
+patch as `updateSettings` does, derives HEAD under the settings that would apply without saving
+them, and returns the sleep sessions whose date or kind would change, every day whose value would
+change, and the weekly totals that would change (weeks of the settings that would apply, labelled
+by their first day). It compares the sleep totals unless told otherwise. Both cores build the two
+sides from their own derivation and compare them with one function (`src/derive/preview.ts`), so
+the preview equals the applied result, which the contract suite checks day by day (F1 acceptance
+test 8). The real core keeps a preview's derivation in memory only, so applying right after costs
+nothing and previewing writes nothing to the vault. `Settings.goalsInOwnWords` holds up to 2000
+characters of the person's own text, stored as given and rendered with `textContent`.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)

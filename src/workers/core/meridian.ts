@@ -24,6 +24,7 @@ import type {
   MetricId,
   MetricInfo,
   Settings,
+  SettingsPreview,
   SnapshotId,
   SnapshotInfo,
   VaultInfo,
@@ -31,6 +32,7 @@ import type {
 import type { EngineClient } from "../../contracts/clients";
 import { deriveSnapshot, metricInfo, type Derived, type DeriveSettings } from "../../derive/derive";
 import { loadMetricDetail, readDerivedCache, writeDerivedCache } from "../../derive/cache";
+import { compareSides, PREVIEW_COLUMNS, type PreviewSide } from "../../derive/preview";
 import * as Q from "../../derive/query";
 import { buildBriefing } from "../../evidence/briefing";
 import { Evidence } from "../../evidence/facts";
@@ -41,7 +43,7 @@ import { MemoryFs, readJson, writeAtomic, type VaultFs } from "../../store/fs";
 import { decideStaged, discardStaged as discardStagedImport, importArchive as runImport, IMPORTER_VERSION } from "../../store/importer";
 import { LogStore } from "../../store/logs";
 import type { SnapshotManifest } from "../../store/manifest";
-import { applySettingsPatch, deriveSettingsOf, loadSettings, saveSettings } from "../../store/settings";
+import { applySettingsPatch, deriveSettingsOf, loadSettings, rederives, saveSettings } from "../../store/settings";
 import { Vault } from "../../store/vault";
 import { coreError, isCoreError } from "../../util/errors";
 import { parseDateOrThrow } from "../../util/format";
@@ -144,7 +146,9 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   };
 
   const deriveSettings = (): DeriveSettings => deriveSettingsOf(settings);
-  const derivedKey = (id: SnapshotId) => `${id}|${JSON.stringify(deriveSettings())}`;
+  const derivedKey = (id: SnapshotId, ds: DeriveSettings) => `${id}|${JSON.stringify(ds)}`;
+  /** Keys of derivations that are (or are being) written to the on-disk cache. */
+  const onDisk = new Set<string>();
 
   const snapshotFor = async (id?: SnapshotId | null): Promise<SnapshotId> => {
     if (id !== undefined && id !== null) {
@@ -162,16 +166,27 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
     return head;
   };
 
-  const derived = (id: SnapshotId): Promise<Derived> => {
-    const key = derivedKey(id);
+  /**
+   * The derived snapshot under the current settings, or under `ds` for a settings preview. A
+   * preview's derivation stays in memory only (`persist` false), so previewing writes nothing;
+   * applying the same settings right after reuses it and writes the cache then.
+   */
+  const derived = (id: SnapshotId, ds: DeriveSettings = deriveSettings(), persist = true): Promise<Derived> => {
+    const key = derivedKey(id, ds);
     const hit = derivedCache.get(key);
-    if (hit) return hit;
-    const ds = deriveSettings();
+    if (hit) {
+      if (persist && !onDisk.has(key)) {
+        onDisk.add(key);
+        void hit.then((d) => writeDerivedCache(o.fs, d)).catch(() => undefined);
+      }
+      return hit;
+    }
+    if (persist) onDisk.add(key);
     const p = (async () => {
       const cached = await readDerivedCache(o.fs, id, ds).catch(() => null);
       if (cached) return cached;
       const d = await deriveSnapshot(vault, id, ds);
-      await writeDerivedCache(o.fs, d).catch(() => undefined);
+      if (persist) await writeDerivedCache(o.fs, d).catch(() => undefined);
       return d;
     })();
     p.catch(() => derivedCache.delete(key));
@@ -205,7 +220,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   };
 
   const evidence = async (id: SnapshotId): Promise<Evidence> => {
-    const key = `${derivedKey(id)}|${settings.baselineDays}|${logs.version}`;
+    const key = `${derivedKey(id, deriveSettings())}|${settings.baselineDays}|${logs.version}`;
     const hit = evidenceCache.get(key);
     if (hit) return hit;
     const ev = await evidenceFrom(id, await derived(id));
@@ -407,6 +422,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           settings = await loadSettings(o.fs, settings.displayZone);
           logs = await LogStore.open(o.fs, now);
           derivedCache.clear();
+          onDisk.clear();
           evidenceCache.clear();
           viewSnapshot = null;
           await emitChange();
@@ -422,6 +438,41 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           settings = next;
           await emitChange();
           return structuredClone(next);
+        }),
+      previewSettings: (patch, po) =>
+        guard(async (): Promise<SettingsPreview> => {
+          const head = await vault.head();
+          const nowD = head ? await derived(head) : null;
+          const known = nowD ? nowD.sources.list.map((s) => s.id) : [];
+          const next = applySettingsPatch(settings, patch, known);
+          const columns = po?.columns ?? PREVIEW_COLUMNS;
+          if (!Array.isArray(columns) || columns.some((c) => typeof c !== "string")) throw coreError("invalid_query", "columns must be a list of column ids.");
+          const base = { settings: structuredClone(next), rederives: rederives(settings, next), from: "", to: "", columns: [...columns], sessions: [], days: [], weeks: [] };
+          if (!head || !nowD) return base;
+          for (const c of columns) if (!nowD.days.columns[c]) throw coreError("invalid_query", `Unknown day-table column ${c}.`);
+          if (!base.rederives) return { ...base, from: nowD.days.dates[0] ?? "", to: nowD.days.dates[nowD.days.dates.length - 1] ?? "" };
+          const nextD = await derived(head, deriveSettingsOf(next), false);
+          const span = [nowD, nextD].flatMap((d) => (d.days.dates.length ? [d.days.dates[0]!, d.days.dates[d.days.dates.length - 1]!] : [])).sort();
+          if (!span.length) return base;
+          const from = span[0]!;
+          const to = span[span.length - 1]!;
+          const side = (d: Derived): PreviewSide => {
+            const t = Q.days(d, { from, to, columns });
+            const d0 = parseDateOrThrow(from, "from");
+            const d1 = parseDateOrThrow(to, "to");
+            const first = t.dates.length ? parseDateOrThrow(t.dates[0], "date") : d1 + 1;
+            const dates: string[] = [];
+            for (let k = d0; k <= d1; k++) dates.push(isoDate(k));
+            const cols: Record<string, Float64Array> = {};
+            for (const c of columns) {
+              const out = new Float64Array(dates.length).fill(NaN);
+              out.set(t.columns[c]!, first - d0);
+              cols[c] = out;
+            }
+            return { dates, columns: cols, sessions: Q.sleepSessions(d, { from, to, includeNaps: true }) };
+          };
+          const cmp = compareSides(side(nowD), side(nextD), { columns, firstWeekday: deriveSettingsOf(next).firstWeekday });
+          return { ...base, from, to, ...cmp };
         }),
       onChange: (cb) => subscribe(changeSubs, cb),
     },
