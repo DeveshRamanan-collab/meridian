@@ -63,6 +63,11 @@ export type CanonicalUnit =
   | "lx"
   | "clock" // minutes since local midnight, may exceed 1440 for after-midnight times
   | "score"
+  | "mL"
+  | "mg"
+  | "W"
+  | "m/s"
+  | "kcal/(kg·h)" // Apple's physical effort, in METs
   | "none";
 
 /** Version stamps carried by every derived table, fact and insight (PLAN.md 16.5 step 10). */
@@ -130,7 +135,18 @@ export interface ImportProgress {
   message?: string; // a real step: "Comparing 1,214 month buckets with your last export"
 }
 
-export type ChangeClass = "new" | "late_addition" | "revision" | "possible_removal" | "unknown_type" | "unit_change";
+/**
+ * `unit_change`: every record of a type was rewritten in a new unit (NOTES.md E6).
+ * `source_rename`: a device or app was renamed, so every record it wrote carries the new name (E9).
+ */
+export type ChangeClass =
+  | "new"
+  | "late_addition"
+  | "revision"
+  | "possible_removal"
+  | "unknown_type"
+  | "unit_change"
+  | "source_rename";
 
 export interface ChangeGroup {
   id: string;

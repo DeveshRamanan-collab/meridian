@@ -133,6 +133,54 @@ export function offsetAt(zone: string, utcSec: number): number {
   return t.offsets[lo]!;
 }
 
+/**
+ * Offsets for a run of instants that mostly move forward (sorted samples): remembers the
+ * interval the last answer came from, so each later call inside it costs two comparisons.
+ */
+export class ZoneCursor {
+  private from = Infinity;
+  private to = -Infinity;
+  private off = 0;
+  private readonly t: ZoneTable;
+
+  constructor(readonly zone: string) {
+    this.t = table(zone);
+  }
+
+  /** Seconds east of UTC in force at `utcSec`. */
+  offset(utcSec: number): number {
+    if (utcSec >= this.from && utcSec < this.to) return this.off;
+    const { starts, offsets } = this.t;
+    if (utcSec < TABLE_FROM || utcSec >= TABLE_TO) {
+      this.from = Infinity;
+      this.to = -Infinity;
+      return rawOffset(this.t.format, utcSec);
+    }
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid]! <= utcSec) lo = mid;
+      else hi = mid - 1;
+    }
+    this.from = starts[lo]!;
+    this.to = lo + 1 < starts.length ? starts[lo + 1]! : TABLE_TO;
+    this.off = offsets[lo]!;
+    return this.off;
+  }
+
+  /** The local day number containing `utcSec`. */
+  day(utcSec: number): number {
+    return Math.floor((utcSec + this.offset(utcSec)) / 86400);
+  }
+
+  /** Wall-clock seconds since local midnight at `utcSec`. */
+  secondOfDay(utcSec: number): number {
+    const local = utcSec + this.offset(utcSec);
+    return local - Math.floor(local / 86400) * 86400;
+  }
+}
+
 /** The instants at which `zone` changes offset inside [fromUtc, toUtc), oldest first. */
 export function transitionsBetween(
   zone: string,
