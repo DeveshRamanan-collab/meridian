@@ -15,8 +15,7 @@ import { formatDay, formatInstant, formatWeek } from "@/ui/format";
 import { Button, Chip, Delta, EmptyState, Icon, MaturityBadge, Panel, RollingNumber, Skeleton, toneStyle, type IconName, type Tone } from "@/ui/kit";
 import { ReceiptSummary } from "@/ui/portal/Portal";
 import { isoDate, localDayOf } from "@/util/tz";
-import { DayChart } from "../../charts/DayChart";
-import { isWeeklyTotal } from "../../charts/day-series";
+import { MetricChart } from "../../charts/DayChart";
 import { core, invalidateResources, useResource } from "../../core";
 import { Cited, stripCitations, type FactMap } from "../../evidence/Cited";
 import { sampleLabel } from "../../evidence/EvidenceDrawer";
@@ -128,18 +127,21 @@ function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: s
       ) : null}
       {item.chart ? (
         <div class="claim-chart">
-          <DayChart
+          <MetricChart
             metric={item.chart.metric}
             from={item.chart.from}
             to={item.chart.to}
+            step={item.chart.step}
+            maturity={item.maturity}
             label={primary?.label ?? item.title}
             color={tone ?? "text2"}
-            usual={item.chart.overlay === "baseline" && !isWeeklyTotal(primary) ? primary?.comparison?.baselineRaw : null}
+            // The usual value is drawn only when it covers the same span as one bar or point.
+            usual={item.chart.overlay === "baseline" && (primary?.comparison?.per ?? "day") === item.chart.step ? primary?.comparison?.baselineRaw : null}
             usualUnit={primary?.unit}
             focus={{ ...props.days, label: "this week" }}
             height={128}
             gutter={primary?.unit === "clock" ? 58 : 40}
-            ariaLabel={`${primary?.label ?? item.title}, day by day, ${formatDay(item.chart.from)} to ${formatDay(item.chart.to)}`}
+            ariaLabel={`${primary?.label ?? item.title}, ${item.chart.step === "week" ? "week by week" : "day by day"}, ${formatDay(item.chart.from)} to ${formatDay(item.chart.to)}`}
             onPointClick={open}
           />
         </div>

@@ -416,13 +416,14 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
 
   function barRect(g: Geometry, s: { t0: number; step: number }, i: number, v: number): { x: number; y: number; w: number; h: number; r: number } {
     const pitch = s.step * g.scale.k;
-    const gap = pitch >= 8 ? 2 : pitch >= 4 ? 1 : 0;
+    // Narrow bars sit almost shoulder to shoulder; wide ones (a handful of weeks) get air between them, growing smoothly with the pitch.
+    const gap = Math.max(pitch >= 8 ? 2 : pitch >= 4 ? 1 : 0, Math.round(pitch * 0.3 - 4));
     const w = Math.max(1, pitch - gap);
     const x = xOf(g.scale, binStart(s, i)) + gap / 2;
     const base = yOf(ys, clamp(0, ys.d0, ys.d1));
     const y = yOf(ys, v);
     const top = Math.min(y, base - 1);
-    return { x, y: top, w, h: Math.max(1, base - top), r: w >= 6 ? Math.min(3, w / 3) : 0 };
+    return { x, y: top, w, h: Math.max(1, base - top), r: w >= 24 ? 4 : w >= 6 ? Math.min(3, w / 3) : 0 };
   }
 
   function paintBars(ctx: CanvasRenderingContext2D, g: Geometry, env: PaintEnv, layer: BarsLayer): void {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { ChangeGroup } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
-import { isDailyCount, isWeeklyTotal } from "@/app/charts/day-series";
+import { isDailyCount, weekSeries, weeksBetween } from "@/app/charts/day-series";
 import { windowWords } from "@/app/evidence/text";
 import { cellText, orderGroups, readyToPublish } from "@/app/import/review";
 import { cancelImport, closeImport, importOpen, importView, looksLikeExport, openImport, openReceipt, receiptShown, resetImportState, retryImport, setDragOver, settleReview, startImport, stateForOutcome } from "@/app/import/state";
@@ -188,10 +188,31 @@ describe("words and chart choices that came with the mock core", () => {
     expect(windowWords("previous four weeks")).toBe("previous four weeks");
   });
 
-  it("knows a weekly total from a daily value by the fact id", () => {
-    expect(isWeeklyTotal({ id: "f:workout.count.week.total:2026-W48" })).toBe(true);
-    expect(isWeeklyTotal({ id: "f:sleep.onset.week.median:2026-W48" })).toBe(false);
-    expect(isWeeklyTotal(undefined)).toBe(false);
+  it("lists the weeks a span of days touches, across a year end", () => {
+    expect(weeksBetween("2026-10-26", "2026-11-29")).toEqual(["2026-W44", "2026-W45", "2026-W46", "2026-W47", "2026-W48"]);
+    expect(weeksBetween("2026-11-25", "2026-11-25")).toEqual(["2026-W48"]);
+    // A span that starts mid-week still ends with the week that holds its last day.
+    expect(weeksBetween("2026-11-19", "2026-11-23")).toEqual(["2026-W47", "2026-W48"]);
+    expect(weeksBetween("2026-12-21", "2027-01-10")).toEqual(["2026-W52", "2026-W53", "2027-W01"]);
+  });
+
+  it("turns the engine's weekly values into one bin per week without adding anything up", () => {
+    const range = (w: string) => ({ start: Number(w.slice(-2)) * 1000, end: Number(w.slice(-2)) * 1000 + 700 });
+    const s = weekSeries(
+      [
+        { week: "2026-W46", value: 7, coverage: 1 },
+        { week: "2026-W47", value: null, coverage: 0 },
+        { week: "2026-W48", value: 4, coverage: 0.5 },
+      ],
+      { metric: "workout.count", snapshot: "s1", unit: "count", maturity: "exact_arithmetic" },
+      range,
+    )!;
+    expect(Array.from(s.last)).toEqual([7, NaN, 4]);
+    expect(Array.from(s.count)).toEqual([1, 0, 1]);
+    expect(Array.from(s.starts!)).toEqual([46000, 47000, 48000]);
+    expect(s.step).toBe(7 * 86400);
+    expect(s.coverage[2]).toBeCloseTo(0.5);
+    expect(weekSeries([], { metric: "x", snapshot: "s1", unit: "count", maturity: "calculated" }, range)).toBeNull();
   });
 
   it("draws counts of recorded events as bars and nothing else", () => {

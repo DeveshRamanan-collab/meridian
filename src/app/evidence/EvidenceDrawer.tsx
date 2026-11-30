@@ -11,8 +11,8 @@ import { useEffect, useState } from "preact/hooks";
 import type { EvidenceReceipt, Fact, ReproduceResult } from "@/contracts";
 import { formatDay, formatInt, formatPercent, formatWeekday } from "@/ui/format";
 import { Button, Chip, Delta, Drawer, Field, Icon, MaturityBadge, Skeleton, maturityInfo } from "@/ui/kit";
-import { DayChart } from "../charts/DayChart";
-import { isWeeklyTotal, spanForScope } from "../charts/day-series";
+import { MetricChart } from "../charts/DayChart";
+import { spanForScope } from "../charts/day-series";
 import { core, useResource } from "../core";
 import { go } from "../routes";
 import { displayZone, propose, viewSnapshot, weekRange } from "../selection";
@@ -169,21 +169,23 @@ export function EvidenceDrawer() {
       ) : null}
 
       {f?.metric && span ? (
-        <section class="evidence-chart" aria-label="Day by day">
-          <DayChart
+        <section class="evidence-chart" aria-label={f.comparison?.per === "week" ? "Week by week" : "Day by day"}>
+          <MetricChart
             metric={f.metric}
             from={span.from}
             to={span.to}
+            step={f.comparison?.per ?? "day"}
+            maturity={f.kind}
             label={f.label}
             color={tone(f.metric) ?? "text2"}
-            usual={isWeeklyTotal(f) ? null : f.comparison?.baselineRaw}
+            usual={f.comparison?.baselineRaw}
             usualUnit={f.unit}
             onlyUnit={f.unit}
             focus={{ ...span.focus, label: f.scope.week ? "this week" : undefined }}
             height={176}
             gutter={f.unit === "clock" ? 58 : 42}
             ground="bgFloat"
-            ariaLabel={`${f.label}, day by day, ${formatDay(span.from)} to ${formatDay(span.to)}`}
+            ariaLabel={`${f.label}, ${f.comparison?.per === "week" ? "week by week" : "day by day"}, ${formatDay(span.from)} to ${formatDay(span.to)}`}
           />
         </section>
       ) : null}
