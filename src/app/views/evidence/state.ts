@@ -4,6 +4,7 @@
  */
 import { signal } from "@preact/signals";
 import type { MetricId } from "@/contracts";
+import { onVaultSwitch } from "../../core";
 import { go } from "../../routes";
 import { tabFromHash, type EvidenceTab } from "./evidence-rules";
 
@@ -18,6 +19,21 @@ export function setEvidenceTab(tab: EvidenceTab): void {
   // The section is part of the address, so a reload or a shared screenshot lands on it; it does not add a history entry.
   if (hasDom && window.location.hash.replace(/^#/, "").split("/")[0] === "evidence") window.history.replaceState(null, "", `#evidence/${tab}`);
 }
+
+/** The call to Claude that "Sent to Claude" has open; null when none is. */
+export const ledgerOpen = signal<string | null>(null);
+
+/**
+ * Open "Sent to Claude", on the record of one call when its id is known ("What Claude was
+ * given" on a briefing) and on the whole list otherwise.
+ */
+export function openLedger(id?: string): void {
+  ledgerOpen.value = id ?? null;
+  openEvidenceSection("claude");
+}
+
+// A call belongs to one vault's ledger.
+onVaultSwitch(() => (ledgerOpen.value = null));
 
 /** Open the Evidence screen on a section, optionally about one metric. */
 export function openEvidenceSection(tab: EvidenceTab, metric?: MetricId): void {

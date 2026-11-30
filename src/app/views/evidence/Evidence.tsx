@@ -4,11 +4,12 @@
  * Six sections over the snapshot in view: what kinds of record the vault holds (B2, B6),
  * when each was and was not recorded (A81), where the records came from, how overlapping
  * records became one total (A83), the earlier snapshots you can step back into (A84), and
- * every import with its receipt. Every count, date and total is read from the core; the
- * screen arranges them and computes nothing.
+ * every import with its receipt. A seventh lists every call made to Claude with what it was
+ * given (M8). Every count, date and total is read from the core; the screen arranges them
+ * and computes nothing.
  */
 import { useEffect, useRef } from "preact/hooks";
-import type { ImportReceipt, MetricInfo, SourceInfo, VaultInfo } from "@/contracts";
+import type { AiCallSummary, ImportReceipt, MetricInfo, SourceInfo, VaultInfo } from "@/contracts";
 import { formatDay, formatInstant, formatInt } from "@/ui/format";
 import { Button, Chip, EmptyState, Skeleton } from "@/ui/kit";
 import { isoDate, localDayOf } from "@/util/tz";
@@ -18,6 +19,7 @@ import { displayZone, setViewSnapshot, viewSnapshot } from "../../selection";
 import { Coverage } from "./Coverage";
 import { Duplicates } from "./Duplicates";
 import { Imports, Snapshots } from "./History";
+import { Ledger } from "./Ledger";
 import { Inventory } from "./Inventory";
 import { Sources } from "./Sources";
 import { EVIDENCE_TABS, type EvidenceTab } from "./evidence-rules";
@@ -34,6 +36,16 @@ function Tabs(props: { value: EvidenceTab; counts: Partial<Record<EvidenceTab, n
     setEvidenceTab(EVIDENCE_TABS[next]!.id);
     row.current?.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus();
   };
+  // On a narrow screen the row of sections scrolls sideways: the open one is brought into it, without moving the page.
+  // The counts arrive after the row is first drawn and widen it, so it is checked again when they do.
+  const widths = EVIDENCE_TABS.map((t) => props.counts[t.id] ?? "").join("|");
+  useEffect(() => {
+    const strip = row.current;
+    const tab = strip?.querySelector<HTMLElement>(".ev-tab.is-on");
+    if (!strip || !tab) return;
+    const left = tab.offsetLeft - strip.offsetLeft;
+    if (left < strip.scrollLeft || left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = Math.max(0, left - 16);
+  }, [props.value, widths]);
   return (
     <div class="ev-tabs" role="tablist" aria-label="Evidence sections" ref={row} onKeyDown={onKey}>
       {EVIDENCE_TABS.map((t) => {
@@ -60,6 +72,8 @@ export function Evidence() {
   const metrics = useResource<MetricInfo[]>(c && hasData ? `metrics:${snapshot}` : null, () => c!.query.metrics(snapshot || undefined));
   const sources = useResource<SourceInfo[]>(c && hasData ? `sources:${snapshot}` : null, () => c!.query.sources(snapshot || undefined));
   const receipts = useResource<ImportReceipt[]>(c && hasData ? `receipts:${snapshot}` : null, () => c!.ingest.receipts());
+  // The same list the "Sent to Claude" section reads, so its count is not a second request.
+  const sent = useResource<AiCallSummary[]>(c && hasData ? "ai.ledger:all" : null, () => c!.ai.ledger());
 
   // Changing section starts it from its top, not from where the last one was scrolled to.
   const first = useRef(true);
@@ -125,10 +139,12 @@ export function Evidence() {
         ) : null}
       </header>
 
-      <Tabs value={tab} counts={{ inventory: metrics.data?.length, sources: sources.data?.length, snapshots: v.snapshots.length, imports: receipts.data?.length }} />
+      <Tabs value={tab} counts={{ inventory: metrics.data?.length, sources: sources.data?.length, snapshots: v.snapshots.length, imports: receipts.data?.length, claude: sent.data?.length }} />
 
       <div id="ev-panel" class="ev-panel" role="tabpanel" aria-labelledby={`ev-tab-${tab}`} tabIndex={-1}>
-        {failed ? (
+        {tab === "claude" ? (
+          <Ledger />
+        ) : failed ? (
           <EmptyState
             icon="warning"
             hatch={false}

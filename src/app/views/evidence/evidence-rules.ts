@@ -6,7 +6,7 @@
 import type { CoverageMap, IsoDate, MetricFamily, MetricInfo, SnapshotInfo, SourceId, SourceInfo } from "@/contracts";
 import { isoDate, parseIsoDate } from "@/util/tz";
 
-export type EvidenceTab = "inventory" | "coverage" | "sources" | "duplicates" | "snapshots" | "imports";
+export type EvidenceTab = "inventory" | "coverage" | "sources" | "duplicates" | "snapshots" | "imports" | "claude";
 
 export const EVIDENCE_TABS: { id: EvidenceTab; label: string; purpose: string }[] = [
   { id: "inventory", label: "Inventory", purpose: "Every kind of record in the vault" },
@@ -15,6 +15,7 @@ export const EVIDENCE_TABS: { id: EvidenceTab; label: string; purpose: string }[
   { id: "duplicates", label: "Duplicates", purpose: "How overlapping records became one total" },
   { id: "snapshots", label: "Snapshots", purpose: "The app as of an earlier export" },
   { id: "imports", label: "Imports", purpose: "Every import and its receipt" },
+  { id: "claude", label: "Sent to Claude", purpose: "Every call to Claude and exactly what it was given" },
 ];
 
 export function isEvidenceTab(text: string | undefined): text is EvidenceTab {

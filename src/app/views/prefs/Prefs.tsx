@@ -10,14 +10,15 @@
 import type { ComponentChildren } from "preact";
 import { signal } from "@preact/signals";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { Settings, SourceInfo, VaultInfo } from "@/contracts";
+import type { AiStatus, Settings, SourceInfo, VaultInfo } from "@/contracts";
 import { formatBytes, formatInstant, formatInt } from "@/ui/format";
 import { Button, Chip, Icon, IconButton, Segmented, Skeleton, Switch } from "@/ui/kit";
 import { core, invalidateResources, useResource } from "../../core";
 import { displayZone, setDisplayZone, viewSnapshot } from "../../selection";
 import { announce, appearance, motionChoice, type Appearance, type MotionChoice } from "../../ui";
 import { leaveDemo, onDemo } from "../../vaults";
-import { openEvidenceSection } from "../evidence/state";
+import { availabilityWords } from "../evidence/ledger-rules";
+import { openEvidenceSection, openLedger } from "../evidence/state";
 import { ChangePreview } from "./ChangePreview";
 import { openOnboarding } from "./onboarding-state";
 import { GOALS, PREFS_SECTIONS, goalWords, motionToSetting, moveInOrder, orderSources, placeWords, protectionWords, recomputes, toggleGoal, zoneChoices, zoneGroups, zoneWords, type PrefsSection } from "./prefs-rules";
@@ -307,13 +308,27 @@ export function ClaudeControl(props: { settings: Settings; save: Save }) {
   const on = props.settings.fullDataMode;
   return (
     <>
-      <Row title="Let Claude read your records" note={on ? "When you ask a question or open a Fable briefing, Claude can query your health records to answer it." : "Claude receives only the facts a briefing already shows, never the underlying records."}>
+      <Row title="Let Claude read your records" note={on ? "When you ask a question or ask Claude to write a briefing, Claude can query your health records to answer it." : "Claude receives only the facts a briefing already shows, never the underlying records."}>
         <Switch checked={on} onChange={(v) => void props.save({ fullDataMode: v }, "Full-data mode")} label="Let Claude read your records" />
       </Row>
       <p class="pf-fineprint t-12 c-3 prose">
-        Nothing is sent until you ask or open a briefing written by Claude. What is sent is kept by Anthropic for up to 30 days and is not used to train models. Every number in an answer is checked against the engine on this Mac before you see it, and the Offline mode in Ask sends nothing at all.
+        Nothing is sent until you ask a question or ask Claude to write a briefing. What is sent is kept by Anthropic for up to 30 days and is not used to train models. Every number in an answer is checked against the engine on this Mac before you see it, and the Offline mode in Ask sends nothing at all.
       </p>
     </>
+  );
+}
+
+/** Whether Claude can be asked from this window, and the way to everything that has been sent to it. */
+function ClaudeSent() {
+  const c = core.value;
+  const status = useResource<AiStatus>(c ? "ai.status" : null, () => c!.ai.status());
+  const can = availabilityWords(status.data);
+  return (
+    <Row title="What has been sent" note={can ? `${can.label}. ${can.note}` : "Every call to Claude is recorded on this device with everything it contained."}>
+      <Button size="sm" iconRight="arrowRight" onClick={() => openLedger()}>
+        See everything sent to Claude
+      </Button>
+    </Row>
   );
 }
 
@@ -432,6 +447,7 @@ export function Prefs() {
 
           <Section id="claude" title="Claude" lede="Meridian explains your data with Claude Fable 5.2. The numbers themselves are always computed on this Mac.">
             <ClaudeControl settings={settings} save={save} />
+            <ClaudeSent />
             <GoalsControl settings={settings} save={save} />
           </Section>
 

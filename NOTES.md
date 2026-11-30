@@ -1234,3 +1234,49 @@ week start is not.** (1 Dec 2026, PLAN.md 18 "Sleep date rule", A16.)
 - *The Week screen states the briefing rule.* Where a vault has data but no week to brief
   on, the message now gives the core's rule: one complete week with three weeks of data
   before it.
+
+**U32. Claude writes a week when asked, over the computed briefing, and everything sent to
+Claude can be read in Evidence.** (1 Dec 2026, PLAN.md 8 step 5, 24.14; A71, M7, M8; uses
+the core's W11.)
+- *The computed briefing is always first.* The Week screen loads the computed briefing and,
+  beside it, the one Claude saved for that week (`briefing.saved`). Claude's is shown in its
+  place only when it was written for the same week from the same snapshot; "Claude's" and
+  "Computed" switch between the two. A briefing Claude wrote from another import is never
+  shown over the snapshot on screen, because its numbers were checked against other facts;
+  the screen says so and offers to ask again (`src/app/views/week/fable-rules.ts`).
+- *Nothing is sent until it is asked for.* "Ask Claude to write this week" (⌘G) calls
+  `briefing.fable(week, { effort: "high" })`. It is offered only when `ai.status()` says
+  Claude can be asked, the latest import is on screen (the core writes from the latest
+  import only) and nothing is being written. The interface does not ask by itself after an
+  import: PLAN.md 24 runs the briefing "after publish", and that waits for a setting to turn
+  it off, which the core does not have yet.
+- *While Claude writes.* The core's step is shown with "Stop". The headline and each
+  "changed" card take the place of the computed ones as they arrive, position by position;
+  everything that has not arrived is still the computed briefing. The real core sends the
+  cards together after its check, so in practice the computed briefing stays until Claude's
+  is whole. One briefing is written at a time. A failure or a stop leaves the computed
+  briefing as it was and says why in a sentence; a vault switch cancels and forgets.
+- *Reactions.* A reaction is kept under the card's position (`changed:<index>`), and
+  Claude's cards are not the computed ones, so reactions to Claude's cards are kept under
+  `claude/changed:<index>`. A reaction to an earlier insight (`heldUp:<insightId>`) names
+  the same insight in both briefings and is shared. Asked of the core thread: key a card by
+  something of its own, so a rewritten briefing does not inherit another card's reaction.
+- *Where Claude cannot be asked* (`ai.status().claude` is false): the Week screen offers no
+  way to ask (a briefing Claude wrote earlier can still be read), Ask shows no choice of who
+  answers and sends every question in the offline mode, and Settings and Evidence say so in
+  one sentence. The choice made in Ask comes back when Claude does.
+- *Sent to Claude* is a seventh section of Evidence (`evidence/claude`), from `ai.ledger`:
+  every call, newest first, with what it was for, when, sizes, the model asked for and the
+  one that answered, how it ended, and how many sentences were removed. Opening a row reads
+  the whole record (`ai.ledgerEntry`): everything Claude was given, its reply as it arrived
+  and each read-only query with its input and result. All of it is untrusted text and is
+  drawn only as text nodes inside `<pre>`. The list is filtered and searched on the page;
+  no figure is worked out there. "Delete this record" asks once more, calls `ai.forget`, and
+  says that what Anthropic holds is not changed by it. "What Claude was given" on the Week
+  screen opens the briefing's own record (`Briefing.ledgerId`); an answer in Ask opens the
+  list, because an answer carries no record id yet. A record that is no longer there is
+  said to be missing, not shown as an empty row.
+- *The preview example's clock* (follows U31's known limit). The core now gives each night's
+  clock offsets, so the example in a settings preview shows the clock the night is dated by.
+  When that is not the zone on screen it says whose it is: "London time" for a zone being
+  tried, "(the time where you were)" for a night recorded somewhere else.

@@ -4,9 +4,9 @@
  * id so a follow-up continues it. Nothing here writes or checks an answer: text arrives
  * already validated, with its citations.
  */
-import { signal, type ReadonlySignal } from "@preact/signals";
+import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import type { AskAnswer, AskDefinition, AskDelta, AskMode, CoreError, MeridianCore } from "@/contracts";
-import { core, onVaultSwitch } from "../core";
+import { core, invalidateResources, onVaultSwitch } from "../core";
 import { selection } from "../selection";
 import { announce, askOpen } from "../ui";
 
@@ -33,9 +33,14 @@ export interface Turn {
 
 const turnsSignal = signal<Turn[]>([]);
 const modeSignal = signal<AskMode>("fable");
+/** Whether Claude can be asked in this window; not known until the core has said. */
+const claudeSignal = signal<boolean | undefined>(undefined);
 
 export const turns: ReadonlySignal<Turn[]> = turnsSignal;
-export const askMode: ReadonlySignal<AskMode> = modeSignal;
+/** Who answers the next question. Without Claude it is always this Mac, whatever was chosen before. */
+export const askMode: ReadonlySignal<AskMode> = computed(() => (claudeSignal.value === false ? "offline" : modeSignal.value));
+/** False when the core has said Claude cannot be asked here: the choice of who answers is not offered. */
+export const claudeCanAnswer: ReadonlySignal<boolean> = computed(() => claudeSignal.value !== false);
 
 let conversationId: string | undefined;
 let running: { cancel(): void } | null = null;
@@ -43,6 +48,11 @@ let seq = 0;
 
 export function setAskMode(mode: AskMode): void {
   modeSignal.value = mode;
+}
+
+/** What the core says about Claude in this window (`core.ai.status`), or undefined while it is not known. */
+export function setClaudeAvailable(available: boolean | undefined): void {
+  claudeSignal.value = available;
 }
 
 export function isAnswering(): boolean {
@@ -84,7 +94,7 @@ export function askQuestion(question: string, opts: { definitions?: AskDefinitio
   const q = question.trim();
   if (!c || !q || isAnswering()) return;
   const key = ++seq;
-  const mode = modeSignal.peek();
+  const mode = askMode.peek();
   turnsSignal.value = [...turnsSignal.peek(), { key, question: q, mode, state: "running", status: "Starting", queries: [], body: "", charts: [], removed: [], answer: null, problem: null }];
   let handle;
   try {
@@ -103,6 +113,8 @@ export function askQuestion(question: string, opts: { definitions?: AskDefinitio
       running = null;
       conversationId = answer.conversationId;
       patch(key, (t) => finish(t, answer));
+      // A call to Claude is a new row in the list of what was sent.
+      if (mode !== "offline") invalidateResources("ai.ledger");
       announce("The answer is ready");
     },
     (e: unknown) => {
@@ -111,6 +123,7 @@ export function askQuestion(question: string, opts: { definitions?: AskDefinitio
       running = null;
       const stopped = (e as CoreError | undefined)?.code === "cancelled";
       patch(key, (t) => ({ ...t, state: stopped ? "stopped" : "failed", status: "", problem: stopped ? null : messageOf(e) }));
+      if (mode !== "offline") invalidateResources("ai.ledger");
       announce(stopped ? "Stopped" : "The question could not be answered");
     },
   );
@@ -145,5 +158,6 @@ function messageOf(e: unknown): string {
 export function resetAsk(): void {
   newConversation();
   modeSignal.value = "fable";
+  claudeSignal.value = undefined;
   seq = 0;
 }

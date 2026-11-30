@@ -88,7 +88,8 @@ export function invalidateResources(prefix?: string): void {
   epoch.value++;
 }
 
-function toCoreError(e: unknown): CoreError {
+/** Anything thrown, as an error with a code and a message. */
+export function toCoreError(e: unknown): CoreError {
   if (e && typeof e === "object" && "code" in e && "message" in e) return e as CoreError;
   return { code: "internal", message: e instanceof Error ? e.message : String(e) };
 }
