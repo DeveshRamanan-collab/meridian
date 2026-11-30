@@ -660,7 +660,41 @@ export interface Settings {
   baselineDays: 28 | 60 | 90;
   fullDataMode: boolean;
   goals: ("sleep" | "energy_fog" | "training")[];
+  /** The person's goals in their own words (first run, step 4). Untrusted text: render with textContent. At most 2000 characters. */
+  goalsInOwnWords: string;
   reducedMotion: "system" | "on" | "off";
+}
+
+/**
+ * What a settings change would do to the days already in the vault, before it applies
+ * (PLAN.md 8 "Sleep date rule", A16, F1 acceptance test 8). Nothing is written. Applying the same
+ * patch with `updateSettings` gives exactly the "after" values.
+ */
+export interface SettingsPreview {
+  /** The settings that would apply, validated as `updateSettings` validates them. */
+  settings: Settings;
+  /** False when the change leaves every day as it is (units, goals, motion, baseline, full-data mode); the lists below are then empty. */
+  rederives: boolean;
+  /** The days compared: HEAD's first day to its last complete day. Empty strings without a snapshot. */
+  from: IsoDate | "";
+  to: IsoDate | "";
+  /** The day-table columns compared. */
+  columns: string[];
+  /** Sleep sessions (naps included) whose date or kind would change, oldest first. `null` where the session exists on one side only. */
+  sessions: {
+    start: UtcSeconds;
+    end: UtcSeconds;
+    before: { date: IsoDate; kind: SleepSession["kind"] } | null;
+    after: { date: IsoDate; kind: SleepSession["kind"] } | null;
+  }[];
+  /** Every day and compared column whose value would change, by date then column. NaN where the day has no value. */
+  days: { date: IsoDate; column: string; before: number; after: number }[];
+  /**
+   * Weekly totals (the sum of a column's day values) that would change. Weeks are those of the
+   * settings that would apply, labelled by their first day; `before` sums today's day values
+   * over the same dates. NaN where the week has no value.
+   */
+  weeks: { weekStart: IsoDate; column: string; before: number; after: number }[];
 }
 
 // ───────────────────────────────────────────────────────────── errors
