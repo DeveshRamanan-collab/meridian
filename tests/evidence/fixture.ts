@@ -20,8 +20,8 @@ export interface PatternsWorld {
   truth: ReturnType<typeof generate>["truth"];
 }
 
-export async function loadPatterns(seed = 0): Promise<PatternsWorld> {
-  const { bytes, truth } = generate("patterns", seed, { format: "zip" });
+export async function loadPatterns(seed = 1): Promise<PatternsWorld> {
+  const { bytes, truth } = generate("patterns", 0, { format: "zip", seed });
   const vault = await Vault.open(new MemoryFs());
   const receipt = await importArchive(vault, {
     source: { size: bytes.length, read: async (o: number, l: number) => bytes.subarray(o, Math.min(bytes.length, o + l)) },

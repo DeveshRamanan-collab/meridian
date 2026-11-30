@@ -15,7 +15,7 @@ import { MockEngine } from "./engine";
 import { Evidence } from "./facts";
 import { MockVault } from "./ingest";
 import { LogStore } from "./logs";
-import { metricStates, planAnswer } from "./states";
+import { metricStates, planAnswer, type StatesSource } from "../../evidence/states";
 import { betterDirection } from "../../derive/catalog";
 import { DEFAULT_NOW, DEFAULT_SEED, DEFAULT_ZONE, MOCK_TRUTH, mockTruth, type MockTruth } from "./truth";
 import { coreError, createHandle, delay, parseDateOrThrow, respond } from "./util";
@@ -66,6 +66,11 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
 
   const ask = <T>(fn: () => T | Promise<T>) => respond(latency, fn);
   const view = (id?: string) => vault.viewFor(id);
+  const statesOf = (snap: SnapView): StatesSource => ({
+    weekFacts: (w) => ev.weekFacts(w, snap),
+    weekMonday: (w) => ev.weekMonday(w),
+    labelOf: (m) => COLUMN_BY_ID.get(m)?.label ?? METRIC_BY_ID.get(m)?.label ?? m,
+  });
 
   // ───────────────────────────────────────────────────────── validation helpers
 
@@ -320,7 +325,7 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
           const snap = view(q.snapshot);
           if (q.weeks !== undefined && !Array.isArray(q.weeks)) throw coreError("invalid_query", "weeks must be a list of ISO weeks.");
           const weeks = q.weeks ?? [q.week ?? ev.weeks(snap)[0]!];
-          return weeks.flatMap((w) => metricStates(ev, w, q.metrics, snap));
+          return weeks.flatMap((w) => metricStates(statesOf(snap), w, q.metrics));
         }),
       receipt: (id, snapshot) =>
         ask(() => {
@@ -389,7 +394,7 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
           const snap = view();
           const conversationId = q.conversationId ?? `conv:${askSeq}`;
           if (q.conversationId !== undefined && !conversations.has(q.conversationId)) throw coreError("not_found", `No conversation ${q.conversationId}.`);
-          const plan = planAnswer(ev, q, ev.weeks(snap)[0]!, snap, { answer: `ask:${askSeq}`, conversation: conversationId }, vault.clock());
+          const plan = planAnswer(statesOf(snap), q, ev.weeks(snap)[0]!, { answer: `ask:${askSeq}`, conversation: conversationId }, vault.clock(), { model: "mock", baselineDays: 28 });
           for (const d of plan.deltas) {
             await delay((latency + 60) * timeScale);
             if (cancelled()) throw signalCancelled();

@@ -57,6 +57,14 @@ the day table with its label, unit, family and maturity, including the ones that
 metrics (`workout.count`, `cov.*`, `log.*`), so the interface never guesses column ids. The
 suite checks all three.
 
+**W8. Raw points say how much of each record counted** (1 Dec 2026, found by running the
+contract suite on the real core). `RawPoints.share` is the fraction of each point's value that
+counted after source resolution. For discrete metrics it equals `kept`. For cumulative metrics
+the real core spreads a record over the minutes it spans and resolves minute by minute (D2), so a
+phone record that fills a gap in the watch's counts in part; `kept` (1 when its source won the
+minute at its midpoint) cannot add up to the day's total, but Σ v × share does, and the suite
+now checks that. The mock resolves whole records, so its share is 0 or 1.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
@@ -257,6 +265,35 @@ routinely remove a few records.
 **S19. Two change classes added to the contract:** `unit_change` already existed; `source_rename`
 is new (E9). Each is reported only when it explains a whole source or type: the old name, or the
 old unit for that type, appears nowhere in the new export. Otherwise the same pairs are revisions.
+
+**S20. Settings, reactions and conversations live under `stores/`.** (1 Dec 2026.)
+`stores/settings.json`, `stores/reactions.json` and `stores/conversations.json`, written
+atomically; your log is `stores/logs.jsonl`, append-only, an edit appending a new version
+(PLAN.md 17.1). Settings are not kept in `vault.json` as PLAN.md 17.1 suggests, because the vault
+writes that file itself and one writer per file is simpler. The mock and the real core validate
+settings and log entries with the same functions (`src/store/settings.ts`, `src/store/logs.ts`).
+
+**S21. A backup is a verified folder; restore checks everything before writing anything.**
+(1 Dec 2026, PLAN.md 14 and B12.) `src/workers/core/backup.ts` copies every durable file
+(`HEAD`, `vault.json`, `snapshots/`, `objects/`, `attachments/`, `stores/`, `ai/`, `journal/`;
+not `derived/`, `staging/` or `analyst/`, which rebuild) into `<name>/files/` and writes
+`<name>/backup.json` listing each file's size and SHA-256. The reported digest is the SHA-256 of
+that index, so it covers every file. Restore reads every file, checks its size and digest, and
+only then writes them, `HEAD` last; a damaged backup changes nothing. The platform layer wraps
+the folder in an encrypted disk image (PLAN.md 14); the core never runs `hdiutil` itself.
+
+**S22. The real core runs in process behind the contract.** (1 Dec 2026.)
+`openMeridian({ fs, backups, now, engine, openPath })` in `src/workers/core/meridian.ts` builds
+the whole `MeridianCore` from the vault, the importer, derive and its cache, the query functions,
+the evidence system, the briefing, the log and settings. Everything outside plain TypeScript
+comes in through those options, so the same code runs in the engine worker and under Node. It
+passes the contract suite on the synthetic `patterns` export (`tests/contracts/real.test.ts`),
+except the engine test, which is marked pending until the statistics engine is wired in. Derived
+snapshots are cached by snapshot and derive settings (three in memory, plus the on-disk cache),
+evidence by those plus the baseline length and the log's version. Gaps, each to close in its
+own change: Fable's briefing and Ask answers (Ask answers offline from the week's facts and says
+it fell back); the import's derive and facts phases (derive runs after publishing, so the
+progress shows no derive phase yet); import lane B needs `openPath` from the platform.
 
 ## Derive
 
