@@ -8,6 +8,7 @@ import { createMockMeridian } from "@/contracts/mock";
 import { askQuestion } from "./ask/state";
 import { boot } from "./boot";
 import { core, startProblem } from "./core";
+import { showBackups, type BackupFile, type BackupList, type BackupRun, type RestoreRun } from "./backups";
 import { showFound, type FoundState } from "./downloads";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
 import { propose, refine, week } from "./selection";
@@ -68,6 +69,39 @@ Object.assign(window, {
       const at = Math.floor(Date.now() / 1000) - 240;
       showFound({ file: { path: "~/Downloads/export.zip", name: "export.zip", bytes: 612_400_000, modifiedAt: at }, state, problem: state === "failed" ? "The system said: the file is in use by another app." : null, importedAt: state === "already" ? at - 7 * 86400 : undefined });
       if (open) openImport();
+    },
+    /** Settings with the backup controls in one of their states (list, copying, done, failed, confirm, passphrase, restoring, restored, empty). */
+    backups: (state = "list") => {
+      const at = Math.floor(Date.now() / 1000) - 3600;
+      const folder = "~/Documents/Meridian Backups";
+      const name = (daysAgo: number) => {
+        const d = new Date((at - daysAgo * 86400) * 1000);
+        const p = (n: number) => String(n).padStart(2, "0");
+        return `meridian-${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}00`;
+      };
+      const images: BackupFile[] = [0, 7, 14, 21, 28, 35, 42, 49].map((d, i) => ({ image: `/Users/you/Documents/Meridian Backups/${name(d)}.dmg`, name: name(d), bytes: 48_200_000 - i * 1_900_000, modifiedAt: at - d * 86400 }));
+      const list: BackupList = { state: "ready", folder, images: state === "empty" ? [] : images, problem: null };
+      const one = images[1]!;
+      const run: BackupRun =
+        state === "copying"
+          ? { kind: "copying", bytes: 18_400_000, total: 48_200_000 }
+          : state === "done"
+            ? { kind: "done", image: images[0]!.image, bytes: images[0]!.bytes, at }
+            : state === "failed"
+              ? { kind: "failed", problem: "That folder could not be found or created. If it is on an external drive, check that the drive is connected. The system said: no such file or directory, mkdir '/Volumes/Archive/Meridian Backups'", pending: { path: name(0), digest: "0".repeat(64) } }
+              : { kind: "idle" };
+      const restore: RestoreRun =
+        state === "confirm"
+          ? { kind: "confirm", backup: one, askPassphrase: false, problem: null }
+          : state === "passphrase"
+            ? { kind: "confirm", backup: one, askPassphrase: true, problem: null }
+            : state === "restoring"
+              ? { kind: "restoring", backup: one, bytes: 21_000_000, total: 46_300_000 }
+              : state === "restored"
+                ? { kind: "done", backup: one, saved: images[0]!.image }
+                : { kind: "idle" };
+      showBackups({ on: true, folder: state === "failed" ? "/Volumes/Archive/Meridian Backups" : folder, list, run, restore });
+      location.hash = "prefs";
     },
     /** The note after "Import the latest export from Downloads" found nothing new. */
     nothingNew: () => {

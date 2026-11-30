@@ -280,6 +280,15 @@ describe("stub commands", () => {
             });
             await exec("say -o voice.aiff 'hello there'");
             const image = await spawnIn("hdiutil", ["create", "-size", "4m", "-fs", "APFS", "-encryption", "AES-256", "-stdinpass", "-volname", "Probe", "probe.dmg"], "secret\\u0000");
+            // An image made from a folder holds a copy of it, and opens read-only where it is asked to.
+            const home = await d.os.homedir();
+            await d.fs.mkdir("~/to-seal");
+            await d.fs.writeFile("~/to-seal/inside.txt", "sealed");
+            const sealed = await spawnIn("/usr/bin/hdiutil", ["create", "-encryption", "AES-256", "-stdinpass", "-srcfolder", home + "/to-seal", "-format", "UDZO", "-volname", "Sealed", home + "/sealed.dmg"], "secret\\u0000");
+            await d.fs.mkdir("~/sealed-open");
+            const opened = await spawnIn("/usr/bin/hdiutil", ["attach", "-stdinpass", "-nobrowse", "-readonly", "-mountpoint", home + "/sealed-open", home + "/sealed.dmg"], "secret\\u0000");
+            const inside = opened.code === 0 ? await d.fs.readFile("~/sealed-open/inside.txt", "utf8") : "";
+            const closed = await spawnIn("/usr/bin/hdiutil", ["detach", home + "/sealed-open"], "");
             const keychain = await spawnIn("security", ["-i"], 'add-generic-password -s meridian-f0-probe -a probe -w value\\nfind-generic-password -s meridian-f0-probe -w\\ndelete-generic-password -s meridian-f0-probe\\n');
             return {
               aiff: (await d.fs.stat("~/voice.aiff")).size,
@@ -289,6 +298,8 @@ describe("stub commands", () => {
               fileVault: (await spawnIn("/usr/bin/fdesetup", ["status"], "")).out.trim(),
               image: image.code,
               imageMade: await d.fs.exists("~/probe.dmg"),
+              sealed: [sealed.code, opened.code, closed.code].join(" "),
+              inside,
               keychain: keychain.out,
               sqlite: await exec("sqlite3 --version"),
               mine: await exec("mytool ok"),
@@ -303,6 +314,8 @@ describe("stub commands", () => {
       expect(result.fileVault).toBe("FileVault is On.");
       expect(result.image).toBe(0);
       expect(result.imageMade).toBe(true);
+      expect(result.sealed).toBe("0 0 0");
+      expect(result.inside).toBe("sealed");
       expect(result.keychain).toContain("value");
       expect(result.sqlite).toMatch(/node:sqlite stand-in/);
       expect(result.mine).toBe("mine ok");

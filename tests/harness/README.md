@@ -63,7 +63,9 @@ Files and processes
   `fdesetup`, `security`, `osascript`, `ditto`, `mkfile`, `open`, `pbcopy`, `pbpaste`,
   `pmset`, `sw_vers`, `sysctl`) are small stubs in `stubs/bin` that do a believable minimum:
   `say -o` writes a short file; `hdiutil` makes a small placeholder image whose contents
-  live in the sandbox, reads the passphrase from stdin and refuses a wrong one; `security`
+  live in the sandbox (a copy of the folder given with `-srcfolder`, which needs no `-size`),
+  reads the passphrase from stdin and refuses a wrong one, and leaves an image attached
+  `-readonly` as it was; `security`
   keeps generic passwords in a JSON file in the sandbox (`ARTIFACT_MOCK_SECURITY=stall` or
   `deny` in `childProcess.env` imitates a Keychain question nobody answers, or a refusal). Output formats
   are close to macOS but not byte for byte. A tool spawned by its full path in a system folder
