@@ -204,8 +204,9 @@
   gap: 6px;
 }
 
+/* The difference is plain text: a family colour here could be read as "good" (movement is green) when no verdict was given. */
 .claim-compare .delta {
-  color: var(--tone);
+  color: var(--text-1);
 }
 
 /* The chart sits above the card's stretched button so its needle and keys work. */

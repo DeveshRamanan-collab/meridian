@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 30 Nov 2026, 16:05 UTC.
+Last updated: 30 Nov 2026, 16:15 UTC.
 
 ## How to resume
 
@@ -25,8 +25,10 @@ Last updated: 30 Nov 2026, 16:05 UTC.
   promise, because the script waits before the eval and only briefly after it:
   `--eval "(window.demo.ask('How did I sleep?'), new Promise(r => setTimeout(r, 2500)))"`.
 - On main and not used by the interface yet: soreness pins in the log.
-- Next in order: the Evidence screen and Settings, then Timeline (the mock core serves
-  series at every resolution), then Log with soreness pins.
+- The Evidence screen's sections open by address for screenshots: `--hash evidence/coverage`
+  (also `inventory`, `sources`, `duplicates`, `snapshots`, `imports`).
+- Next in order: Settings and onboarding, then Timeline (the mock core serves series at
+  every resolution), then Log with soreness pins.
 
 ## Progress, weighted
 
@@ -40,7 +42,7 @@ Last updated: 30 Nov 2026, 16:05 UTC.
 | Week screen and evidence drawer | 9 | 9 | Charts in cards and drawer (daily or weekly bins), card reactions |
 | Timeline | 8 | 0 | |
 | Body screen (Atlas plus region panels) | 4 | 3.5 | Checked in both themes; soreness pins wait for the log screen |
-| Import, receipt, review and Evidence screens | 8 | 3.5 | Import layer, top-bar pill, receipt and review are done; Evidence screen and import from Downloads are not |
+| Import, receipt, review and Evidence screens | 8 | 7 | Import layer, receipt, review and the six Evidence sections are done; import from Downloads, raw sample tables and the device bridge are not |
 | Log | 4 | 0 | |
 | What if? | 7 | 0 | |
 | Experiments | 5 | 0 | |
@@ -49,4 +51,4 @@ Last updated: 30 Nov 2026, 16:05 UTC.
 | Ask | 3 | 2.5 | Conversation, definitions, charts and go-to on `core.ask`; saved conversations list not built |
 | Settings and onboarding | 3 | 0 | |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **54** | About 54 finished and checked |
+| **Total** | **100** | **57.5** | About 57 finished and checked |

@@ -1,15 +1,16 @@
 /**
  * A chart of weekly values: one bar per week, each bar the engine's own summary of that week
- * (`evidence.metricStates`), with the usual value as a dashed rule. Used when a fact is
+ * (`evidence.metricStates`, one call for all the weeks), with the usual value as a dashed rule. Used when a fact is
  * about a whole week, such as workouts this week, where daily bars against a weekly "usual"
  * would compare different things (NOTES.md W6).
  */
 import { useMemo } from "preact/hooks";
-import type { DayColumnInfo, MetricState } from "@/contracts";
+import type { MetricState } from "@/contracts";
 import { createChartLink, TimeChart, type Layer } from "@/ui/charts";
 import { Skeleton } from "@/ui/kit";
 import { core, useResource } from "../core";
 import { displayZone, viewSnapshot, weekRange } from "../selection";
+import { useDayColumns } from "../tones";
 import type { DayChartProps } from "./DayChart";
 import { daysRange, weekSeries, weeksBetween } from "./day-series";
 
@@ -19,17 +20,14 @@ export function WeekChart(props: DayChartProps) {
   const snapshot = viewSnapshot.value;
   const { metric, from, to } = props;
   const weeks = useMemo(() => weeksBetween(from, to), [from, to]);
-  const states = useResource<MetricState[]>(c ? `weekstates:${snapshot}:${metric}:${weeks.join(",")}` : null, async () => {
-    const perWeek = await Promise.all(weeks.map((week) => c!.evidence.metricStates({ week, metrics: [metric], snapshot: snapshot ?? undefined })));
-    return perWeek.flatMap((list) => list.filter((s) => s.metric === metric));
-  });
-  // The day table knows the column's name, unit and maturity; one day of it is enough to ask.
-  const column = useResource<DayColumnInfo | null>(c ? `daycolumn:${snapshot}:${metric}:${to}` : null, async () => (await c!.query.days({ from: to, to, columns: [metric], snapshot: snapshot ?? undefined })).info.find((i) => i.id === metric) ?? null);
+  const states = useResource<MetricState[]>(c ? `weekstates:${snapshot}:${metric}:${weeks.join(",")}` : null, async () => (await c!.evidence.metricStates({ weeks, metrics: [metric], snapshot: snapshot ?? undefined })).filter((s) => s.metric === metric));
+  // The day table knows the column's name, unit and maturity.
+  const column = useDayColumns().get(metric);
   const range = useMemo(() => ({ start: weekRange(weeks[0]!, zone).start, end: weekRange(weeks[weeks.length - 1]!, zone).end }), [weeks, zone]);
   const link = useMemo(() => createChartLink({ range, extent: range, zone }), [range, zone]);
-  const unit = props.usualUnit ?? props.onlyUnit ?? column.data?.unit;
-  const maturity = props.maturity ?? column.data?.maturity ?? "calculated";
-  const label = column.data?.label ?? props.label;
+  const unit = props.usualUnit ?? props.onlyUnit ?? column?.unit;
+  const maturity = props.maturity ?? column?.maturity ?? "calculated";
+  const label = column?.label ?? props.label;
   const series = useMemo(() => {
     if (!states.data || !unit) return null;
     const byWeek = new Map(states.data.map((s) => [s.week, s]));
@@ -48,7 +46,7 @@ export function WeekChart(props: DayChartProps) {
   }, [series, focus?.from, focus?.to, focus?.label, props.usual, props.usualLabel, props.color, label, zone]);
 
   const height = props.height ?? 132;
-  if ((states.loading || column.loading) && !series) return <Skeleton shape="block" height={height} label={`Loading ${props.label}`} />;
+  if (states.loading && !series) return <Skeleton shape="block" height={height} label={`Loading ${props.label}`} />;
   if (states.error)
     return (
       <p class="t-12 c-3" role="status">

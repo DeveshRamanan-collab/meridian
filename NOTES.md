@@ -654,3 +654,34 @@ point, so "7 a week" is never laid over daily bars. The id test from U21
 (`….week.total:…`) is gone. Wide bars now leave air between them (`barRect` in the chart
 kit: the gap grows with the bar pitch). Ask answers still chart day by day because their
 charts carry no `step`; the core thread has been told.
+
+**U26. The Evidence screen is six sections over the snapshot in view.** (30 Nov 2026.)
+Inventory, Coverage, Sources, Duplicates, Snapshots and Imports are tabs under one heading;
+the open one is part of the address (`#evidence/coverage`) without adding history entries,
+and `openEvidenceSection(tab, metric)` is how other screens land on one. Inventory, Coverage
+and Duplicates share one selected metric. Decisions inside it:
+(1) The coverage map (A81) shades each hour by its sample count on a logarithmic scale up
+to the busiest hour in view, and an hour with no samples is hatched, never a pale cell, so
+a watch left off reads as absence. It ends on the last day of the week in the top bar and
+can show one source alone.
+(2) Duplicates (A83) shows the core's replay of one day (`query.resolution`): a lane per
+source, solid where it was counted and a thin line where it had records that lost, the
+total each source would give alone, and the core's own sentence for the rule. Choosing
+another source to go first asks the core to replay with that order and shows the total it
+would give beside the saved one. Nothing is saved from this screen; the saved order
+belongs to Settings.
+(3) Snapshots (A84) calls `setViewSnapshot`, which moves every screen; the header then
+says you are looking at an earlier snapshot and offers the way back. Snapshots that were
+never published cannot be stepped into.
+(4) The metric chooser is the platform's own menu (`select` with groups), which is
+searchable by typing and accessible everywhere, instead of a custom list.
+Not built: raw sample tables and bookmarks (B6, A90), the device-change bridge (A82), the
+recording-bias diagnostic (A86) and forecast calibration (A88).
+
+**U27. Names, colours and weekly values come from three calls added in W7.** (30 Nov 2026.)
+`useMetricName` and `useTones` now also read `query.dayColumns`, so a column that is not a
+metric (a count of workouts, a log rating) has its name and family colour everywhere. The
+weekly chart asks `evidence.metricStates` once for all its weeks. Ask answers chart week by
+week when their chart says `step: "week"`. One consequence was fixed: the difference on a
+Week card ("↓ −3") is now plain text, because a family colour there (movement is green)
+could be read as a verdict the engine did not give.
