@@ -80,8 +80,8 @@ describe.skipIf(!SLOW)("large presets (MERIDIAN_SLOW=1)", () => {
     const run = measure("decade", 1500);
     console.log(`decade (first 1.5 GB): ${run.mb.toFixed(0)} MB of XML in ${run.seconds.toFixed(1)} s = ${run.mbPerSecond.toFixed(0)} MB/s; peak RSS ${run.peakRssMb} MB; live heap ${run.liveMb.join(" → ")} MB`);
     expect(run.mbPerSecond).toBeGreaterThanOrEqual(40);
-    // Flat: after the first chunks, live memory grows by less than 40 MB over the next 1.25 GB.
-    expect(run.liveMb.at(-1)! - run.liveMb[1]!).toBeLessThan(40);
+    // Flat: after the first chunks, live memory grows by less than 10 MB over the next 1.25 GB.
+    expect(run.liveMb.at(-1)! - run.liveMb[1]!).toBeLessThan(10);
     expect(run.peakRssMb).toBeLessThan(700);
   });
 });

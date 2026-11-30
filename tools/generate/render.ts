@@ -70,6 +70,16 @@ class Out {
   }
 }
 
+const FLAT_ENC = new TextEncoder();
+const FLAT_DEC = new TextDecoder();
+/**
+ * A copy of `s` stored as one flat string. Strings built by `+` are trees of their pieces,
+ * so a cached one would otherwise keep every piece alive.
+ */
+function flat(s: string): string {
+  return FLAT_DEC.decode(FLAT_ENC.encode(s));
+}
+
 interface Pieces {
   head: string;
   dev: boolean;
@@ -206,7 +216,9 @@ export class SnapshotRender {
     const unit = type.unit === null ? "" : ` unit="${type.dim ? this.units[type.dim] : type.unit}"`;
     const dev = src.deviceTail !== null;
     const tail = (dev ? `&gt;${escAttr(src.deviceTail!)}"` : "") + `${unit} creationDate="`;
-    p = { head: dev ? `${head} device="&lt;&lt;HKDevice: 0x` : head, dev, devId: src.deviceId, tail, dim: type.dim };
+    p = { head: flat(dev ? `${head} device="&lt;&lt;HKDevice: 0x` : head), dev, devId: src.deviceId, tail: flat(tail), dim: type.dim };
+    // A decade brings dozens of software versions, each a new source: keep the cache bounded.
+    if (this.pieces.size >= 4096) this.pieces.clear();
     this.pieces.set(key, p);
     return p;
   }
@@ -328,7 +340,7 @@ export class SnapshotRender {
   /* Elements                                                                                  */
   /* ---------------------------------------------------------------------------------------- */
 
-  /** Resolves a typed attribute value for an export (`canonical`: dates as UTC seconds, no address). */
+  /** Resolves a typed attribute value for an export (`canonical`: dates as UTC seconds, no address, no route file name). */
   private av(v: string | AV, which: "S" | "P", canonical: boolean): string {
     if (typeof v === "string") return canonical ? v : escAttr(v);
     const S = which === "S";
@@ -348,6 +360,9 @@ export class SnapshotRender {
       case "unit":
         return (S ? this.units : this.prevUnits)[v.dim];
       case "route":
+        // The file name is the route's end in the export's offset, so it changes with the
+        // offset (NOTES.md E1); the canonical text leaves it out, as it does the offset.
+        if (canonical) return "(route file)";
         return `/workout-routes/${routeFileName(v.t, S ? this.offset : this.prevOffset)}`;
     }
   }

@@ -97,7 +97,7 @@ export function diffExports(P: CheckResult, S: CheckResult): Diff {
   for (const x of s) {
     const a = pool.get(x.identity);
     if (a && a.length) {
-      a.pop();
+      if (a.pop()!.paths !== x.paths) d.routePathChanged++;
       d.unchanged++;
     } else added.push(x);
   }

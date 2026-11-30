@@ -292,6 +292,7 @@ function canonical(n: Node): string {
     let x = v;
     if (DATE_RE.test(v)) x = String(parseDate(v));
     else if (k === "device") x = (DEVICE_RE.exec(v)?.[1] ?? v);
+    else if (k === "path" && v.startsWith("/workout-routes/")) x = "(route file)"; // named in the export's offset
     s += ` ${k}=${JSON.stringify(unescape(x))}`;
   }
   s += ">";

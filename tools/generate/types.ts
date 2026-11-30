@@ -360,9 +360,9 @@ export interface Reconciliation {
   /** Label and export instant (UTC seconds) of the snapshot compared against. */
   previousLabel: string;
   previousExport: number;
-  /** Added elements that start after the previous export. */
+  /** Added elements that start at or after the previous export (NOTES.md S13). */
   added: TypeCounts;
-  /** Added elements that start at or before the previous export. `planted` counts the late-sync windows. */
+  /** Added elements that start before the previous export. `planted` counts those from the planted late-sync windows. */
   late: TypeCounts & { planted: number };
   /** Pairs of a removed and an added element with the same kind, type, source, start and end. */
   revised: TypeCounts;
@@ -372,7 +372,11 @@ export interface Reconciliation {
   unitChanged: TypeCounts;
   /** Elements present in both whose source name changed because the device was renamed (NOTES.md E9). */
   renamed: TypeCounts;
-  /** Workouts present in both whose route file name changed because the export offset changed. */
+  /**
+   * Workouts present in both whose route file name changed because the export offset changed.
+   * Not a category of its own: the file name is left out of the comparison, like the offset,
+   * so these workouts are also counted as unchanged (or under whatever else changed).
+   */
   routePathChanged: number;
   /** Elements present and identical in both. */
   unchanged: number;
