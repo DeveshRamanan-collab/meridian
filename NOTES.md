@@ -341,3 +341,20 @@ a bar, and nothing else changes. The same component draws every state of an impo
 dragging over, importing, waiting for review, published, identical, failed and cancelled.
 `PortalPill` is the small top-bar form for an import running in the background and
 `ReceiptSummary` is the tile block the Week screen reuses.
+
+**G2. Charts are Canvas2D lanes that share one time window through a `ChartLink`.**
+(30 Nov 2026.) `src/ui/charts`: `createChartLink` holds the visible range, the needle and the
+selected span; every `TimeChart`, `Hypnogram` and `CoverageRibbon` given the same link moves
+together, which is what makes a drag on one lane focus all of them (PLAN.md 9). The kit
+draws the contract's `SeriesSlice` columns as they are. The only arithmetic is `sum / count`
+to read a bin's stored mean; baselines, bands, forecasts and unusual points arrive as layers
+and are never worked out in the kit. Each of the seven evidence kinds of PLAN.md 11.5 has
+its own line style and legend mark, so the kind never rests on colour alone. Bins without
+samples break the line and are hatched; a line is never drawn across missing data. A
+forecast is a fan and a plan is a dashed outline. Every chart has a "view as table" switch
+that builds the table from the same layers, plus a keyboard path for the needle. Drawing is
+scheduled only through `onFrame`. Measured in headless Chromium: moving the needle costs
+1.2 to 1.6 ms on average and at most 8.4 ms, and a zoom step about 2 ms.
+Known limits: the selection lens is tinted, not blurred, to keep lines crisp; there is no
+touch pinch yet; day bins are fixed-width, so after a daylight-saving change they sit an
+hour off local midnight until the query layer supplies zone-aware bin edges.
