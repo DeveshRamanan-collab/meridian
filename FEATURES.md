@@ -160,7 +160,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 | A84 | In progress | Snapshot time machine: the app as of an earlier export; late additions, corrections and disappearances | F1 (data), F5 (full UI) | | Manifests over immutable objects (17.1) | | Opening the previous snapshot reproduces its facts byte for byte |
 | A85 | In progress | Personal baseline sensitivity: 28 to 90 days, weekdays only, same season | F2 | | 19.1; `query.baselineBand` with `baselineDays` (W12, D13) | Weekdays only and same season are not built yet | Band and verdict change together in the drawer |
 | A86 | Planned | Recording-bias diagnostic | F5 (basic in F2) | XML, Log | 19.15 | | Planted bad-day-only ratings flagged |
-| A87 | In progress | Per-claim evidence receipt | F1 | | 20.5 | | Every displayed number has a receipt; "Reproduce" matches |
+| A87 | In progress | Per-claim evidence receipt | F1 | | 20.5; statistics results' receipts survive a restart (NOTES S27) | | Every displayed number has a receipt; "Reproduce" matches |
 | A88 | Planned | Forecast calibration report | F4 | | 19.9 | | Coverage of 80% intervals reported against nominal |
 | A89 | In progress | Evidence maturity labels everywhere | F1 | | 11.5 and the validator (20.4) | | Every chart mark and card carries one of seven kinds |
 | A90 | Planned | Reproducible analysis bookmarks | F5 | | 20.6 | | Bookmark reopens identically after two later imports |

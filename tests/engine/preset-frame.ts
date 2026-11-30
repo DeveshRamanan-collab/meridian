@@ -24,8 +24,7 @@ export interface PresetFrame {
 
 /**
  * `density` overrides the preset's record density (same world, same seed, same planted patterns).
- * The golden tests render "patterns" and "null" at 0.3: at the presets' 0.05 the generator's
- * daylight emitter drops most records, which hides the lag-2 pattern from the export (NOTES.md N7).
+ * The golden tests render "patterns" and "null" as they are (NOTES.md N7).
  */
 export async function presetFrame(name: string, opts: { seed?: number; density?: number } = {}): Promise<PresetFrame> {
   const p = preset(name, opts.seed ?? 1);

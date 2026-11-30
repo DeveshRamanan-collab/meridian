@@ -91,6 +91,8 @@ export interface EngineContext {
   now(): number;
   /** Bumped on every log write: results built on the log's columns are keyed by it. */
   logsVersion(): number;
+  /** The vault, where the engine keeps its newest results (absent: this session only). */
+  fs?: VaultFs;
 }
 
 const STEPS = [60, 300, 3600, 86400, 604800];
@@ -393,7 +395,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
     now,
   });
 
-  const engineCtx: EngineContext = { snapshotFor: (id) => snapshotFor(id), derived: (id) => derived(id), evidence, settings: () => settings, now, logsVersion: () => logs.version };
+  const engineCtx: EngineContext = { snapshotFor: (id) => snapshotFor(id), derived: (id) => derived(id), evidence, settings: () => settings, now, logsVersion: () => logs.version, fs: o.fs };
   const engine: EngineClient & Partial<EngineReceipts> = (o.engine ?? realEngine)(engineCtx);
   const isEngineReceipt = (id: string) => typeof id === "string" && id.startsWith(ENGINE_RECEIPT_PREFIX) && !!engine.receipt;
 
@@ -479,6 +481,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           derivedCache.clear();
           onDisk.clear();
           ledgerP = null;
+          engine.reload?.();
           evidenceCache.clear();
           viewSnapshot = null;
           await emitChange();
@@ -665,7 +668,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
       receipt: (id, snapshot) =>
         guard(async () => {
           if (isEngineReceipt(id)) {
-            if (!engine.has?.(id)) throw coreError("not_found", `No engine result ${id}. Engine receipts exist once the method has run in this session.`);
+            await engine.ready?.();
+            if (!engine.has?.(id)) throw coreError("not_found", `No engine result ${id}. The newest 500 results are kept; this one was not run in this vault, or is older.`);
             return engine.receipt!(id);
           }
           return (await evidence(await snapshotFor(snapshot))).receipt(id);
@@ -673,6 +677,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
       reproduce: (id) =>
         guard(async () => {
           if (isEngineReceipt(id) && engine.reproduce) {
+            await engine.ready?.();
             // a fresh read: derive again from the vault's objects, not from any cache
             return engine.reproduce(id, async (sid) => {
               const fresh = await deriveSnapshot(vault, sid, deriveSettings());

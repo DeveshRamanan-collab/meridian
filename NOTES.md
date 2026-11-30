@@ -479,6 +479,17 @@ publishes; if it fails, the import stays staged for review. The receipt's `versi
 names the derive version instead of "none". On the real export the whole import, with both
 steps, took 10 s in the cloud container.
 
+**S27. The newest 500 statistics results are kept in the vault.** (1 Dec 2026, PLAN 20.5.)
+An Ask answer that ran a method cites its result (`r:engine:…`), and so can a saved question.
+The engine kept results in memory only, so after a restart those receipts read `not_found`.
+Each result is now appended to `stores/engine.jsonl` (its method, parameters, snapshot, versions,
+baseline length and result) and read back on the first engine receipt or reproduce; a torn last
+line is skipped. The file is rewritten with the newest 500 when it reaches 1,000 lines. On the
+synthetic patterns export one run of each of the 15 methods takes 49 KB (0.7 to 16 KB each), so
+the file stays near 3 MB at most. It is in `stores/`, so a backup carries it, and a restore reads
+the restored vault's results instead of the ones from before. A result that cannot be written
+still answers; its receipt then lasts the session.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
@@ -743,7 +754,12 @@ the presets' density of 0.05 the generator's daylight emitter writes too few day
 so the planted lag-2 link from daylight to deep sleep is not in the export and no method could
 find it. The tests use the same world, seed and planted patterns, rendered at 0.3 through the
 generator's options. The emitter should be fixed in `tools/generate` and the tests moved back to
-the presets as they are.
+the presets as they are. *Done 1 Dec 2026:* the emitter dropped any daylight record that did not
+fit at its planned place, so the export held 37% of the planned minutes at 0.05, 79% at 0.3 and
+94% at 1 (29 of 220 days under 80% even at full density). It now places a record that does not
+fit in the next free room, or splits it over the room left, and writes 100% at every density.
+The golden tests render the presets as they are and all pass, the lag-2 test included.
+`PINNED_TINY_1` changed with it (docs/synthetic-data.md).
 
 **N8. The robustness multiverse.** (30 Nov 2026.) A claim is re-estimated under every
 combination of: window (the requested one, the last 90 days, the last 365 days); definition

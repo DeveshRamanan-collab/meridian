@@ -1,13 +1,15 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 1 Dec 2026 (about 8 AM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 1 Dec 2026 (about 9 AM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
 
 - **Import and store** (`src/ingest`, `src/store`): zip reader, byte scanner, record identity,
   columnar bucket objects in pack files, snapshot manifests, reconciliation against HEAD with
-  change groups, staging for review and atomic publish (NOTES S1 to S19).
+  change groups, staging for review and atomic publish (NOTES S1 to S19). An import is derived
+  and its newest week's facts worked out before it publishes, so progress shows every step and a
+  snapshot that cannot be derived is never published (S26); receipts name thin days (D15).
 - **Derive** (`src/derive`): sources and priority, minute-level resolution of cumulative types,
   sleep sessions, workouts, travel-aware days (the export ends a trip, D12), pyramids with
   coverage against the usual (D11), the day table, the two-tier derived cache (a cached
@@ -22,20 +24,20 @@ each checkpoint; decisions go in NOTES.md.
   the core's worker (NOTES A1 to A5, W11).
 - **The real core** runs in a worker (`createCore()` in `src/workers/start.ts`) and passes the
   whole contract suite; the mock shares its briefing, states, settings, preview and band code.
-- **Generator** (`tools/generate`) and the **F0 feasibility page** (`spike/f0`, Devesh runs it).
+- **Mac platform** (`src/platform`): the vault folder through `desktop.fs`, Keychain secrets,
+  FileVault check, Meridian's own encrypted volume, backups sealed in AES-256 images with a
+  restore list, auto-import from Downloads, notifications, Dock badge, install offer and the
+  fixed window options (NOTES P6 to P12). Tested against a stand-in Mac until F0 runs on one.
+- **Generator** (`tools/generate`): writes every planned daylight minute now, so the golden
+  tests run on the presets as they are (N7). The **F0 feasibility page** (`spike/f0`) waits for
+  Devesh to run it.
 
 ## Next, in priority order
 
-1. Platform layer (`src/platform`): the vault folder through `desktop.fs`, backups wrapped with
-   `hdiutil`, auto-import from Downloads, Keychain, FileVault check; then tell the interface
-   thread which options to pass `createCore` (fs, path, encrypted).
-2. The import's derive and facts phases inside the importer, so progress shows them in order.
-3. Per-day source counts kept in the derived cache, so receipts read after a restart name their
-   sources (V3); engine results kept with the ledger so their receipts survive a restart.
-4. Thin-night detection for sleep coverage; generator daylight density fix (N7) and golden
-   tests at preset density.
-5. F1 acceptance tests (PLAN.md 30) against the real core; 11 needs Devesh's ten daily step
+1. Statistics results kept with the Transparency Ledger so their receipts survive a restart.
+2. F1 acceptance tests (PLAN.md 30) against the real core; test 11 needs Devesh's ten daily step
    totals. AI evaluation set (PLAN 28.4).
+3. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
 
 ## Environment lessons
 

@@ -1,6 +1,6 @@
 /**
  * Golden tests on the "null" preset: the same world as "patterns" with every planted pattern
- * switched off, rendered at the same density (0.3). The engine must not find what is not there.
+ * switched off, rendered as it is. The engine must not find what is not there.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { CHANGE_FLOORS } from "@/engine/data";
@@ -13,7 +13,7 @@ let frame: DayFrame;
 let from: string;
 
 beforeAll(async () => {
-  ({ frame } = await presetFrame("null", { density: 0.3 }));
+  ({ frame } = await presetFrame("null"));
   from = isoDate(frame.firstDay);
 }, 120_000);
 

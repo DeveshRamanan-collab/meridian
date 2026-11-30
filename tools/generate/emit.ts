@@ -1037,29 +1037,73 @@ function emitDaylight(E: Ctx): void {
     weights.push(0.3 + r.u());
     ws += weights[i]!;
   }
+  const pieces: number[] = [];
   let given = 0;
-  const type = T("daylight");
+  for (let i = 0; i < n; i++) {
+    const m = i === n - 1 ? target - given : Math.min(target - given, Math.round((target * weights[i]!) / ws));
+    pieces.push(Math.max(0, m));
+    given += Math.max(0, m);
+  }
+  /*
+   * Place every minute (NOTES N7): piece i goes near i/n of the way along the candidate time when
+   * its span has room there, otherwise into the first free room after that point that holds it,
+   * otherwise it is split over the free room left. Free room is the candidate spans minus what is
+   * already placed, with a minute between records, so records never overlap.
+   */
+  const free: { s: number; e: number; worn: number }[] = [];
+  for (let k = 0; k < spans.length; k += 3) free.push({ s: spans[k]!, e: spans[k + 1]!, worn: spans[k + 2]! });
+  const placed: { s: number; e: number; m: number; worn: number }[] = [];
+  const take = (f: number, s: number, m: number) => {
+    const room = free[f]!;
+    const e = Math.min(room.e, s + m * 60 + r.int(0, 240));
+    placed.push({ s, e, m, worn: room.worn });
+    const rest = [];
+    if (s - room.s >= 120) rest.push({ s: room.s, e: s - 60, worn: room.worn });
+    if (room.e - e >= 120) rest.push({ s: e + 60, e: room.e, worn: room.worn });
+    free.splice(f, 1, ...rest);
+  };
   const slot = avail / n;
   for (let i = 0; i < n; i++) {
-    let m = i === n - 1 ? target - given : Math.round((target * weights[i]!) / ws);
-    m = Math.min(m, Math.floor(slot / 60) - 1, target - given);
-    given += Math.max(0, m);
+    let m = pieces[i]!;
     if (m < 1) continue;
-    /* Position i * slot along the candidate time. */
+    /* The preferred start: i * slot along the candidate time, with some jitter. */
     let pos = i * slot + r.range(0, Math.max(0, slot - m * 60 - 30));
+    let at = spans[0]!;
     for (let k = 0; k < spans.length; k += 3) {
       const len = spans[k + 1]! - spans[k]!;
       if (pos < len) {
-        const s = Math.floor(spans[k]! + pos);
-        const e = Math.min(spans[k + 1]!, s + m * 60 + r.int(0, 240));
-        if (e - s >= m * 60) {
-          E.meta("HKMetadataKeyMaximumLightIntensity", `${Math.round(r.range(900, 62000))} lx`);
-          E.wq(type, spans[k + 2]!, s, e, m, r.int(60, 900));
-        } else given -= m;
+        at = Math.floor(spans[k]! + pos);
         break;
       }
       pos -= len;
     }
+    while (m >= 1 && free.length) {
+      const here = free.findIndex((f) => f.s <= at && at + m * 60 <= f.e);
+      if (here >= 0) {
+        take(here, at, m);
+        break;
+      }
+      let f = free.findIndex((x) => x.s >= at && x.e - x.s >= m * 60);
+      if (f < 0) f = free.findIndex((x) => x.e - x.s >= m * 60);
+      if (f >= 0) {
+        take(f, free[f]!.s, m);
+        break;
+      }
+      /* No room holds it whole: fill the largest room and carry on with the rest. */
+      let big = 0;
+      for (let k = 1; k < free.length; k++) if (free[k]!.e - free[k]!.s > free[big]!.e - free[big]!.s) big = k;
+      const fit = Math.floor((free[big]!.e - free[big]!.s) / 60);
+      if (fit < 1) break;
+      const part = Math.min(m, fit);
+      take(big, free[big]!.s, part);
+      m -= part;
+    }
+  }
+  placed.sort((a, b) => a.s - b.s);
+  const type = T("daylight");
+  for (const x of placed) {
+    E.meta("HKMetadataKeyMaximumLightIntensity", `${Math.round(r.range(900, 62000))} lx`);
+    E.wq(type, x.worn, x.s, x.e, x.m, r.int(60, 900));
   }
 }
 
