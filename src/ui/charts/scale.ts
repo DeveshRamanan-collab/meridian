@@ -1,0 +1,95 @@
+/**
+ * Scales for the chart kit: time to pixels, values to pixels, and "nice" value ticks.
+ * Pure arithmetic with no DOM access, so it runs under Node for tests.
+ */
+import type { TimeRange } from "@/contracts";
+
+/** Maps UTC seconds to CSS pixels along x. `k` is pixels per second. */
+export interface TimeScale {
+  t0: number;
+  t1: number;
+  x0: number;
+  x1: number;
+  k: number;
+}
+
+export function makeTimeScale(range: TimeRange, x0: number, x1: number): TimeScale {
+  const span = Math.max(1e-9, range.end - range.start);
+  return { t0: range.start, t1: range.end, x0, x1, k: (x1 - x0) / span };
+}
+
+export function xOf(s: TimeScale, t: number): number {
+  return s.x0 + (t - s.t0) * s.k;
+}
+
+/** The inverse of `xOf`. */
+export function tOf(s: TimeScale, x: number): number {
+  return s.t0 + (x - s.x0) / s.k;
+}
+
+/** Maps values to CSS pixels along y. `y0` is the pixel of `d0` (the bottom), `y1` of `d1`. */
+export interface ValueScale {
+  d0: number;
+  d1: number;
+  y0: number;
+  y1: number;
+}
+
+export function yOf(s: ValueScale, v: number): number {
+  const span = s.d1 - s.d0 || 1;
+  return s.y0 + ((v - s.d0) / span) * (s.y1 - s.y0);
+}
+
+export function vOf(s: ValueScale, y: number): number {
+  const h = s.y1 - s.y0 || 1;
+  return s.d0 + ((y - s.y0) / h) * (s.d1 - s.d0);
+}
+
+/** A step of 1, 2 or 5 times a power of ten that gives about `count` intervals over `span`. */
+export function niceStep(span: number, count: number): number {
+  if (!(span > 0) || !(count > 0)) return 1;
+  const raw = span / count;
+  const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+  const frac = raw / pow;
+  const mult = frac < 1.5 ? 1 : frac < 3.5 ? 2 : frac < 7.5 ? 5 : 10;
+  return mult * pow;
+}
+
+/** Tick values at multiples of a nice step inside [d0, d1]. */
+export function niceTicks(d0: number, d1: number, count: number): number[] {
+  if (!Number.isFinite(d0) || !Number.isFinite(d1) || d1 <= d0) return [];
+  const step = niceStep(d1 - d0, Math.max(1, count));
+  const out: number[] = [];
+  const first = Math.ceil(d0 / step - 1e-9);
+  const last = Math.floor(d1 / step + 1e-9);
+  for (let i = first; i <= last; i++) out.push(+(i * step).toPrecision(12));
+  return out;
+}
+
+/**
+ * Widens [lo, hi] to multiples of a nice step, so the top and bottom gridlines sit on round
+ * numbers. `zero` pins the bottom at zero (bars). A flat or empty input still gives a
+ * usable domain.
+ */
+export function niceDomain(lo: number, hi: number, count = 4, zero = false): [number, number] {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return [0, 1];
+  if (zero) lo = Math.min(0, lo);
+  if (hi === lo) {
+    const pad = Math.abs(hi) > 0 ? Math.abs(hi) * 0.1 : 1;
+    lo = zero ? lo : lo - pad;
+    hi += pad;
+  }
+  const step = niceStep(hi - lo, count);
+  const d0 = Math.floor(lo / step + 1e-9) * step;
+  const d1 = Math.ceil(hi / step - 1e-9) * step;
+  return [+d0.toPrecision(12), +d1.toPrecision(12)];
+}
+
+/** `x` snapped to the centre of a device pixel, so a 1 px line is crisp at any pixel ratio. */
+export function crisp(x: number, dpr: number): number {
+  return (Math.floor(x * dpr) + 0.5) / dpr;
+}
+
+export function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
