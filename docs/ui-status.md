@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 30 Nov 2026, 17:00 UTC.
+Last updated: 30 Nov 2026, 17:15 UTC.
 
 ## How to resume
 
@@ -30,9 +30,17 @@ Last updated: 30 Nov 2026, 17:00 UTC.
 - Settings is `--hash prefs`. The first-run setup opens by itself on an empty vault:
   `node tests/ui/shoot.mjs app --query empty`, and at a step with
   `--eval "window.demo.onboarding('goals')"` (welcome, vault, time, goals, claude, ready).
-- The page entry (`src/app/main.tsx`) still starts from `globalThis.__meridianCore`. The core
-  thread is adding a `createCore()` factory (real core when a vault exists, mock otherwise);
-  call it from the entry when it lands, and set `demoVault` there so setup can offer demo data.
+- The page entry (`src/app/main.tsx`) opens the real core with `createCore()` (an in-memory
+  vault until the platform layer passes a vault folder) and offers the demo vault through
+  `src/app/vaults.ts`; NOTES U30. `npm run e2e -- tests/e2e/app-start` drives the built page
+  on the real core. In the `app` preview, `?empty` starts from an empty vault with the demo
+  on offer, `window.demo.demoVault()` and `window.demo.ownVault()` switch vaults, and `?fail`
+  makes the own vault refuse to open (`--query "empty&fail"`, then
+  `--eval "window.demo.ownVault()"`).
+- Seen on the real core and reported to the core thread, not interface bugs: series
+  `coverage` is the fraction of time covered by samples (0.001 for a daily reading), where
+  the mock gives 1 for a recorded day, so Timeline coverage ribbons are nearly blank on the
+  real core; the receipt's "New records" differs from its headline count.
 - The Timeline is `--hash timeline`. Its pure rules are in
   `src/app/views/timeline/timeline-rules.ts` (lenses, how a lane is drawn, which level to
   ask for, the window presets); NOTES U29 lists what is not built (baseline band, day replay,
@@ -47,7 +55,7 @@ Last updated: 30 Nov 2026, 17:00 UTC.
 | Piece | Weight | Done | Notes |
 |---|---:|---:|---|
 | Design system, component kit, formatting | 8 | 8 | Merged, screenshots checked in both themes |
-| App frame: rail, top bar, selection, palette, shortcuts, phone layout | 6 | 6 | |
+| App frame: rail, top bar, selection, palette, shortcuts, phone layout | 6 | 6 | Now also starting the real core, switching to and from the demo vault, and the message when a vault cannot open |
 | Chart kit | 10 | 9.5 | Checked; no touch pinch yet |
 | 3D Body Atlas | 10 | 8 | Checked in both themes; pinch, pin by click and a real GPU not exercised |
 | Import animation (Portal) | 4 | 4 | Merged |

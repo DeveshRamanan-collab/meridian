@@ -11,10 +11,11 @@ import { formatInstant, formatRelative, formatWeek } from "@/ui/format";
 import { Button, Chip, Icon, IconButton, Mark } from "@/ui/kit";
 import { core, useResource } from "../core";
 import { destinationById, destinations, go, route, type Destination } from "../routes";
-import { canStepWeek, crumbs, displayZone, goToCrumb, stepBack, stepWeek, viewSnapshot, week, weeks, setWeek } from "../selection";
+import { NO_WEEK, canStepWeek, crumbs, displayZone, goToCrumb, stepBack, stepWeek, viewSnapshot, week, weeks, setWeek } from "../selection";
 import { askOpen, moreOpen, paletteOpen } from "../ui";
 import { PortalPill } from "@/ui/portal/Portal";
 import { cancelImport, importOpen, importView, openImport } from "../import/state";
+import { leaveDemo, onDemo } from "../vaults";
 import "./shell.css";
 
 // ───────────────────────────────────────────────────────────── rail
@@ -230,6 +231,8 @@ function WeekStepper() {
   const w = week.value;
   const list = weeks.value;
   const latest = list[list.length - 1];
+  // No vault has answered yet (or none could be opened): there is no week to name.
+  if (w === NO_WEEK) return null;
   return (
     <div class="week-stepper" role="group" aria-label="Week">
       <IconButton icon="chevronLeft" label="Previous week" keys="[" size="sm" disabled={!canStepWeek(-1)} onClick={() => stepWeek(-1)} />
@@ -279,6 +282,11 @@ function SnapshotIndicator(props: { vault: VaultInfo | undefined }) {
       >
         {old ? `Snapshot from ${formatRelative(shown.importedAt, now)}` : demo ? "Snapshot" : `Imported ${formatRelative(shown.importedAt, now)}`}
       </Chip>
+      {onDemo.value ? (
+        <Button size="sm" variant="ghost" class="hud-leave" icon="undo" onClick={() => void leaveDemo()}>
+          Leave demo
+        </Button>
+      ) : null}
     </span>
   );
 }

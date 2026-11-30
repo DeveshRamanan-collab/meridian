@@ -16,6 +16,7 @@ import { Button, Chip, Icon, IconButton, Segmented, Skeleton, Switch } from "@/u
 import { core, invalidateResources, useResource } from "../../core";
 import { displayZone, setDisplayZone, viewSnapshot } from "../../selection";
 import { announce, appearance, motionChoice, type Appearance, type MotionChoice } from "../../ui";
+import { leaveDemo, onDemo } from "../../vaults";
 import { openEvidenceSection } from "../evidence/state";
 import { openOnboarding } from "./onboarding-state";
 import { GOALS, PREFS_SECTIONS, goalWords, motionToSetting, moveInOrder, orderSources, placeWords, protectionWords, recomputes, toggleGoal, zoneChoices, zoneGroups, zoneWords, type PrefsSection } from "./prefs-rules";
@@ -300,6 +301,13 @@ export function Prefs() {
 
         <div class="pf-sections">
           <Section id="vault" title="Vault and privacy" lede="The vault is the one place your health data is kept.">
+            {onDemo.value ? (
+              <Row title="You are looking at the demo" note="Everything on screen is invented. Leaving the demo opens your own vault.">
+                <Button size="sm" icon="undo" onClick={() => void leaveDemo()}>
+                  Leave the demo
+                </Button>
+              </Row>
+            ) : null}
             <Row title={place.where} note={v.path ? <span class="mono">{v.path}</span> : place.note}>
               {v.bytesUsed != null ? <span class="t-13 num">{formatBytes(v.bytesUsed)}</span> : null}
             </Row>
