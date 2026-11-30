@@ -317,6 +317,11 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
     if (domain[1] >= 10_000 && (unit === "count" || unit === "kcal" || unit === "none")) {
       return v === 0 ? "0" : `${formatNumber(v / 1000, Number.isInteger(v / 1000) ? 0 : 1)}k`;
     }
+    // A distance axis says its unit on every tick, because one lane is in metres and the next in kilometres.
+    if (unit === "m") {
+      if (domain[1] >= 1000) return v === 0 ? "0" : `${formatNumber(v / 1000, Number.isInteger(v / 1000) ? 0 : 1)}\u00a0km`;
+      return formatValue(v, unit, { digits: domain[1] < 10 ? 2 : 0 });
+    }
     return formatValue(v, unit, { bare: true });
   };
   const ladder = unitOf(primary) === "min" || unitOf(primary) === "clock" ? DURATION_LADDER : undefined;

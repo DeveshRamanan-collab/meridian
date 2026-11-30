@@ -1,0 +1,282 @@
+/* Timeline (PLAN.md 10.4): a label column and a track per lane, all on one time axis. */
+
+.tl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-4);
+  padding-bottom: var(--s-12);
+}
+
+.tl-empty {
+  min-height: 60vh;
+  align-content: center;
+}
+
+.tl-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-6);
+  padding-top: var(--s-4);
+}
+
+.tl-hero-text {
+  display: grid;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.tl-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.8vw, 34px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Seven lenses do not fit a phone, and six zoom presets barely do: each row scrolls sideways instead of wrapping. */
+.tl-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.tl-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.tl-scroll .segmented {
+  min-width: max-content;
+  vertical-align: top;
+}
+
+/* The bar stays under the top bar while the lanes scroll, so zoom and the chosen range are always in reach. */
+.tl-bar {
+  position: sticky;
+  top: calc(var(--hud-h) + var(--s-3));
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin: 0 calc(var(--s-2) * -1);
+  padding: var(--s-2);
+  border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--bg-0) 78%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.tl-chosen {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  padding: 2px 2px 2px var(--s-3);
+  border-radius: var(--r-2);
+  background: var(--select);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.tl-zoom {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.tl-bar-gap {
+  flex: 1;
+}
+
+.tl-add select {
+  height: 28px;
+  max-width: 220px;
+  padding: 0 26px 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-1);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 13px;
+}
+
+.tl-add select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* ─────────────────────────────────────────────── lanes */
+
+.tl-lanes {
+  display: grid;
+  padding: var(--s-2) var(--s-4) var(--s-3) var(--s-4);
+  border-radius: var(--r-3);
+}
+
+.tl-lane {
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr);
+  gap: var(--s-3);
+  padding: var(--s-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.tl-lane:first-child {
+  border-top: 0;
+}
+
+.tl-label {
+  display: grid;
+  align-content: start;
+  gap: var(--s-1);
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.tl-label p {
+  margin: 0;
+}
+
+.tl-label-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  overflow-wrap: anywhere;
+}
+
+.tl-label-name .family-dot {
+  flex: none;
+  translate: 0 -1px;
+}
+
+.tl-label-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s-2);
+}
+
+.tl-label-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The move and remove buttons are quiet until the lane is pointed at or one of them has focus. */
+.tl-label-tools {
+  display: flex;
+  gap: 2px;
+  margin-left: -6px !important;
+  opacity: 0.45;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.tl-lane:hover .tl-label-tools,
+.tl-label-tools:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tl-label-tools {
+    opacity: 1;
+  }
+}
+
+.tl-track {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tl-problem {
+  display: grid;
+  align-items: center;
+  min-height: 84px;
+  margin: 0;
+  padding: var(--s-3);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+}
+
+/* The shared axis stays in view while many lanes scroll past. */
+.tl-axis {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: var(--s-1) 0 0;
+  background: var(--bg-1);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.tl-help {
+  max-width: 78ch;
+}
+
+/* ─────────────────────────────────────────────── narrow */
+
+@media (max-width: 819.98px) {
+  .tl-lanes {
+    padding: var(--s-2) var(--s-3) var(--s-3);
+  }
+
+  /* The label goes above its track, on one line with its buttons at the right. */
+  .tl-lane {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-1);
+  }
+
+  .tl-label {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name tools" "detail tools";
+    align-items: center;
+    gap: 0 var(--s-2);
+  }
+
+  .tl-label-name {
+    grid-area: name;
+  }
+
+  .tl-label-detail {
+    grid-area: detail;
+  }
+
+  .tl-label-tools {
+    grid-area: tools;
+    margin-left: 0 !important;
+  }
+
+  .tl-axis > div:first-child {
+    display: none;
+  }
+}
+
+/* Below 720 px the bottom bar floats over the page: the axis stops just above it. */
+@media (max-width: 719.98px) {
+  .tl-axis {
+    bottom: calc(var(--tabbar-h) + var(--s-3) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 819.98px) {
+  .tl-bar-gap {
+    display: none;
+  }
+}
+
+@media (max-width: 519.98px) {
+  .tl-bar .segmented-sm > button {
+    padding: 0 7px;
+  }
+
+  .tl-add,
+  .tl-add select {
+    flex: 1 1 160px;
+    max-width: none;
+    width: 100%;
+  }
+}

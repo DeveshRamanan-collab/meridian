@@ -28,6 +28,8 @@ export interface CoverageRibbonProps {
   gutter?: number;
   class?: string;
   ground?: keyof Palette;
+  /** Only the bar: no title, note or table switch. For a ribbon under a lane that already has a heading, where the page explains the ribbon once. */
+  bare?: boolean;
 }
 
 function createCoveragePainter(series: SeriesSlice, color: ColorKey, zone: string): LanePainter {
@@ -102,12 +104,12 @@ export function CoverageRibbon(props: CoverageRibbonProps) {
       pad={{ left: props.gutter ?? 44, right: 10, top: 4, bottom: 4 }}
       ariaLabel={props.ariaLabel ?? `${title}: the fraction of each bin that has samples`}
       summary={props.summary}
-      title={title}
-      note={`opacity is the fraction of each ${describeStep(series.step).replace(" bins", " bin")} with samples`}
-      card="above"
+      title={props.bare ? undefined : title}
+      note={props.bare ? undefined : `opacity is the fraction of each ${describeStep(series.step).replace(" bins", " bin")} with samples`}
+      card={props.bare ? "none" : "above"}
       ground={props.ground}
       class={props.class}
-      renderTable={() => <DataTable data={tableFromCoverage(series, { zone: link.zone, range: link.range.value })} caption={`${title}, as a table`} height={200} />}
+      renderTable={props.bare ? undefined : () => <DataTable data={tableFromCoverage(series, { zone: link.zone, range: link.range.value })} caption={`${title}, as a table`} height={200} />}
     />
   );
 }
