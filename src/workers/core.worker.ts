@@ -1,7 +1,8 @@
 /**
  * The core worker: opens the vault and serves a `MeridianCore` to the page (PLAN.md 15.2).
  * The page sends one `init` message. `store: "port"` carries a `MessagePort` on which the page
- * serves the vault's file system (src/workers/fsrpc.ts); `store: "memory"` keeps the vault in
+ * serves the vault's file system (src/workers/fsrpc.ts), and `samplePort` one on which it serves
+ * Claude (src/workers/samplerpc.ts); `store: "memory"` keeps the vault in
  * memory for this session; `store: "demo"` serves the demo vault (the mock core's synthetic
  * person), so even the demo's statistics run off the page's thread. After that every message
  * is a core call (src/workers/rpc.ts).
@@ -13,6 +14,7 @@ import { MemoryFs, type VaultFs } from "../store/fs";
 import { openMeridian } from "./core/meridian";
 import { PortFs } from "./fsrpc";
 import { serveCore, type Port } from "./rpc";
+import { portSampler } from "./samplerpc";
 
 export interface CoreWorkerInit {
   t: "init";
@@ -25,6 +27,8 @@ export interface CoreWorkerInit {
   encrypted?: VaultInfo["encrypted"];
   /** The vault folder's path, shown in Settings. */
   path?: string;
+  /** Where the page serves its Claude (src/workers/samplerpc.ts); absent: no Claude. */
+  samplePort?: MessagePort;
 }
 
 const scope = self as unknown as Port & { postMessage(m: unknown): void };
@@ -40,6 +44,7 @@ async function open(m: CoreWorkerInit): Promise<MeridianCore> {
     persistent: m.persistent ?? onDisk,
     encrypted: m.encrypted,
     path: m.path,
+    ...(m.samplePort ? { sample: portSampler(m.samplePort).sampler } : {}),
   });
 }
 

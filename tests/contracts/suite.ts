@@ -585,6 +585,38 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await errorOf(c.ask.ask({ question: "" }).done)).code).toBe("invalid_query");
     });
 
+    it("says whether Claude is available and keeps a Transparency Ledger that can be read and pruned", async () => {
+      const c = await makeCore({ seed: 7 });
+      const st = await c.ai.status();
+      expect(typeof st.claude).toBe("boolean");
+      expect(typeof st.tools).toBe("boolean");
+      expect(st.model).toBe("claude-fable-5-2");
+      if (!st.claude) expect(st.tools).toBe(false);
+      const rows = await c.ai.ledger();
+      expect(Array.isArray(rows)).toBe(true);
+      for (let i = 1; i < rows.length; i++) expect(rows[i - 1]!.at).toBeGreaterThanOrEqual(rows[i]!.at);
+      for (const r of rows) {
+        expect(r).not.toHaveProperty("payload");
+        const full = await c.ai.ledgerEntry(r.id);
+        expect(full.tools.length).toBe(r.toolCount);
+      }
+      expect((await errorOf(c.ai.ledgerEntry("ai:no-such-call"))).code).toBe("not_found");
+      expect((await errorOf(c.ai.forget("ai:no-such-call"))).code).toBe("not_found");
+      expect((await errorOf(c.ai.ledger({ feature: "dream" as never }))).code).toBe("invalid_query");
+      if (st.claude) {
+        const week = (await c.briefing.weeks())[0]!;
+        const b = await c.briefing.fable(week).done;
+        const [row] = await c.ai.ledger({ feature: "briefing" });
+        expect(row!.id).toBe(b.ledgerId);
+        expect(row).toMatchObject({ feature: "briefing", subject: week, modelRequested: "claude-fable-5-2" });
+        expect((await c.ai.ledgerEntry(row!.id)).payload).toEqual(expect.any(String));
+        await c.ai.forget(row!.id);
+        expect((await c.ai.ledger()).map((r) => r.id)).not.toContain(row!.id);
+      } else {
+        expect((await errorOf(c.briefing.fable((await c.briefing.weeks())[0]!).done)).code).toBe("permission_denied");
+      }
+    });
+
     it("keeps a soreness pin with its log entry and refuses a pin without a region", async () => {
       const c = await makeCore({ seed: 7 });
       const at = dayStartUtc(zone, lastDay) + 9 * 3600;
