@@ -13,6 +13,7 @@ import { deriveSnapshot } from "../src/derive/derive";
 import { MemoryFs } from "../src/store/fs";
 import { importArchive } from "../src/store/importer";
 import { Vault } from "../src/store/vault";
+import { parseIsoDate } from "../src/util/tz";
 
 const path = process.argv[2];
 if (!path) {
@@ -42,3 +43,30 @@ console.log(`  ${d.metrics.size} metrics, ${d.sources.size} sources, ${d.days.da
 let levelBins = 0;
 for (const m of d.metrics.values()) for (const l of m.levels) levelBins += l.n;
 console.log(`  ${levelBins.toLocaleString()} level bins; RSS ${(rssBefore / 1e6).toFixed(0)} MB before derive, ${(process.memoryUsage().rss / 1e6).toFixed(0)} MB after`);
+
+// Queries a screen makes on a selection change, timed over the last 90 days of the export.
+const { coverage, days, events, night, raw, resolution, series, sleepSessions, workouts } = await import("../src/derive/query");
+const lastDate = d.days.dates[d.days.dates.length - 1]!;
+const firstDate = d.days.dates[Math.max(0, d.days.dates.length - 90)]!;
+const end = d.clock.dayStart(parseIsoDate(lastDate) + 1);
+const start = end - 90 * 86400;
+const time = (label: string, f: () => unknown) => {
+  const a = performance.now();
+  f();
+  return `${label} ${(performance.now() - a).toFixed(1)} ms`;
+};
+const q: string[] = [];
+for (const id of ["steps", "hr", "energy.active"]) {
+  if (!d.metrics.has(id)) continue;
+  q.push(time(`series ${id} 90 d`, () => series(d, { metric: id, range: { start, end }, targetBins: 600 })));
+  q.push(time(`series ${id} 1 d`, () => series(d, { metric: id, range: { start: end - 86400, end }, targetBins: 600 })));
+  q.push(time(`raw ${id} 1 d`, () => raw(d, { metric: id, range: { start: end - 86400, end } })));
+  q.push(time(`inspector ${id} 1 d`, () => resolution(d, { metric: id, date: lastDate })));
+  q.push(time(`coverage ${id} 90 d`, () => coverage(d, { metric: id, from: firstDate, to: lastDate, bySource: true })));
+}
+q.push(time("days 90 d, all columns", () => days(d, { from: firstDate, to: lastDate })));
+q.push(time("events 90 d", () => events(d, { range: { start, end } })));
+q.push(time("sleep sessions 90 d", () => sleepSessions(d, { from: firstDate, to: lastDate })));
+q.push(time("night", () => night(d, lastDate)));
+q.push(time("workouts 90 d", () => workouts(d, { range: { start, end } })));
+console.log("queries: " + q.join(", "));
