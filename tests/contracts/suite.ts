@@ -261,6 +261,8 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
         expect((await errorOf(empty.query.days({ from: isoDate(lastDay), to: isoDate(lastDay) }))).code).toBe("no_snapshot");
         expect((await errorOf(empty.briefing.weeks())).code).toBe("no_snapshot");
         expect((await empty.vault.info()).head).toBeNull();
+        const p = await empty.vault.previewSettings({ sleepDateRule: "start_date" });
+        expect(p).toMatchObject({ from: "", to: "", sessions: [], days: [], weeks: [] });
       }
     });
 
@@ -395,6 +397,65 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await c.vault.settings()).baselineDays).toBe(60);
       expect((await errorOf(c.vault.updateSettings({ baselineDays: 45 as 28 }))).code).toBe("invalid_query");
       expect((await errorOf(c.vault.updateSettings({ displayZone: "Mars/Olympus_Mons" }))).code).toBe("invalid_query");
+      expect(s.goalsInOwnWords).toBe("");
+      const words = "Sleep before 11 on weeknights; <b>not</b> markup, just text.";
+      expect((await c.vault.updateSettings({ goalsInOwnWords: words })).goalsInOwnWords).toBe(words);
+      expect((await c.vault.settings()).goalsInOwnWords).toBe(words);
+      expect((await errorOf(c.vault.updateSettings({ goalsInOwnWords: "x".repeat(2001) }))).code).toBe("invalid_query");
+    });
+
+    it("previews a sleep-date rule change, and applying it gives exactly the preview", async () => {
+      const c = await makeCore({ seed: 7 });
+      const changes: unknown[] = [];
+      const off = c.vault.onChange((i) => changes.push(i));
+      const p = await c.vault.previewSettings({ sleepDateRule: "start_date" });
+      expect(p.rederives).toBe(true);
+      expect(p.settings.sleepDateRule).toBe("start_date");
+      expect((await c.vault.settings()).sleepDateRule).toBe("wake_date"); // nothing applied
+      expect(changes).toEqual([]);
+      expect(p.columns).toEqual(["sleep.asleep", "sleep.inbed", "sleep.naps", "sleep.nap_min"]);
+      expect(p.from <= p.to).toBe(true);
+      // Main sleep moves from the date of waking to the date it started: the evening before.
+      const moved = p.sessions.filter((x) => x.before?.kind === "main" && x.after?.kind === "main" && x.before.date !== x.after.date);
+      expect(moved.length).toBeGreaterThan(10);
+      for (const m of moved) expect(m.after!.date < m.before!.date).toBe(true);
+      expect(p.days.length).toBeGreaterThan(0);
+
+      const before = await c.query.days({ from: p.from, to: p.to, columns: p.columns });
+      await c.vault.updateSettings({ sleepDateRule: "start_date" });
+      const after = await c.query.days({ from: p.from, to: p.to, columns: p.columns });
+      const same = (a: number, b: number) => (Number.isNaN(a) && Number.isNaN(b)) || Math.abs(a - b) < 1e-9;
+      const named = new Map(p.days.map((d) => [`${d.date}|${d.column}`, d]));
+      let checked = 0;
+      after.dates.forEach((date, i) => {
+        for (const col of p.columns) {
+          const b = before.columns[col]![i]!;
+          const a = after.columns[col]![i]!;
+          const d = named.get(`${date}|${col}`);
+          if (d) {
+            expect(same(d.before, b), `${date} ${col} before`).toBe(true);
+            expect(same(d.after, a), `${date} ${col} after`).toBe(true);
+            checked++;
+          } else expect(same(a, b), `${date} ${col} unchanged`).toBe(true);
+        }
+      });
+      expect(checked).toBe(p.days.length);
+      // Weekly totals are the sums of the same days.
+      for (const w of p.weeks.slice(0, 8)) {
+        const i0 = after.dates.indexOf(w.weekStart);
+        if (i0 < 0) continue;
+        const sum = (t: typeof after) => {
+          const v = Array.from(t.columns[w.column]!.slice(i0, i0 + 7)).filter(Number.isFinite);
+          return v.length ? v.reduce((x, y) => x + y, 0) : NaN;
+        };
+        expect(same(sum(before), w.before) && same(sum(after), w.after), `${w.weekStart} ${w.column}`).toBe(true);
+      }
+      off();
+
+      const quiet = await c.vault.previewSettings({ goals: ["sleep"] });
+      expect(quiet).toMatchObject({ rederives: false, sessions: [], days: [], weeks: [] });
+      expect((await errorOf(c.vault.previewSettings({ sleepDateRule: "noon" as "wake_date" }))).code).toBe("invalid_query");
+      expect((await errorOf(c.vault.previewSettings({}, { columns: ["no.such.column"] }))).code).toBe("invalid_query");
     });
 
     it("backup and restore report progress and finish", async () => {
