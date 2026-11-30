@@ -121,6 +121,11 @@ const unitSuffix: Record<CanonicalUnit, string> = {
   lx: "lx",
   clock: "",
   score: "",
+  mL: "mL",
+  mg: "mg",
+  W: "W",
+  "m/s": "m/s",
+  "kcal/(kg·h)": "METs",
   none: "",
 };
 
