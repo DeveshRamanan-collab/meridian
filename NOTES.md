@@ -71,6 +71,15 @@ child processes as fixed argument arrays, scrubs home folder, user and host name
 report, and keeps only counts from dictation. Its six browser checks run against the runtime
 stand-in in `tests/harness` (`npm run e2e`), whose own checks run with `npm run e2e:harness`.
 
+**P5. Binary supporting files travel as WebAssembly or base64 text.** (30 Nov 2026, from a
+refused publish.) The artifact host serves only listed types (pages, CSS, JS, WebAssembly,
+JSON, text, CSV, XML, images, fonts, audio, video, PDF) and refuses `.bin` and `.glb` at
+publish under any content type. Binary data such as the Atlas meshes therefore ships as a
+`.wasm` file whose one custom section holds the bytes unchanged (`spike/f0/probe.mjs`
+`wrapWasm`/`unwrapWasm`; a valid module, fetched with `arrayBuffer()`), with base64 text as
+the fallback. F0 test 6 measures both on the Mac. The runtime stand-in refuses unserved types
+the same way, so a test cannot pass on a file the host would refuse.
+
 ## Apple Health export (calibrated on a real export, HealthKit Export Version 17)
 
 **E1. The offset on every date is the phone's offset at export time, not the record's.**

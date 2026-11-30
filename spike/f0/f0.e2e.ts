@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openArtifact, type ArtifactHandle, type OpenArtifactOptions, type SampleCall } from "../../tests/harness";
 import { buildLab } from "./build.mjs";
+import { fromBase64, makeProbe, PROBE_BASE64, PROBE_WASM, unwrapWasm } from "./probe.mjs";
 import { buildFixture, FIXTURE_ENTRY_NAMES, type Fixture } from "./fixture";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -27,7 +28,7 @@ const HOSTNAME = "Zoës-Fixture-Mac.local";
 const PRIVATE_FILES = { downloads: "Zoë private notes.txt", icloud: "Private Plan.pages" };
 const ICLOUD = "Library/Mobile Documents/com~apple~CloudDocs";
 
-let page: { page: string; probe: string; build: string };
+let page: { page: string; probes: Record<string, string>; build: string };
 let fixture: Fixture;
 const scratch: string[] = [];
 
@@ -56,7 +57,7 @@ async function makeHome(): Promise<string> {
 function options(home: string, extra: Partial<OpenArtifactOptions> = {}): OpenArtifactOptions {
   return {
     pagePath: page.page,
-    files: { "f0-probe.bin": page.probe },
+    files: page.probes,
     capabilities: CAPABILITIES,
     home,
     sample: { handler: claude },
@@ -149,7 +150,14 @@ describe("Meridian Lab, the F0 page", () => {
     expect(html).not.toMatch(/https?:\/\/(?!api\.anthropic\.com|localhost:11434)[a-z]/i);
     expect(html).not.toContain("setOptions(");
     expect(html).not.toContain("innerHTML");
-    expect((await fsp.stat(page.probe)).size).toBe(MiB);
+    expect(html).not.toContain("/home/");
+    // The host refuses .bin and .glb, so the probe travels as WebAssembly and as base64 text.
+    expect(Object.keys(page.probes).sort()).toEqual([PROBE_BASE64, PROBE_WASM].sort());
+    const wasm = new Uint8Array(await fsp.readFile(page.probes[PROBE_WASM]!));
+    expect(WebAssembly.validate(wasm)).toBe(true);
+    expect(Buffer.from(unwrapWasm(wasm)).equals(Buffer.from(makeProbe()))).toBe(true);
+    const base64 = await fsp.readFile(page.probes[PROBE_BASE64]!, "utf8");
+    expect(Buffer.from(fromBase64(base64)).equals(Buffer.from(makeProbe()))).toBe(true);
   });
 
   it("runs every test against a synthetic export and writes a clean report", async () => {

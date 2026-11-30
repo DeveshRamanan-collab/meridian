@@ -6,7 +6,7 @@
 
 import { spawnWorker } from "@/workers/spawn";
 import echoWorker from "../workers/echo.worker.ts?worker";
-import { makeProbe, PROBE_BYTES, PROBE_FILE } from "../probe.mjs";
+import { fromBase64, makeProbe, PROBE_BASE64, PROBE_BYTES, PROBE_WASM, unwrapWasm } from "../probe.mjs";
 import { errorInfo, mibPerSecond, now, round, seconds, sha256Hex, withTimeout, MiB, type TestDef } from "../lab";
 import { readLaunches } from "../report";
 
@@ -273,26 +273,77 @@ export const storage: TestDef = {
 
 // ----- 6. supporting file -----
 
+interface Carrier {
+  ok: boolean;
+  httpStatus: number | null;
+  contentType: string | null;
+  fetchedBytes: number;
+  ms: number;
+  decodeMs: number;
+  checksumMatches: boolean;
+  wasmValidates?: boolean;
+  error?: ReturnType<typeof errorInfo>;
+}
+
+/** Fetches one published form of the probe, decodes it and compares it with the bytes it should hold. */
+async function fetchCarrier(file: string, decode: (response: Response) => Promise<{ fetched: number; bytes: Uint8Array; extra?: Partial<Carrier> }>): Promise<Carrier> {
+  const t0 = now();
+  let response: Response | null = null;
+  try {
+    response = await fetch(file, { cache: "no-store" });
+    const fetchedAt = now();
+    const { fetched, bytes, extra } = await decode(response);
+    const ms = round(now() - t0, 1);
+    const checksumMatches = bytes.length === PROBE_BYTES && (await sha256Hex(bytes)) === (await sha256Hex(makeProbe()));
+    return {
+      ok: response.ok && checksumMatches,
+      httpStatus: response.status,
+      contentType: response.headers.get("content-type"),
+      fetchedBytes: fetched,
+      ms,
+      decodeMs: round(now() - fetchedAt, 1),
+      checksumMatches,
+      ...extra,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      httpStatus: response?.status ?? null,
+      contentType: response?.headers.get("content-type") ?? null,
+      fetchedBytes: 0,
+      ms: round(now() - t0, 1),
+      decodeMs: 0,
+      checksumMatches: false,
+      error: errorInfo(error),
+    };
+  }
+}
+
 export const supportingFile: TestDef = {
   id: "6",
   title: "Fetch a published supporting file",
-  purpose: "Whether the page can fetch a file published beside it, as the 3D meshes will be.",
+  purpose: "Whether the page can fetch binary data published beside it, as the 3D meshes will be. The host refuses .bin and .glb, so this tries the two served forms that can carry bytes.",
   timeoutMs: 30_000,
   needsFullAccess: false,
   async run() {
-    const t0 = now();
-    const response = await fetch(PROBE_FILE, { cache: "no-store" });
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const ms = round(now() - t0, 1);
-    const expected = await sha256Hex(makeProbe());
-    const got = await sha256Hex(bytes);
-    const ok = response.ok && bytes.length === PROBE_BYTES && got === expected;
+    const wasm = await fetchCarrier(PROBE_WASM, async (response) => {
+      const raw = new Uint8Array(await response.arrayBuffer());
+      const wasmValidates = typeof WebAssembly === "object" ? WebAssembly.validate(raw) : false;
+      return { fetched: raw.length, bytes: unwrapWasm(raw), extra: { wasmValidates } };
+    });
+    const base64 = await fetchCarrier(PROBE_BASE64, async (response) => {
+      const text = await response.text();
+      return { fetched: text.length, bytes: fromBase64(text) };
+    });
+    const describe = (name: string, c: Carrier): string =>
+      c.ok
+        ? `${name} ${seconds(c.ms)} (${mibPerSecond(PROBE_BYTES, c.ms)} MiB/s), checksum matches`
+        : `${name} failed (${c.error ? c.error.code : `HTTP ${c.httpStatus}, checksum ${c.checksumMatches ? "matches" : "does not match"}`})`;
+    const worked = [wasm, base64].filter((c) => c.ok).length;
     return {
-      status: ok ? "passed" : "failed",
-      summary: ok
-        ? `Fetched ${PROBE_BYTES.toLocaleString("en-US")} bytes in ${seconds(ms)} (${mibPerSecond(bytes.length, ms)} MiB/s); checksum matches.`
-        : `HTTP ${response.status}, ${bytes.length} bytes; checksum ${got === expected ? "matches" : "does not match"}.`,
-      data: { httpStatus: response.status, bytes: bytes.length, expectedBytes: PROBE_BYTES, ms, checksumMatches: got === expected, sha256: got },
+      status: worked > 0 ? "passed" : "failed",
+      summary: `1 MiB of bytes: ${describe("as WebAssembly", wasm)}; ${describe("as base64 text", base64)}.`,
+      data: { expectedBytes: PROBE_BYTES, wasm, base64 },
     };
   },
 };
