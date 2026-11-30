@@ -426,7 +426,7 @@ export interface ReceiptCounts {
 }
 
 export function receiptCounts(receipt: Pick<ImportReceipt, "changes" | "malformedSkipped" | "recordsScanned">): ReceiptCounts {
-  const byClass: Record<ChangeClass, number> = { new: 0, late_addition: 0, revision: 0, possible_removal: 0, unknown_type: 0, unit_change: 0 };
+  const byClass: Record<ChangeClass, number> = { new: 0, late_addition: 0, revision: 0, possible_removal: 0, unknown_type: 0, unit_change: 0, source_rename: 0 };
   const unknown = new Set<string>();
   let needsReview = 0;
   for (const g of receipt.changes) {

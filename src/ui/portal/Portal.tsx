@@ -225,6 +225,7 @@ export function ReceiptSummary(props: ReceiptSummaryProps) {
     { label: "Malformed skipped", value: c.malformedSkipped },
   ];
   if (c.byClass.unit_change > 0) tiles.push({ label: "Unit changes", value: c.byClass.unit_change });
+  if (c.byClass.source_rename > 0) tiles.push({ label: "Renamed sources", value: c.byClass.source_rename });
   return (
     <div class={`receipt-summary${props.class ? ` ${props.class}` : ""}`}>
       <p class="receipt-headline t-20">{receipt.headline}</p>
