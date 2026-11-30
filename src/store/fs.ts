@@ -6,8 +6,10 @@
  * plain memory. Paths are relative to the vault root and use `/`. The store never builds a
  * path from untrusted text: every name it writes is a snapshot id, a digest or a fixed name.
  *
- * `remove` exists only so a staged import can be discarded. Implementations refuse it outside
- * `staging/`, which keeps the rule "the app deletes nothing of the user's" true by construction.
+ * `remove` exists only so a staged import can be discarded and an outdated derived cache can be
+ * dropped. Implementations refuse it outside `staging/` and `derived/`, which hold only what the
+ * app itself rebuilds from the snapshots, so the rule "the app deletes nothing of the user's"
+ * stays true by construction (NOTES.md D9).
  */
 
 export interface VaultFs {
@@ -22,7 +24,7 @@ export interface VaultFs {
   /** Names directly inside a folder; empty when the folder does not exist. */
   list(dir: string): Promise<string[]>;
   exists(path: string): Promise<boolean>;
-  /** Removes a file or folder tree. Only paths under `staging/` are allowed. */
+  /** Removes a file or folder tree. Only paths under `staging/` and `derived/` are allowed. */
   remove(path: string): Promise<void>;
 }
 
@@ -48,8 +50,8 @@ export async function readJson<T>(fs: VaultFs, path: string): Promise<T | null> 
 
 export function assertRemovable(path: string): void {
   const clean = normalize(path);
-  if (!clean.startsWith("staging/") || clean.split("/").includes("..")) {
-    throw new Error(`EPERM: the vault only removes its own staging files, not "${path}"`);
+  if (!(clean.startsWith("staging/") || clean.startsWith("derived/")) || clean.split("/").includes("..")) {
+    throw new Error(`EPERM: the vault only removes its own staging and derived files, not "${path}"`);
   }
 }
 

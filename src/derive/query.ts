@@ -34,7 +34,7 @@ import type { Workout } from "./workouts";
 
 export class QueryError extends Error {
   constructor(
-    readonly code: "not_found" | "bad_request",
+    readonly code: "not_found" | "bad_request" | "not_loaded",
     message: string,
   ) {
     super(message);
@@ -45,6 +45,41 @@ function metric(d: Derived, id: MetricId): DerivedMetric {
   const m = d.metrics.get(id);
   if (!m) throw new QueryError("not_found", `No metric "${id}" in this snapshot.`);
   return m;
+}
+
+/** A metric whose samples and fine levels must be in memory; see `detailNeeded`. */
+function detailed(d: Derived, id: MetricId): DerivedMetric {
+  const m = metric(d, id);
+  if (m.partial) throw new QueryError("not_loaded", `"${id}" was read from the cache without its detail; load it first.`);
+  return m;
+}
+
+/**
+ * The metrics whose detail (samples, resolution, 5-minute and hour levels) a query reads. A
+ * snapshot opened from the derived cache has only day and week levels in memory; the caller loads
+ * these first (`loadMetricDetail`), so each query stays synchronous.
+ */
+export function detailNeeded(call: string, q: Record<string, unknown> | undefined): MetricId[] {
+  const id = q?.metric as MetricId | undefined;
+  switch (call) {
+    case "series": {
+      const range = q!.range as { start: number; end: number };
+      const step = (q!.step as number | undefined) ?? chooseStep(range.end - range.start, (q!.targetBins as number | undefined) ?? 600, true);
+      return step < 86400 && id ? [id] : [];
+    }
+    case "raw":
+    case "coverage":
+    case "resolution":
+      return id ? [id] : [];
+    case "workout":
+      return ["hr"];
+    case "events": {
+      const kinds = q?.kinds as DayEventKind[] | undefined;
+      return CATEGORY_EVENTS.filter((c) => !kinds || kinds.includes(c.kind)).map((c) => c.metric);
+    }
+    default:
+      return [];
+  }
 }
 
 const LEVEL_INDEX: Record<number, number> = { 300: 0, 3600: 1, 86400: 2, 604800: 3 };
@@ -64,10 +99,11 @@ export function series(
   d: Derived,
   q: { metric: MetricId; range: { start: number; end: number }; targetBins?: number; step?: 60 | 300 | 3600 | 86400 | 604800 },
 ): SeriesSlice {
-  const m = metric(d, q.metric);
+  let m = metric(d, q.metric);
   if (!(q.range.end > q.range.start)) throw new QueryError("bad_request", "The range must end after it starts.");
   const cumulative = m.def.kind === "cumulative";
   const step = q.step ?? chooseStep(q.range.end - q.range.start, q.targetBins ?? 600, cumulative);
+  if (step < 86400) m = detailed(d, q.metric);
   const base = { metric: q.metric, snapshot: d.snapshot, unit: m.def.unit, maturity: m.def.maturity };
   if (step === 60) {
     if (!m.minutes) throw new QueryError("bad_request", `"${q.metric}" has no one-minute level.`);
@@ -110,7 +146,7 @@ export function series(
 const RAW_PAGE = 50_000;
 
 export function raw(d: Derived, q: { metric: MetricId; range: TimeRange; resolved?: boolean; cursor?: string }): RawPoints {
-  const m = metric(d, q.metric);
+  const m = detailed(d, q.metric);
   const s = m.samples;
   let i = q.cursor ? Number(q.cursor) : lowerBoundF(s.t0, s.n, q.range.start);
   if (!Number.isInteger(i) || i < 0) throw new QueryError("bad_request", "Bad cursor.");
@@ -315,7 +351,7 @@ export function workout(d: Derived, id: string): WorkoutDetail {
   const w = d.workouts.find((x) => x.id === id);
   if (!w) throw new QueryError("not_found", `No workout "${id}".`);
   // Heart rate in 30-second bins across the workout, from resolved samples.
-  const hr = d.metrics.get("hr");
+  const hr = d.metrics.has("hr") ? detailed(d, "hr") : undefined;
   const nBins = Math.max(1, Math.ceil((w.end - w.start) / 30));
   const sum = new Float64Array(nBins);
   const cnt = new Uint32Array(nBins);
@@ -376,8 +412,8 @@ export function events(d: Derived, q: { range: TimeRange; kinds?: DayEventKind[]
   }
   for (const c of CATEGORY_EVENTS) {
     if (!want(c.kind)) continue;
-    const m = d.metrics.get(c.metric);
-    if (!m) continue;
+    if (!d.metrics.has(c.metric)) continue;
+    const m = detailed(d, c.metric);
     const s = m.samples;
     for (let i = 0; i < s.n; i++) {
       if (!inRange(s.t0[i]!, Math.max(s.t1[i]!, s.t0[i]! + 1))) continue;
@@ -399,7 +435,7 @@ export function events(d: Derived, q: { range: TimeRange; kinds?: DayEventKind[]
 // ───────────────────────────────────────────────────────────── coverage
 
 export function coverage(d: Derived, q: { metric: MetricId; from: IsoDate; to: IsoDate; bySource?: boolean }): CoverageMap {
-  const m = metric(d, q.metric);
+  const m = detailed(d, q.metric);
   const first = parseIsoDate(q.from);
   const nDays = Math.max(0, parseIsoDate(q.to) - first + 1);
   const hours = new Uint16Array(nDays * 24);
@@ -446,7 +482,7 @@ export function resolution(
   d: Derived,
   q: { metric: MetricId; date: IsoDate; priority?: SourceId[] },
 ): { bins: { start: number; present: string[]; winner: string | null; value: number }[]; totalsBySource: Record<string, number>; resolvedTotal: number; rule: string } {
-  const m = metric(d, q.metric);
+  const m = detailed(d, q.metric);
   const day = parseIsoDate(q.date);
   const from = d.clock.dayStart(day);
   const to = d.clock.dayStart(day + 1);
