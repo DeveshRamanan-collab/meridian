@@ -18,6 +18,7 @@ import { batch, computed, signal, type ReadonlySignal } from "@preact/signals";
 import type { IsoWeek, Selection, SnapshotId, TimeRange, ViewId } from "@/contracts";
 import { DEFAULT_ZONE, formatRange, formatWeek, isoWeekMonday } from "@/ui/format";
 import { dayStartUtc, isoWeekOf, localDayOf } from "@/util/tz";
+import { onVaultSwitch } from "./core";
 
 export interface Crumb {
   label: string;
@@ -26,9 +27,12 @@ export interface Crumb {
 
 export type Origin = Selection["origin"];
 
+/** The week before any vault has said which weeks it has. */
+export const NO_WEEK: IsoWeek = "1970-W01";
+
 const zoneSignal = signal<string>(DEFAULT_ZONE);
 const snapshotSignal = signal<SnapshotId>("");
-const weekSignal = signal<IsoWeek>("1970-W01");
+const weekSignal = signal<IsoWeek>(NO_WEEK);
 const weeksSignal = signal<IsoWeek[]>([]);
 const crumbsSignal = signal<Crumb[]>([]);
 const forwardSignal = signal<Crumb[]>([]);
@@ -151,6 +155,23 @@ export function setDisplayZone(zone: string): void {
   zoneSignal.value = zone;
   setWeek(weekSignal.peek());
 }
+
+/**
+ * A different vault is on screen. Its weeks, snapshots and time zone are its own, so the
+ * path, the week and the snapshot go back to where they start; the app sets them again from
+ * what the new vault answers.
+ */
+export function forgetSelection(): void {
+  batch(() => {
+    snapshotSignal.value = "";
+    weeksSignal.value = [];
+    weekSignal.value = NO_WEEK;
+    crumbsSignal.value = [];
+    forwardSignal.value = [];
+  });
+}
+
+onVaultSwitch(forgetSelection);
 
 /** Point every view at a snapshot (HEAD after an import, or an older one in the time machine). */
 export function setViewSnapshot(id: SnapshotId): void {

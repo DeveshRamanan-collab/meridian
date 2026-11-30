@@ -7,10 +7,10 @@
 import { useEffect, useRef } from "preact/hooks";
 import type { IsoWeek, VaultInfo } from "@/contracts";
 import { installAura, installTooltips } from "@/ui/kit";
-import { core, invalidateResources } from "./core";
+import { core, invalidateResources, startProblem } from "./core";
 import { bindKeys, installHotkeys, type Binding } from "./hotkeys";
 import { destinationById, destinations, go, route } from "./routes";
-import { backToWeek, canStepForward, isNarrowed, setDisplayZone, setViewSnapshot, setWeek, setWeeks, stepBack, stepForward, stepWeek, week, weeks } from "./selection";
+import { NO_WEEK, backToWeek, canStepForward, isNarrowed, setDisplayZone, setViewSnapshot, setWeek, setWeeks, stepBack, stepForward, stepWeek, week, weekOf, weeks } from "./selection";
 import { EvidenceDrawer } from "./evidence/EvidenceDrawer";
 import { ImportOverlay, installWindowDrop } from "./import/ImportOverlay";
 import { closeImport, importOpen, openImport } from "./import/state";
@@ -18,6 +18,7 @@ import { Ask } from "./shell/Ask";
 import { Palette } from "./shell/Palette";
 import { Hud, MoreSheet, Rail, TabBar } from "./shell/Shell";
 import { Shortcuts } from "./shell/Shortcuts";
+import { StartProblem } from "./shell/StartProblem";
 import { announce, announcement, askOpen, closeTopOverlay, cycleAppearance, evidenceTarget, installAppearance, moreOpen, motionChoice, paletteOpen, shortcutsOpen } from "./ui";
 import { views } from "./views";
 import { Onboarding } from "./views/prefs/Onboarding";
@@ -74,6 +75,8 @@ function useVaultState(): void {
     if (!c) return;
     let alive = true;
     let lastHead: string | null = null;
+    // The week this effect chose when the vault listed none. It may be replaced by a better one; a week the person chose may not.
+    let placed: IsoWeek | null = null;
     const apply = async (info: VaultInfo) => {
       if (!alive) return;
       // Only a newly published snapshot moves the view. A change of settings leaves an earlier snapshot you were looking at in place.
@@ -85,7 +88,16 @@ function useVaultState(): void {
       // Open on the newest week that has data, unless the user already moved. The contract
       // does not promise an order, so the newest is found, not assumed to be last.
       const latest = list.reduce<IsoWeek | undefined>((a, b) => (a === undefined || b > a ? b : a), undefined);
-      if (latest && !list.includes(week.peek())) setWeek(latest);
+      if (latest) {
+        if (!list.includes(week.peek())) setWeek(latest);
+        return;
+      }
+      // The core lists no week it can brief on. Show the week of the newest record when there
+      // is one, so every other screen opens where the data is, and the present week otherwise.
+      if (week.peek() !== NO_WEEK && week.peek() !== placed) return;
+      const newest = info.snapshots.find((s) => s.id === info.head)?.lastRecord;
+      placed = weekOf(newest ?? Date.now() / 1000);
+      if (placed !== week.peek()) setWeek(placed);
     };
     c.vault
       .settings()
@@ -97,8 +109,9 @@ function useVaultState(): void {
       })
       .catch(() => {});
     c.vault.info().then((info) => {
-      // A vault that has never had an import opens on the first-run setup, once.
-      if (alive && shouldOnboard(info, wasOnboarded())) openOnboarding();
+      // A vault that has never had an import opens on the first-run setup, once. Not over the import
+      // layer: someone who is already importing has passed the welcome.
+      if (alive && !importOpen.peek() && shouldOnboard(info, wasOnboarded())) openOnboarding();
       return apply(info);
     }, () => {});
     const stop = c.vault.onChange((info) => {
@@ -140,6 +153,8 @@ export function App() {
   // The week list drives the stepper; touching the signal here keeps App subscribed.
   void weeks.value;
   const View = views[current];
+  // No core, and starting one failed: say so in place of the screen.
+  const problem = core.value ? null : startProblem.value;
   return (
     <>
       <div class="app-ambient" aria-hidden="true" />
@@ -150,7 +165,7 @@ export function App() {
         <Rail />
         <Hud />
         <main id="main" ref={mainRef} class="view" tabIndex={-1} key={current}>
-          {View ? <View /> : <Soon route={current} />}
+          {problem ? <StartProblem problem={problem} /> : View ? <View /> : <Soon route={current} />}
         </main>
         <TabBar />
         <MoreSheet />

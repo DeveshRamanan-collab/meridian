@@ -22,7 +22,7 @@ import { sampleLabel } from "../../evidence/EvidenceDrawer";
 import { windowWords } from "../../evidence/text";
 import { openImport, openReceipt } from "../../import/state";
 import { go } from "../../routes";
-import { displayZone, propose, viewSnapshot, week, weekRange } from "../../selection";
+import { displayZone, propose, viewSnapshot, week, weekRange, weeks } from "../../selection";
 import { useMetricName, useTones } from "../../tones";
 import { openEvidence } from "../../ui";
 import { openEvidenceSection } from "../evidence/state";
@@ -356,6 +356,29 @@ export function Week() {
     );
   }
   if (briefing.error) {
+    // The core lists no week it can brief on at all (a first import of only a few days): the other screens still show everything.
+    if (weeks.value.length === 0) {
+      return (
+        <div class="week week-empty">
+          <EmptyState
+            icon="week"
+            title="No weekly briefing yet"
+            action={
+              <>
+                <Button icon="timeline" onClick={() => go("timeline")}>
+                  Open the Timeline
+                </Button>
+                <Button variant="ghost" iconRight="arrowRight" onClick={() => go("evidence")}>
+                  See what was imported
+                </Button>
+              </>
+            }
+          >
+            Meridian has no week it can summarise from what has been imported so far. {briefing.error.message} Everything that was imported is on the Timeline and in Evidence.
+          </EmptyState>
+        </div>
+      );
+    }
     return (
       <div class="week week-empty">
         <EmptyState

@@ -5,6 +5,7 @@
  */
 import { effect, signal } from "@preact/signals";
 import type { FactId, ReceiptId } from "@/contracts";
+import { onVaultSwitch } from "./core";
 
 export const paletteOpen = signal(false);
 export const shortcutsOpen = signal(false);
@@ -43,6 +44,12 @@ export function openEvidence(target: EvidenceTarget): void {
 export function closeEvidence(): void {
   evidenceTarget.value = null;
 }
+
+// A fact or receipt belongs to one vault: the drawer does not stay open over another.
+onVaultSwitch(() => {
+  evidenceTarget.value = null;
+  evidenceShown.value = null;
+});
 
 /** Closes the topmost overlay. Returns false when nothing was open. */
 export function closeTopOverlay(): boolean {

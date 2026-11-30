@@ -6,7 +6,7 @@
  */
 import { signal, type ReadonlySignal } from "@preact/signals";
 import type { AskAnswer, AskDefinition, AskDelta, AskMode, CoreError, MeridianCore } from "@/contracts";
-import { core } from "../core";
+import { core, onVaultSwitch } from "../core";
 import { selection } from "../selection";
 import { announce, askOpen } from "../ui";
 
@@ -98,6 +98,8 @@ export function askQuestion(question: string, opts: { definitions?: AskDefinitio
   handle.done.then(
     (answer) => {
       stop();
+      // A new conversation was started meanwhile (or another vault opened): this answer belongs to the one that was dropped.
+      if (running !== handle) return;
       running = null;
       conversationId = answer.conversationId;
       patch(key, (t) => finish(t, answer));
@@ -105,6 +107,7 @@ export function askQuestion(question: string, opts: { definitions?: AskDefinitio
     },
     (e: unknown) => {
       stop();
+      if (running !== handle) return;
       running = null;
       const stopped = (e as CoreError | undefined)?.code === "cancelled";
       patch(key, (t) => ({ ...t, state: stopped ? "stopped" : "failed", status: "", problem: stopped ? null : messageOf(e) }));
@@ -129,6 +132,9 @@ export function newConversation(): void {
   conversationId = undefined;
   turnsSignal.value = [];
 }
+
+// A conversation is about one vault's data, so it does not follow the app to another vault.
+onVaultSwitch(newConversation);
 
 function messageOf(e: unknown): string {
   const m = (e as { message?: unknown } | undefined)?.message;

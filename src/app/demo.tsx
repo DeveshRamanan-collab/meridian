@@ -7,18 +7,28 @@
 import { createMockMeridian } from "@/contracts/mock";
 import { askQuestion } from "./ask/state";
 import { boot } from "./boot";
-import { core, setCore } from "./core";
+import { core, startProblem } from "./core";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
 import { propose, refine } from "./selection";
 import { askOpen, paletteOpen, shortcutsOpen } from "./ui";
-import { demoVault, openOnboarding } from "./views/prefs/onboarding-state";
+import { openDemoVault, openOwnVault, setVaultStarters } from "./vaults";
+import { openOnboarding } from "./views/prefs/onboarding-state";
 import type { OnboardingStep } from "./views/prefs/prefs-rules";
 
 const host = document.getElementById("app")!;
 const empty = new URLSearchParams(location.search).has("empty");
 boot(host, createMockMeridian({ empty }));
-// "Look around with demo data" in the first-run setup swaps the empty vault for the invented one.
-demoVault.value = () => setCore(createMockMeridian());
+// As on the real page, "Look around with demo data" in the first-run setup swaps the vault the
+// preview started with for the invented one, and "Leave demo" brings the first one back.
+// `?fail` makes the own vault refuse to open, to show what the app says then.
+const fail = new URLSearchParams(location.search).has("fail");
+setVaultStarters({
+  own: async () => {
+    if (fail) throw { code: "storage_unavailable", message: "The vault folder could not be read (preview)." };
+    return createMockMeridian({ empty });
+  },
+  demo: async () => createMockMeridian(),
+});
 
 Object.assign(window, {
   demo: {
@@ -33,6 +43,10 @@ Object.assign(window, {
       }, 60);
     },
     shortcuts: () => (shortcutsOpen.value = true),
+    /** Vault switching: the demo vault, back to the vault the preview started with, or a failed start. */
+    demoVault: () => openDemoVault(),
+    ownVault: () => openOwnVault(),
+    startProblem: () => startProblem.value,
     /** The import layer: idle, part-way through an invented file, a file that is not an export, or a receipt by outcome. */
     importer: () => openImport(),
     importing: (hide = false) => {

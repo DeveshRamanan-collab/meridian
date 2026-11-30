@@ -21,6 +21,48 @@ export function setCore(next: MeridianCore): void {
   invalidateResources();
 }
 
+/** Why no core is running, when starting one failed. The app shows it in place of the screen, with a way to try again. */
+export const startProblem = signal<CoreError | null>(null);
+
+const forgetters = new Set<() => void>();
+
+/**
+ * State that belongs to one vault (the selection, a conversation, an import receipt) passes
+ * a function here that drops it. `switchCore` calls them all before another vault's core
+ * takes over, so nothing from the vault that left is shown over the one that arrived.
+ */
+export function onVaultSwitch(forget: () => void): () => void {
+  forgetters.add(forget);
+  return () => void forgetters.delete(forget);
+}
+
+let switching = 0;
+
+/**
+ * Replaces the core on screen with the one `start` resolves to, for a different vault.
+ *
+ * While the new core starts there is no core, so every screen waits rather than asking one
+ * that has stopped. If the start fails, `startProblem` says why and there is still no core.
+ * A switch overtaken by a later one does nothing more. Resolves true when its core is the
+ * one now on screen.
+ */
+export async function switchCore(start: () => Promise<MeridianCore>): Promise<boolean> {
+  const mine = ++switching;
+  startProblem.value = null;
+  core.value = null;
+  for (const forget of [...forgetters]) forget();
+  invalidateResources();
+  try {
+    const next = await start();
+    if (mine !== switching) return false;
+    setCore(next);
+    return true;
+  } catch (e) {
+    if (mine === switching) startProblem.value = toCoreError(e);
+    return false;
+  }
+}
+
 export function useCore(): MeridianCore {
   const c = core.value;
   if (!c) throw new Error("Meridian core is not ready");
