@@ -47,6 +47,21 @@ export const portalFrozen = signal(false);
 let running: { cancel(): void } | null = null;
 let lastFile: File | null = null;
 
+/** Why no import can start right now, in a sentence, or null. */
+const holdSignal = signal<string | null>(null);
+
+/**
+ * Keeps imports from starting while something else has the whole vault in hand (a backup
+ * being copied, a restore). `why` is what the person is told if they try. Call the returned
+ * function when it is over.
+ */
+export function holdImports(why: string): () => void {
+  holdSignal.value = why;
+  return () => {
+    if (holdSignal.peek() === why) holdSignal.value = null;
+  };
+}
+
 export function isImporting(): boolean {
   return viewSignal.peek().state === "importing";
 }
@@ -137,6 +152,13 @@ export function startImport(file: File, c: MeridianCore | null = core.peek()): v
   )
     return;
   if (!c || isImporting()) return;
+  const held = holdSignal.peek();
+  if (held) {
+    // The same file can be tried again once the vault is free.
+    lastFile = file;
+    viewSignal.value = { ...idle, state: "failed", fileName: file.name, problem: held, retryable: true };
+    return;
+  }
   if (!looksLikeExport(file.name)) {
     lastFile = null;
     viewSignal.value = {
@@ -256,6 +278,7 @@ export function resetImportState(): void {
   running = null;
   lastFile = null;
   batch(() => {
+    holdSignal.value = null;
     viewSignal.value = idle;
     openSignal.value = false;
     receiptSignal.value = null;

@@ -3,10 +3,12 @@
 // are copied into the mount folder on attach and back on detach. An encrypted image keeps
 // a hash of its passphrase and refuses any other. The passphrase is read from standard
 // input (`-stdinpass`) up to a NUL byte or the end of input, as the real tool reads it.
+// `create -srcfolder <folder>` makes an image that holds a copy of the folder and needs no
+// `-size`; an image attached with `-readonly` keeps its contents as they were on detach.
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync, cpSync, existsSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync,
-  readSync, rmSync, writeFileSync, writeSync,
+  readSync, rmSync, statSync, writeFileSync, writeSync,
 } from "node:fs";
 import path from "node:path";
 
@@ -72,7 +74,9 @@ if (verb === "create") {
   let image = o.rest[0];
   if (!image) fail("Invalid argument");
   if (path.extname(image) === "") image += o.values["-type"] === "SPARSE" ? ".sparseimage" : ".dmg";
-  const size = parseSize(o.values["-size"]);
+  const source = o.values["-srcfolder"];
+  if (source !== undefined && !(existsSync(source) && statSync(source).isDirectory())) fail("No such file or directory");
+  const size = source !== undefined && o.values["-size"] === undefined ? 0 : parseSize(o.values["-size"]);
   const encrypted = "-encryption" in o.values || o.flags.has("-encryption");
   let passphrase = null;
   if (encrypted) {
@@ -99,6 +103,7 @@ if (verb === "create") {
   ftruncateSync(fd, Math.max(size, 1024));
   closeSync(fd);
   mkdirSync(contentDir(header.id), { recursive: true });
+  if (source !== undefined) cpSync(source, contentDir(header.id), { recursive: true });
   if (!o.flags.has("-quiet")) process.stdout.write(`created: ${path.resolve(image)}\n`);
 } else if (verb === "attach" || verb === "mount") {
   const o = options(["-mountpoint", "-mountroot", "-owners", "-shadow"]);
@@ -116,7 +121,7 @@ if (verb === "create") {
   mkdirSync(mountpoint, { recursive: true });
   cpSync(contentDir(header.id), mountpoint, { recursive: true });
   const device = `/dev/disk${9 + mounts.length}`;
-  mounts.push({ id: header.id, image: path.resolve(image), mountpoint, device });
+  mounts.push({ id: header.id, image: path.resolve(image), mountpoint, device, readonly: o.flags.has("-readonly") });
   saveMounts(mounts);
   if (!o.flags.has("-quiet")) {
     process.stdout.write(`${device}          \tGUID_partition_scheme          \t\n`);
@@ -132,8 +137,10 @@ if (verb === "create") {
   );
   if (index === -1) fail("No such file or directory");
   const mount = mounts[index];
-  rmSync(contentDir(mount.id), { recursive: true, force: true });
-  cpSync(mount.mountpoint, contentDir(mount.id), { recursive: true });
+  if (!mount.readonly) {
+    rmSync(contentDir(mount.id), { recursive: true, force: true });
+    cpSync(mount.mountpoint, contentDir(mount.id), { recursive: true });
+  }
   for (const entry of readdirSync(mount.mountpoint)) {
     rmSync(path.join(mount.mountpoint, entry), { recursive: true, force: true });
   }

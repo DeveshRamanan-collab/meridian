@@ -20,6 +20,8 @@ import { diskVault } from "../../disk-vault";
 import { leaveDemo, onDemo } from "../../vaults";
 import { availabilityWords } from "../evidence/ledger-rules";
 import { openEvidenceSection, openLedger } from "../evidence/state";
+import { backupsOn } from "../../backups";
+import { Backups } from "./Backups";
 import { ChangePreview } from "./ChangePreview";
 import { DiskVault } from "./DiskVault";
 import { backupWords } from "./disk-rules";
@@ -383,6 +385,7 @@ export function Prefs() {
   const demo = c.mode === "mock";
   const place = placeWords(v, demo);
   const guard = protectionWords(v, demo);
+  const noBackups = backupsOn.value ? null : backupWords(v, diskVault.value, demo);
   const head = v.snapshots.find((s) => s.id === v.head);
   const jump = (id: PrefsSection) => document.getElementById(`pf-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
 
@@ -428,7 +431,8 @@ export function Prefs() {
                 Snapshots
               </Button>
             </Row>
-            <p class="pf-fineprint t-12 c-3 prose">{backupWords(v, diskVault.value, demo)}</p>
+            <Backups info={v} />
+            {noBackups ? <p class="pf-fineprint t-12 c-3 prose">{noBackups}</p> : null}
           </Section>
 
           <Section id="time" title="Time and baselines" lede="These decide how records become days, weeks and your usual values. Changing one recomputes every screen.">

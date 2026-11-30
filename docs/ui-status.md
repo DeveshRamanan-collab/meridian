@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 30 Nov 2026, 22:15 UTC.
+Last updated: 30 Nov 2026, 22:40 UTC.
 
 ## How to resume
 
@@ -20,7 +20,9 @@ Last updated: 30 Nov 2026, 22:15 UTC.
   `ask(question)`, `narrow()`, `importer()`, `importing(hide)`, `notExport()` and
   `receipt(outcome)`, for example `--eval "window.demo.receipt('staged_for_review')"`; also
   `found(state, open)` for the export found in Downloads (new, checking, reading, already,
-  too_big, failed; `open` false shows only the top bar's button) and `nothingNew()`.
+  too_big, failed; `open` false shows only the top bar's button), `nothingNew()`, and
+  `backups(state)` for backups in Settings (list, copying, done, failed, confirm, passphrase,
+  restoring, restored, empty).
 - The code has no formatter configuration and uses long lines (about 200 columns). Do not
   run `prettier --write` with its defaults: it rewraps whole files.
 - A screenshot of a state that takes time (an import, an answer) needs the eval to return a
@@ -72,19 +74,26 @@ Last updated: 30 Nov 2026, 22:15 UTC.
   in `import/found-rules.ts`; the top bar's "New export" button is in `shell/Shell.tsx`; the
   search command and Command-I call `importLatest()`. Tests: `tests/ui/downloads.test.ts`
   and the "waiting in Downloads" part of `tests/e2e/disk-vault.e2e.ts`.
+- Backups and restore (NOTES U35): the state and every step are in `src/app/backups.ts`
+  (`backUpNow`, `refreshBackups`, `setBackupFolder`, `askRestore`, `restoreBackup`), the
+  controls in `views/prefs/Backups.tsx`, the words in `views/prefs/backup-rules.ts`. They
+  show only for the person's own vault on the Mac. Command-Shift-B and the search command
+  "Back up the vault now" start a backup. A restore backs up the vault as it is first. To
+  picture a part lower on the Settings page:
+  `--eval "(demo.backups('list'), new Promise(r => setTimeout(() => { document.querySelector('.pf-backup-list')?.scrollIntoView({block:'center'}); setTimeout(r, 400); }, 700)))"`.
+  Tests: `tests/ui/backups.test.ts` and the "backing up and restoring" part of
+  `tests/e2e/disk-vault.e2e.ts`. Not built: automatic backup after an import, a pointer to
+  restore in the first-run setup, "Reveal Vault in Finder".
 - Also on main and not used yet: `query.baselineBand({ metric, range, step, baselineDays?,
   snapshot? })` for the Timeline's baseline band (day and week steps only; `starts` line up
-  with `query.series`); in `src/platform/mac.ts`, backups (`sealBackup`, which creates its
-  folder, `listBackups(folder)`, `openBackupImage`, `backupPassphrase`); in
-  `src/platform/desktop.ts`, `installState` and `requestInstall` for the install offer and
-  `applyWindowOptions` for the fixed window options (NOTES P12). The desktop contract has no
-  folder picker, so a backup's destination is a default folder or a typed path.
+  with `query.series`); in `src/platform/desktop.ts`, `installState` and `requestInstall`
+  for the install offer and `applyWindowOptions` for the fixed window options (NOTES P12).
 - The real import's progress now reports stage, derive, facts, publish, done in that order
   and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
   been checked against it yet.
-- Next in order: backups and restore in Settings, the install offer and the window options,
-  the three items from pull request 41 above, then the Timeline's baseline band, then Log
-  with soreness pins, then What if?.
+- Next in order: the install offer and the window options, the three items from pull
+  request 41 above, then the Timeline's baseline band, then Log with soreness pins, then
+  What if?.
 
 ## Progress, weighted
 
@@ -105,6 +114,6 @@ Last updated: 30 Nov 2026, 22:15 UTC.
 | Lab | 5 | 0 | |
 | Canvas | 3 | 0 | |
 | Ask | 3 | 2.7 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; saved conversations list not built |
-| Settings and onboarding | 3 | 2.9 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; units, backups and the Pro lane key are not built |
+| Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; units and the Pro lane key are not built |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **65.8** | About 66 finished and checked |
+| **Total** | **100** | **65.9** | About 66 finished and checked |

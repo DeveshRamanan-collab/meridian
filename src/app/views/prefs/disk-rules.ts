@@ -63,10 +63,13 @@ export const diskBusyWords: Record<"access" | "volume" | "check", string> = {
   check: "Checking",
 };
 
-/** The line under the vault rows about backups, by where the vault is. */
-export function backupWords(info: Pick<VaultInfo, "location" | "persistent">, state: DiskVault, demo: boolean): string {
+/**
+ * The line under the vault rows that says why there are no backup controls, by where the vault
+ * is. Null where the controls themselves are shown: the vault folder on this Mac.
+ */
+export function backupWords(info: Pick<VaultInfo, "location" | "persistent">, state: DiskVault, demo: boolean): string | null {
   if (demo) return "The demo vault is invented data, so there is nothing to back up.";
-  if (info.location === "desktop") return "Backups and restore are not built yet.";
+  if (info.location === "desktop") return state.kind === "on" ? null : "Backups are made from the vault folder on this Mac, which this window cannot reach right now.";
   if (state.kind === "ask") return "A vault held in memory cannot be backed up. Backups come with the vault folder on this Mac.";
-  return info.persistent ? "Backups and restore are not built yet." : "This storage is not permanent, so there is nothing to back up. Backups and restore come with the Mac app's own vault folder.";
+  return info.persistent ? "Backups and restore come with the Mac app's own vault folder." : "This storage is not permanent, so there is nothing to back up. Backups and restore come with the Mac app's own vault folder.";
 }
