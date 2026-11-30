@@ -1,0 +1,32 @@
+{
+  "name": "meridian",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Meridian: a Mac-installed Claude artifact for weekly Apple Health exports.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "gen": "tsx tools/generate/cli.ts",
+    "inventory": "tsx tools/inventory.ts",
+    "bench": "tsx tools/bench.ts",
+    "f0": "node spike/f0/build.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0",
+    "vitest": "^3.0.0"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.0.0",
+    "fflate": "0.8.2",
+    "preact": "^10.25.0",
+    "three": "0.170.0"
+  }
+}

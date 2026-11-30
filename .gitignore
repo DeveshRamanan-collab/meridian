@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.vite/
+coverage/
+*.log
+.DS_Store
+
+# Real health data never enters this repository (PLAN.md 31.3, CLAUDE.md data rules).
+*.zip
+export*.xml
+export_cda*.xml
+apple_health_export/
+*.mrdn
+vault/
+calibration/
+*.gpx
+electrocardiograms/
+workout-routes/
+
+# Generated fixtures are rebuilt from the seeded generator; only small ones are committed.
+fixtures/generated/
+tmp/

@@ -1,0 +1,226 @@
+# Meridian feature ledger
+
+Copied from PLAN.md section 29 at kickoff, with a **State** column. Update the State in the same commit as the code.
+
+States: `Planned`, `In progress`, `Built` (code and unit tests exist), `Verified` (its test passed in the real interface), `Limited` (works with a stated limit), `Deferred`.
+
+Every feature from the brief, its extensions and the first plan, with the milestone that delivers it, the inputs it needs, how it is built, its known limits, and the test that proves it. Copy this into `FEATURES.md` with an added **State** column (Planned, In progress, Built, Verified, Limited, Deferred), and update it in the same commit as the code. Nothing is marked Verified without its test passing in the real interface.
+
+**Feasibility summary.** Every one of the 148 features is feasible in the installed artifact. Six depend on an F0 result, an optional install or an outside tool, and each has a stated fallback: A2 (mesh loading), X1 and X2 (a native companion needs Xcode and an Apple developer account, so they are optional after F8, with Shortcut-based lanes delivering most of the value first), X3 via Apple Calendar (needs macOS Automation consent; Google Calendar and ICS work regardless), X7 via Open-Meteo (needs `curl`; AccuWeather works through the connector), and A100's local model (optional install). None had to be dropped.
+
+Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the export; **GPX**, **ECG**, **FHIR** = the export's attachments; **Log** = Meridian's log store; **Plan** = What if? scenarios; **Cal** = calendar connector or ICS; **CSV** = an imported CSV.
+
+### 29.1 Baseline feature groups (B1–B15)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| B1 | Planned | Import: drag the original ZIP, progress and work remaining, cancel or retry, unsupported files identified, a receipt per import | F1 | ZIP or XML | Lanes A/B (16.3), staged snapshots (16.5), receipt (16.6), Portal (M1) | ZIP64 checked in F0 | Cancel mid-import leaves HEAD unchanged; receipt counts match the fixture manifest |
+| B2 | Planned | Inventory: every record type, source, unit, date range and attachment; unknown types kept | F1 | XML | Schema-agnostic scanner; registry with guessed kinds; raw series for unknowns | Labels for unknown types are guesses until you edit them | Fixture with 3 unknown types lists all three and keeps their records |
+| B3 | Planned | Reliable history: reconcile snapshots, keep equal-valued readings, isolate source overlap, edits and late arrivals, roll back a failed import | F1 | XML | Multiset digests, classification, review, atomic publish (16.5) | Removal versus incomplete export is a judgement; ambiguous cases wait for you | The brief's milestone 1 list (section 30) |
+| B4 | Planned | Time and units: raw timestamps, offsets and units kept; Sydney or chosen zone; SI or preferred units; week start; overnight sleep rule | F1 | XML | Section 18 | Original local clock can be uncertain after travel; flagged with a correction | DST and cross-midnight fixtures; unit conversions round-trip |
+| B5 | Planned | Overview: day, week, month, year and all-time views, custom periods, previous-period comparison, favourites, goals, trend cards with actual values | F2 | XML | Week plus Timeline zoom levels; `C` compare; pinned metrics; goals from onboarding | | Every period view renders from the demo vault with correct comparisons |
+| B6 | Planned | Browse and search: metric dictionary with definitions and sources, raw sample tables, date and device filters, workout lists, sort, bookmarks, keyboard navigation | F1 (dictionary, raw tables), F5 (bookmarks) | XML | Evidence › Inventory; raw table virtualised list; A90 bookmarks | | Search finds any metric by name or synonym; raw table opens from any chart point |
+| B7 | Planned | Charts: line, bar, distribution, calendar and scatter; units on axes; accessible tables; missing-data marks; sample counts; exact-value tooltips | F2 | | Chart kit (15.2) with maturity styles (11.5) and coverage (11.6) | | Each chart type passes screenshot review and "View as table" |
+| B8 | Planned | Core domains: activity rings, steps, distance, flights, activity minutes, heart rate, resting HR, HRV, workouts, sleep, weight | F2 | XML, Watch | Derive and day table (17.4); Timeline lenses | Energy is a device estimate with large errors | Ten-day spot check against Health within 1% for steps |
+| B9 | Planned | Conditional domains: respiration, temperature, oxygen, cardio fitness, hearing, mobility, nutrition, mindfulness, mood, symptoms, cycles, blood pressure, glucose, clinical data | F6 | XML, FHIR | Registry entries and lenses per domain; each activates only when its data exists | State of Mind appears absent from exports (F0 test 12) | Each domain fixture activates its lens; absent domains show what would enable them |
+| B10 | Planned | Logging: quick notes, timestamped tags, editable self-ratings, context and meals, scheduled versus completed events, CSV import with column mapping | F2 (quick log), F5 (CSV mapping) | Log, CSV | Section 23 | | Ten-second quick log from the hotkey; CSV mapping saved and reused |
+| B11 | Planned | Routine planning: recurring activities, time budgets, goals, scenario save, duplicate and undo, weekly review; planned kept apart from measured | F3 | Plan | Section 21 | | A scenario never changes a historical query result (hash of history before and after) |
+| B12 | Planned | Portability: CSV or JSON for selected records, original attachments, printable PDF summaries, accessible chart exports, encrypted backup, restore, selective deletion | F1 (backup, restore), F7 (exports, deletion) | | `fs` exports, `print()`, `hdiutil` images (14), selective deletion (25.1) | | Restore onto a clean install reproduces the same facts; deleted range absent from all views and the mirror |
+| B13 | Planned | Privacy: local account protection, encrypted storage or a required encrypted volume, Keychain secrets, offline mode, permission controls, no analytics with health data | F1 | | FileVault check or `hdiutil` volume, Keychain via `security`, permissions panel, Transparency Ledger | Offline launch depends on F0 test 14 | Settings shows the protection in force; no network calls except Claude lanes (verified by a network trace) |
+| B14 | Planned | Usability: responsive layouts, light and dark, high contrast, reduced motion, VoiceOver labels, keyboard operation, undo, onboarding with demo data, clear empty states | F2 onward, audited F8 | | Sections 7, 11, 12, 13, 27 | | Accessibility audit checklist in F8; keyboard-only weekly ritual |
+| B15 | Planned | Maintenance: data-version migrations, diagnostics without personal content, last-import date, storage usage, reproducible demo mode, recovery if an update fails | F1 (basics), F8 (complete) | | Versioned schema folders, safe mode, diagnostics export (14) | | Migration from v2 to a test v3 schema with rollback; diagnostics file contains no values or free text |
+
+### 29.2 Explore your body and your day (A1–A10)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| A1 | Planned | Clickable 3D body atlas: rotate, tap a region to open its measurements, trends and records; unmeasured regions show what evidence is needed | F2 | XML | Three.js, Tier 1 procedural mesh with 40 regions, ID-buffer picking, region map (10.3) | Navigation aid only; it cannot say which tissue a measure reflects | Click each region in the demo vault opens the right metrics; an empty region shows its "would need" list |
+| A2 | Planned | Anatomical layers: silhouette to cardiovascular, respiratory, musculoskeletal or sensory, keeping the selected week | F6 | | Tier 2 meshes from Z-Anatomy (CC BY-SA 4.0), meshopt-compressed supporting files, layer slider | F0 test 6; fallback to smaller inline meshes | Switching layers keeps `Selection` unchanged (state diff is empty) |
+| A3 | Planned | Body-specific history: pin soreness to a location, revisit to see notes, sessions and time to next symptom-free entry | F2 | Log | Surface pins (region plus barycentric coordinate) in the log store; region history panel | A workout label cannot identify which muscle hurt; the UI says so | Forearm soreness scenario (10.9, example 1) |
+| A4 | Planned | Whole-body time scrubber: week by week, systems changed against baseline; insufficient coverage has a distinct texture | F2 | XML | Per-region weekly deviation from facts; hatch shader for low coverage | | A fixture week with no sleep data shows the head region hatched, not neutral |
+| A5 | Planned | Linked chart selections: drag across Tuesday evening and every panel focuses there, with a breadcrumb back | F2 | | Shared selection store (section 9) | | Brush on heart; map, workout, sleep and journal panels update; `⌫` restores the full week |
+| A6 | Planned | Day replay: workouts, walks, meals and sleep on one clock, animating only measured intervals, skipping to changes or gaps | F2 | XML, Log | Timeline replay mode with a clock face; `J`/`K` jump | | Replay skips a planted 3-hour gap and stops at a planted change |
+| A7 | Planned | Zoom from years to samples, showing the aggregation and keeping short peaks | F2 | XML | Pyramids, min/max envelopes, LTTB (17.3) | | A planted 2-minute heart-rate spike is visible at every zoom level |
+| A8 | Planned | Event-aligned timelines: stack gym evenings around workout end or mornings around waking | F2 | XML | `Selection.alignment`; query worker re-indexes series around anchors; median and spread | | Two sessions ending at 19:00 and 21:00 overlay at t = 0 |
+| A9 | Planned | Visual pattern search: sketch a shape, retrieve similar segments with timing tolerance, coverage and an explanation | F5 | XML | MASS plus banded DTW on pyramids (19.12) | Very long ranges at fine resolution are searched at a coarser level first | A planted rise-and-fall shape is retrieved in the top 3 |
+| A10 | Planned | Metric relationship map: select a metric, unfold associated variables; each edge opens matched days, difference and a counterexample | F5 | XML, Log | Associations that pass FDR and matched-day support (19.6) | Associations, not causes; labelled | Planted lag-2 association appears; null dataset shows no edges |
+
+### 29.3 Read sleep and daily rhythms (A11–A20)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| A11 | Planned | Night fingerprint: stage strip with breathing, heart rate and awakenings on one clock; stages marked as estimates; gaps as gaps | F2 | Watch | Night view from sessions and 1-minute series | Stages are wearable estimates | Planted unrecorded hour renders as a gap |
+| A12 | Planned | Sleep regularity clock: a semester stacked on a 24-hour dial; later wake, later bedtime or both | F6 | Watch | Radial chart; separate bedtime and wake drift estimates | | Planted weekend wake shift is attributed to wake time |
+| A13 | Planned | Sleep-opportunity accounting: planned time in bed, recorded sleep and unaccounted time kept separate | F3 | Plan, Watch | 19.13 and planner arithmetic | Actual sleep stays an estimate | Four-night example adds exactly 3 h of opportunity |
+| A14 | Planned | Morning alertness map: alertness by time since waking and clock time | F6 | Log | Ratings plus wake times; 2D binned map with counts | Needs morning ratings | With fewer than 10 ratings it shows what to log instead |
+| A15 | Planned | Fragmentation explorer: similar-duration nights with different interruptions, with next-day ratings | F6 | Watch, Log | Matched nights on duration; interruption counts | | Planted fragmented nights pair with their unfragmented matches |
+| A16 | Planned | Nap-aware sleep ledger: naps, split sleeps, overnight episodes; choose a wake-date convention and preview totals | F1 (rule), F6 (ledger view) | Watch | Session builder (16.7) and rule preview (18) | | Post-midnight nap fixture changes daily totals exactly as previewed |
+| A17 | Planned | Schedule-shift recovery: mark travel, daylight saving or end of exams; count nights to return to your range | F6 | Watch, Log | 19.13 | Needs well-recorded nights | Planted shift returns after the known number of nights |
+| A18 | Planned | Light-timing comparison: earlier versus later daylight with later sleep timing, matched on season and wake time | F6 | XML (time in daylight) | Matched-day method on daylight timing | Daylight is a device estimate; needs a recent Watch | Absent data shows the empty state |
+| A19 | Planned | Competing nightly signals: ordinary duration but unusual breathing, temperature or rating | F6 | Watch, Log | 19.4 | | Planted night with high respiratory rate and normal duration is listed |
+| A20 | Planned | Next-night forecast with a benchmark: onset or duration range only if it beats the weekday median; error in minutes | F4 | Watch | Backtest gate, conformal intervals (19.9) | Often fails the gate; then hidden with a reason | Null-ish fixture hides the forecast with "did not beat baseline" |
+
+### 29.4 Understand movement, workouts and recovery (A21–A30)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| A21 | Planned | Workout ghost replay: two walks or runs on the same route, scrubbed by distance | F6 | GPX | Distance alignment (19.14); dual polylines, no basemap by default | No map tiles offline; route shapes on a dark ground | Two fixture runs diverge at the planted kilometre |
+| A22 | Planned | Training response curve: pace versus heart rate for comparable activities, grades and durations, by month | F6 | XML, GPX | Grade-adjusted pace; comparability filters | Few comparable sessions limits it | Planted fitness gain shifts the curve |
+| A23 | Planned | Post-workout recovery traces: aligned at exercise end; Apple's one-minute recovery where present; own estimates labelled | F6 | Watch | 19.14 | | Apple value and Meridian estimate shown with different maturity glyphs |
+| A24 | Planned | Training mix map: the week by activity type, sized by duration and optionally effort; same totals, different mix | F6 | XML, Log | Treemap-style weekly mix | | Planted mix change with equal totals is flagged |
+| A25 | Planned | Bouldering session notebook: attempts, grade scale, style, difficulty; compare similar grades; styles needing more attempts | F6 | Log | Session log type (23.1) | Requires your log | Logged fixture sessions produce the comparison |
+| A26 | Planned | Strength progression: sets, reps, load; volume, peak and reps at fixed load per exercise | F6 | Log, CSV | 19.14 | Requires a log or import | Fixture CSV import yields three separate trends |
+| A27 | Planned | Walking mechanics explorer: speed, step length, asymmetry, double support at similar speeds; phone-carrying and coverage changes shown | F6 | XML (iPhone mobility) | Matched-speed comparison | Depends on carrying the phone | Planted asymmetry change at matched speed is detected |
+| A28 | Planned | Effort versus performance: RPE against pace, power or heart rate; hard-feeling ordinary sessions | F6 | Log, XML | 19.14 | Needs RPE logs | Planted session surfaces with its prior night |
+| A29 | Planned | Movement substitution: did gym add activity or displace walking | F6 | XML | Non-workout steps on gym days versus matched weekdays | | Planted displacement shows a negative non-workout difference |
+| A30 | Planned | Interrupted exercise blocks: breaks from pauses, gaps or tags; pace and density with and without | F6 | XML | Workout events and gaps; transparent rules | | Fixture with pause events computes both versions |
+
+### 29.5 Connect measurements to everyday life (A31–A40)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| A31 | Planned | Overnight vitals constellation: overnight HR, breathing, temperature or oxygen against their own ranges | F6 | Watch | 19.4 | Temperature is a deviation estimate | Planted multi-signal night is selectable |
+| A32 | Planned | Heart rate by context: resting, walking, workout and sleep; why the all-sample average can move while resting HR holds | F6 | Watch | 19.7 | | Planted extra-workout week shows the composition effect numerically |
+| A33 | Planned | Comparable HRV windows: SDNN at similar times and circumstances; counts; excluding dense sessions | F6 | Watch | 19.15 | SDNN from short readings is noisy | Excluding a planted Breathe session changes the estimate as expected |
+| A34 | Planned | Weight trend with context: smoothing with every point kept; device and time-of-day filters; unstable-slope warning | F6 | XML (scale) | 19.15 | No calorie-based forecast | Sparse fixture triggers the instability warning |
+| A35 | Planned | Meal-timing explorer: first and last meal timing against appetite or afternoon energy; missing versus skipped | F6 | Log | Meal entries (23.1) | Needs meal logs | Missing logs are excluded, not treated as skipped |
+| A36 | Planned | Afternoon fog investigator: one-tap intensity and onset; compare similar afternoons across sleep, lunch, caffeine, study and exercise, with contradicting days | F2 | Log, XML | Quick log, matched afternoons (19.5), counterexamples (19.8), recording-bias check (A86 basic) | Needs fog logs, ideally on ordinary days too | Fog scenario (10.9, example 3), including the "logged only on difficult days" warning |
+| A37 | Planned | Medication history overlay: scheduled, taken, skipped and unknown; symptom notes alongside; no dose advice | F6 | Log, XML (medications) | Display-only lanes | No inference about which medication caused anything | UI has no dose or causal text; a validator test fails any such Claude sentence |
+| A38 | Planned | Noise and listening exposure: headphone and environmental separately; which sessions contributed most | F6 | XML | 19.15 | | Planted loud commute ranks first |
+| A39 | Planned | Blood-pressure pair viewer: each pair with device and time; like-for-like comparisons | F6 | XML (cuff) | Correlation records kept as pairs | Contexts only if recorded | Pairs never split in any table |
+| A40 | Planned | ECG tracing desk: zoom, measure between points, original classification, attach symptoms, share | F6 | ECG | 512 Hz strip on a standard ECG grid with calipers; export via print | No interpretation beyond the device's classification | Caliper measurement equals the fixture's known interval |
+
+### 29.6 Discover patterns that survive scrutiny (A41–A50)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| A41 | Planned | Matched-day comparisons: pair on weekday, prior sleep and schedule; open every pair and the unmatched days | F2 | XML, Log, Cal | 19.5 | Small pools give wide intervals; shown | Planted effect recovered within its interval; unmatched days listed with reasons |
+| A42 | Planned | Lag explorer: hours to days; how the relationship varies; extra comparisons flagged | F5 | XML, Log | 19.6 | | Planted lag-2 effect peaks at lag 2 |
+| A43 | Planned | Change-point detective: sustained changes with an onset interval; context on the same timeline | F5 | XML | 19.3 | | Planted change found with its true date inside the interval |
+| A44 | Planned | Routine archetypes: cluster days; show why; rename or reject | F5 | XML, Log, Cal | 19.11 | | Three planted day types recovered |
+| A45 | Planned | Within-week versus between-week effects, both visible | F5 | XML, Log | 19.7 | | Planted reversal shows opposite signs |
+| A46 | Planned | Interaction explorer: subgroup estimates with counts and uncertainty | F5 | XML, Log | 19.7 | Subgroups shrink fast; counts always shown | Planted interaction detected; null shows none |
+| A47 | Planned | Look-alike day finder: closest historical days with features and differences listed | F3 | XML, Log, Plan | 19.5 | | Query day's nearest neighbours match the fixture's ground truth |
+| A48 | Planned | Robustness controls: recompute across windows, sources, matching and outlier rules | F5 | | Multiverse and specification curve (19.8) | | Planted fragile finding flips under one choice and says which |
+| A49 | Planned | False-discovery control with reproduction on unseen weeks | F5 | | BH within families; growing holdout (19.8) | | Null dataset yields no promoted findings over 52 simulated weeks |
+| A50 | Planned | Counterexample finder: well-recorded opposite days; one-week-driven results flagged | F2 (basic), F5 (influence) | | 19.8 | | Planted one-week outlier flagged by the influence check |
+
+### 29.7 Change your plans and inspect possible futures (A51–A60)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| A51 | Planned | Editable future week: drag sleep, study, meals, workouts and commitments; free time, opportunity, conflicts and buffers recalculate immediately | F3 | Plan, Cal | Section 21 | | Four-night example; cross-midnight shift; two simultaneous commitments flagged |
+| A52 | Planned | Side-by-side futures: usual week and two alternatives with shared constraints | F3 | Plan | Shared constraint set across scenarios | | A locked class appears identically in all three |
+| A53 | Planned | Historical analogue forecast: most similar past days, dates and closeness | F3 | XML, Log | 19.5 | Thin history means weak analogues; quality bar shows it | Fixture plan retrieves the planted analogue days |
+| A54 | Planned | Personal response curves with prediction intervals and data density | F4 | XML, Log | 19.10 | Stops outside the observed range | Curve truncates at the observed bedtime range |
+| A55 | Planned | Time-budget substitution: where 30 minutes would come from, with arithmetic | F3 | Plan | 21.3 | | Arithmetic matches hand calculation for three sources |
+| A56 | Planned | Schedule trade-off frontier: materially different feasible weeks with costs in hours | F3 | Plan | 21.5 | Heuristic beyond simple goals; gap reported | Frontier on a small exhaustive case equals brute force |
+| A57 | Planned | Uncertainty fan: 1, 2, 4 weeks; stops where skill is lost; baseline beside | F4 | | 19.9 | | Fan stops at the horizon where the fixture model loses skill |
+| A58 | Planned | Outside-experience detector: no precedents; calculable effects only | F3 | Plan | Analogue distance threshold (21.4) | | Unprecedented scenario shows arithmetic and an "unsupported" list, no estimate (brief demo) |
+| A59 | Planned | Plan-versus-actual replay: intended, actual and forecast error as three tracks | F3 | Plan | Frozen saved versions (21.6) | | Saved forecast unchanged after a new import and a model update |
+| A60 | Planned | Minimum-change search: smallest edit achieving a goal, with equal alternatives | F3 | Plan | 21.5 | | "+3 h opportunity, keep work and gym" returns the optimal edit and all ties |
+
+### 29.8 Run experiments on your own routines (A61–A70)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| A61 | Planned | Personal experiment designer | F5 | Log | 22.1, guided flow (10.6) | Low-risk routines only | Medication question is refused with an explanation |
+| A62 | Planned | Balanced scheduling with retained assignments | F5 | | Seeded blocked randomisation (22.2) | | Same seed gives the same schedule; weekday balance holds |
+| A63 | Planned | Carryover-aware comparisons | F5 | | Buffers and lagged analyses (22.2) | | Results shown under each carryover assumption |
+| A64 | Planned | Outcome lock and audit trail | F5 | | SHA-256 hash chain (22.3) | | Editing an audit line is detected |
+| A65 | Planned | Meaningful-difference threshold chosen in advance | F5 | | Protocol field; readout drawn against it | | Readout verdict uses the locked threshold |
+| A66 | Planned | Precision preview for 2 versus 6 weeks | F5 | Log history | AR(1) simulation (22.4) | Needs some history of the outcome | Simulated interval widths match an analytic check |
+| A67 | Planned | Adherence and missingness view | F5 | Log | 22.5 | | Planted busy-day dropout in one arm triggers the warning |
+| A68 | Planned | Experiment readout, including "inconclusive" | F5 | Log | 22.6 | | Fixture trial with no effect returns inconclusive or no meaningful difference |
+| A69 | Planned | Replication tracker | F5 | | Inverse-variance combination (22.6) | | Combined estimate matches the hand calculation |
+| A70 | Planned | Value-of-information prompts | F5 | | 22.6; also drives Week's "measure next" | | Fog scenario suggests ordinary-day ratings |
+
+### 29.9 Make each weekly import tell a story (A71–A80)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| A71 | Planned | Weekly change briefing: the few changes that matter; every sentence opens chart, denominator, dates, comparison and source | F1 (deterministic), F2 (Fable) | XML | Facts, insight scoring, templates, then Fable with validation (24.3) | | AI evaluation (28.4); thin-coverage week says so |
+| A72 | Planned | What changed the average: mix versus within-group, with numbers | F5 | XML | Kitagawa–Oaxaca (19.7) | | Contributions sum to the total change exactly |
+| A73 | Planned | New, replicated and retired insights across imports | F5 | | Lifecycle (20.3) | | Planted transient pattern retires; planted stable one replicates |
+| A74 | Planned | Question-to-chart workbench: plain English, editable definitions, then the chart | F2 (basic), F5 (full) | | Offline grammar, then Fable to MQ (17.6, 24.2) | | "late gym days vs next morning" shows its definitions before running |
+| A75 | Planned | Reverse the question: an unusual day's uncommon features with base rates | F5 | XML, Log | 19.5 | | Planted unusual Tuesday ranks its planted feature first |
+| A76 | Planned | Insight inbox with memory: thresholds, snooze, pins, resurfacing on material change | F5 | | 20.3 | | Dismissed insight returns only after its estimate moves past threshold |
+| A77 | Planned | Missing-explanation panel: relevant unmeasured context; add a timestamped note; retrospective marked | F5 | Log | Fable plus rules (24.2); recorded-at versus refers-to (23.1) | | Retrospective note excluded by the toggle |
+| A78 | Planned | Competing explanations side by side | F5 | | Decompositions and matched alternatives; Fable narrates (24.2) | | Planted two-cause change shows both, with what each explains |
+| A79 | Planned | Weekly visual replay: a short, scrubbable recap of the nights and sessions behind the changes | F5 | | Sequenced views from the briefing's charts; pause opens evidence | | Every frame links to an evidence drawer |
+| A80 | Planned | Saved question monitoring with definition and evidence changes flagged | F5 | | 20.6 | | Revised history flags "evidence changed"; edited definition flags "definition changed" |
+
+### 29.10 See exactly what the data can support (A81–A90)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| A81 | Planned | Coverage map by hour, metric and device | F1 | XML | 19.15 | | Planted watch-off nights are blank, not low |
+| A82 | Planned | Device-change bridge: overlap difference; old, new and overlap traces; break if indefensible | F6 | XML | Bland–Altman (19.15) | Needs an overlap period | Planted offset is estimated; no-overlap fixture breaks the trend visibly |
+| A83 | Planned | Duplicate-resolution inspector: replay how overlapping records became a total; switch priorities; compare with a checked Health total | F1 | XML | Per-bin source record (16.7) | | Switching priority changes the total by the fixture's known amount |
+| A84 | Planned | Snapshot time machine: the app as of an earlier export; late additions, corrections and disappearances | F1 (data), F5 (full UI) | | Manifests over immutable objects (17.1) | | Opening the previous snapshot reproduces its facts byte for byte |
+| A85 | Planned | Personal baseline sensitivity: 28 to 90 days, weekdays only, same season | F2 | | 19.1 | | Band and verdict change together in the drawer |
+| A86 | Planned | Recording-bias diagnostic | F5 (basic in F2) | XML, Log | 19.15 | | Planted bad-day-only ratings flagged |
+| A87 | Planned | Per-claim evidence receipt | F1 | | 20.5 | | Every displayed number has a receipt; "Reproduce" matches |
+| A88 | Planned | Forecast calibration report | F4 | | 19.9 | | Coverage of 80% intervals reported against nominal |
+| A89 | Planned | Evidence maturity labels everywhere | F1 | | 11.5 and the validator (20.4) | | Every chart mark and card carries one of seven kinds |
+| A90 | Planned | Reproducible analysis bookmarks | F5 | | 20.6 | | Bookmark reopens identically after two later imports |
+
+### 29.11 Use the app as an interactive workspace (A91–A100)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| A91 | Planned | Persistent comparison canvas: nights, workouts, claims and scenarios on one board; synced axes; notes; survives imports | F7 | | Board store (17.5); cards are serialised selections | | Board reopens after an import with cards pinned to their snapshots |
+| A92 | Planned | Clock-time versus body-time toggle | F2 | XML | `Selection.alignment` (9.1) | | Planted "3 pm dip" that is really "6 h after waking" disappears under clock alignment and appears under wake alignment |
+| A93 | Planned | Multi-scale calendar lens: semester heat map, magnify in place, compare weekdays with surrounding weeks | F7 | XML | Fisheye calendar (10.4) | | Magnified week keeps neighbouring context visible |
+| A94 | Planned | Visual cohort builder with survivor counts per filter | F5 | | MQ filter chains (17.6) | | Counts at each step match a direct SQL count |
+| A95 | Planned | Interactive overlap diagram: intersections with counts, outcomes and dates | F5 | | UpSet-style matrix (12.7) | | Clicking an intersection selects exactly those dates |
+| A96 | Planned | Audio chart exploration: pitch, silence for gaps, spoken values, keyboard control | F7 | | Web Audio and `tts`/`say` (12.7) | | Gap produces silence; `V` speaks the needle value |
+| A97 | Planned | Private annotated route atlas with a shareable redacted view | F6 | GPX | Route clustering by start, end and shape; segment splits; redaction (25.1) | No basemap offline | Shared view contains no points within 500 m of home or work |
+| A98 | Planned | Session-to-system navigation | F6 | XML, Log | Selection entity path (9.3) | | Bouldering session leads to the next night and next rating and back |
+| A99 | Planned | Build your own derived metric: constrained formula with units, English preview, coverage preview | F5 | | A typed expression language over day-table columns with unit checking | Day-level only at first | "Non-workout walking minutes per campus day" previews coverage before saving |
+| A100 | Planned | Offline evidence-based assistant: proposed read-only query, then the result; optional local model | F7 | | 24.10 | Local model optional | Ten standard questions answered offline with their queries shown |
+
+### 29.12 Extensions (X1–X15)
+
+| ID | State | Feature | F | Needs | How it is built | Limits | Test |
+|---|---|---|---|---|---|---|---|
+| X1 | Planned | Native iPhone sync with HealthKit anchored queries | F9 (optional) | Xcode, Apple developer account | A Swift companion that keeps per-type anchors and writes additions and deletions to the iCloud inbox; ZIP import stays for recovery | Needs a signed app; not an artifact | Anchored deltas reconcile with the next full export with zero differences |
+| X2 | Planned | One-tap Watch check-ins | F2 (Shortcut lanes), F9 (native) | Shortcuts, Watch | Section 23.2 lanes | Shortcut on Watch subject to F0 test 12 | A 10-second check-in reaches Log within one polling cycle |
+| X3 | Planned | Read-only calendar context | F3 | Cal | Google Calendar via `mcp`, ICS import, optional Apple Calendar via `osascript` | Apple Calendar needs Automation consent | Categories derived; titles discarded when chosen |
+| X4 | Planned | Personal best-duration curves | F6 | XML (speed, power) | 19.14 | Rejects windows spanning gaps | Fixture best efforts match brute force |
+| X5 | Planned | Factor-naming assistant | F5 | Log | 23.4 | | Merge preview shows changed analyses before applying |
+| X6 | Planned | Indoor environment overlay | F6 | CSV | 23.3 | | Purifier-setting comparison from a fixture CSV |
+| X7 | Planned | Outdoor environment context | F7 | Connector or `curl` | 24.12 | An approximation of exposure | Source, timestamp and station distance shown on every value |
+| X8 | Planned | Study-performance diary with an alertness task | F6 | Log | 23.5 | Practice effects | Practice-effect trend shown separately |
+| X9 | Planned | Appointment packet | F7 | | One-page chronology with original units, devices, selected medication entries and your questions; `print()` | | Packet contains only selected measures and redacted routes |
+| X10 | Planned | Lab trend notebook | F6 | FHIR, PDF | Structured observations with assay, lab, units and reference intervals; PDF values confirmed by you | No interpretation beyond the lab's own reference interval | Points connect only within the same assay and units |
+| X11 | Planned | Food log with confirmation | F7 | Log, photos | 23.6 | Guessed nutrients separated | Unconfirmed portions stay unknown |
+| X12 | Planned | Recording consistency plan | F5 | | VOI engine (22.6) with incremental coverage per entry | | Weigh-in plan shows its coverage gain |
+| X13 | Planned | Private weekly audio briefing with chapter markers | F2 | | 24.11 | `tts` in the installed window is F0 test 9 | Each line opens its chart as spoken; offline `say` path works |
+| X14 | Planned | Travel-aware recap | F6 | XML, Log | Offset-based travel segments; local, home and elapsed time (18) | Uncertain zones flagged | Planted trip detected and correctable |
+| X15 | Planned | Portable personal data dictionary | F7 | | Export definitions, vocabulary, scenarios, analysis and source versions as JSON and readable Markdown | | Re-importing the dictionary into a clean vault reproduces derived metrics |
+
+### 29.13 Meridian features beyond the brief (M1–M18)
+
+| ID | State | Feature | F | How it is built | Test |
+|---|---|---|---|---|---|
+| M1 | Planned | The Portal import visualisation | F1 | WebGL2 particles (12.6); reduced-motion progress bar | 120 fps during import on the demo export |
+| M2 | Planned | Menu bar item | F1 | `tray` with headline numbers and quick actions (14) | Re-created after every reload |
+| M3 | Planned | Auto-import, Dock badge and Sunday reminder | F1 | Polling, `notification`, `dock.setBadge` (14) | AirDrop to Downloads produces a notification within 60 s |
+| M4 | Planned | Time needle, range lens and linked scrubbing | F2 | Section 12.3 and 12.4 | Frame budget held while scrubbing ten years |
+| M5 | Planned | Command palette with natural-language parsing | F2 | Section 13 | "sleep vs HRV last 90 days" renders editable chips |
+| M6 | Planned | Explain this chart (chart vision) | F2 | Canvas PNG to `sample` with images (24.2) | Explanation cites only the chart's data |
+| M7 | Planned | Ask with full-data tools | F2 | Section 24.4 | Answers cite tool results; validator passes |
+| M8 | Planned | Transparency Ledger | F2 | Section 24.14 | Every call logged with its full payload |
+| M9 | Planned | Global hotkeys and floating quick log | F2 | Section 13 and 23.2 | `⌥⇧L` to saved entry in under 10 s |
+| M10 | Planned | Chapters | F5 | 19.3 | You can name, edit and reject proposed chapters |
+| M11 | Planned | Multi-signal overnight pattern card | F6 | 19.4 | Planted pattern triggers a calm, non-diagnostic card |
+| M12 | Planned | Training load (acute, chronic, balance) | F6 | 19.14 | Matches a hand-computed TRIMP series |
+| M13 | Planned | Optional readiness score | F6 | 19.16 | Off the headline; weights editable |
+| M14 | Planned | Widget mode | F7 | Section 14 | Enter and leave without a reload loop |
+| M15 | Planned | Deep Read | F7 | 24.5 | Token count checked before sending; cost shown |
+| M16 | Planned | Analyst sessions | F7 | 24.6 | Claude's numbers marked re-checked or not |
+| M17 | Planned | Read-through and long view | F7 | 24.7 | Revised weeks re-read in the next batch |
+| M18 | Planned | Year in Review | F7 | Engine facts plus Fable narrative and printable layout | Every number cited and verified |
+
+
