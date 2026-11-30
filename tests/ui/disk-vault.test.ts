@@ -332,6 +332,7 @@ describe("what Settings and the first-run setup offer", () => {
     expect(backupWords({ location: "memory", persistent: false }, ask, true)).toContain("demo");
     expect(backupWords({ location: "memory", persistent: false }, ask, false)).toContain("held in memory cannot be backed up");
     expect(backupWords({ location: "memory", persistent: false }, { kind: "none" }, false)).toContain("Mac app's own vault folder");
-    expect(backupWords({ location: "desktop", persistent: true }, on, false)).toBe("Backups and restore are not built yet.");
+    expect(backupWords({ location: "desktop", persistent: true }, on, false)).toBeNull();
+    expect(backupWords({ location: "desktop", persistent: true }, ask, false)).toContain("cannot reach right now");
   });
 });

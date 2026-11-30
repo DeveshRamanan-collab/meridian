@@ -14,6 +14,7 @@ import { FamilyDot, Icon, Keys, type IconName, type Tone } from "@/ui/kit";
 import { core, useResource } from "../core";
 import { fuzzyScore } from "../fuzzy";
 import { comboLabel } from "../hotkeys";
+import { backUpNow, backupsOn } from "../backups";
 import { downloadsWatched, importLatest } from "../downloads";
 import { openImport } from "../import/state";
 import { destinations, go } from "../routes";
@@ -44,6 +45,7 @@ function useCommands(): Command[] {
   const motion = motionChoice.value;
   const demo = onDemo.value;
   const watched = downloadsWatched.value;
+  const canBackUp = backupsOn.value;
   return useMemo(() => {
     const out: Command[] = [];
     for (const d of destinations) {
@@ -53,6 +55,7 @@ function useCommands(): Command[] {
       { id: "act:ask", group: "Actions", title: "Ask a question", hint: "In plain English", keys: "/", icon: "ask", run: () => (askOpen.value = true) },
       { id: "act:import", group: "Actions", title: "Import a Health export", hint: "Opens the import screen", keys: comboLabel("mod+o"), icon: "import", words: "zip airdrop", run: openImport },
       ...(watched ? [{ id: "act:import-latest", group: "Actions", title: "Import the latest export from Downloads", hint: "Looks in Downloads now", keys: comboLabel("mod+i"), icon: "import", words: "zip airdrop newest auto", run: () => void importLatest() } satisfies Command] : []),
+      ...(canBackUp ? [{ id: "act:backup", group: "Actions", title: "Back up the vault now", hint: "An encrypted image in your backup folder", keys: comboLabel("mod+shift+b"), icon: "lock", words: "backup save copy restore", run: () => (go("prefs"), void backUpNow()) } satisfies Command] : []),
       { id: "act:prev", group: "Actions", title: "Previous week", keys: "[", icon: "chevronLeft", run: () => stepWeek(-1) },
       { id: "act:next", group: "Actions", title: "Next week", keys: "]", icon: "chevronRight", run: () => stepWeek(1) },
       { id: "act:keys", group: "Actions", title: "Keyboard shortcuts", keys: "?", icon: "keyboard", words: "hotkeys help", run: () => (shortcutsOpen.value = true) },
@@ -99,7 +102,7 @@ function useCommands(): Command[] {
       });
     }
     return out;
-  }, [metrics.data, weekList, narrowed, look, motion, demo, watched]);
+  }, [metrics.data, weekList, narrowed, look, motion, demo, watched, canBackUp]);
 }
 
 export function Palette() {

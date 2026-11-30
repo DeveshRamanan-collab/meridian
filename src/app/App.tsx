@@ -8,6 +8,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { IsoWeek, VaultInfo } from "@/contracts";
 import { installAura, installTooltips } from "@/ui/kit";
 import { core, invalidateResources, startProblem } from "./core";
+import { backUpNow, backupsOn } from "./backups";
 import { downloadsWatched, importLatest } from "./downloads";
 import { bindKeys, installHotkeys, useHotkeys, type Binding } from "./hotkeys";
 import { destinationById, destinations, go, route } from "./routes";
@@ -139,6 +140,9 @@ export function App() {
   // PLAN.md 13 gives the File menu's "Import latest from Downloads" this key; it exists only where Downloads is looked at.
   const watched = downloadsWatched.value;
   useHotkeys(() => (watched ? [{ combo: "mod+i", label: "Import the latest export from Downloads", group: "General", run: () => void importLatest() }] : []), [watched]);
+  // "Back Up Vault Now" (PLAN.md 13): Settings shows the progress, so the key goes there first.
+  const canBackUp = backupsOn.value;
+  useHotkeys(() => (canBackUp ? [{ combo: "mod+shift+b", label: "Back up the vault now", group: "General", run: () => (go("prefs"), void backUpNow()) }] : []), [canBackUp]);
   useVaultState();
 
   // A new destination: tell screen readers, move focus to the view, start at the top.

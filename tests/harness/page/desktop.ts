@@ -46,6 +46,12 @@ let trayClick: (() => unknown) | null = null;
 const shortcutCallbacks = new Map<string, () => unknown>();
 let menuItemCounter = 0;
 let processCounter = 0;
+/**
+ * Part of every process id, new for each load of the page. The Node half remembers which ids
+ * have finished, and the counter starts again after a reload, so without this a write to the
+ * second load's "child-3" could be answered as if it were the first load's, already exited.
+ */
+const loadTag = Math.random().toString(36).slice(2, 8);
 
 function rpc<T>(api: string): (...args: unknown[]) => Promise<T> {
   return (...args) => hostCall<T>(`desktop.${api}`, args);
@@ -226,7 +232,7 @@ class FrameReader {
 
 /** Starts a process on the Node half and turns its framed stream into listener calls. */
 function startProcess(kind: "child" | "pty", command: unknown, args: unknown, options: unknown): ProcessCore {
-  const id = `${kind}-${++processCounter}`;
+  const id = `${kind}-${loadTag}-${++processCounter}`;
   const seq = nextSeq();
   const listeners: Record<ProcessEvent, AnyFunction[]> = { stdout: [], stderr: [], exit: [], close: [], error: [] };
   const emit = (event: ProcessEvent, ...values: unknown[]): void => {

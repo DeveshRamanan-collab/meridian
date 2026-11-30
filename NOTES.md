@@ -1494,3 +1494,60 @@ so.** (1 Dec 2026, PLAN.md 8 steps 2 and 3, 13, 14; M3; uses the core's P11.)
 - *Not built.* The Sunday reminder and the menu bar item (PLAN.md 8 step 1 and 14), a second
   folder or the iCloud Drive inbox, the Trash setting, and the File menu itself (the keys
   work in the page).
+
+**U35. Backups and restore are in Settings, and a restore always backs up the vault as it is
+first.** (1 Dec 2026, PLAN.md 13, 14; B12; uses the core's P9 and P12.)
+- *Where it shows.* The controls appear only while the person's own vault is open from its
+  folder on this Mac (U33). For the demo vault, a vault held in memory and a browser's own
+  storage, Settings says in one line why there is nothing to back up. The state is in
+  `src/app/backups.ts`, the controls in `views/prefs/Backups.tsx` and every sentence in
+  `views/prefs/backup-rules.ts`. All calls to the Mac stay in `src/platform`.
+- *"Back up now"* (the button, the search command and Command-Shift-B, PLAN.md 13) asks the
+  core for a checked copy of the vault, then has the platform layer seal it in an AES-256
+  image in the backup folder. The line under the button says what is happening (copying with
+  sizes, sealing, done with the file's name and size, or what went wrong). When sealing
+  fails, the checked copy is kept and "Try again" seals that same copy.
+- *The app names each backup.* The core's own name has one-second resolution and the
+  platform layer never replaces an image, so two backups within a second failed. The app
+  lists the folder, takes `meridian-YYYYMMDD-HHMMSS` in UTC and adds "-2", "-3" when that
+  name is there, and passes the name to `vault.backup(name)`.
+- *The backup folder is remembered by this window, not by the vault.* It is a fact about this
+  Mac (an external drive, iCloud Drive), and a restored vault must not bring another Mac's
+  folder with it. It is kept in `localStorage`, starts as "~/Documents/Meridian Backups" and
+  is typed, because the desktop contract has no folder picker. Only an absolute path or one
+  under the home folder is taken, with no ".." part.
+- *The passphrase is shown only when asked for.* "Show passphrase" reads it from the Keychain
+  and holds it in the component while it is on screen; "Hide" or leaving Settings drops it.
+  It is never stored by the page, logged, or placed in a command's arguments (the tests check
+  the arguments of every spawned command).
+- *Restore asks first, then makes a safety backup.* PLAN.md 14 restores "to a new vault
+  folder before switching". The core restores in place: it checks every file of the backup,
+  then writes over the current vault. So the interface backs up the vault as it is into the
+  same folder before a restore, says so in the question, and restores nothing when that
+  backup fails. An empty vault has nothing to lose and gets no safety backup. The line
+  after a restore names the snapshot count, the latest import and the file that holds the
+  vault as it was.
+- *A backup from another Mac.* When the image does not open with this Mac's Keychain
+  passphrase, the question comes back with a passphrase field. What is typed is used for
+  that restore only and is not saved to the Keychain.
+- *Imports wait.* While a backup or a restore has the vault, an import that is started
+  (dropped, chosen or from Downloads) ends at once with a sentence saying why and can be
+  tried again; a backup is refused while an import runs.
+- *Names and system messages are text.* Image names come from a folder and error text from
+  `hdiutil`; both are shown as text nodes.
+- *Two faults found in the stand-in Mac* (`tests/harness`, the core thread's area, changed
+  here and reported to them). Its `hdiutil` ignored `-srcfolder`, so sealing failed; it now
+  copies the folder into the image and keeps a read-only mount read-only. Process ids
+  restarted from 1 after a reload while the Node half remembered finished ids, so the first
+  command after a reload was refused its input and waited; ids now carry a per-load tag.
+- *Tests.* `tests/ui/backups.test.ts` (20 tests under Node against the stand-in Mac and the
+  real core): the states of a backup, a failed seal and its retry, the name rule, the folder
+  rule, restore with the safety backup, restore into an empty vault, the passphrase
+  question, nothing restored when the safety backup fails, the core's own refusal passed on,
+  imports held and released. `tests/e2e/disk-vault.e2e.ts` drives the built page: a backup
+  from the keyboard, the passphrase shown only on request, and a restore onto a clean
+  install that brings the imported week back.
+- *Not built.* Automatic backup after each import (PLAN.md 14: every image is a full one
+  and nothing prunes old ones yet); removing an unsealed copy left by a failed seal (the
+  platform layer has no call for it); saving a typed passphrase; a pointer to restore in the
+  first-run setup; "Reveal Vault in Finder" (Command-Shift-R) and the File menu.

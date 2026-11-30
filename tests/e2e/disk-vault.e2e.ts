@@ -6,8 +6,9 @@
  * still there after the app is opened again; with FileVault off, Settings offers the
  * encrypted volume while the vault is empty; a refusal leaves the vault in memory and says
  * so; with an import already in memory, the page says what would be left behind before it
- * asks; and an export waiting in Downloads is found, offered, imported on the press, and
- * recognised when it turns up again under another name.
+ * asks; an export waiting in Downloads is found, offered, imported on the press, and
+ * recognised when it turns up again under another name; and the vault is backed up into an
+ * encrypted image from the keyboard and restored from it onto a clean install.
  *
  *   npm run e2e -- tests/e2e/disk-vault
  *
@@ -285,6 +286,84 @@ describe("the installed app, with an export waiting in Downloads", () => {
     await a.page.evaluate(() => (location.hash = "prefs"));
     await a.page.keyboard.press("Escape");
     await untilText(a, "#pf-vault", "1 snapshots kept");
+  });
+});
+
+describe("the installed app, backing up and restoring", () => {
+  let a: ArtifactHandle;
+  let week: string;
+  let image: string;
+  const folder = () => path.join(a.home, "Documents/Meridian Backups");
+  const imagesIn = async (dir: string) => (await fsp.readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(".dmg"));
+  const spawnedArguments = () => a.callsTo("desktop.childProcess.spawn").map((c) => [c.args[0] as string, c.args[1] as string[]] as const);
+  beforeAll(async () => {
+    a = await open({ permissions: { "full-access": "granted" } });
+  });
+  afterAll(() => a?.close());
+
+  it("backs the vault up from the keyboard into an encrypted image, and lists it", async () => {
+    await a.page.waitForSelector(".ob-layer");
+    await a.page.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await a.page.keyboard.press("Control+o");
+    await a.page.waitForSelector('[role="dialog"][aria-label="Import a Health export"]');
+    await a.page.setInputFiles('input[type="file"]', zipPath);
+    await a.page.waitForFunction(() => /imported/i.test((document.querySelector(".hud-right") as HTMLElement | null)?.innerText ?? ""), undefined, { timeout: 120_000 });
+    await a.page.keyboard.press("Escape");
+    week = /Week \d+/.exec(await text(a, ".hud-right"))![0];
+
+    await a.page.keyboard.press("Control+Shift+b");
+    await untilText(a, "#pf-backups", "Backed up");
+    const images = await imagesIn(folder());
+    expect(images).toHaveLength(1);
+    expect(images[0]).toMatch(/^meridian-\d{8}-\d{6}\.dmg$/);
+    image = images[0]!;
+    await untilText(a, ".pf-backup-list", image);
+    const create = spawnedArguments().find(([program, args]) => program === "/usr/bin/hdiutil" && args[0] === "create" && args.includes("-srcfolder"));
+    expect(create?.[1]).toEqual(expect.arrayContaining(["-encryption", "AES-256", "-stdinpass"]));
+    // The unsealed copy the core wrote is gone once the image has been checked.
+    expect(await fsp.readdir(path.join(a.home, APP, "backups"))).toEqual([]);
+    await a.page.locator(".pf-backup-list").scrollIntoViewIfNeeded();
+    await shot(a, "11-settings-backed-up");
+  });
+
+  it("shows the passphrase only when asked, and never hands it to a command as an argument", async () => {
+    expect(await a.page.locator(".pf-secret").count()).toBe(0);
+    await a.page.getByRole("button", { name: "Show passphrase" }).click();
+    await a.page.waitForSelector(".pf-secret");
+    const pass = await text(a, ".pf-secret");
+    expect(pass).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    await a.page.getByRole("button", { name: "Hide" }).click();
+    expect(await a.page.locator(".pf-secret").count()).toBe(0);
+    expect(spawnedArguments().some(([, args]) => args.some((x) => x.includes(pass)))).toBe(false);
+  });
+
+  it("restores the backup onto a clean install, after asking", async () => {
+    // A clean install: the vault folder is gone; the backup folder and the Keychain are still there.
+    await fsp.rm(path.join(a.home, APP, "vault"), { recursive: true, force: true });
+    await a.reload();
+    await untilText(a, ".hud-right", "No data yet");
+    await a.page.waitForTimeout(600);
+    if (await a.page.locator(".ob-layer").count()) await a.page.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await a.page.evaluate(() => (location.hash = "prefs"));
+    await untilText(a, ".pf-backup-list", image);
+    expect(await text(a, "#pf-vault")).toContain("0 snapshots kept");
+
+    await a.page.getByRole("button", { name: "Restore…" }).click();
+    await untilText(a, "#pf-backups", "The vault is empty, so nothing is replaced.");
+    expect(await text(a, "#pf-vault")).toContain("0 snapshots kept");
+    await a.page.locator(".pf-disk-confirm").scrollIntoViewIfNeeded();
+    await shot(a, "12-restore-question");
+
+    await a.page.getByRole("button", { name: "Restore this backup" }).click();
+    await untilText(a, "#pf-backups", "Restored the backup");
+    expect(await text(a, "#pf-backups")).toMatch(/The vault holds 1 snapshot; the latest was imported /);
+    await untilText(a, "#pf-vault", "1 snapshots kept");
+    await untilText(a, ".hud-right", week);
+    expect(await text(a, ".hud-right")).not.toContain("No data yet");
+    // An empty vault had nothing to back up first, and the opened image was closed again.
+    expect(await imagesIn(folder())).toEqual([image]);
+    expect(await fsp.readdir(path.join(a.home, APP, "backups"))).toEqual([]);
+    await shot(a, "13-restored");
   });
 });
 
