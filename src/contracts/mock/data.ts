@@ -31,7 +31,7 @@ import { dayStartUtc, isoDate, localDayOf, utcToLocal, weekStartOf } from "../..
 import { median } from "../../util/num";
 import { COLUMN_BY_ID, COLUMNS, METRIC_BY_ID, PHONE, RAW_METRICS, SOURCES, WATCH, type MetricDef } from "./catalog";
 import type { LogStore } from "./logs";
-import { coreError, formatDuration, hex8, lowerBound } from "./util";
+import { coreError, formatDuration, hex8 } from "./util";
 import { EMPTY_POINTS, type PointSet, type RawSleep, type RawWorkout, type Unit, type World } from "./world";
 import { hash32 } from "../../util/random";
 
@@ -119,7 +119,7 @@ function addTo(b: Bins, k: number, v: number): void {
 /** Index of the bin containing t, or -1. */
 function binOf(edges: Float64Array, t: number): number {
   if (t < edges[0]! || t >= edges[edges.length - 1]!) return -1;
-  return lowerBound(edges, t + 1e-9) - 1 >= 0 ? upper(edges, t) - 1 : -1;
+  return upper(edges, t) - 1;
 }
 
 function upper(edges: Float64Array, t: number): number {
@@ -834,12 +834,12 @@ export class DataStore {
     let b: Bins;
     if (def.derivedFrom === "logs") b = this.binLogs(metric, edges, snap);
     else if (def.night && (step >= 86400 || def.derivedFrom === "sessions")) b = this.binSessions(metric, edges, snap, step >= 86400 ? byDate : null);
-    else if (step === 86400) b = this.binsFromDays(metric, byDate!.d0, edges.length - 2, snap);
+    else if (step === 86400) b = this.binsFromDays(metric, byDate!.d0, edges.length - 1, snap);
     else if (step === 604800) {
       // weeks: combine day aggregates
       const d0 = byDate!.d0;
       const nW = edges.length - 1;
-      const days = this.binsFromDays(metric, d0, nW * 7 - 1, snap);
+      const days = this.binsFromDays(metric, d0, nW * 7, snap);
       b = emptyBins(nW);
       const cov = new Float64Array(nW);
       const len = new Float64Array(nW);

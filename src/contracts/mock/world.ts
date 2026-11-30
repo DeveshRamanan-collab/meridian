@@ -445,7 +445,8 @@ export class World {
           }
           break;
       }
-      if (!streak && r.next() < (quiet ? 0 : 0.3)) add("walking", 1200 + r.int(30), 25 + r.int(15));
+      const evening = r.next();
+      if (!streak && (quiet ? wd === 6 : evening < 0.3)) add("walking", 1200 + r.int(30), 25 + r.int(15));
     }
     return {
       day,
@@ -639,7 +640,7 @@ export class World {
       const extra = Math.round((workday ? 8 : 11) + rAct.normal() * 2 * ns);
       for (let i = 0; i < extra; i++) {
         const span = Math.max(60, N - wakeLimit - 60);
-        tryBout(wakeLimit + rAct.int(span), 2 + rAct.next() * (workday ? 6 : 12));
+        tryBout(wakeLimit + rAct.int(span), 2 + (plan.quiet ? 0.5 : rAct.next()) * (workday ? 6 : 12));
       }
     }
     bouts.sort((x, y) => x[0] - y[0]);
@@ -891,7 +892,7 @@ export class World {
 
     // water bottle sips
     {
-      const sips = day === this.firstDay ? 4 : 7 + rMisc.int(6);
+      const sips = day === this.firstDay ? 4 : plan.quiet ? 9 + rMisc.int(2) : 7 + rMisc.int(6);
       const a0 = Math.max(wakeM, inBedEndM) + 45;
       const span = N - 90 - a0;
       if (span > 60) {
