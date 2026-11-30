@@ -6,7 +6,8 @@
  *
  * All values are invented. Delete this file when the previews use the real mock.
  */
-import type { Briefing, CoreError, EvidenceReceipt, Fact, ImportReceipt, IsoWeek, MeridianCore, MetricInfo, ReceiptId, Settings, SnapshotInfo, VaultInfo } from "@/contracts";
+import type { Briefing, CoreError, DayTable, EvidenceReceipt, Fact, ImportReceipt, IsoDate, IsoWeek, MeridianCore, MetricInfo, ReceiptId, Settings, SnapshotInfo, VaultInfo } from "@/contracts";
+import { isoDate, parseIsoDate } from "@/util/tz";
 
 const NOW = Date.UTC(2026, 10, 30, 3, 12) / 1000;
 const DAY = 86400;
@@ -40,6 +41,23 @@ const metric = (id: string, label: string, family: MetricInfo["family"], unit: M
   resolutions: [60, 3600, 86400],
 });
 
+/**
+ * Invented daily values. `week` holds the seven days ending on 29 Nov 2026 (NaN is a day that
+ * was not recorded) and agrees with the invented facts below; earlier days wobble around
+ * `usual`. Sleep clock values are minutes from the midnight before the wake date.
+ */
+const DAILY: Record<string, { usual: number; spread: number; week: number[] }> = {
+  "sleep.onset": { usual: 1454, spread: 16, week: [1498, 1492, 1441, NaN, 1505, NaN, 1489] },
+  "hr.resting": { usual: 58, spread: 1.6, week: [57, 56, 55, 56, 57, 55, 56] },
+  steps: { usual: 9310, spread: 1900, week: [10210, 8140, 11630, 7420, 9980, 12040, 6940] },
+  "sleep.asleep": { usual: 26400, spread: 1500, week: [24300, 25080, 27660, NaN, 23700, NaN, 26100] },
+};
+const WEEK_END = parseIsoDate("2026-11-29");
+const wobble = (i: number, salt: number): number => {
+  const x = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
+};
+
 export function createStubCore(opts: { empty?: boolean; weeks?: number } = {}): MeridianCore {
   const snaps = opts.empty ? [] : [snapshot("s_stub_1", NOW - 7 * DAY, 1_204_311), snapshot("s_stub_2", NOW - 2 * 3600, 1_212_870)];
   const info: VaultInfo = { location: "memory", persistent: false, head: snaps[snaps.length - 1]?.id ?? null, snapshots: snaps, encrypted: "unknown" };
@@ -63,7 +81,7 @@ export function createStubCore(opts: { empty?: boolean; weeks?: number } = {}): 
         metric("hr.resting", "Resting heart rate", "heart", "count/min"),
         metric("hrv.sdnn", "Heart rate variability", "heart", "ms"),
         metric("sleep.asleep", "Time asleep", "sleep", "s", "interval"),
-        metric("sleep.onset", "Sleep onset", "sleep", "s", "derived"),
+        metric("sleep.onset", "Sleep onset", "sleep", "clock", "derived"),
         metric("steps", "Steps", "activity", "count", "cumulative"),
         metric("resp.rate", "Respiratory rate", "breathing", "count/min"),
       ];
@@ -88,13 +106,13 @@ export function createStubCore(opts: { empty?: boolean; weeks?: number } = {}): 
     ...more,
   });
   const facts: Fact[] = [
-    fact("f:sleep.onset.week.median", "Median sleep onset", "12:52 am", 3120, "s", "device_estimate", {
+    fact("f:sleep.onset.week.median", "Median sleep onset", "12:52 am", 1492, "clock", "device_estimate", {
       metric: "sleep.onset",
       meaningful: true,
       direction: "up",
       n: { nights: 5, of: 7 },
       coverage: 0.71,
-      comparison: { baseline: "12:14 am", baselineRaw: 840, window: "previous 28 days", rule: "median of nightly onsets", delta: "38 min later", z: 1.9 },
+      comparison: { baseline: "12:14 am", baselineRaw: 1454, window: "previous 28 days", rule: "median of nightly onsets", delta: "38 min later", z: 1.9 },
       exclusions: ["2 nights without sleep stages"],
     }),
     fact("f:hr.resting.week.mean", "Resting heart rate", "56 bpm", 56, "count/min", "device_estimate", {
@@ -251,7 +269,26 @@ export function createStubCore(opts: { empty?: boolean; weeks?: number } = {}): 
               questionsForYou: [],
             },
     },
-    query: { metrics: async () => metrics },
+    query: {
+      metrics: async () => metrics,
+      days: async (q: { from: IsoDate; to: IsoDate; columns?: string[] }): Promise<DayTable> => {
+        const first = parseIsoDate(q.from);
+        const n = Math.max(0, parseIsoDate(q.to) - first + 1);
+        const dates = Array.from({ length: n }, (_, i) => isoDate(first + i));
+        const wanted = (q.columns ?? Object.keys(DAILY)).filter((id) => DAILY[id] && metrics.some((m) => m.id === id));
+        const columns: Record<string, Float64Array> = {};
+        wanted.forEach((id, salt) => {
+          const d = DAILY[id]!;
+          columns[id] = Float64Array.from(dates, (_, i) => {
+            const fromEnd = WEEK_END - (first + i);
+            if (fromEnd < 0) return NaN;
+            if (fromEnd < 7) return d.week[6 - fromEnd]!;
+            return fromEnd % 17 === 9 ? NaN : Math.round(d.usual + wobble(first + i, salt + id.length) * d.spread);
+          });
+        });
+        return { snapshot: head, dates, columns, info: wanted.map((id) => ({ id, label: metrics.find((m) => m.id === id)!.label, unit: metrics.find((m) => m.id === id)!.unit, family: metrics.find((m) => m.id === id)!.family, maturity: "device_estimate" })) };
+      },
+    },
   };
 
   const section = (name: string) =>

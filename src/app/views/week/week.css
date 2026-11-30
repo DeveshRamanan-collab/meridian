@@ -171,6 +171,7 @@
 }
 
 .claim .cite,
+.claim .claim-chart,
 .claim .claim-go,
 .claim .chip[data-tip],
 .claim .confidence,
@@ -204,6 +205,11 @@
 
 .claim-compare .delta {
   color: var(--tone);
+}
+
+/* The chart sits above the card's stretched button so its needle and keys work. */
+.claim-chart {
+  min-width: 0;
 }
 
 .claim-body {

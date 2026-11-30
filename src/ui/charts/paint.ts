@@ -69,6 +69,10 @@ export function layerLabel(layer: Layer): string {
       return layer.label ?? layer.series.metric;
     case "band":
       return layer.label ?? "your normal";
+    case "rule":
+      return layer.label ?? "your usual";
+    case "span":
+      return layer.label ?? "This period";
     case "rings":
       return "Unusual for you";
     case "fan":
@@ -339,6 +343,8 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
       }
     } else if (layer.kind === "band") {
       for (const v of [layer.lo, layer.hi]) typeof v === "number" ? see(v) : v.forEach(see);
+    } else if (layer.kind === "rule") {
+      see(layer.value);
     } else if (layer.kind === "rings") {
       for (const pt of layer.points) see(pt.v);
     } else if (layer.kind === "fan") {
@@ -358,6 +364,8 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
     if (layer.kind === "line") legend.push({ color: layer.color, shape: "line", label: layerLabel(layer), maturity: prepared.get(layer)!.maturity });
     else if (layer.kind === "bars") legend.push({ color: layer.color, shape: "bar", label: layerLabel(layer), maturity: prepared.get(layer)!.maturity });
     else if (layer.kind === "band") legend.push({ color: layer.color, shape: "band", label: layerLabel(layer) });
+    else if (layer.kind === "rule") legend.push({ color: layer.color, shape: "rule", label: layerLabel(layer) });
+    else if (layer.kind === "span" && layer.label) legend.push({ color: "text2", shape: "span", label: layer.label });
     else if (layer.kind === "rings") legend.push({ color: layer.color, shape: "ring", label: "unusual for you" });
     else if (layer.kind === "fan") legend.push({ color: "forecast", shape: "fan", label: layerLabel(layer), maturity: "forecast" });
     else if (layer.kind === "plan") legend.push({ color: "plan", shape: "plan", label: "planned" });
@@ -499,6 +507,32 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
       // Written after every layer is drawn, so a line or an envelope never covers the words.
       bandLabels.push({ text: layerLabel(layer), x: labelX, y: labelY - 6 < g.plot.y + 12 ? labelY + 15 : labelY - 6, color });
     }
+  }
+
+  function paintSpan(ctx: CanvasRenderingContext2D, g: Geometry, env: PaintEnv, layer: Extract<Layer, { kind: "span" }>): void {
+    if (layer.range.end < g.scale.t0 || layer.range.start > g.scale.t1) return;
+    const x0 = Math.max(g.plot.x, xOf(g.scale, layer.range.start));
+    const x1 = Math.min(g.plot.x + g.plot.w, xOf(g.scale, layer.range.end));
+    if (x1 - x0 < 2) return;
+    ctx.fillStyle = withAlpha(env.palette.text1, env.night ? 0.055 : 0.045);
+    ctx.beginPath();
+    ctx.roundRect(x0, g.plot.y, x1 - x0, g.plot.h, 4);
+    ctx.fill();
+  }
+
+  function paintRule(ctx: CanvasRenderingContext2D, g: Geometry, env: PaintEnv, layer: Extract<Layer, { kind: "rule" }>): void {
+    if (!Number.isFinite(layer.value)) return;
+    const color = env.palette[layer.color];
+    const y = crisp(yOf(ys, layer.value), g.dpr);
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = withAlpha(color, 0.62);
+    ctx.beginPath();
+    ctx.moveTo(g.plot.x, y);
+    ctx.lineTo(g.plot.x + g.plot.w, y);
+    ctx.stroke();
+    ctx.restore();
   }
 
   function paintBandLabels(ctx: CanvasRenderingContext2D, env: PaintEnv): void {
@@ -660,6 +694,8 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
         if (layer.kind === "line") paintLine(ctx, g, env, layer);
         else if (layer.kind === "bars") paintBars(ctx, g, env, layer);
         else if (layer.kind === "band") paintBand(ctx, g, env, layer);
+        else if (layer.kind === "rule") paintRule(ctx, g, env, layer);
+        else if (layer.kind === "span") paintSpan(ctx, g, env, layer);
         else if (layer.kind === "rings") paintRings(ctx, g, env, layer);
         else if (layer.kind === "fan") paintFan(ctx, g, env, layer);
         else if (layer.kind === "plan") paintPlan(ctx, g, env, layer);
@@ -862,6 +898,9 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
           if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
           key += `|b${j}`;
           rows.push({ color: layer.color, shape: "band", label: layerLabel(layer), value: `${axisFmt(a)}${NDASH}${fmt(b)}` });
+        } else if (layer.kind === "rule") {
+          if (!Number.isFinite(layer.value)) continue;
+          rows.push({ color: layer.color, shape: "rule", label: layerLabel(layer), value: fmt(layer.value) });
         } else if (layer.kind === "fan") {
           const n = layer.t.length;
           if (n === 0 || t < layer.t[0]! || t > layer.t[n - 1]!) continue;

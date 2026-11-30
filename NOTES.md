@@ -392,6 +392,19 @@ versions). "Reproduce" asks the core to recompute the fact and reports whether t
 matches; the drawer never recomputes anything itself. It reads `evidence.fact` and
 `evidence.receipt` through `useResource`, keyed by snapshot, so an import refreshes it.
 
+**U18. Card and drawer charts read the day table, and the usual value comes from the fact.**
+(30 Nov 2026.) A briefing item names its chart as a metric with a first and last date, so
+`src/app/charts/DayChart.tsx` asks `query.days` for that column and `day-series.ts` reshapes
+it into the `SeriesSlice` a chart lane takes: one bin per local day holding the stored
+value, empty where the day has none. Nothing is averaged or filled in. The dashed "your
+usual" rule is `fact.comparison.baselineRaw`, drawn only when the fact and the column share
+a unit (an association fact about sleep onset is in seconds, not a clock time, and gets no
+rule and no chart in the drawer). The days the claim is about sit on a faint backdrop named
+"this week" in the legend. The evidence drawer shows the same chart for the fact's period
+plus the 28 days before it. Sleep clock columns are minutes from the midnight before the
+wake date and can pass 1440; `formatClock` wraps them for display. The metric colour hook
+moved to `src/app/tones.ts` because the drawer needs it too.
+
 **G1. The Portal is one WebGL2 point field with a DOM readout beside it.** (30 Nov 2026.)
 `src/ui/portal`: up to 20,000 points fall into rings, one ring per metric family, sized by
 the family's share of the records read so far (`familyCounts` from `ImportProgress`). One
@@ -421,3 +434,7 @@ scheduled only through `onFrame`. Measured in headless Chromium: moving the need
 Known limits: the selection lens is tinted, not blurred, to keep lines crisp; there is no
 touch pinch yet; day bins are fixed-width, so after a daylight-saving change they sit an
 hour off local midnight until the query layer supplies zone-aware bin edges.
+Two layers were added for small charts (same day): `rule`, one reference value as a dashed
+line, and `span`, a faint backdrop for the period a chart is about. Both are named in the
+legend and never as words inside the plot, because an in-plot label hid an isolated point
+in the first Week card.

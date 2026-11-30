@@ -54,6 +54,8 @@ export interface TimeChartProps {
   ground?: keyof Palette;
   /** Hide the legend when the title says it all. */
   legend?: boolean;
+  /** The small line that says how the data is binned. A string replaces it, `false` hides it. */
+  note?: string | false;
 }
 
 export function TimeChart(props: TimeChartProps) {
@@ -77,7 +79,7 @@ export function TimeChart(props: TimeChartProps) {
       title={props.title}
       unit={unit ? unitLabel(unit) : undefined}
       legend={props.legend === false || compact ? undefined : painter.legend}
-      note={compact ? undefined : painter.note}
+      note={compact || props.note === false ? undefined : (props.note ?? painter.note)}
       ground={props.ground}
       compact={compact}
       class={props.class}
