@@ -56,6 +56,8 @@ export interface PortalProps {
   /** The receipt once there is one: review, done, failed, cancelled. */
   receipt: ImportReceipt | null;
   fileName?: string;
+  /** Why an import stopped when there is no receipt to say so (a file that is not an export, a broken read). */
+  problem?: string;
   /** An export waiting in Downloads: "New Health export found in Downloads (612 MB)". */
   found?: { name: string; bytes: number } | null;
   /** A file was dropped or picked. */
@@ -508,7 +510,13 @@ export function Portal(props: PortalProps) {
   const fileName = props.fileName ?? receipt?.archiveName ?? "";
   const totalBytes = p?.bytesTotal ?? null;
   const bytesLine = p ? (totalBytes ? `${formatBytes(p.bytesRead)} of ${formatBytes(totalBytes)}` : `${formatBytes(p.bytesRead)} read`) : "";
-  const stop = state === "failed" || state === "cancelled" ? stopCopy(state, receipt) : null;
+  // Without a receipt the host's own explanation is the whole story: the import never started.
+  const stop =
+    state === "failed" && !receipt && props.problem
+      ? { title: "This file was not imported", lines: [props.problem, "Your data is unchanged."], next: "" }
+      : state === "failed" || state === "cancelled"
+        ? stopCopy(state, receipt)
+        : null;
 
   let announce = "";
   if (working) announce = p ? phaseSentence(p.phase) : "Starting the import";
@@ -758,7 +766,7 @@ export function Portal(props: PortalProps) {
           {stop.lines.map((line, i) => (
             <p key={i}>{line}</p>
           ))}
-          <p class="c-1">{stop.next}</p>
+          {stop.next ? <p class="c-1">{stop.next}</p> : null}
         </div>
         <div class="portal-actions">
           {props.onRetry ? (

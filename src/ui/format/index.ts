@@ -218,6 +218,8 @@ export function formatRange(range: TimeRange, zone = DEFAULT_ZONE): string {
   const sameDay = a.year === b.year && a.month === b.month && a.day === b.day;
   const day = (l: typeof a) => `${WEEKDAYS[weekdayIndex(daysFromCivil(l.year, l.month, l.day))]} ${l.day} ${MONTHS[l.month - 1]}`;
   const endClock = utcToLocal(zone, range.end);
+  // A whole local day, midnight to midnight, is just that day.
+  if (sameDay && a.hour === 0 && a.minute === 0 && endClock.hour === 0 && endClock.minute === 0 && range.end > range.start) return day(a);
   if (sameDay) return `${day(a)}, ${formatClock(a.hour * 60 + a.minute)}${NDASH}${formatClock(endClock.hour * 60 + endClock.minute)}`;
   const spansDays = range.end - range.start >= 36 * 3600;
   if (spansDays) return `${a.day} ${MONTHS[a.month - 1]}${NDASH}${b.day} ${MONTHS[b.month - 1]}${a.year !== b.year ? ` ${b.year}` : ""}`;

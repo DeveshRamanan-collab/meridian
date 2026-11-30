@@ -12,13 +12,13 @@ import type { EvidenceReceipt, Fact, ReproduceResult } from "@/contracts";
 import { formatDay, formatInt, formatPercent, formatWeekday } from "@/ui/format";
 import { Button, Chip, Delta, Drawer, Field, Icon, MaturityBadge, Skeleton, maturityInfo } from "@/ui/kit";
 import { DayChart } from "../charts/DayChart";
-import { spanForScope } from "../charts/day-series";
+import { isWeeklyTotal, spanForScope } from "../charts/day-series";
 import { core, useResource } from "../core";
 import { go } from "../routes";
 import { displayZone, propose, viewSnapshot, weekRange } from "../selection";
 import { useTones } from "../tones";
 import { announce, closeEvidence, evidenceShown, evidenceTarget } from "../ui";
-import { sampleLabel } from "./text";
+import { sampleLabel, windowWords } from "./text";
 import "./evidence.css";
 
 export { sampleLabel };
@@ -108,7 +108,7 @@ export function EvidenceDrawer() {
     go("timeline");
   };
   const copy = async () => {
-    const lines = [target?.claim, f ? `${f.label}: ${f.value}` : null, f?.comparison ? `Usual: ${f.comparison.baseline} (${f.comparison.window})` : null, r ? `How: ${r.formulaWords}` : null, r ? `Snapshot: ${r.snapshot}` : null];
+    const lines = [target?.claim, f ? `${f.label}: ${f.value}` : null, f?.comparison ? `Usual: ${f.comparison.baseline} (${f.comparison.rule}, ${windowWords(f.comparison.window)})` : null, r ? `How: ${r.formulaWords}` : null, r ? `Snapshot: ${r.snapshot}` : null];
     try {
       await navigator.clipboard.writeText(lines.filter(Boolean).join("\n"));
       announce("Copied as text");
@@ -148,7 +148,7 @@ export function EvidenceDrawer() {
           </div>
           {f.comparison ? (
             <p class="t-13 c-2">
-              Compared with {f.comparison.baseline}, your value for the {f.comparison.window}.
+              Compared with your usual {f.comparison.baseline}: the {f.comparison.rule}, {windowWords(f.comparison.window)}.
             </p>
           ) : null}
           <div class="evidence-tags">
@@ -176,7 +176,7 @@ export function EvidenceDrawer() {
             to={span.to}
             label={f.label}
             color={tone(f.metric) ?? "text2"}
-            usual={f.comparison?.baselineRaw}
+            usual={isWeeklyTotal(f) ? null : f.comparison?.baselineRaw}
             usualUnit={f.unit}
             onlyUnit={f.unit}
             focus={{ ...span.focus, label: f.scope.week ? "this week" : undefined }}

@@ -3,7 +3,7 @@
  * sample counts. No DOM, so it is tested directly.
  */
 import type { Fact } from "@/contracts";
-import { formatInt } from "@/ui/format";
+import { formatDay, formatInt } from "@/ui/format";
 
 const MARKER = /\[((?:f|r):[^\]\s]+)\]/g;
 
@@ -40,4 +40,15 @@ export function sampleLabel(n: Fact["n"]): string | null {
     return n.of != null ? `${formatInt(count)} of ${formatInt(n.of)} ${n.of === 1 ? unit : `${unit}s`}` : `${formatInt(count)} ${plural}`;
   }
   return n.samples != null ? `${formatInt(n.samples)} samples` : null;
+}
+
+/**
+ * The period a comparison was made against, in words. The core writes it as two local dates
+ * ("2026-10-26..2026-11-22"); anything else is already words and is returned as it is.
+ */
+export function windowWords(window: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(window.trim());
+  if (!m) return window;
+  const sameYear = m[1]!.slice(0, 4) === m[2]!.slice(0, 4);
+  return `${formatDay(m[1]!, { weekday: false, year: !sameYear })} to ${formatDay(m[2]!, { weekday: false, year: !sameYear })}`;
 }

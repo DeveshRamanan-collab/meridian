@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 30 Nov 2026, 11:10 UTC.
+Last updated: 30 Nov 2026, 11:35 UTC.
 
 ## How to resume
 
@@ -14,14 +14,20 @@ Last updated: 30 Nov 2026, 11:10 UTC.
 - Previews: `node tests/ui/shoot.mjs <name>` for `design`, `kit`, `app`, `portal`, `charts`
   and `atlas`. Images land in `dist/shots/`. Add `--eval "window.demo.evidence()"` to the
   `app` preview for the evidence drawer.
-- Data for previews comes from `tests/ui/stub-core.ts` until the core thread merges
-  `createMockMeridian` into `src/contracts/mock`; then switch `src/app/demo.tsx` to it and
-  delete the stub.
-- Asked of the core thread, to be added to the contract after the mock lands: a call that
-  stores a reaction to a briefing card, the `ai/ask` call, and one call that returns several
-  facts at once.
-- Next in order: the Body screen around the Atlas, then Timeline, then the import review
-  and Evidence screens.
+- Data for previews comes from `createMockMeridian()` in `src/contracts/mock` (seeded,
+  invented data with planted patterns listed in `MOCK_TRUTH`). `window.demo` in the `app`
+  preview opens states that need a gesture: `evidence()`, `palette(q)`, `shortcuts()`,
+  `ask()`, `narrow()`, `importer()`, `importing(hide)`, `notExport()` and
+  `receipt(outcome)`, for example `--eval "window.demo.receipt('staged_for_review')"`.
+- The code has no formatter configuration and uses long lines (about 200 columns). Do not
+  run `prettier --write` with its defaults: it rewraps whole files.
+- On main and not used by the interface yet: `evidence.factsByIds`, `evidence.metricStates`
+  (with an optional better or worse verdict), `briefing.react` and `briefing.reactions`,
+  `core.ask`, and soreness pins in the log. The Body screen should move from its adapter
+  over `evidence.facts` to `metricStates`, the Week cards should get reactions, and the Ask
+  panel can be built.
+- Next in order: adopt those calls (Body, Week, Ask), then the Evidence screen and
+  Settings, then Timeline (the mock core now serves series at every resolution).
 
 ## Progress, weighted
 
@@ -34,8 +40,8 @@ Last updated: 30 Nov 2026, 11:10 UTC.
 | Import animation (Portal) | 4 | 4 | Merged |
 | Week screen and evidence drawer | 9 | 8.5 | Charts in cards and drawer; card reactions wait for the contract |
 | Timeline | 8 | 0 | |
-| Body screen (Atlas plus region panels) | 4 | 0 | |
-| Import, receipt, review and Evidence screens | 8 | 0 | |
+| Body screen (Atlas plus region panels) | 4 | 3.5 | Checked in both themes; soreness pins wait for the log screen |
+| Import, receipt, review and Evidence screens | 8 | 3.5 | Import layer, top-bar pill, receipt and review are done; Evidence screen and import from Downloads are not |
 | Log | 4 | 0 | |
 | What if? | 7 | 0 | |
 | Experiments | 5 | 0 | |
@@ -44,4 +50,4 @@ Last updated: 30 Nov 2026, 11:10 UTC.
 | Ask | 3 | 0 | |
 | Settings and onboarding | 3 | 0 | |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **43.5** | About 43 finished and checked |
+| **Total** | **100** | **50.5** | About 50 finished and checked |

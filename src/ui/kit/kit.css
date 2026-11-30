@@ -240,6 +240,11 @@ kbd {
   transition: transform var(--dur-3) cubic-bezier(0.3, 1.3, 0.5, 1);
 }
 
+/* Nothing chosen yet: no thumb, so neither option reads as the answer. */
+.segmented-unset > .segmented-thumb {
+  opacity: 0;
+}
+
 .segmented > button {
   position: relative;
   display: inline-flex;

@@ -14,6 +14,7 @@ import { FamilyDot, Icon, Keys, type IconName, type Tone } from "@/ui/kit";
 import { core, useResource } from "../core";
 import { fuzzyScore } from "../fuzzy";
 import { comboLabel } from "../hotkeys";
+import { openImport } from "../import/state";
 import { destinations, go } from "../routes";
 import { backToWeek, isNarrowed, propose, setWeek, stepWeek, viewSnapshot, weeks } from "../selection";
 import { appearance, askOpen, cycleAppearance, motionChoice, paletteOpen, shortcutsOpen } from "../ui";
@@ -46,7 +47,7 @@ function useCommands(): Command[] {
     }
     out.push(
       { id: "act:ask", group: "Actions", title: "Ask a question", hint: "In plain English", keys: "/", icon: "ask", run: () => (askOpen.value = true) },
-      { id: "act:import", group: "Actions", title: "Import a Health export", hint: "Opens the import screen", keys: comboLabel("mod+o"), icon: "import", words: "zip airdrop", run: () => go("evidence") },
+      { id: "act:import", group: "Actions", title: "Import a Health export", hint: "Opens the import screen", keys: comboLabel("mod+o"), icon: "import", words: "zip airdrop", run: openImport },
       { id: "act:prev", group: "Actions", title: "Previous week", keys: "[", icon: "chevronLeft", run: () => stepWeek(-1) },
       { id: "act:next", group: "Actions", title: "Next week", keys: "]", icon: "chevronRight", run: () => stepWeek(1) },
       { id: "act:keys", group: "Actions", title: "Keyboard shortcuts", keys: "?", icon: "keyboard", words: "hotkeys help", run: () => (shortcutsOpen.value = true) },

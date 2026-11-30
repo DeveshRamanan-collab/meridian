@@ -12,6 +12,8 @@ import { bindKeys, installHotkeys, type Binding } from "./hotkeys";
 import { destinationById, destinations, go, route } from "./routes";
 import { backToWeek, canStepForward, isNarrowed, setDisplayZone, setViewSnapshot, setWeek, setWeeks, stepBack, stepForward, stepWeek, week, weeks } from "./selection";
 import { EvidenceDrawer } from "./evidence/EvidenceDrawer";
+import { ImportOverlay, installWindowDrop } from "./import/ImportOverlay";
+import { closeImport, importOpen, openImport } from "./import/state";
 import { Ask } from "./shell/Ask";
 import { Palette } from "./shell/Palette";
 import { Hud, MoreSheet, Rail, TabBar } from "./shell/Shell";
@@ -29,7 +31,19 @@ function globalKeys(): Binding[] {
     { combo: "mod+k", label: "Search everything", group: "General", run: () => (paletteOpen.value = !paletteOpen.value) },
     { combo: ["/", "mod+l"], label: "Ask a question", group: "General", run: () => (askOpen.value = true) },
     { combo: "?", label: "Show these shortcuts", group: "General", run: () => (shortcutsOpen.value = !shortcutsOpen.value) },
-    { combo: "Escape", label: "Close the panel on top", group: "General", inFields: true, when: () => paletteOpen.value || shortcutsOpen.value || moreOpen.value || askOpen.value || evidenceTarget.value !== null, run: () => void closeTopOverlay() },
+    { combo: "mod+o", label: "Import a Health export", group: "General", run: openImport },
+    {
+      combo: "Escape",
+      label: "Close the panel on top",
+      group: "General",
+      inFields: true,
+      when: () => paletteOpen.value || shortcutsOpen.value || importOpen.value || moreOpen.value || askOpen.value || evidenceTarget.value !== null,
+      // The import layer sits above everything except the palette and the shortcut list.
+      run: () => {
+        if (importOpen.value && !paletteOpen.value && !shortcutsOpen.value) closeImport();
+        else closeTopOverlay();
+      },
+    },
     { combo: "[", label: "Previous week", group: "Time", run: () => stepWeek(-1) },
     { combo: "]", label: "Next week", group: "Time", run: () => stepWeek(1) },
     { combo: "Backspace", label: "Back one step in the selection", group: "Selection", when: () => isNarrowed.value, run: () => void stepBack() },
@@ -60,8 +74,9 @@ function useVaultState(): void {
       const list = await c.briefing.weeks().catch((): IsoWeek[] => []);
       if (!alive) return;
       setWeeks(list);
-      // Open on the newest week that has data, unless the user already moved.
-      const latest = list[list.length - 1];
+      // Open on the newest week that has data, unless the user already moved. The contract
+      // does not promise an order, so the newest is found, not assumed to be last.
+      const latest = list.reduce<IsoWeek | undefined>((a, b) => (a === undefined || b > a ? b : a), undefined);
       if (latest && !list.includes(week.peek())) setWeek(latest);
     };
     c.vault
@@ -86,7 +101,7 @@ export function App() {
   const first = useRef(true);
 
   useEffect(() => {
-    const stops = [installAppearance(), installHotkeys(), installAura(), installTooltips(), bindKeys(globalKeys())];
+    const stops = [installAppearance(), installHotkeys(), installAura(), installTooltips(), installWindowDrop(), bindKeys(globalKeys())];
     return () => stops.forEach((stop) => stop());
   }, []);
   useVaultState();
@@ -125,6 +140,7 @@ export function App() {
       </div>
       <EvidenceDrawer />
       <Ask />
+      <ImportOverlay />
       <Palette />
       <Shortcuts />
       <div class="visually-hidden" role="status" aria-live="polite">

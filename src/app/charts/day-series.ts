@@ -70,3 +70,18 @@ export function spanForScope(scope: Fact["scope"], zone: string, weekRange: (wee
   }
   return { from: isoDate(first - lead), to: isoDate(lastDay), focus: { from: isoDate(first), to: isoDate(lastDay) } };
 }
+
+/**
+ * True when a fact is a total over a week ("4 workouts this week"), so its value and its
+ * usual value are weekly totals and must not be drawn against daily values. Read from the
+ * fact id (`f:workout.count.week.total:2026-W48`), which is the core's naming; a field on
+ * the fact would be better and has been asked for.
+ */
+export function isWeeklyTotal(fact: Pick<Fact, "id"> | undefined | null): boolean {
+  return !!fact && /\.week\.(total|sum|count)(:|$)/.test(fact.id);
+}
+
+/** True for a day column that counts recorded events (steps, workouts, drinks): drawn as bars, one per day. */
+export function isDailyCount(info: { unit: string; maturity: string } | undefined): boolean {
+  return !!info && info.unit === "count" && info.maturity === "recorded_event";
+}
