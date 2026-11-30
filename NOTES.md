@@ -106,7 +106,8 @@ for one call, so the drawer can show the band at other lengths (A85). The method
 thread, U31). Each `SettingsPreview.sessions` row has `startOffsetMinutes` and `endOffsetMinutes`:
 the local offset from UTC at the session's start and end in the zone its night is dated in
 (the settings that would apply; today's when the session exists today only). With the display
-zone in UTC and a night recorded in Sydney, the example now reads in Sydney's clock.
+zone in UTC and a night recorded in Sydney, the example now reads in Sydney's clock. Both cores
+always fill them; the type marks them optional so stand-ins written before them still compile.
 
 ## Platform
 

@@ -427,10 +427,10 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       // Each row carries the clock it is dated by: the start's local date is the new label, the wake's the old.
       const localDate = (t: number, offsetMinutes: number) => isoDate(Math.floor((t + offsetMinutes * 60) / 86400));
       for (const m of moved) {
-        expect(localDate(m.start, m.startOffsetMinutes), String(m.start)).toBe(m.after!.date);
-        expect(localDate(m.end, m.endOffsetMinutes), String(m.end)).toBe(m.before!.date);
+        expect(localDate(m.start, m.startOffsetMinutes!), String(m.start)).toBe(m.after!.date);
+        expect(localDate(m.end, m.endOffsetMinutes!), String(m.end)).toBe(m.before!.date);
       }
-      for (const x of p.sessions) expect(Number.isInteger(x.startOffsetMinutes) && Math.abs(x.endOffsetMinutes) <= 14 * 60).toBe(true);
+      for (const x of p.sessions) expect(Number.isInteger(x.startOffsetMinutes) && Math.abs(x.endOffsetMinutes!) <= 14 * 60).toBe(true);
       expect(p.days.length).toBeGreaterThan(0);
 
       const before = await c.query.days({ from: p.from, to: p.to, columns: p.columns });

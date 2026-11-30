@@ -773,10 +773,11 @@ export interface SettingsPreview {
     /**
      * Local clock offsets at `start` and `end`, in minutes east of UTC, in the zone the night is
      * dated in (under the settings that would apply; today's where the session exists today only).
-     * Show the clock times with these to show the clock where the person slept.
+     * Show the clock times with these to show the clock where the person slept. Always present
+     * from both cores; optional so older stand-ins still type-check.
      */
-    startOffsetMinutes: number;
-    endOffsetMinutes: number;
+    startOffsetMinutes?: number;
+    endOffsetMinutes?: number;
     before: { date: IsoDate; kind: SleepSession["kind"] } | null;
     after: { date: IsoDate; kind: SleepSession["kind"] } | null;
   }[];
