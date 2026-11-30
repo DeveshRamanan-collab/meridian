@@ -460,6 +460,28 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect(metrics.find((m) => m.id === "weight")?.better).toBeUndefined();
     });
 
+    it("gives one metric's state for several weeks in one call, ordered by week then metric", async () => {
+      const weeks = (await core.briefing.weeks()).slice(0, 3);
+      const asked = ["hr.resting", "steps"];
+      const states = await core.evidence.metricStates({ weeks, metrics: asked });
+      expect(states.map((s) => [s.week, s.metric])).toEqual(weeks.flatMap((w) => asked.map((m) => [w, m])));
+      const one = await core.evidence.metricStates({ week: weeks[1]!, metrics: asked });
+      expect(states.slice(2, 4)).toEqual(one);
+    });
+
+    it("lists every day column, including the ones that are not metrics", async () => {
+      const cols = await core.query.dayColumns();
+      const ids = cols.map((c) => c.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const id of ["steps", "hr.resting", "sleep.asleep", "workout.count", "cov.heart"]) expect(ids, id).toContain(id);
+      for (const c of cols) {
+        expect(c.label.length, c.id).toBeGreaterThan(0);
+        expect(typeof c.unit).toBe("string");
+      }
+      const table = await core.query.days({ from: isoDate(lastDay), to: isoDate(lastDay), columns: ["workout.count"] });
+      expect(Object.keys(table.columns)).toContain("workout.count");
+    });
+
     it("stores one reaction per briefing card, the latest winning", async () => {
       const c = await makeCore({ seed: 7 });
       await c.briefing.react({ week: latestWeek, item: "changed:0", reaction: "useful" });

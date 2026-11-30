@@ -242,6 +242,11 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
           for (let d = d0; d <= d1; d++) dates.push(isoDate(d));
           return { snapshot: snap.id, dates, columns: cols, info: ids.map((id) => infoOf(id)) };
         }),
+      dayColumns: (snapshot) =>
+        ask(() => {
+          view(snapshot);
+          return data.allColumnIds().map((id) => infoOf(id));
+        }),
       events: (q) =>
         ask(() => {
           const { start, end } = rangeOf(q?.range);
@@ -313,7 +318,9 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         ask(() => {
           if (!q || !Array.isArray(q.metrics)) throw coreError("invalid_query", "metrics must be a list of metric ids.");
           const snap = view(q.snapshot);
-          return metricStates(ev, q.week ?? ev.weeks(snap)[0]!, q.metrics, snap);
+          if (q.weeks !== undefined && !Array.isArray(q.weeks)) throw coreError("invalid_query", "weeks must be a list of ISO weeks.");
+          const weeks = q.weeks ?? [q.week ?? ev.weeks(snap)[0]!];
+          return weeks.flatMap((w) => metricStates(ev, w, q.metrics, snap));
         }),
       receipt: (id, snapshot) =>
         ask(() => {
