@@ -8,6 +8,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { IconButton } from "@/ui/kit";
 import { Portal } from "@/ui/portal/Portal";
+import { FoundCard } from "./FoundCard";
 import { ReceiptView } from "./ReceiptView";
 import { backToPortal, cancelImport, closeImport, importOpen, importView, isImporting, openImport, openReceipt, portalFrozen, receiptShown, retryImport, setDragOver, startImport } from "./state";
 import "./import.css";
@@ -105,6 +106,8 @@ export function ImportOverlay() {
           onReview={v.receipt ? () => openReceipt(v.receipt!.importId) : undefined}
         />
       )}
+      {/* An export waiting in Downloads is offered while nothing else is going on in the layer. */}
+      {!receiptId && (v.state === "idle" || v.state === "over") ? <FoundCard /> : null}
     </div>
   );
 }

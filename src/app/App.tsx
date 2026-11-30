@@ -8,7 +8,8 @@ import { useEffect, useRef } from "preact/hooks";
 import type { IsoWeek, VaultInfo } from "@/contracts";
 import { installAura, installTooltips } from "@/ui/kit";
 import { core, invalidateResources, startProblem } from "./core";
-import { bindKeys, installHotkeys, type Binding } from "./hotkeys";
+import { downloadsWatched, importLatest } from "./downloads";
+import { bindKeys, installHotkeys, useHotkeys, type Binding } from "./hotkeys";
 import { destinationById, destinations, go, route } from "./routes";
 import { NO_WEEK, backToWeek, canStepForward, isNarrowed, setDisplayZone, setViewSnapshot, setWeek, setWeeks, stepBack, stepForward, stepWeek, week, weekOf, weeks } from "./selection";
 import { EvidenceDrawer } from "./evidence/EvidenceDrawer";
@@ -135,6 +136,9 @@ export function App() {
     const stops = [installAppearance(), installHotkeys(), installAura(), installTooltips(), installWindowDrop(), bindKeys(globalKeys())];
     return () => stops.forEach((stop) => stop());
   }, []);
+  // PLAN.md 13 gives the File menu's "Import latest from Downloads" this key; it exists only where Downloads is looked at.
+  const watched = downloadsWatched.value;
+  useHotkeys(() => (watched ? [{ combo: "mod+i", label: "Import the latest export from Downloads", group: "General", run: () => void importLatest() }] : []), [watched]);
   useVaultState();
 
   // A new destination: tell screen readers, move focus to the view, start at the top.

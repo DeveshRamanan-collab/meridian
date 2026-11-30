@@ -8,6 +8,7 @@ import { createMockMeridian } from "@/contracts/mock";
 import { askQuestion } from "./ask/state";
 import { boot } from "./boot";
 import { core, startProblem } from "./core";
+import { showFound, type FoundState } from "./downloads";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
 import { propose, refine, week } from "./selection";
 import { askOpen, paletteOpen, shortcutsOpen } from "./ui";
@@ -61,6 +62,17 @@ Object.assign(window, {
     notExport: () => {
       openImport();
       startImport(new File(["x"], "holiday.jpg"));
+    },
+    /** An export waiting in Downloads, in one of its states; `open` false leaves the import layer closed to show the top bar's button. */
+    found: (state: FoundState = "new", open = true) => {
+      const at = Math.floor(Date.now() / 1000) - 240;
+      showFound({ file: { path: "~/Downloads/export.zip", name: "export.zip", bytes: 612_400_000, modifiedAt: at }, state, problem: state === "failed" ? "The system said: the file is in use by another app." : null, importedAt: state === "already" ? at - 7 * 86400 : undefined });
+      if (open) openImport();
+    },
+    /** The note after "Import the latest export from Downloads" found nothing new. */
+    nothingNew: () => {
+      openImport();
+      showFound(null, { since: Math.floor(Date.now() / 1000) - 6 * 86400 });
     },
     receipt: async (outcome = "published") => {
       const all = await core.peek()!.ingest.receipts();

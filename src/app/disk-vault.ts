@@ -53,6 +53,11 @@ let deps: DiskDeps | null = null;
 let desktop: Desktop | null = null;
 let mac: MacPlatform | null = null;
 
+/** The Mac the open vault is kept on, for what needs its folder (backups, exports in Downloads). Null while the vault is in memory. */
+export function macPlatform(): MacPlatform | null {
+  return stateSignal.peek().kind === "on" ? mac : null;
+}
+
 /** Says how the Mac and the core are reached. The page's entry point calls this once, before the first vault opens. */
 export function setDiskDeps(next: Omit<DiskDeps, "openDesktop" | "accessState" | "requestAccess" | "openMacPlatform"> & Partial<DiskDeps>): void {
   deps = { openDesktop, accessState, requestAccess, openMacPlatform, ...next };

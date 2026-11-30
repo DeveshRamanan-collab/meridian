@@ -5,8 +5,9 @@
  * vault to its folder in Application Support, on the same step; an import lands there and is
  * still there after the app is opened again; with FileVault off, Settings offers the
  * encrypted volume while the vault is empty; a refusal leaves the vault in memory and says
- * so; and with an import already in memory, the page says what would be left behind before
- * it asks.
+ * so; with an import already in memory, the page says what would be left behind before it
+ * asks; and an export waiting in Downloads is found, offered, imported on the press, and
+ * recognised when it turns up again under another name.
  *
  *   npm run e2e -- tests/e2e/disk-vault
  *
@@ -32,8 +33,8 @@ let dir: string;
 let zipPath: string;
 const problems: string[] = [];
 
-async function open(desktop: DesktopMockOptions): Promise<ArtifactHandle> {
-  const a = await openArtifact({ pagePath, browser, capabilities: { desktop: {} }, desktop, viewport: { width: WIDTH, height: 860 }, colorScheme: THEME });
+async function open(desktop: DesktopMockOptions, home?: string): Promise<ArtifactHandle> {
+  const a = await openArtifact({ pagePath, browser, capabilities: { desktop: {} }, desktop, home, viewport: { width: WIDTH, height: 860 }, colorScheme: THEME });
   // The stand-in answers a file that is not there with an HTTP error, which the browser logs by itself. That is not the page's error.
   a.page.on("console", (m: { type(): string; text(): string; location(): { url: string } }) => m.type() === "error" && !m.location().url.includes("/__artifact-mock__/") && problems.push(m.text()));
   a.page.on("pageerror", (e: unknown) => problems.push(String(e)));
@@ -41,7 +42,7 @@ async function open(desktop: DesktopMockOptions): Promise<ArtifactHandle> {
 }
 
 const text = (a: ArtifactHandle, selector: string) => a.page.evaluate((s: string) => (document.querySelector(s) as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? "", selector);
-const untilText = (a: ArtifactHandle, selector: string, part: string) => a.page.waitForFunction(([s, p]: string[]) => (document.querySelector(s!) as HTMLElement | null)?.innerText.includes(p!), [selector, part], { timeout: 60_000 });
+const untilText = (a: ArtifactHandle, selector: string, part: string) => a.page.waitForFunction(([s, p]: string[]) => (document.querySelector(s!) as HTMLElement | null)?.innerText.includes(p!), [selector, part], { timeout: 20_000 });
 const exists = (p: string) => fsp.access(p).then(() => true, () => false);
 const shot = async (a: ArtifactHandle, name: string) => {
   if (!SHOTS) return;
@@ -226,6 +227,64 @@ describe("the installed app, with an import already held in memory", () => {
     const vault = await text(a, "#pf-vault");
     expect(vault).toContain("0 snapshots kept");
     expect(vault).not.toContain("is not moved");
+  });
+});
+
+describe("the installed app, with an export waiting in Downloads", () => {
+  let a: ArtifactHandle;
+  let home: string;
+  beforeAll(async () => {
+    home = path.join(dir, "home");
+    await fsp.mkdir(path.join(home, "Downloads"), { recursive: true });
+    await fsp.copyFile(zipPath, path.join(home, "Downloads", "export.zip"));
+    a = await open({ permissions: { "full-access": "granted" } }, home);
+  });
+  afterAll(() => a?.close());
+
+  it("finds it once it has stopped changing, says so, and imports nothing by itself", async () => {
+    await a.page.waitForSelector(".ob-layer");
+    await a.page.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await a.page.waitForSelector(".hud-found", { timeout: 30_000 });
+    expect(a.desktop.state().notifications.map((n) => n.body.replace(/\s/g, " "))).toEqual([expect.stringMatching(/^New Health export found in Downloads \(.+\)\. Open Meridian to import it\.$/)]);
+    expect(a.desktop.state().dock.badge).toBe("1");
+    expect(await text(a, ".hud-right")).toContain("No data yet");
+    await shot(a, "8-export-found-top-bar");
+  });
+
+  it("offers it on the import screen and imports it on the press, leaving the file where it is", async () => {
+    await a.page.locator(".hud-found").click();
+    await untilText(a, ".import-found", "A new export is in Downloads");
+    expect(await text(a, ".import-found")).toContain("export.zip");
+    await shot(a, "9-export-found-card");
+    await a.page.getByRole("button", { name: "Import it" }).click();
+    await a.page.waitForFunction(() => /imported/i.test((document.querySelector(".hud-right") as HTMLElement | null)?.innerText ?? ""), undefined, { timeout: 120_000 });
+    expect(await a.page.locator(".import-found").count()).toBe(0);
+    expect(await a.page.locator(".hud-found").count()).toBe(0);
+    expect(a.desktop.state().dock.badge).toBe("");
+    expect(await exists(path.join(home, "Downloads", "export.zip"))).toBe(true);
+    expect(await exists(path.join(home, ".Trash"))).toBe(false);
+  });
+
+  it("recognises the same archive under another name and does not import it twice", async () => {
+    await a.page.keyboard.press("Escape");
+    await fsp.copyFile(zipPath, path.join(home, "Downloads", "export 2.zip"));
+    const later = Date.now() / 1000 + 3600;
+    await fsp.utimes(path.join(home, "Downloads", "export 2.zip"), later, later);
+    await a.page.keyboard.press("Control+k");
+    await a.page.locator('[role="combobox"]').fill("latest export");
+    await untilText(a, '[role="option"][aria-selected="true"]', "Import the latest export from Downloads");
+    await a.page.locator('[role="combobox"]').press("Enter");
+    await untilText(a, ".import-found", "This export is already in your vault");
+    expect(await text(a, ".import-found")).toMatch(/export 2\.zip is the same archive that was imported .+\. Nothing was changed\./);
+    expect(a.callsTo("desktop.childProcess.spawn").some((c) => c.args[0] === "/usr/bin/shasum")).toBe(true);
+    await shot(a, "10-export-already");
+    await a.page.locator(".import-found").getByRole("button", { name: "Close" }).click();
+    expect(await a.page.locator(".import-found").count()).toBe(0);
+    await a.page.keyboard.press("Control+i");
+    await untilText(a, ".import-found", "This export is already in your vault");
+    await a.page.evaluate(() => (location.hash = "prefs"));
+    await a.page.keyboard.press("Escape");
+    await untilText(a, "#pf-vault", "1 snapshots kept");
   });
 });
 
