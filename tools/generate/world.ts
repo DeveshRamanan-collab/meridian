@@ -315,6 +315,8 @@ export class World {
   private readonly plans = new Map<number, Plan>();
   /** How many day plans to keep in memory. */
   planCap = 900;
+  /** How many days of the small per-day caches (day state, nights) to keep. Pure, so safe to drop. */
+  dayCap = 6000;
 
   constructor(input: WorldOptionsInput) {
     const opt = (this.opt = normaliseOptions(input));
@@ -729,7 +731,7 @@ export class World {
       workouts,
       napMin,
     };
-    if (this.lats.size > 6000) this.lats.clear();
+    if (this.lats.size >= this.dayCap) this.lats.clear();
     this.lats.set(d, l);
     return l;
   }
@@ -739,7 +741,7 @@ export class World {
     const have = this.nights.get(d);
     if (have !== undefined) return have;
     const n = this.makeNight(d);
-    if (this.nights.size > 6000) this.nights.clear();
+    if (this.nights.size >= this.dayCap) this.nights.clear();
     this.nights.set(d, n);
     return n;
   }

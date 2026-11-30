@@ -137,6 +137,11 @@ export class SnapshotRender {
     this.firstDay = world.startDay;
     this.lastDay = world.homeDayOf(this.T);
     this.order = spec.order ?? (this.lastDay - this.firstDay > 800 ? "chunked" : "byType");
+    // Grouping by type over the whole history revisits every day once per type, so it keeps
+    // every day's plan; 28-day chunks need only the chunk and its neighbours, which keeps
+    // memory flat however long the history is.
+    world.planCap = this.order === "chunked" ? 72 : 900;
+    world.dayCap = this.order === "chunked" ? 400 : 6000;
     this.addrSalt = hash4(world.seed, Math.floor(this.T / 60), P_ADDR, 1);
     this.snap = {
       label: spec.label,
