@@ -1,0 +1,190 @@
+import { describe, expect, it } from "vitest";
+import type { SeriesSlice } from "../../../src/contracts";
+import { aggregationLabel, binAt, binCenter, binValue, buildColumnIndex, describeStep, emptySpans, runs, selectValues, snapToColumn, SNAP_PX, SNAP_TOUCH_PX, visibleBins } from "../../../src/ui/charts/series";
+import { tableFromLayers, NO_DATA } from "../../../src/ui/charts/table";
+import { formatValue } from "../../../src/ui/format";
+import type { Layer } from "../../../src/ui/charts/types";
+
+/** A slice from per-bin sample lists; an empty list is a bin with count 0 and NaN values. */
+export function slice(bins: number[][], step = 3600, t0 = 1_780_000_000): SeriesSlice {
+  const n = bins.length;
+  const s: SeriesSlice = {
+    metric: "hr",
+    snapshot: "s_test",
+    t0,
+    step,
+    count: new Uint32Array(n),
+    sum: new Float64Array(n).fill(NaN),
+    min: new Float64Array(n).fill(NaN),
+    max: new Float64Array(n).fill(NaN),
+    last: new Float64Array(n).fill(NaN),
+    coverage: new Float32Array(n),
+    unit: "count/min",
+    maturity: "recorded_event",
+  };
+  bins.forEach((b, i) => {
+    if (b.length === 0) return;
+    s.count[i] = b.length;
+    s.sum[i] = b.reduce((a, v) => a + v, 0);
+    s.min[i] = Math.min(...b);
+    s.max[i] = Math.max(...b);
+    s.last[i] = b[b.length - 1]!;
+    s.coverage[i] = 1;
+  });
+  return s;
+}
+
+describe("value selection", () => {
+  const s = slice([[60, 70, 80], [], [100], [50, 90]]);
+
+  it("mean is sum divided by count", () => {
+    expect(binValue(s, 0, "mean")).toBe(70);
+    expect(binValue(s, 3, "mean")).toBe(70);
+    expect(binValue(s, 2, "mean")).toBe(100);
+  });
+
+  it("reads sum, min, max and last from their own columns", () => {
+    expect(binValue(s, 0, "sum")).toBe(210);
+    expect(binValue(s, 0, "min")).toBe(60);
+    expect(binValue(s, 0, "max")).toBe(80);
+    expect(binValue(s, 3, "last")).toBe(90);
+  });
+
+  it("gives NaN for a bin with no samples and for a bin outside the slice", () => {
+    expect(binValue(s, 1, "mean")).toBeNaN();
+    expect(binValue(s, 1, "sum")).toBeNaN();
+    expect(binValue(s, -1, "mean")).toBeNaN();
+    expect(binValue(s, 4, "mean")).toBeNaN();
+    expect([...selectValues(s, "mean")]).toEqual([70, NaN, 100, 70]);
+  });
+
+  it("finds bins by time", () => {
+    expect(binAt(s, s.t0)).toBe(0);
+    expect(binAt(s, s.t0 + 3599)).toBe(0);
+    expect(binAt(s, s.t0 + 3600)).toBe(1);
+    expect(binCenter(s, 2)).toBe(s.t0 + 9000);
+    expect(visibleBins(s, 4, { start: s.t0 + 4000, end: s.t0 + 8000 })).toEqual([0, 3]);
+  });
+});
+
+describe("gap segmentation", () => {
+  it("breaks a line at NaN and at zero-count bins", () => {
+    const s = slice([[1], [2], [], [4], [5], [], [], [8]]);
+    expect(runs(selectValues(s, "mean"))).toEqual([
+      { from: 0, to: 1 },
+      { from: 3, to: 4 },
+      { from: 7, to: 7 },
+    ]);
+    expect(runs([NaN, NaN])).toEqual([]);
+    expect(runs([3, NaN, 5])).toEqual([
+      { from: 0, to: 0 },
+      { from: 2, to: 2 },
+    ]);
+  });
+
+  it("can step over one empty bin but never more than one", () => {
+    const v = [1, NaN, 3, NaN, NaN, 6, 7];
+    expect(runs(v, 0, v.length - 1, 1)).toEqual([
+      { from: 0, to: 2 },
+      { from: 5, to: 6 },
+    ]);
+    expect(runs(v, 0, v.length - 1, 5)).toEqual(runs(v, 0, v.length - 1, 1));
+  });
+
+  it("respects the window it is asked for", () => {
+    expect(runs([1, 2, 3, 4, 5], 1, 3)).toEqual([{ from: 1, to: 3 }]);
+  });
+
+  it("reports empty spans as time ranges for the hatch", () => {
+    const v = [1, NaN, NaN, 4, NaN];
+    expect(emptySpans(v, 1000, 10)).toEqual([
+      { start: 1010, end: 1030 },
+      { start: 1040, end: 1050 },
+    ]);
+    expect(emptySpans(v, 1000, 10, 2)).toEqual([{ start: 1010, end: 1030 }]);
+  });
+});
+
+describe("pixel-column index and snapping", () => {
+  const xs = [10, 30, 31, 100];
+  const index = buildColumnIndex(xs, 120);
+
+  it("stores the nearest point for every pixel column", () => {
+    expect(index).toHaveLength(120);
+    expect(index[0]).toBe(0);
+    expect(index[19]).toBe(0);
+    expect(index[21]).toBe(1);
+    expect(index[31]).toBe(2);
+    expect(index[64]).toBe(2);
+    expect(index[66]).toBe(3);
+    expect(index[119]).toBe(3);
+    for (let c = 0; c < 120; c++) {
+      const nearest = xs.reduce((best, x, k) => (Math.abs(x - (c + 0.5)) < Math.abs(xs[best]! - (c + 0.5)) ? k : best), 0);
+      expect(Math.abs(xs[index[c]!]! - (c + 0.5))).toBe(Math.abs(xs[nearest]! - (c + 0.5)));
+    }
+  });
+
+  it("snaps within 10 px for a pointer and 14 px for touch, and not beyond", () => {
+    expect(snapToColumn(index, xs, 19.9, SNAP_PX)).toBe(0);
+    expect(snapToColumn(index, xs, 88.5, SNAP_PX)).toBe(-1);
+    expect(snapToColumn(index, xs, 88.5, SNAP_TOUCH_PX)).toBe(3);
+    expect(snapToColumn(index, xs, 60, SNAP_TOUCH_PX)).toBe(-1);
+    expect(snapToColumn(index, xs, -50, SNAP_PX)).toBe(-1);
+    expect(snapToColumn(index, xs, 500, 1000)).toBe(3);
+  });
+
+  it("has nothing to snap to when there are no points", () => {
+    const empty = buildColumnIndex([], 8);
+    expect([...empty]).toEqual(new Array(8).fill(-1));
+    expect(snapToColumn(empty, [], 4, SNAP_PX)).toBe(-1);
+    expect(snapToColumn(buildColumnIndex([1], 0), [1], 0, SNAP_PX)).toBe(-1);
+  });
+});
+
+describe("aggregation label", () => {
+  it("names the bin width and what each bin shows", () => {
+    expect(describeStep(60)).toBe("1-minute bins");
+    expect(describeStep(300)).toBe("5-minute bins");
+    expect(describeStep(86400)).toBe("1-day bins");
+    expect(describeStep(604800)).toBe("1-week bins");
+    expect(aggregationLabel(3600, "mean", true)).toBe("1-hour bins, mean, min–max envelope");
+    expect(aggregationLabel(86400, "sum")).toBe("1-day bins, total");
+  });
+});
+
+describe("table rows from layers", () => {
+  const s = slice([[60, 70, 80], [], [100, 104]]);
+  const layers: Layer[] = [
+    { kind: "band", lo: 58, hi: 66, color: "heart" },
+    { kind: "line", series: s, color: "heart", envelope: true, label: "Heart rate" },
+    { kind: "rings", points: [{ t: s.t0 + 2.5 * 3600, v: 102, label: "High" }], color: "watch" },
+    { kind: "plan", blocks: [{ start: s.t0, end: s.t0 + 3600, label: "Easy run" }] },
+  ];
+  const bpm = (v: number) => formatValue(v, "count/min");
+
+  it("has one row per bin and one column per thing drawn", () => {
+    const t = tableFromLayers(layers, { zone: "Australia/Sydney" });
+    expect(t.columns.map((c) => c.label)).toEqual(["Time", "Your normal", "Heart rate", "Lowest to highest", "Samples", "Unusual for you"]);
+    expect(t.columns[2]!.maturity).toBe("recorded_event");
+    expect(t.rows).toHaveLength(3);
+    expect(t.rows[0]!.slice(1)).toEqual([`${bpm(58)}–${bpm(66)}`, bpm(70), `${bpm(60)}–${bpm(80)}`, "3", ""]);
+    expect(t.rows[2]!.slice(1)).toEqual([`${bpm(58)}–${bpm(66)}`, bpm(102), `${bpm(100)}–${bpm(104)}`, "2", `${bpm(102)} (High)`]);
+  });
+
+  it("says No data for an empty bin instead of leaving it out or writing zero", () => {
+    const t = tableFromLayers(layers);
+    expect(t.rows[1]![2]).toBe(NO_DATA);
+    expect(t.rows[1]![4]).toBe("0");
+  });
+
+  it("lists plans as spans, keeps only rows in range and honours a custom format", () => {
+    const t = tableFromLayers(layers, { range: { start: s.t0 + 3600, end: s.t0 + 7200 }, format: (v) => `${v}!` });
+    expect(t.rows).toHaveLength(1);
+    expect(t.rows[0]![2]).toBe(NO_DATA);
+    expect(t.spans).toEqual([]);
+    const all = tableFromLayers(layers, { format: (v) => `${v}!` });
+    expect(all.rows[0]![2]).toBe("70!");
+    expect(all.spans).toHaveLength(1);
+    expect(all.spans[0]).toMatchObject({ kind: "Planned", label: "Easy run" });
+  });
+});

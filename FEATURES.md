@@ -14,20 +14,20 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 
 | ID | State | Feature | F | Needs | How it is built | Limits | Test |
 |---|---|---|---|---|---|---|---|
-| B1 | Planned | Import: drag the original ZIP, progress and work remaining, cancel or retry, unsupported files identified, a receipt per import | F1 | ZIP or XML | Lanes A/B (16.3), staged snapshots (16.5), receipt (16.6), Portal (M1) | ZIP64 checked in F0 | Cancel mid-import leaves HEAD unchanged; receipt counts match the fixture manifest |
+| B1 | In progress | Import: drag the original ZIP, progress and work remaining, cancel or retry, unsupported files identified, a receipt per import | F1 | ZIP or XML | Lanes A/B (16.3), staged snapshots (16.5), receipt (16.6), Portal (M1) | ZIP64 checked in F0 | Cancel mid-import leaves HEAD unchanged; receipt counts match the fixture manifest |
 | B2 | Planned | Inventory: every record type, source, unit, date range and attachment; unknown types kept | F1 | XML | Schema-agnostic scanner; registry with guessed kinds; raw series for unknowns | Labels for unknown types are guesses until you edit them | Fixture with 3 unknown types lists all three and keeps their records |
-| B3 | Planned | Reliable history: reconcile snapshots, keep equal-valued readings, isolate source overlap, edits and late arrivals, roll back a failed import | F1 | XML | Multiset digests, classification, review, atomic publish (16.5) | Removal versus incomplete export is a judgement; ambiguous cases wait for you | The brief's milestone 1 list (section 30) |
-| B4 | Planned | Time and units: raw timestamps, offsets and units kept; Sydney or chosen zone; SI or preferred units; week start; overnight sleep rule | F1 | XML | Section 18 | Original local clock can be uncertain after travel; flagged with a correction | DST and cross-midnight fixtures; unit conversions round-trip |
+| B3 | Built | Reliable history: reconcile snapshots, keep equal-valued readings, isolate source overlap, edits and late arrivals, roll back a failed import | F1 | XML | Multiset digests, classification, review, atomic publish (16.5) | Removal versus incomplete export is a judgement; ambiguous cases wait for you | The brief's milestone 1 list (section 30) |
+| B4 | In progress | Time and units: raw timestamps, offsets and units kept; Sydney or chosen zone; SI or preferred units; week start; overnight sleep rule | F1 | XML | Section 18 | Original local clock can be uncertain after travel; flagged with a correction | DST and cross-midnight fixtures; unit conversions round-trip |
 | B5 | Planned | Overview: day, week, month, year and all-time views, custom periods, previous-period comparison, favourites, goals, trend cards with actual values | F2 | XML | Week plus Timeline zoom levels; `C` compare; pinned metrics; goals from onboarding | | Every period view renders from the demo vault with correct comparisons |
 | B6 | Planned | Browse and search: metric dictionary with definitions and sources, raw sample tables, date and device filters, workout lists, sort, bookmarks, keyboard navigation | F1 (dictionary, raw tables), F5 (bookmarks) | XML | Evidence › Inventory; raw table virtualised list; A90 bookmarks | | Search finds any metric by name or synonym; raw table opens from any chart point |
-| B7 | Planned | Charts: line, bar, distribution, calendar and scatter; units on axes; accessible tables; missing-data marks; sample counts; exact-value tooltips | F2 | | Chart kit (15.2) with maturity styles (11.5) and coverage (11.6) | | Each chart type passes screenshot review and "View as table" |
-| B8 | Planned | Core domains: activity rings, steps, distance, flights, activity minutes, heart rate, resting HR, HRV, workouts, sleep, weight | F2 | XML, Watch | Derive and day table (17.4); Timeline lenses | Energy is a device estimate with large errors | Ten-day spot check against Health within 1% for steps |
+| B7 | In progress | Charts: line, bar, distribution, calendar and scatter; units on axes; accessible tables; missing-data marks; sample counts; exact-value tooltips | F2 | | Chart kit (15.2) with maturity styles (11.5) and coverage (11.6) | | Each chart type passes screenshot review and "View as table" |
+| B8 | In progress | Core domains: activity rings, steps, distance, flights, activity minutes, heart rate, resting HR, HRV, workouts, sleep, weight | F2 | XML, Watch | Derive and day table (17.4); Timeline lenses | Energy is a device estimate with large errors | Ten-day spot check against Health within 1% for steps |
 | B9 | Planned | Conditional domains: respiration, temperature, oxygen, cardio fitness, hearing, mobility, nutrition, mindfulness, mood, symptoms, cycles, blood pressure, glucose, clinical data | F6 | XML, FHIR | Registry entries and lenses per domain; each activates only when its data exists | State of Mind appears absent from exports (F0 test 12) | Each domain fixture activates its lens; absent domains show what would enable them |
 | B10 | Planned | Logging: quick notes, timestamped tags, editable self-ratings, context and meals, scheduled versus completed events, CSV import with column mapping | F2 (quick log), F5 (CSV mapping) | Log, CSV | Section 23 | | Ten-second quick log from the hotkey; CSV mapping saved and reused |
 | B11 | Planned | Routine planning: recurring activities, time budgets, goals, scenario save, duplicate and undo, weekly review; planned kept apart from measured | F3 | Plan | Section 21 | | A scenario never changes a historical query result (hash of history before and after) |
 | B12 | Planned | Portability: CSV or JSON for selected records, original attachments, printable PDF summaries, accessible chart exports, encrypted backup, restore, selective deletion | F1 (backup, restore), F7 (exports, deletion) | | `fs` exports, `print()`, `hdiutil` images (14), selective deletion (25.1) | | Restore onto a clean install reproduces the same facts; deleted range absent from all views and the mirror |
 | B13 | Planned | Privacy: local account protection, encrypted storage or a required encrypted volume, Keychain secrets, offline mode, permission controls, no analytics with health data | F1 | | FileVault check or `hdiutil` volume, Keychain via `security`, permissions panel, Transparency Ledger | Offline launch depends on F0 test 14 | Settings shows the protection in force; no network calls except Claude lanes (verified by a network trace) |
-| B14 | Planned | Usability: responsive layouts, light and dark, high contrast, reduced motion, VoiceOver labels, keyboard operation, undo, onboarding with demo data, clear empty states | F2 onward, audited F8 | | Sections 7, 11, 12, 13, 27 | | Accessibility audit checklist in F8; keyboard-only weekly ritual |
+| B14 | In progress | Usability: responsive layouts, light and dark, high contrast, reduced motion, VoiceOver labels, keyboard operation, undo, onboarding with demo data, clear empty states | F2 onward, audited F8 | | Sections 7, 11, 12, 13, 27 | | Accessibility audit checklist in F8; keyboard-only weekly ritual |
 | B15 | Planned | Maintenance: data-version migrations, diagnostics without personal content, last-import date, storage usage, reproducible demo mode, recovery if an update fails | F1 (basics), F8 (complete) | | Versioned schema folders, safe mode, diagnostics export (14) | | Migration from v2 to a test v3 schema with rollback; diagnostics file contains no values or free text |
 
 ### 29.2 Explore your body and your day (A1–A10)
@@ -38,7 +38,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 | A2 | Planned | Anatomical layers: silhouette to cardiovascular, respiratory, musculoskeletal or sensory, keeping the selected week | F6 | | Tier 2 meshes from Z-Anatomy (CC BY-SA 4.0), meshopt-compressed supporting files, layer slider | F0 test 6; fallback to smaller inline meshes | Switching layers keeps `Selection` unchanged (state diff is empty) |
 | A3 | Planned | Body-specific history: pin soreness to a location, revisit to see notes, sessions and time to next symptom-free entry | F2 | Log | Surface pins (region plus barycentric coordinate) in the log store; region history panel | A workout label cannot identify which muscle hurt; the UI says so | Forearm soreness scenario (10.9, example 1) |
 | A4 | Planned | Whole-body time scrubber: week by week, systems changed against baseline; insufficient coverage has a distinct texture | F2 | XML | Per-region weekly deviation from facts; hatch shader for low coverage | | A fixture week with no sleep data shows the head region hatched, not neutral |
-| A5 | Planned | Linked chart selections: drag across Tuesday evening and every panel focuses there, with a breadcrumb back | F2 | | Shared selection store (section 9) | | Brush on heart; map, workout, sleep and journal panels update; `⌫` restores the full week |
+| A5 | In progress | Linked chart selections: drag across Tuesday evening and every panel focuses there, with a breadcrumb back | F2 | | Shared selection store (section 9) | | Brush on heart; map, workout, sleep and journal panels update; `⌫` restores the full week |
 | A6 | Planned | Day replay: workouts, walks, meals and sleep on one clock, animating only measured intervals, skipping to changes or gaps | F2 | XML, Log | Timeline replay mode with a clock face; `J`/`K` jump | | Replay skips a planted 3-hour gap and stops at a planted change |
 | A7 | Planned | Zoom from years to samples, showing the aggregation and keeping short peaks | F2 | XML | Pyramids, min/max envelopes, LTTB (17.3) | | A planted 2-minute heart-rate spike is visible at every zoom level |
 | A8 | Planned | Event-aligned timelines: stack gym evenings around workout end or mornings around waking | F2 | XML | `Selection.alignment`; query worker re-indexes series around anchors; median and spread | | Two sessions ending at 19:00 and 21:00 overlay at t = 0 |
@@ -54,7 +54,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 | A13 | Planned | Sleep-opportunity accounting: planned time in bed, recorded sleep and unaccounted time kept separate | F3 | Plan, Watch | 19.13 and planner arithmetic | Actual sleep stays an estimate | Four-night example adds exactly 3 h of opportunity |
 | A14 | Planned | Morning alertness map: alertness by time since waking and clock time | F6 | Log | Ratings plus wake times; 2D binned map with counts | Needs morning ratings | With fewer than 10 ratings it shows what to log instead |
 | A15 | Planned | Fragmentation explorer: similar-duration nights with different interruptions, with next-day ratings | F6 | Watch, Log | Matched nights on duration; interruption counts | | Planted fragmented nights pair with their unfragmented matches |
-| A16 | Planned | Nap-aware sleep ledger: naps, split sleeps, overnight episodes; choose a wake-date convention and preview totals | F1 (rule), F6 (ledger view) | Watch | Session builder (16.7) and rule preview (18) | | Post-midnight nap fixture changes daily totals exactly as previewed |
+| A16 | In progress | Nap-aware sleep ledger: naps, split sleeps, overnight episodes; choose a wake-date convention and preview totals | F1 (rule), F6 (ledger view) | Watch | Session builder (16.7) and rule preview (18) | | Post-midnight nap fixture changes daily totals exactly as previewed |
 | A17 | Planned | Schedule-shift recovery: mark travel, daylight saving or end of exams; count nights to return to your range | F6 | Watch, Log | 19.13 | Needs well-recorded nights | Planted shift returns after the known number of nights |
 | A18 | Planned | Light-timing comparison: earlier versus later daylight with later sleep timing, matched on season and wake time | F6 | XML (time in daylight) | Matched-day method on daylight timing | Daylight is a device estimate; needs a recent Watch | Absent data shows the empty state |
 | A19 | Planned | Competing nightly signals: ordinary duration but unusual breathing, temperature or rating | F6 | Watch, Log | 19.4 | | Planted night with high respiratory rate and normal duration is listed |
@@ -139,7 +139,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 
 | ID | State | Feature | F | Needs | How it is built | Limits | Test |
 |---|---|---|---|---|---|---|---|
-| A71 | Planned | Weekly change briefing: the few changes that matter; every sentence opens chart, denominator, dates, comparison and source | F1 (deterministic), F2 (Fable) | XML | Facts, insight scoring, templates, then Fable with validation (24.3) | | AI evaluation (28.4); thin-coverage week says so |
+| A71 | In progress | Weekly change briefing: the few changes that matter; every sentence opens chart, denominator, dates, comparison and source | F1 (deterministic), F2 (Fable) | XML | Facts, insight scoring, templates, then Fable with validation (24.3) | | AI evaluation (28.4); thin-coverage week says so |
 | A72 | Planned | What changed the average: mix versus within-group, with numbers | F5 | XML | Kitagawa–Oaxaca (19.7) | | Contributions sum to the total change exactly |
 | A73 | Planned | New, replicated and retired insights across imports | F5 | | Lifecycle (20.3) | | Planted transient pattern retires; planted stable one replicates |
 | A74 | Planned | Question-to-chart workbench: plain English, editable definitions, then the chart | F2 (basic), F5 (full) | | Offline grammar, then Fable to MQ (17.6, 24.2) | | "late gym days vs next morning" shows its definitions before running |
@@ -154,15 +154,15 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 
 | ID | State | Feature | F | Needs | How it is built | Limits | Test |
 |---|---|---|---|---|---|---|---|
-| A81 | Planned | Coverage map by hour, metric and device | F1 | XML | 19.15 | | Planted watch-off nights are blank, not low |
+| A81 | In progress | Coverage map by hour, metric and device | F1 | XML | 19.15 | | Planted watch-off nights are blank, not low |
 | A82 | Planned | Device-change bridge: overlap difference; old, new and overlap traces; break if indefensible | F6 | XML | Bland–Altman (19.15) | Needs an overlap period | Planted offset is estimated; no-overlap fixture breaks the trend visibly |
-| A83 | Planned | Duplicate-resolution inspector: replay how overlapping records became a total; switch priorities; compare with a checked Health total | F1 | XML | Per-bin source record (16.7) | | Switching priority changes the total by the fixture's known amount |
-| A84 | Planned | Snapshot time machine: the app as of an earlier export; late additions, corrections and disappearances | F1 (data), F5 (full UI) | | Manifests over immutable objects (17.1) | | Opening the previous snapshot reproduces its facts byte for byte |
+| A83 | In progress | Duplicate-resolution inspector: replay how overlapping records became a total; switch priorities; compare with a checked Health total | F1 | XML | Per-bin source record (16.7) | | Switching priority changes the total by the fixture's known amount |
+| A84 | In progress | Snapshot time machine: the app as of an earlier export; late additions, corrections and disappearances | F1 (data), F5 (full UI) | | Manifests over immutable objects (17.1) | | Opening the previous snapshot reproduces its facts byte for byte |
 | A85 | Planned | Personal baseline sensitivity: 28 to 90 days, weekdays only, same season | F2 | | 19.1 | | Band and verdict change together in the drawer |
 | A86 | Planned | Recording-bias diagnostic | F5 (basic in F2) | XML, Log | 19.15 | | Planted bad-day-only ratings flagged |
-| A87 | Planned | Per-claim evidence receipt | F1 | | 20.5 | | Every displayed number has a receipt; "Reproduce" matches |
+| A87 | In progress | Per-claim evidence receipt | F1 | | 20.5 | | Every displayed number has a receipt; "Reproduce" matches |
 | A88 | Planned | Forecast calibration report | F4 | | 19.9 | | Coverage of 80% intervals reported against nominal |
-| A89 | Planned | Evidence maturity labels everywhere | F1 | | 11.5 and the validator (20.4) | | Every chart mark and card carries one of seven kinds |
+| A89 | In progress | Evidence maturity labels everywhere | F1 | | 11.5 and the validator (20.4) | | Every chart mark and card carries one of seven kinds |
 | A90 | Planned | Reproducible analysis bookmarks | F5 | | 20.6 | | Bookmark reopens identically after two later imports |
 
 ### 29.11 Use the app as an interactive workspace (A91–A100)
@@ -197,18 +197,18 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 | X11 | Planned | Food log with confirmation | F7 | Log, photos | 23.6 | Guessed nutrients separated | Unconfirmed portions stay unknown |
 | X12 | Planned | Recording consistency plan | F5 | | VOI engine (22.6) with incremental coverage per entry | | Weigh-in plan shows its coverage gain |
 | X13 | Planned | Private weekly audio briefing with chapter markers | F2 | | 24.11 | `tts` in the installed window is F0 test 9 | Each line opens its chart as spoken; offline `say` path works |
-| X14 | Planned | Travel-aware recap | F6 | XML, Log | Offset-based travel segments; local, home and elapsed time (18) | Uncertain zones flagged | Planted trip detected and correctable |
+| X14 | In progress | Travel-aware recap | F6 | XML, Log | Offset-based travel segments; local, home and elapsed time (18) | Uncertain zones flagged | Planted trip detected and correctable |
 | X15 | Planned | Portable personal data dictionary | F7 | | Export definitions, vocabulary, scenarios, analysis and source versions as JSON and readable Markdown | | Re-importing the dictionary into a clean vault reproduces derived metrics |
 
 ### 29.13 Meridian features beyond the brief (M1–M18)
 
 | ID | State | Feature | F | How it is built | Test |
 |---|---|---|---|---|---|
-| M1 | Planned | The Portal import visualisation | F1 | WebGL2 particles (12.6); reduced-motion progress bar | 120 fps during import on the demo export |
+| M1 | Built | The Portal import visualisation | F1 | WebGL2 particles (12.6); reduced-motion progress bar | 120 fps during import on the demo export |
 | M2 | Planned | Menu bar item | F1 | `tray` with headline numbers and quick actions (14) | Re-created after every reload |
 | M3 | Planned | Auto-import, Dock badge and Sunday reminder | F1 | Polling, `notification`, `dock.setBadge` (14) | AirDrop to Downloads produces a notification within 60 s |
 | M4 | Planned | Time needle, range lens and linked scrubbing | F2 | Section 12.3 and 12.4 | Frame budget held while scrubbing ten years |
-| M5 | Planned | Command palette with natural-language parsing | F2 | Section 13 | "sleep vs HRV last 90 days" renders editable chips |
+| M5 | In progress | Command palette with natural-language parsing | F2 | Section 13 | "sleep vs HRV last 90 days" renders editable chips |
 | M6 | Planned | Explain this chart (chart vision) | F2 | Canvas PNG to `sample` with images (24.2) | Explanation cites only the chart's data |
 | M7 | Planned | Ask with full-data tools | F2 | Section 24.4 | Answers cite tool results; validator passes |
 | M8 | Planned | Transparency Ledger | F2 | Section 24.14 | Every call logged with its full payload |

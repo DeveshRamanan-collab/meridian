@@ -1,0 +1,766 @@
+/*
+ * Styles for the component kit (src/ui/kit). Colours and scales come from tokens.css;
+ * nothing here names a literal colour. `--tone` is the metric-family colour of one element.
+ */
+
+.icon {
+  flex: none;
+}
+
+/* ─────────────────────────────────────────────── buttons (PLAN.md 12.5: press and focus) */
+
+.btn {
+  --btn-h: 32px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--btn-h);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  background: var(--bg-3);
+  color: var(--text-1);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  /* Release overshoots slightly; the press below is a quick 60 ms. */
+  transition:
+    transform var(--dur-3) cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+
+.btn:hover {
+  border-color: var(--line-strong);
+}
+
+.btn:active {
+  transform: scale(0.97);
+  transition-duration: 60ms;
+}
+
+.btn:focus-visible {
+  border-radius: var(--r-1);
+}
+
+.btn[disabled] {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.btn-primary {
+  background: var(--text-1);
+  border-color: transparent;
+  color: var(--text-on-bright);
+  font-weight: 600;
+}
+
+.btn-primary:hover {
+  border-color: transparent;
+  box-shadow: 0 0 0 4px var(--select), 0 8px 26px -8px var(--aura-edge);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+}
+
+.btn-ghost:hover,
+.btn-ghost[aria-pressed="true"] {
+  background: var(--bg-3);
+  border-color: transparent;
+  color: var(--text-1);
+}
+
+.btn-danger {
+  color: var(--danger);
+}
+
+.btn-danger:hover {
+  border-color: var(--danger);
+}
+
+.btn-sm {
+  --btn-h: 26px;
+  padding: 0 9px;
+  gap: 5px;
+  border-radius: 8px;
+  font-size: var(--fs-12);
+}
+
+.btn-lg {
+  --btn-h: 40px;
+  padding: 0 18px;
+  gap: 8px;
+  font-size: var(--fs-15);
+}
+
+.btn-icon {
+  width: var(--btn-h);
+  padding: 0;
+}
+
+.btn-keys {
+  margin-left: 4px;
+  font-size: var(--fs-11);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  opacity: 0.62;
+}
+
+/* ─────────────────────────────────────────────── chips, keys, dots */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  max-width: 100%;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bg-3);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    transform var(--dur-3) cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+button.chip:hover {
+  border-color: var(--line-strong);
+  color: var(--text-1);
+}
+
+button.chip:active {
+  transform: scale(0.97);
+  transition-duration: 60ms;
+}
+
+button.chip:focus-visible {
+  border-radius: var(--r-pill);
+}
+
+.chip.is-selected {
+  background: color-mix(in srgb, var(--tone, var(--focus)) 16%, transparent);
+  border-color: color-mix(in srgb, var(--tone, var(--focus)) 52%, transparent);
+  color: var(--text-1);
+}
+
+.chip-dot,
+.family-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone, var(--neutral));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--tone, var(--neutral)) 70%, transparent);
+}
+
+.family-dot {
+  display: inline-block;
+}
+
+.chip-x {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: -4px;
+  border-radius: 50%;
+  color: var(--text-3);
+}
+
+.chip-x:hover {
+  background: var(--line-strong);
+  color: var(--text-1);
+}
+
+.keys {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg-3);
+  color: var(--text-2);
+  font: 500 var(--fs-11) / 1 var(--font-ui);
+}
+
+/* ─────────────────────────────────────────────── segmented control and switch */
+
+.segmented {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  background: var(--bg-2);
+}
+
+.segmented-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / var(--n));
+  border-radius: 8px;
+  background: var(--bg-3);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transform: translateX(calc(var(--i) * 100%));
+  transition: transform var(--dur-3) cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.segmented > button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color var(--dur-2) var(--ease-out);
+}
+
+.segmented > button:hover {
+  color: var(--text-2);
+}
+
+.segmented > button[aria-checked="true"] {
+  color: var(--text-1);
+}
+
+.segmented-sm > button {
+  height: 22px;
+  padding: 0 9px;
+  font-size: var(--fs-11);
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: var(--r-pill);
+  background: var(--bg-3);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition: background-color var(--dur-2) var(--ease-out);
+}
+
+.switch:focus-visible {
+  border-radius: var(--r-pill);
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition:
+    transform var(--dur-3) cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color var(--dur-2) var(--ease-out);
+}
+
+.switch[aria-checked="true"] {
+  background: color-mix(in srgb, var(--tone, var(--focus)) 42%, var(--bg-3));
+}
+
+.switch[aria-checked="true"] .switch-thumb {
+  background: var(--text-1);
+  transform: translateX(14px);
+}
+
+/* ─────────────────────────────────────────────── panels and the cursor aura (PLAN.md 12.2) */
+
+.panel {
+  position: relative;
+  min-width: 0;
+}
+
+.panel-pad {
+  padding: var(--s-4);
+}
+
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: var(--s-3);
+}
+
+.panel-titles {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.panel-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  flex: none;
+}
+
+/* The light that follows the pointer. It sits under everything, so glass blurs it. */
+.aura {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--aura), transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 600ms var(--ease-out);
+  will-change: transform;
+}
+
+.aura[data-on="1"] {
+  opacity: 1;
+}
+
+.aura[data-on="1"][data-idle="1"] {
+  opacity: 0.3;
+}
+
+.aura[data-reduced="1"] {
+  display: none;
+}
+
+/* A faint specular edge on panels near the pointer: a gradient border, masked to the border box only. */
+.lit {
+  position: relative;
+}
+
+.lit::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background: radial-gradient(220px circle at var(--mx, -999px) var(--my, -999px), var(--aura-edge), transparent 70%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: var(--lit, 0);
+  pointer-events: none;
+  transition: opacity 320ms var(--ease-out);
+}
+
+/* ─────────────────────────────────────────────── meaning: deltas, maturity, fields */
+
+.delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.delta .icon {
+  margin-left: -2px;
+}
+
+.delta-good {
+  color: var(--good);
+}
+
+.delta-watch {
+  color: var(--watch);
+}
+
+.maturity {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-3);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.maturity-glyph {
+  flex: none;
+}
+
+.maturity-forecast,
+.maturity-association {
+  color: var(--text-2);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(96px, 34%) minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: baseline;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.field:first-child {
+  border-top: 0;
+}
+
+.field dd {
+  overflow-wrap: anywhere;
+}
+
+/* ─────────────────────────────────────────────── empty states (PLAN.md 6: absence is visible) */
+
+.empty {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 168px;
+  padding: var(--s-6);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-2);
+  overflow: hidden;
+  text-align: center;
+}
+
+.empty-hatch {
+  position: absolute;
+  inset: 0;
+  opacity: 0.7;
+  -webkit-mask-image: radial-gradient(closest-side, transparent 30%, #000 110%);
+  mask-image: radial-gradient(closest-side, transparent 30%, #000 110%);
+}
+
+.empty-body {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-width: 44ch;
+}
+
+.empty-body > .icon {
+  color: var(--text-3);
+  margin-bottom: 2px;
+}
+
+.empty-action {
+  margin-top: var(--s-2);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2);
+}
+
+.empty-compact {
+  min-height: 0;
+  padding: var(--s-4);
+}
+
+/* ─────────────────────────────────────────────── rolling numbers (PLAN.md 12.3, 12.5) */
+
+.roll {
+  display: inline-block;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.roll-row {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.roll-digit {
+  display: inline-block;
+  height: 1.1em;
+  line-height: 1.1em;
+  overflow: hidden;
+  vertical-align: bottom;
+  /* A hair of fade at the top and bottom so digits slide in from nowhere. */
+  -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+}
+
+.roll-strip {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--d) * -1.1em));
+  transition: transform var(--dur-3) var(--ease-out);
+  transition-delay: calc(var(--i) * 20ms);
+}
+
+.roll-first .roll-strip {
+  transition-duration: 600ms;
+}
+
+.roll-strip > span {
+  height: 1.1em;
+}
+
+.roll-char {
+  display: inline-block;
+  line-height: 1.1em;
+}
+
+/* ─────────────────────────────────────────────── skeletons (PLAN.md 12.5) */
+
+.skel {
+  position: relative;
+  display: block;
+  min-height: 10px;
+  overflow: hidden;
+}
+
+.skel-bit {
+  display: block;
+  border-radius: 5px;
+  background: linear-gradient(100deg, var(--bg-3) 30%, var(--line-strong) 50%, var(--bg-3) 70%) 0 0 / 300% 100%;
+  animation: skel-shimmer 1.6s linear infinite;
+}
+
+@keyframes skel-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+.skel-line {
+  height: 12px;
+  width: 100%;
+}
+
+.skel-number {
+  height: 40px;
+  width: 140px;
+  border-radius: 8px;
+}
+
+.skel-block {
+  width: 100%;
+  height: 80px;
+  border-radius: var(--r-1);
+}
+
+.skel-text {
+  display: grid;
+  gap: 8px;
+}
+
+.skel-text > .skel-bit {
+  height: 11px;
+}
+
+.skel-chart {
+  width: 100%;
+  height: 80px;
+}
+
+.skel-chart svg {
+  width: 100%;
+  height: 100%;
+}
+
+.skel-chart path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 60 16;
+  animation: skel-dash 1.6s linear infinite;
+}
+
+@keyframes skel-dash {
+  to {
+    stroke-dashoffset: -76;
+  }
+}
+
+.skel-hypnogram {
+  width: 100%;
+  height: 56px;
+}
+
+.skel-hypnogram > .skel-bit {
+  position: absolute;
+  height: 8px;
+  border-radius: 3px;
+}
+
+.skel-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  width: 100%;
+  height: 64px;
+}
+
+.skel-bars > .skel-bit {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+}
+
+/* ─────────────────────────────────────────────── drawer (PLAN.md 10.2) */
+
+.drawer {
+  --drawer-w: 460px;
+  position: fixed;
+  top: var(--s-2);
+  right: var(--s-2);
+  bottom: var(--s-2);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--drawer-w), calc(100vw - var(--s-4)));
+  border-radius: var(--r-3);
+  transform: translateX(calc(100% + var(--s-4)));
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform var(--dur-4) var(--ease-out),
+    opacity var(--dur-3) var(--ease-out),
+    visibility 0s linear var(--dur-4);
+}
+
+.drawer[data-open="1"] {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform var(--dur-4) var(--ease-out),
+    opacity var(--dur-2) var(--ease-out),
+    visibility 0s;
+}
+
+.drawer:focus-visible {
+  outline: none;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-3) var(--s-3) var(--s-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.drawer-titles {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-4) var(--s-5) var(--s-6);
+}
+
+.drawer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-5);
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 719px) {
+  .drawer {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 88dvh;
+    border-radius: var(--r-3) var(--r-3) 0 0;
+    transform: translateY(104%);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+/* ─────────────────────────────────────────────── tooltip */
+
+.tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  color: var(--text-1);
+  font-size: var(--fs-12);
+  line-height: 1.35;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+
+.tip[data-show="1"] {
+  opacity: 1;
+}
+
+.mark {
+  flex: none;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand-b) 55%, transparent));
+}

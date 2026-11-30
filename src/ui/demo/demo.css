@@ -1,0 +1,70 @@
+/* Layout for demo pages only. Never imported by the app. */
+
+.demo-page {
+  display: grid;
+  gap: var(--s-8);
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-block: var(--s-10) var(--s-16);
+  padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--gutter), env(safe-area-inset-right, 0px));
+}
+
+.demo-head {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.demo-section {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.demo-section > header {
+  display: grid;
+  gap: 2px;
+}
+
+.demo-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.demo-wide > .demo-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.demo-switches {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 1000;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  opacity: 0.35;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.demo-switches:hover,
+.demo-switches:focus-within {
+  opacity: 1;
+}
+
+.demo-switches button {
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-11);
+  color: var(--text-2);
+}
+
+.demo-switches button:hover {
+  background: var(--bg-3);
+  color: var(--text-1);
+}

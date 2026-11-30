@@ -152,7 +152,7 @@ arrives in pieces of about 1 MB for real export XML, and an entry that inflates 
 declared size is stopped. Every entry's CRC-32 is checked. Measured on the real 32 MB
 archive in Node: inflate, checksum and scan of the 579 MB `export.xml` took 3.7 seconds.
 
-### Proposed, not built yet (handed to the core-code thread on 30 Nov 2026; revise freely)
+### Store design (proposed 30 Nov 2026, built the same day in `src/store/`)
 
 **S11. Pack files rather than one file per bucket object.** `desktop.fs` has no range reads
 and every call is a message to the main process, so 700 small objects would mean 700 reads.
@@ -184,3 +184,249 @@ in a `tz` column, outside identity (E1), in case it later helps detect travel.
 **S15. A vault file-system adapter** (`readFile`, `writeFile`, `rename`, `list`, `exists`,
 `remove` limited to the vault's own staging files) with memory, Node, desktop and OPFS
 implementations keeps the store testable under Node and usable in a browser (PLAN.md 17.7).
+
+**S16. Built and measured** (30 Nov 2026, `src/store/`, `tools/bench-import.ts`). S11 to S15 are
+implemented as proposed: `fs.ts` (adapter, memory implementation, removal limited to
+`staging/`), `codec.ts` (MRDN v2 objects), `manifest.ts`, `vault.ts` (packs, atomic publish,
+journal), `reconcile.ts` (S13) and `importer.ts` (the pipeline). Bucket keys are
+`R|<type>|<UTC month>` and `E|<tag>|<UTC month>`. On the real export in Node on the 4-core
+cloud container: first import 9.4 s for 1,146,952 records (scan 4.4 s, diff 1.4 s, stage 1.1 s),
+peak RSS 0.5 GB; the objects take 12.0 MB in 3 packs, 10.5 bytes a record, across 762 buckets.
+Importing the same records again as a different archive takes 5.8 s (most of it hashing the
+579 MB of XML) and writes 0.2 MB. Both are inside PLAN.md 26.
+
+**S17. "New" means the record ended at or after the previous export date** (30 Nov 2026).
+PLAN.md 16.5 says start date. A night in progress at export time starts before the export but
+could not have been in it, and calling it a late sync would be wrong. A record that ended before
+the previous export should have been in it, so finding it now is a late addition.
+
+**S18. What makes a snapshot ambiguous** (30 Nov 2026). Any possible removal, or a revision
+group of at least 100 records reaching more than 30 days before the previous export
+(`reconcile.ts` options). Unit changes and source renames never are: they have one explained
+cause. Revisit once two consecutive real exports are available, in case real weekly exports
+routinely remove a few records.
+
+**S19. Two change classes added to the contract:** `unit_change` already existed; `source_rename`
+is new (E9). Each is reported only when it explains a whole source or type: the old name, or the
+old unit for that type, appears nowhere in the new export. Otherwise the same pairs are revisions.
+
+## Derive
+
+**D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
+with a `device` attribute but sleep, stand time and resting heart rate without one, so keying by
+device would split one watch into two sources competing with each other. Each source's category
+comes from the device model most of its records name (`model:Watch`, `model:iPhone`), then from
+what it writes (mostly weight: a scale; blood pressure: a cuff), else an app or, for devices
+like fitness machines and headphones, other. Default priority: watch, phone, scale and cuff, app,
+other; ties go to more records; a saved order (`Settings.sourcePriority`) comes first. Source
+ids are `src:` plus eight hex digits of the name, stable across imports.
+
+**D2. Cumulative types resolve in one-minute bins.** A record's value is spread over the minutes
+it spans in proportion to time; in each minute the best source with data wins; each minute keeps
+which sources were present and which won, so the inspector (A83) can replay a total under another
+order (`replayRange`). It runs over windows of 65,536 minutes with one dense lane per source, so
+nothing is sorted and memory is bounded by the window. Discrete types keep every sample and drop
+one only when a better source has a sample within 5 seconds.
+
+**D3. Sleep sessions.** Asleep and awake intervals of one source join when the gap is under 60
+minutes; overlapping sessions from different sources form a cluster that keeps only its best
+source. Sessions under 3 hours starting 9 am to 8 pm are naps, dated by start; others are dated by
+the wake (or start) date, and on each date the one with the most sleep is main, the rest split.
+The real export has almost no in-bed intervals (the watch writes stages and awake), so time in
+bed is the session's span joined with any in-bed intervals, and efficiency is asleep over that.
+A gap of a minute or more after sleep onset counts as an awakening and as wake after sleep
+onset. Clock times are wall-clock minutes from the midnight that starts the evening's day (the
+day before the wake date), so onset 23:00 is 1380 and wake 06:30 is 1830; naps count from their
+own midnight.
+
+**D4. Workouts from different sources merge when they overlap by more than 80% of the shorter
+one.** The richer record stays (statistics, route, heart rate, effort; then source priority)
+and lists the other in `mergedFrom`. Statistics come from `WorkoutStatistics` (or the
+`totalDistance`/`totalEnergyBurned` attributes of older exports) in canonical units.
+
+**D5. Days follow the time zone you were in.** PLAN.md 18 puts every day in the display zone,
+but Health's own daily totals use the zone the phone was in. Checked against the `ActivitySummary`
+elements of a real export (Apple's own daily active energy, exercise minutes and stand hours),
+Sydney-only days matched within 1% on 85%, 88% and 91% of days, and nearly every miss was a day
+abroad. The only per-record evidence of place is `HKTimeZone` metadata (sleep, workouts, a few
+others): HRV beat clock strings follow the export phone's home zone rules (daylight saving
+included), not travel, so they cannot place a trip. Decision: observations form a zone timeline;
+the switch between two zones sits halfway between the last observation of one and the first of
+the next; each local day takes the zone in force at its home-zone noon and starts at its own
+midnight, so a westward travel day is longer than 24 hours and day numbers never go backwards.
+With this, matches rose to 91%, 98% and 96%; the remaining misses sit at the switch days and on
+a day when an app's manually logged workout added energy Apple counts and minute resolution does
+not. `Settings` can turn this off (`followTravel`), and the segments are listed for review (X14).
+
+**D6. Levels are sparse; coverage is minutes with data over the bin's real length.** The
+5-minute, hour, day and week levels store only bins with data (count, sum, sum of squares, min,
+max, last, coverage); `sliceLevel` makes dense arrays for a range. Hour bins align to the home
+zone's hours; day and week bins use the day clock (D5), so a 23-hour daylight-saving day is
+measured against 23 hours. A discrete sample sits at its midpoint, except overnight values (wrist
+temperature) which sit at their end, so a day-long resting-heart-rate record written in another
+zone still lands on its own day.
+
+**D7. Day table conventions.** No data is NaN, never zero; coverage columns are 0 on days with
+nothing recorded. Sleep columns describe the night ending on that date (main plus split; naps in
+their own columns). Overnight heart rate, HRV, respiratory rate and blood oxygen are medians of
+samples between sleep onset and final wake. Measured: derive of the 1.15-million-record export
+from the vault takes 2.8 s (1.2 s reading buckets) and 85 columns over 564 days; the app will
+cache derived results in the vault rather than rebuild them at start.
+
+**D8. Queries read derived data; they never re-derive.** (30 Nov 2026.) `src/derive/query.ts`
+answers every `QueryClient` call from a `Derived` snapshot. A series uses the coarsest level that
+still gives the bins asked for (one minute exists for cumulative types only), and carries each
+bin's real UTC start in `starts`, because local days and weeks vary in length with daylight
+saving and travel. Raw cumulative records count as kept when their source won the minute at
+their midpoint; the inspector gives the exact split. The inspector can replay a day under
+another priority order (A83) without saving it. Measured on the real export, every query a
+screen makes over 90 days takes under 10 ms.
+
+## Interface
+
+**U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`
+generates `tokens.css` from it and canvas and WebGL code reads the same values through
+`src/design/tokens.ts`, so a chart and its label cannot disagree. `tokens.css` is committed;
+`tests/ui/palette.test.ts` fails if it is stale. Never edit `tokens.css` by hand.
+
+**U2. Night is the base theme; Daylight follows the viewer.** Night values sit on bare
+`:root`, Daylight under `prefers-color-scheme: light` unless `data-theme="dark"`, and again
+under `data-theme="light"` (the artifact page contract, mirrored for a dark-first design).
+`tokens.ts` resolves the theme the same way and exposes it as a signal. A Meridian setting
+that overrides the theme sets `data-theme` on the root element; nothing else is needed.
+
+**U3. Contrast rules are tests, and two PLAN.md 11.1 values changed to pass them.** Primary
+and secondary text hold 7 to 1 on every surface; tertiary text and every data colour hold
+4.5 to 1 on the page and on panels in both themes, so a family colour can label as well as
+draw. To get there `--text-3` moved from `#6B7390` to `#8089A8` (the plan's value was 4.3 to
+1 on the window and lower on glass), and Daylight uses darker versions of the family
+colours. Added tokens the plan did not list: `--bg-2`, `--bg-3`, `--bg-float`, `--scrim`,
+`--line-strong`, `--fuel` (nutrition), `--worse`, `--neutral`, `--danger`, `--focus`,
+`--select` and a two-colour brand gradient that is never used for data. The colour-vision
+check of PLAN.md 11.1 is still to do.
+
+**U4. HRV metrics use the recovery colour.** The contract puts them in the `heart` family;
+`colorForMetric` returns `recover` for ids starting `hrv`. Families without a colour of
+their own share one: workouts with activity, mobility with body, logs and reproductive with
+mind.
+
+**U5. One frame loop, fixed-step springs.** `src/ui/motion/frame.ts` is the only caller of
+`requestAnimationFrame`; springs integrate at a fixed 1/240 s step, sleep when at rest, and
+`advance(ms)` drives time by hand in tests. With reduced motion on, `spring.set` arrives at
+once and CSS turns transitions into 120 ms cross-fades. `data-motion="reduced"` or `"full"`
+on the root element is Meridian's own override of the system setting.
+
+**U6. Every view has a `demo.tsx` and is checked by screenshot.** `node tests/ui/preview.mjs
+<name>` builds `src/**/<name>/demo.tsx` into one artifact-shaped HTML file in
+`dist/preview/`; `node tests/ui/shoot.mjs <name>` screenshots it in both themes at 1440x900
+and 400x860, reports console errors and sideways scrolling, and can measure frame rate.
+Headless Chromium has WebGL2 through SwiftShader, so 3D views can be checked in the cloud;
+frame rates measured there are a floor, not what a Mac shows.
+
+**U7. Display formatting lives in `src/ui/format`, and it only formats.** Numbers arrive
+from the core already computed; the interface turns them into text: `formatValue(v, unit)`
+picks the unit label and precision, durations read "7 h 12 min", clock times are 12-hour
+("12:52 am"), weeks read "Week 48 · 23–29 Nov", deltas carry an arrow ("↓ 2 bpm"). Dates
+are formatted in the display zone from Settings (default `Australia/Sydney`), never the
+browser's zone. No view calls `toFixed` or `Intl` directly.
+
+**U8. The component kit is `src/ui/kit`, imported as one module.** Buttons, chips, key caps,
+segmented control, switch, panel, drawer, skeletons, the rolling number, maturity badges, 60
+icons, tooltips (`data-tip`, `data-keys`) and the pointer light. Two tokens were added for
+the pointer light: `--aura` (the soft glow under the glass) and `--aura-edge` (the edge
+that brightens on panels with class `lit` near the pointer). Only the primary button leans
+towards the pointer (PLAN.md 12.2).
+
+**U9. The route is the URL hash, and Settings is `#prefs`.** `src/app/routes.ts` holds the
+ten destinations. The artifact host reserves `#settings`, `#sidebar`, `#customize`,
+`#upgrade`, `#downloads` and `#comment-…` for itself, so Settings cannot use its own name.
+Everything finer than the destination (selection, zoom, scroll) is state, not URL.
+
+**U10. One selection store, shaped as breadcrumbs.** `src/app/selection.ts` implements
+PLAN.md 9: the first crumb is always the whole week, `propose` adds a crumb, `refine`
+replaces the current one (for drags, so a brush does not leave a crumb per frame),
+`setFocus` moves the time needle without a crumb, and Backspace, Shift Backspace and
+Command Shift Z walk the path. Changing week resets to that week. Week boundaries are
+computed in the display zone, so a week with a daylight-saving change is 167 or 169 hours.
+
+**U11. Views read the core through `useResource(key, load)`.** `src/app/core.ts` caches
+reads by key (400 entries, least recently used dropped), reports `slow` after 120 ms so a
+skeleton only appears when a read is actually slow, keeps the previous value on screen while
+a new key loads, and is emptied when the vault publishes a change. Views never import core
+modules; they call the contract on `core.value`.
+
+**U12. Keyboard shortcuts are a registry, and the `?` overlay reads it.**
+`src/app/hotkeys.ts`: combinations are written `mod+k`, `shift+Backspace`, `?`, `plus`,
+`Space`; single keys do not fire in text fields; a view's bindings (added with `useHotkeys`)
+beat the shell's. The overlay lists the live registry, so it cannot promise a key that does
+nothing. Mac menu accelerators and global hotkeys are the platform layer's and are not here.
+
+**U13. The rail shows icons only, with the name and key in a tooltip.** At 56 px it leaves
+the width to the data; the top bar names the destination. Below 720 px the rail becomes a
+bottom bar with the five main destinations and a "More" sheet for the rest, and the top bar
+drops the title and, while a selection is narrowed, the snapshot chips.
+
+**U14. Unbuilt destinations and Ask say so.** A destination without a screen shows a "Not
+built yet" card with its purpose from PLAN.md 7 and no sample numbers. Ask opens, takes a
+question and states that answering is not connected, because the `ai/ask` contract is not
+agreed yet. Previews run on `tests/ui/stub-core.ts` (invented values, a handful of calls)
+until the full mock core is merged; the top bar shows a "Demo data" chip whenever the core
+reports `mode: "mock"`.
+
+**U15. The Week screen draws the briefing it is given and adds nothing.** (30 Nov 2026.)
+`src/app/views/week`: a headline, then three columns in the order of PLAN.md 10.1 (changed
+enough to investigate, held up, worth measuring next), then the latest import and the open
+questions. Every number, comparison, sample count and confidence level on a card is a field
+of the briefing or of a fact the briefing cites; the view formats them and computes nothing.
+A briefing with no changes says "no meaningful change" instead of padding the column, a week
+with thin coverage shows a hatched note above the columns, and statements the validator
+removed are listed in a closed disclosure at the bottom so the removal is visible. Card
+reactions (useful, already knew, wrong, tell me more, snooze) are left out until the
+contract has a call that stores them; a button that forgets is worse than no button.
+
+**U16. A citation is a small mark after the number, and it opens the evidence drawer.**
+Briefing text carries markers such as `[f:sleep.onset.week.median]`. `src/app/evidence/
+text.ts` splits the text into runs and ids (plain string work, tested); `Cited` renders the
+runs as text nodes and each id as a round button showing the fact's maturity glyph. The
+last word before a marker, the mark and any punctuation after it are kept on one line, so a
+mark never wraps away from its number. Text from the briefing is never parsed as HTML, and
+square brackets that are not citation markers stay as written.
+
+**U17. One evidence drawer for every claim.** `src/app/evidence/EvidenceDrawer.tsx` opens
+from any citation or card (`openEvidence(id, claim?)`) and shows, in this order: the claim
+in words, the value and its comparison, the maturity label with its plain explanation, the
+sample and coverage, then the receipt (how it was calculated, formula, sources, records
+used, coverage by day with unrecorded days hatched, what was left out, snapshot and
+versions). "Reproduce" asks the core to recompute the fact and reports whether the answer
+matches; the drawer never recomputes anything itself. It reads `evidence.fact` and
+`evidence.receipt` through `useResource`, keyed by snapshot, so an import refreshes it.
+
+**G1. The Portal is one WebGL2 point field with a DOM readout beside it.** (30 Nov 2026.)
+`src/ui/portal`: up to 20,000 points fall into rings, one ring per metric family, sized by
+the family's share of the records read so far (`familyCounts` from `ImportProgress`). One
+point stands for a stated number of records ("Each point is about 65 records"), so the
+picture is a count, never decoration. All numbers on screen (percent, megabytes, records per
+family, throughput, time remaining) are plain text next to the canvas and come from the
+progress events; `logic.ts` only smooths the reading rate and tallies the receipt for
+display. With reduced motion or without WebGL2 the canvas is replaced by a progress arc and
+a bar, and nothing else changes. The same component draws every state of an import: idle,
+dragging over, importing, waiting for review, published, identical, failed and cancelled.
+`PortalPill` is the small top-bar form for an import running in the background and
+`ReceiptSummary` is the tile block the Week screen reuses.
+
+**G2. Charts are Canvas2D lanes that share one time window through a `ChartLink`.**
+(30 Nov 2026.) `src/ui/charts`: `createChartLink` holds the visible range, the needle and the
+selected span; every `TimeChart`, `Hypnogram` and `CoverageRibbon` given the same link moves
+together, which is what makes a drag on one lane focus all of them (PLAN.md 9). The kit
+draws the contract's `SeriesSlice` columns as they are. The only arithmetic is `sum / count`
+to read a bin's stored mean; baselines, bands, forecasts and unusual points arrive as layers
+and are never worked out in the kit. Each of the seven evidence kinds of PLAN.md 11.5 has
+its own line style and legend mark, so the kind never rests on colour alone. Bins without
+samples break the line and are hatched; a line is never drawn across missing data. A
+forecast is a fan and a plan is a dashed outline. Every chart has a "view as table" switch
+that builds the table from the same layers, plus a keyboard path for the needle. Drawing is
+scheduled only through `onFrame`. Measured in headless Chromium: moving the needle costs
+1.2 to 1.6 ms on average and at most 8.4 ms, and a zoom step about 2 ms.
+Known limits: the selection lens is tinted, not blurred, to keep lines crisp; there is no
+touch pinch yet; day bins are fixed-width, so after a daylight-saving change they sit an
+hour off local midnight until the query layer supplies zone-aware bin edges.
