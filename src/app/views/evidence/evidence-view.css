@@ -630,6 +630,191 @@
   overflow-wrap: anywhere;
 }
 
+/* ─────────────────────────────────────────────── sent to Claude */
+
+.ev-ledger-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.ev-ledger-status p {
+  margin: 0;
+}
+
+.ev-ledger-tools-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-4);
+}
+
+.ev-ledger-tools-row .ev-search {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.ev-ledger-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--r-3);
+  overflow: hidden;
+}
+
+.ev-ledger-row + .ev-ledger-row {
+  border-top: 1px solid var(--line);
+}
+
+/* The call that is open is marked on its leading edge, like the snapshot on screen. */
+.ev-ledger-row.is-open {
+  box-shadow: inset 2px 0 0 var(--text-1);
+}
+
+.ev-ledger-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: var(--s-3) var(--s-4);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--s-3) var(--s-5);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ev-ledger-head:hover {
+  background: var(--bg-3);
+}
+
+.ev-ledger-head:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.ev-ledger-what,
+.ev-ledger-facts {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ev-ledger-what > span,
+.ev-ledger-facts > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev-ledger-body {
+  display: grid;
+  gap: var(--s-3);
+  padding: 0 var(--s-5) var(--s-5);
+}
+
+.ev-ledger-body > p {
+  margin: 0;
+}
+
+.ev-ledger-entry {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.ev-ledger-block {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.ev-ledger-block h4,
+.ev-ledger-block p {
+  margin: 0;
+}
+
+/* What was sent is shown exactly as it was sent: its own line breaks, nothing interpreted. */
+.ev-ledger-pre {
+  max-height: 320px;
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg-1);
+  color: var(--text-1);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+
+.ev-ledger-pre:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ev-ledger-pre-short {
+  max-height: 180px;
+}
+
+.ev-ledger-tools {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-ledger-tools details {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.ev-ledger-tools summary {
+  cursor: pointer;
+  border-radius: var(--r-1);
+}
+
+.ev-ledger-tools summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ev-ledger-tools details > p {
+  margin: var(--s-2) 0 4px;
+}
+
+.ev-ledger-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.ev-ledger-foot p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.ev-ledger-problem {
+  color: var(--worse);
+}
+
+.ev-ledger-gone {
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+}
+
 /* ─────────────────────────────────────────────── narrow */
 
 @media (max-width: 1023.98px) {
@@ -670,6 +855,26 @@
 
   .ev-dup-total {
     font-size: 36px;
+  }
+
+  .ev-ledger-head {
+    grid-template-columns: minmax(0, 1fr) auto 16px;
+    padding: var(--s-3) var(--s-4);
+  }
+
+  .ev-ledger-facts {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  /* On a narrow screen the week and the time wrap; nothing is cut short. */
+  .ev-ledger-what > span,
+  .ev-ledger-facts > span {
+    white-space: normal;
+  }
+
+  .ev-ledger-body {
+    padding: 0 var(--s-4) var(--s-4);
   }
 }
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { AskAnswer } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
-import { applyDelta, askQuestion, finish, isAnswering, newConversation, resetAsk, setAskMode, stopAnswer, turns, type Turn } from "@/app/ask/state";
+import { applyDelta, askMode, askQuestion, claudeCanAnswer, finish, isAnswering, newConversation, resetAsk, setAskMode, setClaudeAvailable, stopAnswer, turns, type Turn } from "@/app/ask/state";
 
 const blank = (): Turn => ({ key: 1, question: "How did I sleep?", mode: "fable", state: "running", status: "Starting", queries: [], body: "", charts: [], removed: [], answer: null, problem: null });
 
@@ -111,6 +111,35 @@ describe("a conversation on the mock core", () => {
     expect(turns.value).toHaveLength(1);
     await settled();
     expect(turns.value[0]!.answer!.mode).toBe("offline");
+  });
+
+  it("answers on this Mac whatever was chosen while Claude cannot be asked, and gives the choice back afterwards", async () => {
+    const core = createMockMeridian({ latencyMs: 0, timeScale: 0, claude: false });
+    setAskMode("fable_deep");
+    expect(askMode.value).toBe("fable_deep");
+    expect(claudeCanAnswer.value).toBe(true);
+    setClaudeAvailable(false);
+    expect(askMode.value).toBe("offline");
+    expect(claudeCanAnswer.value).toBe(false);
+    askQuestion("How did I sleep this week?", { core });
+    expect(turns.value[0]!.mode).toBe("offline");
+    await settled();
+    expect(turns.value[0]!.answer!.mode).toBe("offline");
+    // Nothing went to Claude, so nothing is in the list of what was sent.
+    expect(await core.ai.ledger()).toHaveLength(0);
+    setClaudeAvailable(true);
+    expect(askMode.value).toBe("fable_deep");
+    setClaudeAvailable(undefined);
+    expect(claudeCanAnswer.value).toBe(true);
+  });
+
+  it("records a question Claude answered in the list of what was sent", async () => {
+    const core = createMockMeridian({ latencyMs: 0, timeScale: 0 });
+    askQuestion("How did I sleep this week?", { core });
+    await settled();
+    const rows = await core.ai.ledger();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ feature: "ask", outcome: "ok" });
   });
 
   it("stops on request and says so, without an answer", async () => {

@@ -7,10 +7,10 @@
  * ever rendered as text nodes.
  */
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { AskAnswer, AskDefinition, AskMode, Fact } from "@/contracts";
+import type { AiStatus, AskAnswer, AskDefinition, AskMode, Fact } from "@/contracts";
 import { formatDay } from "@/ui/format";
 import { Button, Chip, Icon, IconButton, Segmented } from "@/ui/kit";
-import { askMode, askQuestion, newConversation, setAskMode, stopAnswer, turns, type AskQuery, type Turn } from "../ask/state";
+import { askMode, askQuestion, claudeCanAnswer, newConversation, setAskMode, setClaudeAvailable, stopAnswer, turns, type AskQuery, type Turn } from "../ask/state";
 import { MetricChart } from "../charts/DayChart";
 import { core, useResource } from "../core";
 import { Cited, type FactMap } from "../evidence/Cited";
@@ -18,6 +18,7 @@ import { go } from "../routes";
 import { propose, viewSnapshot } from "../selection";
 import { useDayColumns, useMetricName, useTones } from "../tones";
 import { announce, askOpen } from "../ui";
+import { openLedger } from "../views/evidence/state";
 
 const examples = ["How did I sleep this week?", "Did my resting heart rate change?", "How does this week's training compare with my usual?", "Was my afternoon fog different this week?"];
 
@@ -166,6 +167,19 @@ function TurnView(props: { turn: Turn }) {
             {t.answer.mode === "offline" ? "Answered on this Mac" : t.answer.fallback ? "Answered by a fallback model" : t.answer.mode === "fable_deep" ? "Answered by Fable Deep" : "Answered by Fable"}
             {t.answer.model === "mock" ? " (demo answer)" : ""}
           </span>
+          {t.answer.mode !== "offline" ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              iconRight="arrowRight"
+              onClick={() => {
+                openLedger();
+                askOpen.value = false;
+              }}
+            >
+              What Claude was given
+            </Button>
+          ) : null}
         </footer>
       ) : null}
     </article>
@@ -176,6 +190,12 @@ export function Ask() {
   const open = askOpen.value;
   const list = turns.value;
   const mode = askMode.value;
+  const c = core.value;
+  // Without Claude in this window the question is answered on this Mac, and the choice of who answers is not offered.
+  const status = useResource<AiStatus>(c ? "ai.status" : null, () => c!.ai.status());
+  const available = status.data?.claude;
+  useEffect(() => setClaudeAvailable(available), [available]);
+  const canChoose = claudeCanAnswer.value;
   const [text, setText] = useState("");
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -232,17 +252,21 @@ export function Ask() {
         </span>
       </header>
       <div class="ask-mode">
-        <Segmented<AskMode>
-          label="Who answers"
-          size="sm"
-          value={mode}
-          onChange={setAskMode}
-          options={[
-            { value: "fable", label: "Fable", tip: "Claude Fable 5.2 with tools that read your data" },
-            { value: "fable_deep", label: "Fable Deep", tip: "Reads your whole history in one pass. Costs more." },
-            { value: "offline", label: "Offline", tip: "Answers from the local engine only. Nothing leaves this Mac." },
-          ]}
-        />
+        {canChoose ? (
+          <Segmented<AskMode>
+            label="Who answers"
+            size="sm"
+            value={mode}
+            onChange={setAskMode}
+            options={[
+              { value: "fable", label: "Fable", tip: "Claude Fable 5.2 with tools that read your data" },
+              { value: "fable_deep", label: "Fable Deep", tip: "Reads your whole history in one pass. Costs more." },
+              { value: "offline", label: "Offline", tip: "Answers from the local engine only. Nothing leaves this Mac." },
+            ]}
+          />
+        ) : (
+          <p class="t-12 c-2">Answered by the engine on this Mac. Claude cannot be asked in this window.</p>
+        )}
         <Chip icon="shield" dot={false}>
           {modeNote[mode]}
         </Chip>
