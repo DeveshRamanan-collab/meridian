@@ -3,12 +3,12 @@
  * strength and climbing entries. Base entries are derived from the day plans (cheap, no records
  * generated); adds and edits live in memory as append-only versions (PLAN.md 17.5).
  */
-import type { LogEntry, LogKind, TimeRange } from "../types";
+import type { LogEntry, LogKind, SorenessPin, TimeRange } from "../types";
 import { isoDate, localDayOf, parseIsoDate } from "../../util/tz";
 import { coreError } from "./util";
 import type { World } from "./world";
 
-const KINDS: LogKind[] = ["rating", "symptom", "tag", "note", "meal", "strength", "climb", "study", "life_event"];
+const KINDS: LogKind[] = ["rating", "symptom", "tag", "note", "meal", "strength", "climb", "study", "life_event", "soreness"];
 const LANES: LogEntry["lane"][] = ["app", "shortcut", "inbox", "csv"];
 
 export class LogStore {
@@ -143,6 +143,7 @@ export class LogStore {
       lane: e.lane,
     };
     if (e.note !== undefined) entry.note = e.note;
+    if (e.pin !== undefined) entry.pin = structuredClone(e.pin);
     this.versions.set(id, [entry]);
     this.added.push(id);
     this.version++;
@@ -179,4 +180,13 @@ function validate(e: Partial<LogEntry>): void {
   const v = e.value;
   if (v !== null && v !== undefined && typeof v !== "number" && typeof v !== "string") throw coreError("invalid_query", "value must be a number, a string or null.");
   if (e.kind === "rating" && typeof v === "number" && (v < 0 || v > 10)) throw coreError("invalid_query", "Ratings run from 0 to 10.");
+  if (e.kind === "soreness") {
+    const p = e.pin;
+    if (!p || typeof p.region !== "string" || !p.region) throw coreError("invalid_query", "A soreness entry needs a pin with a body region.");
+    if (!(typeof p.intensity === "number" && p.intensity >= 0 && p.intensity <= 10)) throw coreError("invalid_query", "Soreness intensity runs from 0 to 10.");
+    if (!PIN_TYPES.includes(p.type)) throw coreError("invalid_query", `Unknown soreness type: ${String(p.type)}`);
+    if (p.point !== undefined && !(Array.isArray(p.point) && p.point.length === 3 && p.point.every(Number.isFinite))) throw coreError("invalid_query", "A pin point is three finite numbers.");
+  } else if (e.pin !== undefined) throw coreError("invalid_query", "Only soreness entries carry a pin.");
 }
+
+const PIN_TYPES: SorenessPin["type"][] = ["ache", "tight", "sharp", "stiff", "tender", "other"];
