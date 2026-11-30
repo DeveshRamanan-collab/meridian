@@ -50,6 +50,7 @@ import { parseDateOrThrow } from "../../util/format";
 import { createHandle } from "../../util/handle";
 import { isoDate } from "../../util/tz";
 import { backupVault, restoreVault } from "./backup";
+import { ENGINE_RECEIPT_PREFIX, realEngine, type EngineReceipts } from "./engine";
 
 export interface CoreOptions {
   /** The vault's folder. */
@@ -64,8 +65,8 @@ export interface CoreOptions {
   now?: () => number;
   /** Display zone of a new vault. Default Australia/Sydney. */
   zone?: string;
-  /** The statistics engine, when present; without it `engine.run` rejects. */
-  engine?: (ctx: EngineContext) => EngineClient;
+  /** The statistics engine. Default: the built-in engine (`src/workers/core/engine.ts`) in this worker. */
+  engine?: (ctx: EngineContext) => EngineClient & Partial<EngineReceipts>;
   /** Reads a file Meridian found on disk (import lane B); without it such imports are refused. */
   openPath?: (path: string) => Promise<{ source: ByteSource; name: string }>;
 }
@@ -77,6 +78,8 @@ export interface EngineContext {
   evidence(id: SnapshotId): Promise<Evidence>;
   settings(): Settings;
   now(): number;
+  /** Bumped on every log write: results built on the log's columns are keyed by it. */
+  logsVersion(): number;
 }
 
 const STEPS = [60, 300, 3600, 86400, 604800];
@@ -332,14 +335,9 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
 
   // ───────────────────────────────────────────────────────── the core
 
-  const engine: EngineClient = o.engine
-    ? o.engine({ snapshotFor: (id) => snapshotFor(id), derived, evidence, settings: () => settings, now })
-    : {
-        run: (method) =>
-          createHandle(`engine:${++seq}`, async () => {
-            throw coreError("internal", `The statistics engine is not part of this core yet, so ${String(method)} cannot run.`);
-          }),
-      };
+  const engineCtx: EngineContext = { snapshotFor: (id) => snapshotFor(id), derived: (id) => derived(id), evidence, settings: () => settings, now, logsVersion: () => logs.version };
+  const engine: EngineClient & Partial<EngineReceipts> = (o.engine ?? realEngine)(engineCtx);
+  const isEngineReceipt = (id: string) => typeof id === "string" && id.startsWith(ENGINE_RECEIPT_PREFIX) && !!engine.receipt;
 
   const core: MeridianCore = {
     mode: "real",
@@ -594,9 +592,24 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           const weeks = q.weeks ?? [q.week ?? newestWeek(ev)];
           return weeks.flatMap((w) => metricStates(src, w, q.metrics));
         }),
-      receipt: (id, snapshot) => guard(async () => (await evidence(await snapshotFor(snapshot))).receipt(id)),
+      receipt: (id, snapshot) =>
+        guard(async () => {
+          if (isEngineReceipt(id)) {
+            if (!engine.has?.(id)) throw coreError("not_found", `No engine result ${id}. Engine receipts exist once the method has run in this session.`);
+            return engine.receipt!(id);
+          }
+          return (await evidence(await snapshotFor(snapshot))).receipt(id);
+        }),
       reproduce: (id) =>
         guard(async () => {
+          if (isEngineReceipt(id) && engine.reproduce) {
+            // a fresh read: derive again from the vault's objects, not from any cache
+            return engine.reproduce(id, async (sid) => {
+              const fresh = await deriveSnapshot(vault, sid, deriveSettings());
+              const ev = await evidenceFrom(sid, fresh);
+              return { frame: ev.input.frame, zone: ev.input.zone, end: ev.input.end, versions: ev.input.versions, workouts: Q.workouts(fresh, { range: { start: -Infinity, end: Infinity } }) };
+            });
+          }
           const sid = await snapshotFor();
           const ev = await evidence(sid);
           // a fresh read: derive again from the vault's objects, not from any cache

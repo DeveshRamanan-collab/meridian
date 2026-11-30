@@ -105,7 +105,7 @@ export const ENGINE_SHAPES: Record<EngineMethod, Spec> = {
   lag_scan: {
     x: "string",
     y: "string",
-    lags: { array: { lag: num, rho: num, p: num, q: num, n: num } },
+    lags: { array: { lag: num, rho: num, p: num, q: num, n: num, nEff: num, low: num, high: num } },
     best: { nullable: { lag: num, rho: num, q: num } },
     maturity: { oneOf: ["association"] },
   },
@@ -113,7 +113,7 @@ export const ENGINE_SHAPES: Record<EngineMethod, Spec> = {
     metric: "string",
     unit: "string",
     method: "string",
-    changepoints: { array: { date: "date", probability: num, before: num, after: num, delta: num } },
+    changepoints: { array: { date: "date", probability: num, before: num, after: num, delta: num, interval: { from: "date", to: "date", level: num } } },
     segments: { array: { from: "date", to: "date", median: num, days: num } },
   },
   decompose_change: {
@@ -133,7 +133,13 @@ export const ENGINE_SHAPES: Record<EngineMethod, Spec> = {
     agreeShare: num,
     verdict: { oneOf: ["robust", "fragile", "reversed"] },
   },
-  counterexamples: { claim: "string", examples: { array: { date: "date", coverage: num, values: { record: nnum }, why: "string" } }, against: num, of: num },
+  counterexamples: {
+    claim: "string",
+    examples: { array: { date: "date", coverage: num, values: { record: nnum }, why: "string" } },
+    against: num,
+    of: num,
+    influence: { nullable: { week: "date", estimateAll: num, estimateWithout: num, driven: "boolean" } },
+  },
   response_curve: {
     x: "string",
     y: "string",
