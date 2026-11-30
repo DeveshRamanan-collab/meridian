@@ -39,3 +39,30 @@ export async function requestAccess(desktop: Desktop | null): Promise<AccessStat
   const states = await desktop.permissions.request(["full-access"]).catch(() => null);
   return states?.["full-access"] ?? "unavailable";
 }
+
+/**
+ * A plain-text notification (300 characters at most), such as "New Health export found in
+ * Downloads (612 MB)". Resolves false where notifications are off, refused or not available;
+ * it never asks the person by itself (turn reminders on from a click first: `requestNotifications`).
+ */
+export async function notify(desktop: Desktop | null, body: string): Promise<boolean> {
+  if (!desktop?.notification || !desktop.permissions) return false;
+  if ((await desktop.permissions.state("notifications").catch(() => "unavailable")) !== "granted") return false;
+  return desktop.notification.show({ body: body.slice(0, 300) }).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** Asks to show notifications. Call it from the person's click. */
+export async function requestNotifications(desktop: Desktop | null): Promise<AccessState> {
+  if (!desktop?.permissions) return "unavailable";
+  const states = await desktop.permissions.request(["notifications"]).catch(() => null);
+  return states?.notifications ?? "unavailable";
+}
+
+/** The Dock tile's badge (24 characters at most; "" clears). False where the app is not running from its tile. */
+export async function setBadge(desktop: Desktop | null, text: string): Promise<boolean> {
+  if (!desktop?.app?.dock) return false;
+  return desktop.app.dock.setBadge(text.slice(0, 24)).catch(() => false);
+}
