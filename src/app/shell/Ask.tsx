@@ -11,12 +11,12 @@ import type { AskAnswer, AskDefinition, AskMode, Fact } from "@/contracts";
 import { formatDay } from "@/ui/format";
 import { Button, Chip, Icon, IconButton, Segmented } from "@/ui/kit";
 import { askMode, askQuestion, newConversation, setAskMode, stopAnswer, turns, type AskQuery, type Turn } from "../ask/state";
-import { DayChart } from "../charts/DayChart";
+import { MetricChart } from "../charts/DayChart";
 import { core, useResource } from "../core";
 import { Cited, type FactMap } from "../evidence/Cited";
 import { go } from "../routes";
 import { propose, viewSnapshot } from "../selection";
-import { useMetricName, useTones } from "../tones";
+import { useDayColumns, useMetricName, useTones } from "../tones";
 import { announce, askOpen } from "../ui";
 
 const examples = ["How did I sleep this week?", "Did my resting heart rate change?", "How does this week's training compare with my usual?", "Was my afternoon fog different this week?"];
@@ -90,13 +90,18 @@ function QueryCard(props: { query: AskQuery; live: boolean; onRerun(definitions:
 function AnswerCharts(props: { charts: AskAnswer["charts"] }) {
   const tone = useTones();
   const nameOf = useMetricName();
+  const columns = useDayColumns();
   return (
     <>
-      {props.charts.map((ch) => (
-        <div class="ask-chart" key={`${ch.metric}:${ch.from}:${ch.to}`}>
-          <DayChart metric={ch.metric} from={ch.from} to={ch.to} label={nameOf(ch.metric)} color={tone(ch.metric) ?? "text2"} height={132} gutter={ch.metric.includes("onset") || ch.metric.includes("wake") ? 58 : 42} ground="bgFloat" ariaLabel={`${nameOf(ch.metric)}, day by day, ${formatDay(ch.from)} to ${formatDay(ch.to)}`} />
-        </div>
-      ))}
+      {props.charts.map((ch) => {
+        const weekly = ch.step === "week";
+        const name = nameOf(ch.metric);
+        return (
+          <div class="ask-chart" key={`${ch.metric}:${ch.from}:${ch.to}:${ch.step ?? "day"}`}>
+            <MetricChart metric={ch.metric} from={ch.from} to={ch.to} step={ch.step} label={name} color={tone(ch.metric) ?? "text2"} height={132} gutter={columns.get(ch.metric)?.unit === "clock" ? 58 : 42} ground="bgFloat" ariaLabel={`${name}, ${weekly ? "week by week" : "day by day"}, ${formatDay(ch.from)} to ${formatDay(ch.to)}`} />
+          </div>
+        );
+      })}
     </>
   );
 }
