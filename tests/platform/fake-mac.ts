@@ -1,0 +1,179 @@
+/**
+ * A stand-in for the installed app's `desktop` capability on a Mac, for tests under Node: its
+ * `fs` is a real temporary folder (so the vault really lands on disk), and its child processes
+ * are scripted stand-ins for `security`, `fdesetup` and `hdiutil` that keep their state in
+ * memory and in that folder. Every spawn is recorded with its program, arguments and input, so
+ * tests can check that no secret ever appears in a command's arguments.
+ */
+import * as nfs from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Desktop } from "@/platform/desktop";
+
+export interface Spawned {
+  program: string;
+  args: string[];
+  input: string;
+}
+
+type Program = (args: string[], input: string) => Promise<{ code: number; stdout?: string; stderr?: string }>;
+
+export interface FakeMac {
+  desktop: Desktop;
+  home: string;
+  spawned: Spawned[];
+  keychain: Map<string, string>;
+  /** Most commands that ran at the same time. */
+  peak: number;
+  programs: Record<string, Program>;
+  cleanup(): Promise<void>;
+}
+
+export async function fakeMac(o: { fileVault?: "On" | "Off" | "garbled"; platform?: string; access?: ClaudeDesktop.PermissionState } = {}): Promise<FakeMac> {
+  const home = await nfs.mkdtemp(join(tmpdir(), "meridian-mac-"));
+  const at = (p: string) => (p.startsWith("~/") ? join(home, p.slice(2)) : p);
+  const spawned: Spawned[] = [];
+  const keychain = new Map<string, string>();
+  const images = new Map<string, { passphrase: string; contents: string }>();
+  let running = 0;
+
+  const arg = (args: string[], flag: string) => args[args.indexOf(flag) + 1]!;
+  const copyDir = (from: string, to: string) => nfs.cp(from, to, { recursive: true });
+
+  const programs: Record<string, Program> = {
+    "/usr/bin/security": async (args, input) => {
+      if (args[0] === "-i") {
+        const m = /^add-generic-password -U -s (\S+) -a (\S+) -w "([^"]*)"\n$/.exec(input);
+        if (!m) return { code: 1, stderr: "bad command" };
+        keychain.set(`${m[1]}|${m[2]}`, m[3]!);
+        return { code: 0 };
+      }
+      const key = `${arg(args, "-s")}|${arg(args, "-a")}`;
+      if (args[0] === "find-generic-password") return keychain.has(key) ? { code: 0, stdout: `${keychain.get(key)}\n` } : { code: 44, stderr: "The specified item could not be found in the keychain." };
+      if (args[0] === "delete-generic-password") return keychain.delete(key) ? { code: 0 } : { code: 44 };
+      return { code: 2 };
+    },
+    "/usr/bin/fdesetup": async () => (o.fileVault === "garbled" ? { code: 0, stdout: "?\n" } : { code: 0, stdout: `FileVault is ${o.fileVault ?? "On"}.\n` }),
+    "/usr/bin/hdiutil": async (args, input) => {
+      const target = args[args.length - 1]!;
+      if (args[0] === "create") {
+        if (!args.includes("-stdinpass") || !input) return { code: 1, stderr: "no passphrase" };
+        if (await exists(target)) return { code: 1, stderr: "File exists" };
+        const contents = `${target}.contents`;
+        if (args.includes("-srcfolder")) await copyDir(arg(args, "-srcfolder"), contents);
+        else await nfs.mkdir(contents, { recursive: true });
+        await nfs.writeFile(target, "fake image\n");
+        images.set(target, { passphrase: input, contents });
+        return { code: 0 };
+      }
+      if (args[0] === "attach") {
+        const img = images.get(target);
+        if (!img) return { code: 1, stderr: "no such image" };
+        if (img.passphrase !== input) return { code: 1, stderr: "Authentication error" };
+        const mp = arg(args, "-mountpoint");
+        await nfs.rm(mp, { recursive: true, force: true });
+        await nfs.symlink(img.contents, mp);
+        return { code: 0, stdout: `<plist><dict><key>system-entities</key><array><dict><key>mount-point</key><string>${mp.replace(/&/g, "&amp;")}</string></dict></array></dict></plist>` };
+      }
+      if (args[0] === "detach") {
+        await nfs.unlink(target);
+        await nfs.mkdir(target);
+        return { code: 0 };
+      }
+      return { code: 1 };
+    },
+  };
+
+  const fs: ClaudeDesktop.Fs = {
+    readFile: (async (p: string, enc?: "utf8" | "base64") => {
+      const b = await nfs.readFile(at(p));
+      return enc ? b.toString(enc) : new Uint8Array(b);
+    }) as ClaudeDesktop.Fs["readFile"],
+    writeFile: (p, data, enc) => nfs.writeFile(at(p), typeof data === "string" ? Buffer.from(data, enc ?? "utf8") : data),
+    appendFile: (p, data, enc) => nfs.appendFile(at(p), typeof data === "string" ? Buffer.from(data, enc ?? "utf8") : data),
+    readdir: async (p) => (await nfs.readdir(at(p), { withFileTypes: true })).map((e) => ({ name: e.name, isFile: e.isFile(), isDirectory: e.isDirectory(), isSymbolicLink: e.isSymbolicLink() })),
+    stat: async (p) => statOf(await nfs.stat(at(p))),
+    lstat: async (p) => statOf(await nfs.lstat(at(p))),
+    exists: (p) => exists(at(p)),
+    mkdir: async (p, opt) => void (await nfs.mkdir(at(p), opt)),
+    rm: (p, opt) => nfs.rm(at(p), opt),
+    rmdir: (p) => nfs.rmdir(at(p)),
+    rename: (a, b) => nfs.rename(at(a), at(b)),
+    copyFile: (a, b) => nfs.copyFile(at(a), at(b)),
+    realpath: (p) => nfs.realpath(at(p)),
+  };
+
+  const mac: FakeMac = {
+    home,
+    spawned,
+    keychain,
+    peak: 0,
+    programs,
+    cleanup: () => nfs.rm(home, { recursive: true, force: true }),
+    desktop: {
+      fs,
+      os: {
+        platform: async () => o.platform ?? "darwin",
+        homedir: async () => home,
+      },
+      permissions: {
+        state: (async () => o.access ?? "granted") as unknown as ClaudeDesktop.Permissions["state"],
+        request: async () => ({ "full-access": o.access ?? "granted" }) as Record<ClaudeDesktop.Permission, ClaudeDesktop.PermissionState>,
+      },
+      childProcess: {
+        spawn: (program: string, args: string[] = []) => {
+          const record: Spawned = { program, args: [...args], input: "" };
+          spawned.push(record);
+          const listeners: Record<string, ((...a: unknown[]) => void)[]> = {};
+          const emit = (ev: string, ...a: unknown[]) => (listeners[ev] ?? []).forEach((f) => f(...a));
+          const on = (ev: string, f: (...a: unknown[]) => void) => void (listeners[ev] ??= []).push(f);
+          let ended!: () => void;
+          const inputDone = new Promise<void>((r) => (ended = r));
+          let killed = false;
+          running++;
+          mac.peak = Math.max(mac.peak, running);
+          void (async () => {
+            await inputDone;
+            const run = programs[program];
+            if (!run) {
+              running--;
+              return emit("error", new Error(`ENOENT: spawn ${program}`));
+            }
+            const r = await run(record.args, record.input);
+            running--;
+            if (killed) return;
+            if (r.stdout) emit("stdout", r.stdout);
+            if (r.stderr) emit("stderr", r.stderr);
+            emit("close", r.code, null);
+          })();
+          return {
+            pid: Promise.resolve(1234),
+            stdout: { on: (_: "data", f: (c: string) => void) => on("stdout", f as never) },
+            stderr: { on: (_: "data", f: (c: string) => void) => on("stderr", f as never) },
+            stdin: {
+              write: async (d: string) => void (record.input += d),
+              end: async () => ended(),
+            },
+            on: on as never,
+            kill: async () => {
+              killed = true;
+              emit("close", null, "SIGKILL");
+            },
+          };
+        },
+      },
+    } as unknown as Desktop,
+  };
+  return mac;
+}
+
+async function exists(p: string): Promise<boolean> {
+  return nfs.access(p).then(
+    () => true,
+    () => false,
+  );
+}
+
+function statOf(s: import("node:fs").Stats): ClaudeDesktop.Stats {
+  return { size: s.size, mode: s.mode, mtimeMs: s.mtimeMs, ctimeMs: s.ctimeMs, birthtimeMs: s.birthtimeMs, isFile: s.isFile(), isDirectory: s.isDirectory(), isSymbolicLink: s.isSymbolicLink() };
+}

@@ -1,0 +1,247 @@
+/**
+ * The Mac platform layer (src/platform) against a stand-in Mac: a real temporary folder for the
+ * files and scripted `security`, `fdesetup` and `hdiutil` (tests/platform/fake-mac.ts).
+ *
+ * - The vault folder behaves as the in-memory vault the core is tested on, and stays inside its
+ *   root.
+ * - The real core imports into it, and a second core opened on the same folder sees the same
+ *   vault (it persisted).
+ * - A backup is sealed in an encrypted image, checked, and restored into an empty vault.
+ * - Commands run as fixed programs with argument lists, at most four at once, and no secret ever
+ *   appears in a command's arguments.
+ */
+import * as nfs from "node:fs/promises";
+import { afterEach, describe, expect, it } from "vitest";
+import { Commands, MAX_RUNNING } from "@/platform/commands";
+import { errorCode } from "@/platform/desktop";
+import { fileVaultState, parseFdesetup } from "@/platform/filevault";
+import { mountPointIn } from "@/platform/hdiutil";
+import { Keychain, newPassphrase } from "@/platform/keychain";
+import { openMacPlatform } from "@/platform/mac";
+import { DesktopVaultFs } from "@/platform/vaultfs";
+import { MemoryFs, type VaultFs } from "@/store/fs";
+import { openMeridian } from "@/workers/core/meridian";
+import { generate } from "../../tools/generate/index";
+import { fakeMac, type FakeMac } from "./fake-mac";
+
+const macs: FakeMac[] = [];
+afterEach(async () => {
+  for (const m of macs.splice(0)) await m.cleanup();
+});
+async function mac(o?: Parameters<typeof fakeMac>[0]) {
+  const m = await fakeMac(o);
+  macs.push(m);
+  return m;
+}
+
+const enc = (s: string) => new TextEncoder().encode(s);
+const dec = (b: Uint8Array | null) => (b === null ? null : new TextDecoder().decode(b));
+
+async function rejection(p: Promise<unknown>): Promise<Error> {
+  try {
+    await p;
+  } catch (e) {
+    return e as Error;
+  }
+  throw new Error("expected a rejection");
+}
+
+/** No recorded command's arguments contain any of `secrets`. */
+function secretsStayOffArguments(m: FakeMac, secrets: string[]) {
+  for (const s of m.spawned) for (const a of s.args) for (const x of secrets) expect(a.includes(x), `${s.program} ${s.args.join(" ")}`).toBe(false);
+}
+
+describe("the vault folder on the Mac", () => {
+  it("behaves as the in-memory vault does", async () => {
+    const m = await mac();
+    const disk = new DesktopVaultFs(m.desktop.fs, "~/Library/Application Support/Meridian/vault/v2");
+    const memory = new MemoryFs();
+    const script = async (fs: VaultFs) => {
+      const out: unknown[] = [];
+      out.push(dec(await fs.readFile("HEAD")));
+      await fs.writeFile("snapshots/a/b.json", enc("one"));
+      await fs.appendFile("stores/logs.jsonl", enc("x\n"));
+      await fs.appendFile("stores/logs.jsonl", enc("y\n"));
+      out.push(dec(await fs.readFile("stores/logs.jsonl")));
+      await fs.writeFile("HEAD.tmp", enc("snap-1"));
+      await fs.rename("HEAD.tmp", "HEAD");
+      out.push(dec(await fs.readFile("HEAD")), await fs.exists("HEAD.tmp"), await fs.exists("snapshots/a"));
+      out.push(await fs.list(""), await fs.list("snapshots"), await fs.list("nowhere"), await fs.list("HEAD"));
+      out.push(dec(await fs.readFile("snapshots")));
+      await fs.writeFile("derived/s1/core.bin", enc("c"));
+      await fs.remove("derived/s1");
+      out.push(await fs.exists("derived/s1/core.bin"));
+      out.push(errorCode(await rejection(fs.remove("snapshots/a"))));
+      out.push(errorCode(await rejection(fs.readFile("../outside"))));
+      return out;
+    };
+    const fromDisk = await script(disk);
+    expect(fromDisk).toEqual(await script(memory));
+    // the files really are on disk, under the root
+    expect(await nfs.readFile(`${m.home}/Library/Application Support/Meridian/vault/v2/HEAD`, "utf8")).toBe("snap-1");
+  });
+
+  it("stays inside its root and leaves Finder's own files out", async () => {
+    const m = await mac();
+    expect(() => new DesktopVaultFs(m.desktop.fs, "relative/path")).toThrow(/EINVAL/);
+    expect(() => new DesktopVaultFs(m.desktop.fs, "~/a/../b")).toThrow(/EINVAL/);
+    const fs = new DesktopVaultFs(m.desktop.fs, "~/vault");
+    await fs.writeFile("/etc/x", enc("1")); // a leading slash is still inside the root
+    expect(await nfs.readFile(`${m.home}/vault/etc/x`, "utf8")).toBe("1");
+    await nfs.writeFile(`${m.home}/vault/.DS_Store`, "finder");
+    await nfs.writeFile(`${m.home}/vault/._x`, "finder");
+    expect(await fs.list("")).toEqual(["etc"]);
+  });
+});
+
+describe("the real core on the Mac's vault folder", () => {
+  it("imports, persists, seals a backup in an encrypted image and restores it into an empty vault", async () => {
+    const m = await mac();
+    const platform = (await openMacPlatform(m.desktop))!;
+    expect(platform.home).toBe(m.home);
+    const vault = await platform.openVault();
+    expect(vault).toMatchObject({ encrypted: "filevault", location: "desktop", persistent: true, path: `${m.home}/Library/Application Support/Meridian/vault/v2` });
+
+    const g = generate("patterns", 0, { format: "zip", seed: 3 });
+    const now = () => g.truth.snapshot.exportDate + 3600;
+    const core = await openMeridian({ ...vault, now, zone: "Australia/Sydney" });
+    const r = await core.ingest.importArchive({ kind: "file", file: new Blob([new Uint8Array(g.bytes)]), name: "export.zip" }).done;
+    expect(r.outcome).toBe("published");
+    const info = await core.vault.info();
+    const exportDate = info.snapshots.find((x) => x.id === info.head)!.exportDate;
+    const stepsQuery = { metric: "steps", range: { start: exportDate - 60 * 86400, end: exportDate }, step: 86400 } as const;
+    const steps = [...(await core.query.series(stepsQuery)).sum];
+    expect(steps.some((v) => v > 0)).toBe(true);
+    const week = (await core.briefing.weeks())[0]!;
+    const facts = await core.evidence.facts({ week });
+
+    // a second core on the same folder sees the same vault
+    const again = await openMeridian({ ...(await platform.openVault()), now, zone: "Australia/Sydney" });
+    expect((await again.vault.info()).head).toBe(info.head);
+    expect((await again.evidence.facts({ week })).map((f) => [f.id, f.value])).toEqual(facts.map((f) => [f.id, f.value]));
+
+    // backup: the core writes a folder, the platform seals it and removes the unencrypted copy
+    const b = await core.vault.backup().done;
+    expect(await nfs.stat(`${m.home}/Library/Application Support/Meridian/backups/${b.path}/backup.json`)).toBeTruthy();
+    await nfs.mkdir(`${m.home}/Backups`);
+    const sealed = await platform.sealBackup(b, "~/Backups");
+    expect(sealed.image).toBe(`${m.home}/Backups/${b.path}.dmg`);
+    expect(sealed.bytes).toBeGreaterThan(0);
+    expect(await nfs.readdir(`${m.home}/Library/Application Support/Meridian/backups`)).toEqual([]);
+    const pass = m.keychain.get("Meridian|backup-passphrase")!;
+    expect(pass).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await platform.backupPassphrase()).toBe(pass);
+    expect(errorCode(await rejection(platform.sealBackup(b, "~/Backups")))).toBe("ENOENT");
+
+    // restore into an empty vault on the same Mac, from the image
+    const fresh = await openMeridian({ fs: new DesktopVaultFs(m.desktop.fs, "~/restored/vault"), backups: vault.backups, now, zone: "Australia/Sydney" });
+    const opened = await platform.openBackupImage(sealed.image);
+    const restored = await fresh.vault.restore(opened.source).done;
+    await opened.close();
+    expect(restored.head).toBe(info.head);
+    expect((await fresh.evidence.facts({ week })).map((f) => [f.id, f.value])).toEqual(facts.map((f) => [f.id, f.value]));
+    expect([...(await fresh.query.series(stepsQuery)).sum]).toEqual(steps);
+    expect(await nfs.readdir(`${m.home}/Library/Application Support/Meridian/backups`)).toEqual([]);
+
+    // on another Mac the passphrase is typed; a wrong one opens nothing
+    expect((await rejection(platform.openBackupImage(sealed.image, "not-the-passphrase"))).message).toMatch(/EHDIUTIL/);
+
+    expect(m.spawned.every((s) => s.program.startsWith("/usr/bin/"))).toBe(true);
+    secretsStayOffArguments(m, [pass]);
+  }, 120_000);
+});
+
+describe("an encrypted volume when FileVault is off", () => {
+  it("is created with a Keychain passphrase, mounted, and holds the vault and its backups", async () => {
+    const m = await mac({ fileVault: "Off" });
+    const platform = (await openMacPlatform(m.desktop))!;
+    expect(await platform.fileVault()).toBe("off");
+    expect((await platform.openVault()).encrypted).toBe("no");
+    expect(await platform.hasVolume()).toBe(false);
+    await platform.createVolume();
+    const v = await platform.openVault();
+    expect(v.encrypted).toBe("volume");
+    expect(v.path).toBe(`${m.home}/Library/Application Support/Meridian/Volume/vault/v2`);
+    await v.fs.writeFile("HEAD", enc("x"));
+    await v.backups.writeFile("b/backup.json", enc("{}"));
+    const pass = m.keychain.get("Meridian|vault-passphrase")!;
+    expect(pass.length).toBe(43);
+    const create = m.spawned.find((s) => s.program === "/usr/bin/hdiutil" && s.args[0] === "create")!;
+    expect(create.args).toEqual(["create", "-type", "SPARSEBUNDLE", "-fs", "APFS", "-size", "200g", "-encryption", "AES-256", "-stdinpass", "-volname", "Meridian", `${m.home}/Library/Application Support/Meridian/Vault.sparsebundle`]);
+    expect(create.input).toBe(pass);
+    secretsStayOffArguments(m, [pass]);
+  });
+});
+
+describe("commands", () => {
+  it("run only Meridian's tools, by absolute path, with argument lists", async () => {
+    const m = await mac();
+    const c = new Commands(m.desktop);
+    expect((await rejection(c.run("sh" as never, ["-c", "rm -rf ~"]))).message).toMatch(/EINVAL/);
+    expect((await rejection(c.run("security", ["a\0b"]))).message).toMatch(/EINVAL/);
+    const r = await c.run("fdesetup", ["status"]);
+    expect(r).toEqual({ code: 0, stdout: "FileVault is On.\n", stderr: "" });
+    expect(m.spawned).toEqual([{ program: "/usr/bin/fdesetup", args: ["status"], input: "" }]);
+  });
+
+  it("run at most four at once and time out", async () => {
+    const m = await mac();
+    m.programs["/usr/bin/shasum"] = () => new Promise((r) => setTimeout(() => r({ code: 0, stdout: "ok" }), 30));
+    const c = new Commands(m.desktop);
+    const all = await Promise.all(Array.from({ length: 10 }, () => c.run("shasum", ["-a", "256", "/x"])));
+    expect(all.every((r) => r.stdout === "ok")).toBe(true);
+    expect(m.peak).toBe(MAX_RUNNING);
+    m.programs["/usr/bin/ditto"] = () => new Promise(() => undefined);
+    expect((await rejection(c.run("ditto", ["-x"], { timeoutMs: 20 }))).message).toMatch(/^ETIMEDOUT/);
+  });
+});
+
+describe("the Keychain", () => {
+  it("keeps secrets off command arguments and reads them back", async () => {
+    const m = await mac();
+    const k = new Keychain(new Commands(m.desktop));
+    expect(await k.get("api-key")).toBeNull();
+    const key = "sk-ant-api03-ABCdef_123-xyz";
+    await k.set("api-key", key);
+    expect(await k.get("api-key")).toBe(key);
+    await k.set("api-key", `${key}-2`);
+    expect(await k.get("api-key")).toBe(`${key}-2`);
+    await k.delete("api-key");
+    await k.delete("api-key");
+    expect(await k.get("api-key")).toBeNull();
+    expect((await rejection(k.set("api-key", 'has"quote'))).message).toMatch(/EINVAL/);
+    expect((await rejection(k.set("api-key", "has space in it"))).message).toMatch(/EINVAL/);
+    expect((await rejection(k.get("ssh-key" as never))).message).toMatch(/EINVAL/);
+    secretsStayOffArguments(m, [key]);
+    const p = newPassphrase();
+    expect(p).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(newPassphrase()).not.toBe(p);
+  });
+});
+
+describe("what the platform can tell", () => {
+  it("reads FileVault's state, and says unknown when it cannot", async () => {
+    expect(parseFdesetup("FileVault is On.\n")).toBe("on");
+    expect(parseFdesetup("FileVault is Off, but will be enabled after the next restart.\n")).toBe("off");
+    expect(parseFdesetup("Encryption in progress: Percent completed = 40\nFileVault is On.\n")).toBe("on");
+    expect(parseFdesetup("")).toBe("unknown");
+    expect(await fileVaultState(new Commands((await mac({ fileVault: "garbled" })).desktop))).toBe("unknown");
+    const broken = await mac();
+    delete broken.programs["/usr/bin/fdesetup"];
+    expect(await fileVaultState(new Commands(broken.desktop))).toBe("unknown");
+  });
+
+  it("reads hdiutil's mount point", () => {
+    expect(mountPointIn("<dict><key>mount-point</key>\n\t<string>/Users/a/Meridian &amp; Co/Volume</string></dict>")).toBe("/Users/a/Meridian & Co/Volume");
+    expect(mountPointIn("<dict></dict>")).toBeNull();
+  });
+
+  it("is there only in the Mac app with full access", async () => {
+    expect(await openMacPlatform(null)).toBeNull();
+    expect(await openMacPlatform((await mac({ access: "prompt" })).desktop)).toBeNull();
+    expect(await openMacPlatform((await mac({ platform: "win32" })).desktop)).toBeNull();
+    const m = await mac();
+    expect(await openMacPlatform({ ...m.desktop, fs: undefined } as never)).toBeNull();
+    expect(await openMacPlatform(m.desktop)).not.toBeNull();
+  });
+});

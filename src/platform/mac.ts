@@ -1,0 +1,191 @@
+/**
+ * Meridian on the Mac (PLAN.md 14, 17.1, B12, B13): where the vault lives, what protects it, and
+ * backups sealed in encrypted disk images. The page opens this once full access is allowed and
+ * passes `openVault()`'s result to `createCore()`; the core then reads and writes the vault
+ * through the page (src/workers/fsrpc.ts) and never touches `desktop` itself.
+ *
+ *   ~/Library/Application Support/Meridian/
+ *     vault/v2/              the vault, when FileVault protects the disk (or nothing does)
+ *     backups/<name>/        a backup the core just wrote, until it is sealed in an image
+ *     Vault.sparsebundle     the AES-256 volume, when FileVault is off and the person chose it
+ *     Volume/                where that volume is mounted; then vault/ and backups/ live inside
+ *
+ * A backup leaves the Mac only as an AES-256 image whose passphrase is in the Keychain; the
+ * unencrypted folder the core wrote is Meridian's own copy and is removed once the image has been
+ * opened and checked against the backup's digest. Nothing of the person's is ever deleted here.
+ */
+import type { VaultInfo } from "../contracts/types";
+import type { VaultFs } from "../store/fs";
+import { sha256Hex } from "../util/sha256";
+import { Commands } from "./commands";
+import { accessState, openDesktop, type Desktop } from "./desktop";
+import { fileVaultState, type FileVaultState } from "./filevault";
+import { attach, createBackupImage, createVolume, detach } from "./hdiutil";
+import { Keychain } from "./keychain";
+import { DesktopVaultFs } from "./vaultfs";
+
+export const APP_FOLDER = "Library/Application Support/Meridian";
+const VOLUME_NAME = "Meridian";
+const MARKER = ".meridian-volume";
+
+/** What `createCore()` needs for the vault on this Mac. */
+export interface MacVault {
+  fs: VaultFs;
+  backups: VaultFs;
+  path: string;
+  encrypted: VaultInfo["encrypted"];
+  location: "desktop";
+  persistent: true;
+}
+
+export interface SealedBackup {
+  image: string;
+  bytes: number;
+}
+
+export class MacPlatform {
+  readonly commands: Commands;
+  readonly keychain: Keychain;
+  readonly appDir: string;
+  private backupsRoot: string;
+
+  constructor(
+    readonly desktop: Desktop,
+    /** The person's home folder, absolute. */
+    readonly home: string,
+  ) {
+    this.commands = new Commands(desktop);
+    this.keychain = new Keychain(this.commands);
+    this.appDir = `${home.replace(/\/+$/, "")}/${APP_FOLDER}`;
+    this.backupsRoot = `${this.appDir}/backups`;
+  }
+
+  private get bundle() {
+    return `${this.appDir}/Vault.sparsebundle`;
+  }
+  private get mount() {
+    return `${this.appDir}/Volume`;
+  }
+
+  fileVault(): Promise<FileVaultState> {
+    return fileVaultState(this.commands);
+  }
+
+  /** Whether the vault's encrypted volume has been created on this Mac. */
+  hasVolume(): Promise<boolean> {
+    return this.desktop.fs.exists(this.bundle);
+  }
+
+  /**
+   * Creates the AES-256 volume for a vault on a Mac without FileVault (PLAN.md 14). Its
+   * passphrase is made here and kept in the Keychain. Call it before the first `openVault()`:
+   * an existing vault folder is not moved into it.
+   */
+  async createVolume(size = "200g"): Promise<void> {
+    if (await this.hasVolume()) return;
+    const passphrase = await this.keychain.getOrCreate("vault-passphrase");
+    await this.desktop.fs.mkdir(this.appDir, { recursive: true });
+    await createVolume(this.commands, { bundle: this.bundle, passphrase, size, volumeName: VOLUME_NAME });
+    await this.mountVolume();
+    await this.desktop.fs.writeFile(`${this.mount}/${MARKER}`, "Meridian's encrypted volume\n", "utf8");
+  }
+
+  private async mountVolume(): Promise<void> {
+    if (await this.desktop.fs.exists(`${this.mount}/${MARKER}`)) return;
+    const passphrase = await this.keychain.get("vault-passphrase");
+    if (!passphrase) throw new Error("EKEYCHAIN: the encrypted volume's passphrase is not in the Keychain");
+    await this.desktop.fs.mkdir(this.mount, { recursive: true });
+    await attach(this.commands, { image: this.bundle, passphrase, mountPoint: this.mount });
+  }
+
+  /** Opens the vault folder (mounting the encrypted volume first, where there is one) and says what protects it. */
+  async openVault(): Promise<MacVault> {
+    let base = this.appDir;
+    let encrypted: VaultInfo["encrypted"];
+    if (await this.hasVolume()) {
+      await this.mountVolume();
+      base = this.mount;
+      encrypted = "volume";
+    } else {
+      const fv = await this.fileVault();
+      encrypted = fv === "on" ? "filevault" : fv === "off" ? "no" : "unknown";
+    }
+    const path = `${base}/vault/v2`;
+    this.backupsRoot = `${base}/backups`;
+    await this.desktop.fs.mkdir(path, { recursive: true });
+    return { fs: new DesktopVaultFs(this.desktop.fs, path), backups: new DesktopVaultFs(this.desktop.fs, this.backupsRoot), path, encrypted, location: "desktop", persistent: true };
+  }
+
+  /**
+   * Seals a backup the core wrote (`core.vault.backup()`'s result) in an AES-256 image in
+   * `destination` (an absolute folder, or `~/...`), checks that the image opens with the
+   * Keychain's passphrase and holds the same backup, then removes Meridian's unencrypted copy.
+   */
+  async sealBackup(backup: { path: string; digest: string }, destination: string): Promise<SealedBackup> {
+    if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,120}$/.test(backup.path)) throw new Error(`EINVAL: not a backup name ("${backup.path}")`);
+    const folder = `${this.backupsRoot}/${backup.path}`;
+    if (!(await this.desktop.fs.exists(`${folder}/backup.json`))) throw new Error(`ENOENT: no backup folder ${backup.path}`);
+    const dir = this.absolute(destination);
+    const image = `${dir}/${backup.path}.dmg`;
+    if (await this.desktop.fs.exists(image)) throw new Error(`EEXIST: ${image} already exists`);
+    const passphrase = await this.keychain.getOrCreate("backup-passphrase");
+    await createBackupImage(this.commands, { folder, image, passphrase, volumeName: "Meridian backup" });
+    const opened = await this.openBackupImage(image, passphrase);
+    try {
+      const index = await this.desktop.fs.readFile(`${this.backupsRoot}/${opened.source}/backup.json`);
+      if (sha256Hex(index) !== backup.digest) throw new Error(`EBADIMAGE: ${image} does not hold the backup it was made from; the unencrypted copy was kept`);
+    } finally {
+      await opened.close();
+    }
+    await this.desktop.fs.rm(folder, { recursive: true });
+    return { image, bytes: (await this.desktop.fs.stat(image)).size };
+  }
+
+  /**
+   * Mounts a backup image read-only next to the backups, for `core.vault.restore(source)`. The
+   * passphrase defaults to this Mac's Keychain; on another Mac the person types it.
+   */
+  async openBackupImage(image: string, passphrase?: string): Promise<{ source: string; close: () => Promise<void> }> {
+    const pass = passphrase ?? (await this.keychain.get("backup-passphrase"));
+    if (!pass) throw new Error("EKEYCHAIN: this Mac's Keychain has no backup passphrase; type the one shown when the backup was made");
+    const source = `open-${Date.now().toString(36)}`;
+    const mountPoint = `${this.backupsRoot}/${source}`;
+    await this.desktop.fs.mkdir(mountPoint, { recursive: true });
+    try {
+      await attach(this.commands, { image: this.absolute(image), passphrase: pass, mountPoint, readOnly: true });
+    } catch (e) {
+      await this.desktop.fs.rmdir(mountPoint).catch(() => undefined);
+      throw e;
+    }
+    return {
+      source,
+      close: async () => {
+        await detach(this.commands, mountPoint);
+        await this.desktop.fs.rmdir(mountPoint).catch(() => undefined);
+      },
+    };
+  }
+
+  /** The backups' passphrase, to show the person once so a backup can be opened on another Mac. */
+  backupPassphrase(): Promise<string> {
+    return this.keychain.getOrCreate("backup-passphrase");
+  }
+
+  private absolute(path: string): string {
+    const p = path.startsWith("~/") ? `${this.home}/${path.slice(2)}` : path;
+    if (!p.startsWith("/") || p.split("/").includes("..")) throw new Error(`EINVAL: ${path} is not an absolute folder`);
+    return p.replace(/\/+$/, "");
+  }
+}
+
+/**
+ * The Mac platform, or null where this view cannot have it: not the installed app, not a Mac, or
+ * full access not allowed yet (ask with `requestAccess()` from a click, then call this again).
+ */
+export async function openMacPlatform(desktop?: Desktop | null): Promise<MacPlatform | null> {
+  const d = desktop === undefined ? await openDesktop() : desktop;
+  if (!d?.fs || !d.childProcess || !d.os) return null;
+  if ((await accessState(d)) !== "granted") return null;
+  if ((await d.os.platform().catch(() => "")) !== "darwin") return null;
+  return new MacPlatform(d, await d.os.homedir());
+}
