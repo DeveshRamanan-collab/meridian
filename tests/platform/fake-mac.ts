@@ -5,6 +5,7 @@
  * memory and in that folder. Every spawn is recorded with its program, arguments and input, so
  * tests can check that no secret ever appears in a command's arguments.
  */
+import { createHash } from "node:crypto";
 import * as nfs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +21,9 @@ type Program = (args: string[], input: string) => Promise<{ code: number; stdout
 
 export interface FakeMac {
   desktop: Desktop;
+  /** Paths shown in Finder and moved to the Trash, in order. */
+  revealed: string[];
+  trashed: string[];
   home: string;
   spawned: Spawned[];
   keychain: Map<string, string>;
@@ -52,6 +56,13 @@ export async function fakeMac(o: { fileVault?: "On" | "Off" | "garbled"; platfor
       if (args[0] === "find-generic-password") return keychain.has(key) ? { code: 0, stdout: `${keychain.get(key)}\n` } : { code: 44, stderr: "The specified item could not be found in the keychain." };
       if (args[0] === "delete-generic-password") return keychain.delete(key) ? { code: 0 } : { code: 44 };
       return { code: 2 };
+    },
+    "/usr/bin/shasum": async (args) => {
+      if (args[0] !== "-a" || args[1] !== "256") return { code: 1 };
+      const file = args[2]!;
+      const data = await nfs.readFile(file).catch(() => null);
+      if (!data) return { code: 1, stderr: `shasum: ${file}: No such file or directory` };
+      return { code: 0, stdout: `${createHash("sha256").update(data).digest("hex")}  ${file}\n` };
     },
     "/usr/bin/fdesetup": async () => (o.fileVault === "garbled" ? { code: 0, stdout: "?\n" } : { code: 0, stdout: `FileVault is ${o.fileVault ?? "On"}.\n` }),
     "/usr/bin/hdiutil": async (args, input) => {
@@ -103,8 +114,12 @@ export async function fakeMac(o: { fileVault?: "On" | "Off" | "garbled"; platfor
     realpath: (p) => nfs.realpath(at(p)),
   };
 
+  const revealed: string[] = [];
+  const trashed: string[] = [];
   const mac: FakeMac = {
     home,
+    revealed,
+    trashed,
     spawned,
     keychain,
     peak: 0,
@@ -112,6 +127,15 @@ export async function fakeMac(o: { fileVault?: "On" | "Off" | "garbled"; platfor
     cleanup: () => nfs.rm(home, { recursive: true, force: true }),
     desktop: {
       fs,
+      shell: {
+        showItemInFolder: async (p: string) => void revealed.push(p),
+        trashItem: async (p: string) => {
+          await nfs.mkdir(join(home, ".Trash"), { recursive: true });
+          await nfs.rename(at(p), join(home, ".Trash", p.split("/").pop()!));
+          trashed.push(p);
+        },
+        openPath: async () => undefined,
+      },
       os: {
         platform: async () => o.platform ?? "darwin",
         homedir: async () => home,
