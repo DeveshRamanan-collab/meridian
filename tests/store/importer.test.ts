@@ -4,6 +4,7 @@ import { decideStaged, discardStaged, importArchive, type ImportOptions } from "
 import { MemoryFs, type VaultFs } from "@/store/fs";
 import { Vault } from "@/store/vault";
 import { makeZip } from "../helpers/zip";
+import { StoppingFs } from "../helpers/stopping-fs";
 import { ENERGY, exportXml, HR, MASS, type RecSpec, SLEEP, STEPS, utc, WATCH, week, PHONE, type WorkoutSpec } from "../helpers/export";
 import type { ImportProgress } from "@/contracts/types";
 
@@ -438,5 +439,79 @@ describe("bucket keys", () => {
     const r = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-01T09:00:00Z"), records: recs })), "2026-02-01T10:00:00Z");
     const m = await vault.manifest(r.snapshot!);
     expect(Object.keys(m.buckets).sort()).toEqual([`R|${MASS}|2025-12`, `R|${MASS}|2026-01`]);
+  });
+});
+
+describe("recovery after the app stopped part-way (NOTES.md S29)", () => {
+  async function staged() {
+    const mem = new MemoryFs();
+    const vault = await Vault.open(mem, { packBytes: 64 << 10 });
+    const r0 = await run(vault, zipOf(first), "2026-02-01T10:00:00Z");
+    const without = history.filter((x) => !(x.type === STEPS && x.start < utc("2025-12-02T00:00:00Z")));
+    const s = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: [...without, ...newWeek] })), "2026-02-08T10:00:00Z");
+    expect(s.outcome).toBe("staged_for_review");
+    const group = s.changes.find((x) => x.ambiguous)!;
+    return { mem, r0, s, group, packs: await mem.list("objects/packs"), staging: await mem.list(`staging/${s.importId}/packs`) };
+  }
+
+  it("a review decision that fails before HEAD moves is taken back at once and can be decided again", async () => {
+    const { mem, r0, s, group, packs } = await staged();
+    const failing = new StoppingFs(mem, (op, path) => op === "writeFile" && path === "HEAD.tmp");
+    const vault = await Vault.open(failing);
+    await expect(decideStaged(vault, s.importId, [{ groupId: group.id, decision: "keep_previous" }])).rejects.toThrow(/EIO/);
+    // (this file system stays stopped, as after a power cut; a refused write that leaves the
+    // machine running is the same minus the restart)
+    const again = await Vault.open(mem);
+    expect(await again.recover()).toEqual(expect.arrayContaining([expect.stringMatching(/^snapshots\//)]));
+    expect(await again.head()).toBe(r0.snapshot);
+    expect((await again.snapshots()).map((m) => m.id)).toEqual([r0.snapshot]);
+    expect(await mem.list("objects/packs")).toEqual(packs);
+    expect(await again.stagedImports()).toEqual([s.importId]);
+    const published = await decideStaged(again, s.importId, [{ groupId: group.id, decision: "keep_previous" }]);
+    expect(published.outcome).toBe("published");
+    expect((await again.snapshots()).map((m) => m.id)).toEqual([r0.snapshot, published.snapshot]);
+    expect(await again.recover()).toEqual([]);
+  });
+
+  it("a review decision whose step before publishing threw is taken back in the same session", async () => {
+    const { mem, r0, s, group, packs, staging } = await staged();
+    const vault = await Vault.open(mem);
+    const writes: string[] = [];
+    const failing = decideStaged(vault, s.importId, [{ groupId: group.id, decision: "accept" }], {
+      prepare: async ({ snapshot }) => {
+        writes.push(snapshot);
+        throw new Error("out of memory");
+      },
+    });
+    await expect(failing).rejects.toThrow("out of memory");
+    expect(writes.length).toBe(1);
+    expect(await vault.head()).toBe(r0.snapshot);
+    expect(await mem.list("objects/packs")).toEqual(packs);
+    expect(await mem.list(`staging/${s.importId}/packs`)).toEqual(staging);
+    expect(await vault.recover()).toEqual([]);
+  });
+
+  it("removes what an unfinished import left, and the staging folder of one that published", async () => {
+    const { mem, r0, s, packs } = await staged();
+    // an import that died after its packs moved into place (no manifest, no review file)
+    await mem.writeFile("staging/i_20260209T100000Z_deadbeef/packs/i_20260209T100000Z_deadbeef_0000.pack", new Uint8Array(8));
+    await mem.writeFile("objects/packs/i_20260209T100000Z_deadbeef_0001.pack", new Uint8Array(8));
+    await mem.writeFile("derived/s_20260209T090000Z_deadbeef/abcd/days.bin", new Uint8Array(8));
+    // and the staging folder of the published first import, left by a stop just after HEAD moved
+    const m0 = await (await Vault.open(mem)).manifest(r0.snapshot!);
+    await mem.writeFile(`staging/${m0.importId}/packs/leftover.pack`, new Uint8Array(8));
+    const vault = await Vault.open(mem);
+    expect((await vault.recover()).sort()).toEqual(
+      [
+        "derived/s_20260209T090000Z_deadbeef",
+        "objects/packs/i_20260209T100000Z_deadbeef_0001.pack",
+        "staging/i_20260209T100000Z_deadbeef",
+        `staging/${m0.importId}`,
+      ].sort(),
+    );
+    expect(await mem.list("objects/packs")).toEqual(packs);
+    // the import waiting for review is kept as it was
+    expect(await vault.stagedImports()).toEqual([s.importId]);
+    expect(await vault.recover()).toEqual([]);
   });
 });
