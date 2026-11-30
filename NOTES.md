@@ -42,6 +42,12 @@ card, the latest wins); `ask` (a streamed, validated answer with its queries and
 in plain English, A74, and conversations); and soreness pins on log entries (region, optional
 surface point, intensity 0 to 10, type). The planner joins `MeridianCore` when agreed.
 
+**W6. Spans and order in the contract** (1 Dec 2026, from the UI thread's use of the mock). A
+fact's `comparison.per` says whether its value and baseline cover a day or a week, so a weekly
+total's baseline (7 a week) is never drawn against daily bars; a briefing chart's `step` says
+which bins to draw. `ingest.receipts()` and `briefing.weeks()` return newest first. The suite
+checks both.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
@@ -327,6 +333,14 @@ complete set. Files are typed arrays behind a JSON header, read as views without
 `remove` is now allowed under `derived/` as well as `staging/`: both hold only what the app
 rebuilds itself, so "the app deletes nothing of the user's" still holds. Caches other than the
 published and viewed snapshots' are pruned.
+
+**D10. Event counts are 0 on recorded days.** (1 Dec 2026, raised by the UI thread.) D7's "no
+data is NaN" made a day without a workout read as a gap. Counts of events (workouts and their
+minutes and energy, mindful minutes, handwashing, loud-environment and heart notifications) are
+now 0 on any day with heart-rate or activity coverage, and NaN only on days with nothing
+recorded; heart notifications count from heart-rate coverage alone, since they need the watch.
+Stand hours keep their own rule (0 only on days with stand records). `DERIVE_VERSION` is
+`derive-2`, so caches from before miss. The mock follows the same rule.
 
 ## Interface
 

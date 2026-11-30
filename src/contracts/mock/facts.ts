@@ -458,6 +458,7 @@ export class Evidence {
         fact.comparison = {
           baseline: format(def.fmt, baseline),
           baselineRaw: baseline,
+          per: def.total ? "week" : "day",
           window,
           rule,
           delta: formatDelta(def.fmt, delta),

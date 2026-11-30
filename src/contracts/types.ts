@@ -439,7 +439,12 @@ export interface Fact {
   raw: number | null;
   unit: CanonicalUnit;
   kind: Maturity;
-  comparison?: { baseline: string; baselineRaw: number | null; window: string; rule: string; delta?: string; z?: number };
+  /**
+   * How the value compares with your normal. `per` is the span that `raw` and `baselineRaw`
+   * each cover: "week" for weekly totals (7 workouts a week), "day" for daily or nightly values
+   * and their medians. Draw `baselineRaw` only against bins of the same span.
+   */
+  comparison?: { baseline: string; baselineRaw: number | null; per: "day" | "week"; window: string; rule: string; delta?: string; z?: number };
   n: { days?: number; nights?: number; of?: number; samples?: number };
   coverage: number | null;
   sources: string[];
@@ -488,7 +493,8 @@ export interface BriefingItem {
   ids: string[];
   maturity: Maturity;
   contraryExample?: { date: IsoDate; body: string; ids: string[] };
-  chart?: { metric: MetricId; from: IsoDate; to: IsoDate; overlay: string | null };
+  /** `step` is the bin to draw: "week" when the item's fact is a weekly total, so its baseline lines up. */
+  chart?: { metric: MetricId; from: IsoDate; to: IsoDate; overlay: string | null; step: "day" | "week" };
   confidence: "low" | "medium" | "high";
 }
 
