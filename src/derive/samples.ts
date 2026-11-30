@@ -12,6 +12,7 @@ import type { RecordTable } from "../ingest/model";
 import { metricFor, type MetricDef } from "./catalog";
 import { deviceModel, typeHint, type SourceCollector, type TypeHint } from "./sources";
 import { converter } from "./units";
+import type { ZoneObservation } from "./clock";
 
 /** One metric's samples, sorted by start, then end, then source. */
 export interface Samples {
@@ -127,6 +128,8 @@ interface TypeUnit {
 export class SampleCollector {
   readonly builders = new Map<MetricId, SampleBuilder>();
   readonly skipped = new Map<MetricId, SkipCounts>();
+  /** Where the user was, from `HKTimeZone` metadata (sleep, workouts and a few other types). */
+  readonly zones: ZoneObservation[] = [];
   records = 0;
 
   constructor(private readonly sources: SourceCollector) {}
@@ -143,6 +146,8 @@ export class SampleCollector {
     const byTypeUnit = new Map<number, TypeUnit>();
     const srcIndex = new Map<number, number>();
     const models = new Map<number, string | null>();
+    const zoneOfMeta = new Map<number, string | null>();
+    const tzKey = strings.find("HKTimeZone");
     for (let i = 0; i < t.n; i++) {
       const typeId = t.type[i]!;
       const unitId = t.unit[i]!;
@@ -168,6 +173,15 @@ export class SampleCollector {
       const end = t.end[i]!;
       this.records++;
       this.sources.note(si, model, tu.hint, start, end);
+      const meta = t.meta[i]!;
+      if (meta !== 0 && tzKey !== 0) {
+        let zone = zoneOfMeta.get(meta);
+        if (zone === undefined) {
+          const v = t.metaSets.valueOf(meta, tzKey);
+          zoneOfMeta.set(meta, (zone = v === undefined || v === 0 ? null : strings.get(v)));
+        }
+        if (zone && start === start && end === end) this.zones.push({ start, end, zone });
+      }
       if (!(start === start) || !(end === end) || end < start) {
         this.skip(tu.builder.def.id).badTimes++;
         continue;
