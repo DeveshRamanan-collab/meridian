@@ -766,7 +766,8 @@ function ambiguousIdentities(groups: GroupDetail[], pairs: BucketPair[]): Review
 }
 
 function headline(groups: ChangeGroup[], records: number, first: boolean, ambiguous: boolean): string {
-  if (first) return `First import: ${count(records)} records.`;
+  // the change groups count every item (records, workouts, summaries), as the receipt's table does
+  if (first) return `First import: ${count(groups.reduce((s, g) => s + g.count, 0) || records)} records.`;
   const parts: string[] = [];
   const total = (cls: string) => groups.filter((g) => g.cls === cls).reduce((s, g) => s + g.count, 0);
   const n = total("new");

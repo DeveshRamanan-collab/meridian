@@ -309,6 +309,11 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect(head.archiveDigest).toBe(headReceipt.archiveDigest);
       expect(head.recordCount).toBe(headReceipt.recordsScanned);
       expect(info.snapshots.filter((s) => s.status === "published").length).toBe(1);
+      // a first import's headline counts what the receipt's change table counts
+      for (const r of rs.filter((x) => x.headline.startsWith("First import"))) {
+        const n = Number(/First import: ([\d,]+)/.exec(r.headline)![1]!.replace(/,/g, ""));
+        expect(n, r.headline).toBe(r.changes.reduce((sum, g) => sum + g.count, 0));
+      }
     });
 
     if (caps.importsAnyFile) {

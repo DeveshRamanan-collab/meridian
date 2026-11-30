@@ -252,7 +252,12 @@ export interface SeriesSlice {
   min: Float64Array;
   max: Float64Array;
   last: Float64Array;
-  coverage: Float32Array; // 0..1, fraction of the bin with samples
+  /**
+   * 0..1, how fully the bin was recorded against how fully this measure usually is (1 = as fully
+   * as usual): a 5-minute or hour bin with data is 1; a day is its hours with data against the
+   * measure's usual hours a day; a week is its days' coverage against the usual days a week.
+   */
+  coverage: Float32Array;
   /**
    * UTC start of each bin. Local days and weeks are not all the same length (a daylight-saving
    * day has 23 or 25 hours, a travel day can be longer or shorter), so for day and week steps a

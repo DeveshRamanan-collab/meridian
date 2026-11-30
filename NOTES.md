@@ -446,6 +446,28 @@ recorded; heart notifications count from heart-rate coverage alone, since they n
 Stand hours keep their own rule (0 only on days with stand records). `DERIVE_VERSION` is
 `derive-2`, so caches from before miss. The mock follows the same rule.
 
+**D11. Coverage is against how fully the measure is usually recorded, not minutes of the bin.**
+(1 Dec 2026, raised by the UI thread; replaces D6's "minutes with data over the bin's real
+length".) PLAN.md 11.6 draws the Timeline's coverage ribbon with opacity equal to coverage, so a
+fully recorded bin must read 1. Minutes with data over the bin's length gave 0.001 for resting
+heart rate (one reading a day) and 0.2 for heart rate sampled every five minutes, so every ribbon
+was nearly blank. Now: a 5-minute or hour bin with data is 1; a day is its hours with data over
+the measure's usual hours a day (the median over its days with data), capped at 1; a week is the
+sum of its days' coverage over the usual days a week with data. A watch worn as usual gives 1
+whether it records heart rate in 24 hours or steps in 14; a once-a-day reading gives 1 on its
+day; a weekly weigh-in gives 1 a week. On the synthetic patterns export the last ten days read
+0.69 to 1 for heart rate and steps and 1 for resting heart rate (before: 0.006 to 0.10 and 0.001).
+`DERIVE_VERSION` is now `derive-3`, so cached levels are rebuilt. The day table's `cov.*`
+columns (share of hours) are unchanged.
+
+**D12. After the last zone observation, the export says where you were.** (1 Dec 2026, raised by
+the UI thread.) D5 switched back to the home zone right after the last observation of a trip.
+When the person was still away at export time (or their display zone differs from where they
+live), the last day stretched to the home zone's midnight: with display zone UTC and data from
+Sydney, the last day bin was 34 hours long. The export's date carries the phone's offset at
+export time (E1). When that offset equals the last run's offset at that instant and differs from
+the home zone's, the last run now continues to the end of the data. Unknown offset: as before.
+
 ## Evidence
 
 **V1. One table of weekly facts, shared by the mock and the real core.** (1 Dec 2026.)
