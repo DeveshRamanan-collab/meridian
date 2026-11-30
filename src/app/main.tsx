@@ -1,11 +1,19 @@
 /**
  * The page's entry point (built by scripts/build.mjs into the single-file artifact).
  *
- * Until the core build wires the real core in through the platform layer, the page starts
- * with whatever `globalThis.__meridianCore` holds, and otherwise with no core at all.
+ * The frame is drawn at once and each screen waits for the core, which starts in its own
+ * worker (src/workers/start.ts). The person's own vault opens first. Until the platform
+ * layer hands this entry the Mac's vault folder, that vault is held in the worker's memory
+ * for the session, and Settings says so. The demo vault is a second, separate core of
+ * invented data that the first-run setup can open instead.
  */
-import type { MeridianCore } from "@/contracts";
+import { createCore, createDemoCore } from "@/workers/start";
 import { boot } from "./boot";
+import { openOwnVault, setVaultStarters } from "./vaults";
 
 const host = document.getElementById("app");
-if (host) boot(host, (globalThis as { __meridianCore?: MeridianCore }).__meridianCore);
+if (host) {
+  boot(host);
+  setVaultStarters({ own: () => createCore(), demo: () => createDemoCore() });
+  void openOwnVault();
+}

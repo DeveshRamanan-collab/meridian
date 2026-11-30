@@ -989,3 +989,38 @@ above 1,000, so a bare tick ("100.00") did not say which it was, and a lane labe
 beside it was wrong for a weekly total. Ticks on an axis in metres now read "50 km" or
 "0.70 m", one unit for the whole axis, and the Timeline leaves that unit off the lane label,
 as it already did for minutes.
+
+**U30. The page starts the real core, and a vault switch is one operation that forgets the
+vault that left.** (1 Dec 2026.)
+- *The entry point.* `src/app/main.tsx` draws the frame at once and then opens the person's
+  own vault with `createCore()` from `src/workers/start.ts`; each screen waits for the core.
+  Until the platform layer hands the entry a vault folder, that vault is held in the
+  worker's memory for the session, and Settings and the setup say so in those words.
+- *One way to change cores.* `switchCore(start)` in `src/app/core.ts`: there is no core
+  while the next one starts (screens wait instead of asking a stopped core and showing its
+  "cancelled" errors), a switch overtaken by a later one does nothing more, and a failed
+  start leaves no core and sets `startProblem`, which the app shows in place of the screen
+  with "Try again" and "Look around with demo data".
+- *What belongs to a vault is dropped when it leaves.* State modules register a forget
+  function with `onVaultSwitch`: the selection (week, list of weeks, snapshot, breadcrumbs),
+  the Ask conversation, the import layer and a running import, the evidence drawer and the
+  first-run setup. Late answers from the old core are ignored by comparing handles. Device
+  preferences (appearance, Timeline lanes) are kept.
+- *The demo is a second core, only for looking around.* `src/app/vaults.ts` holds how each
+  vault is started and `onDemo`. The setup offers the demo only when opening it loses
+  nothing: the vault on screen is empty or kept on disk, and no import is running
+  (`offersDemo`). The way back is in the top bar ("Leave demo"), in Settings and in search;
+  below 720 px the top bar has no room and the other two remain.
+- *An import asked for from the demo goes into your own vault.* `openImport` and a file
+  dropped on the window first leave the demo, then continue, and say so. The mock core
+  would otherwise pretend to import a real export into invented data.
+- *The setup does not open over the import layer*, so leaving the demo to import does not
+  put the welcome on top of the import.
+- *A vault with data but no week to brief on.* The real core lists no briefing week for a
+  first import of only a few days. The week on screen is then the week of the newest record
+  (the present week for an empty vault), and the Week screen says there is no briefing yet
+  and points to Timeline and Evidence, which show everything. The top bar names no week
+  until a vault has answered.
+- *Checked in a browser.* `tests/e2e/app-start.e2e.ts` builds the page from its real entry
+  and drives it: empty real vault and setup, the demo and back, and an import of a small
+  synthetic export from the demo into the real core, with no console errors.

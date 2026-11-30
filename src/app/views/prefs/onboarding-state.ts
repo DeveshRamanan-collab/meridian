@@ -6,6 +6,7 @@
  * setup is simply offered again to an empty vault, and one click skips it.
  */
 import { signal, type ReadonlySignal } from "@preact/signals";
+import { onVaultSwitch } from "../../core";
 import { announce } from "../../ui";
 import { isOnboardingStep, type OnboardingStep } from "./prefs-rules";
 
@@ -15,13 +16,6 @@ const stepSignal = signal<OnboardingStep>("welcome");
 
 export const onboardingOpen: ReadonlySignal<boolean> = openSignal;
 export const onboardingStep: ReadonlySignal<OnboardingStep> = stepSignal;
-
-/**
- * Loads a demo vault of invented data, when something can: the preview swaps in the mock
- * core, and the platform layer can do the same on the Mac. While this is null the setup
- * does not offer demo data.
- */
-export const demoVault = signal<null | (() => void | Promise<void>)>(null);
 
 export function wasOnboarded(): boolean {
   try {
@@ -57,3 +51,7 @@ export function closeOnboarding(finished = true): void {
     announce("Setup closed. You can run it again from Settings.");
   }
 }
+
+// The setup shows one vault's place and settings, so it closes when another vault takes over.
+// Whether it opens again is decided from the vault that arrives.
+onVaultSwitch(() => closeOnboarding(false));

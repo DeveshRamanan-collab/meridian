@@ -18,6 +18,7 @@ import { openImport } from "../import/state";
 import { destinations, go } from "../routes";
 import { backToWeek, isNarrowed, propose, setWeek, stepWeek, viewSnapshot, weeks } from "../selection";
 import { appearance, askOpen, cycleAppearance, motionChoice, paletteOpen, shortcutsOpen } from "../ui";
+import { leaveDemo, onDemo } from "../vaults";
 
 export interface Command {
   id: string;
@@ -40,6 +41,7 @@ function useCommands(): Command[] {
   const narrowed = isNarrowed.value;
   const look = appearance.value;
   const motion = motionChoice.value;
+  const demo = onDemo.value;
   return useMemo(() => {
     const out: Command[] = [];
     for (const d of destinations) {
@@ -73,6 +75,9 @@ function useCommands(): Command[] {
     if (narrowed) {
       out.push({ id: "act:week", group: "Actions", title: "Back to the whole week", keys: "⇧ ⌫", icon: "undo", run: backToWeek });
     }
+    if (demo) {
+      out.push({ id: "act:leave-demo", group: "Actions", title: "Leave the demo", hint: "Opens your own vault", icon: "undo", words: "exit quit demo data own vault", run: () => void leaveDemo() });
+    }
     for (const w of weekList.slice(-16).reverse()) {
       out.push({ id: `week:${w}`, group: "Weeks", title: formatWeek(w, { dates: true, year: false }), hint: w, icon: "calendar", words: w, run: () => (setWeek(w), go("week")) });
     }
@@ -91,7 +96,7 @@ function useCommands(): Command[] {
       });
     }
     return out;
-  }, [metrics.data, weekList, narrowed, look, motion]);
+  }, [metrics.data, weekList, narrowed, look, motion, demo]);
 }
 
 export function Palette() {

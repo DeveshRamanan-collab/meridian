@@ -306,6 +306,12 @@ button.crumb:focus-visible {
   border-radius: var(--r-3);
 }
 
+.start-problem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
 .view-soon-card ul {
   display: grid;
   gap: var(--s-2);
@@ -824,10 +830,12 @@ button.crumb:focus-visible {
     padding: 0 var(--s-1) 0 var(--s-3);
   }
 
+  /* Leaving the demo stays in Settings and in search when the top bar has no room for it. */
   .hud-search > span,
   .hud-search > kbd,
   .crumbs ol > li:not(.is-current),
-  .snapshot > .chip + .chip {
+  .snapshot > .chip + .chip,
+  .snapshot > .hud-leave {
     display: none;
   }
 

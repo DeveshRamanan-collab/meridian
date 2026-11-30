@@ -13,10 +13,11 @@ import type { VaultInfo } from "@/contracts";
 import { formatBytes } from "@/ui/format";
 import { Button, Chip, Icon, IconButton, Mark, Skeleton, type IconName } from "@/ui/kit";
 import { core, invalidateResources, useResource } from "../../core";
-import { openImport } from "../../import/state";
+import { importView, openImport } from "../../import/state";
 import { announce } from "../../ui";
+import { hasDemo, offersDemo, openDemoVault } from "../../vaults";
 import { ClaudeControl, GoalCards, Row, TimeControls, useSettings } from "./Prefs";
-import { closeOnboarding, demoVault, goToStep, onboardingOpen, onboardingStep } from "./onboarding-state";
+import { closeOnboarding, goToStep, onboardingOpen, onboardingStep } from "./onboarding-state";
 import { ONBOARDING_STEPS, placeWords, protectionWords, stepFrom, stepWords } from "./prefs-rules";
 import "./onboarding.css";
 
@@ -64,9 +65,10 @@ function VaultStep(props: { info: VaultInfo | undefined; demo: boolean }) {
 function Layer() {
   const step = onboardingStep.value;
   const c = core.value;
-  const demo = demoVault.value;
   const { settings, save, problem } = useSettings();
   const vault = useResource<VaultInfo>(c ? "vault.info" : null, () => c!.vault.info());
+  // Opening the demo replaces the vault on screen, so it is offered only when that loses nothing.
+  const demo = hasDemo.value && offersDemo(vault.data, importView.value.state === "importing");
   const layer = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -116,8 +118,7 @@ function Layer() {
   const lookAround = async () => {
     if (!demo) return;
     closeOnboarding(false);
-    await demo();
-    announce("Demo data loaded. Everything you see is invented.");
+    if (await openDemoVault()) announce("Demo data loaded. Everything you see is invented.");
   };
 
   return (

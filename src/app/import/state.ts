@@ -8,8 +8,9 @@
 import { batch, signal, type ReadonlySignal } from "@preact/signals";
 import type { CoreError, ImportProgress, ImportReceipt, MeridianCore } from "@/contracts";
 import type { PortalState } from "@/ui/portal/Portal";
-import { core } from "../core";
+import { core, onVaultSwitch } from "../core";
 import { announce } from "../ui";
+import { onDemo, openOwnVault } from "../vaults";
 
 export interface ImportView {
   state: PortalState;
@@ -71,7 +72,23 @@ export function looksLikeExport(name: string): boolean {
   return /\.(zip|xml)$/i.test(name.trim());
 }
 
+/**
+ * The demo vault is only for looking around, so an import asked for while it is on screen
+ * goes into the person's own vault: the demo is left first, and `then` runs once their vault
+ * is open. Returns true when it took the request over.
+ */
+function leaveDemoFirst(then: () => void): boolean {
+  if (!onDemo.peek()) return false;
+  void openOwnVault().then((ok) => {
+    if (!ok) return;
+    announce("You have left the demo. Imports go into your own vault.");
+    then();
+  });
+  return true;
+}
+
 export function openImport(): void {
+  if (leaveDemoFirst(openImport)) return;
   batch(() => {
     receiptSignal.value = null;
     openSignal.value = true;
@@ -110,6 +127,15 @@ export function setDragOver(over: boolean): void {
 }
 
 export function startImport(file: File, c: MeridianCore | null = core.peek()): void {
+  // A file dropped on the window while the demo is on screen: leave the demo, then import it.
+  if (
+    c === core.peek() &&
+    leaveDemoFirst(() => {
+      openImport();
+      startImport(file);
+    })
+  )
+    return;
   if (!c || isImporting()) return;
   if (!looksLikeExport(file.name)) {
     lastFile = null;
@@ -147,11 +173,13 @@ export function startImport(file: File, c: MeridianCore | null = core.peek()): v
   running = handle;
   const stop = handle.onProgress((p) => {
     const v = viewSignal.peek();
-    if (v.state === "importing") viewSignal.value = { ...v, progress: p };
+    if (running === handle && v.state === "importing") viewSignal.value = { ...v, progress: p };
   });
   handle.done.then(
     (receipt) => {
       stop();
+      // The vault this import belonged to has left the screen: its result is not this vault's.
+      if (running !== handle) return;
       running = null;
       viewSignal.value = {
         state: stateForOutcome(receipt.outcome),
@@ -165,6 +193,7 @@ export function startImport(file: File, c: MeridianCore | null = core.peek()): v
     },
     (e: unknown) => {
       stop();
+      if (running !== handle) return;
       running = null;
       const cancelled = (e as CoreError | undefined)?.code === "cancelled";
       viewSignal.value = {
@@ -206,6 +235,21 @@ function messageOf(e: unknown): string {
   const m = (e as { message?: unknown } | undefined)?.message;
   return typeof m === "string" && m ? m : "The import stopped unexpectedly.";
 }
+
+/** A different vault is on screen: stop an import into the one that left, and clear what the layer showed of it. */
+export function forgetImport(): void {
+  const was = running;
+  running = null;
+  lastFile = null;
+  was?.cancel();
+  batch(() => {
+    viewSignal.value = idle;
+    openSignal.value = false;
+    receiptSignal.value = null;
+  });
+}
+
+onVaultSwitch(forgetImport);
 
 /** Tests only. */
 export function resetImportState(): void {
