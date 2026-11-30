@@ -116,6 +116,8 @@ describe("the page from its real entry point", () => {
     // This page has no Claude capability, so the real core reports that Claude cannot be asked here.
     await a.page.evaluate(() => (location.hash = "evidence/claude"));
     await a.page.waitForSelector(".ev-ledger-status", { timeout: 30_000 });
+    // The list arrives separately from Claude's availability; until it has, no count is shown.
+    await a.page.waitForFunction(() => (document.querySelector(".ev-ledger") as HTMLElement | null)?.innerText.includes("0 calls"), undefined, { timeout: 30_000 });
     const sent = await a.page.evaluate(() => (document.querySelector(".ev-ledger") as HTMLElement).innerText.replace(/\s+/g, " "));
     expect(sent).toContain("Claude cannot be asked in this window");
     expect(sent).toContain("Nothing has been sent to Claude");

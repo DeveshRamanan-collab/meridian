@@ -1351,3 +1351,47 @@ the core's W11.)
   clock offsets, so the example in a settings preview shows the clock the night is dated by.
   When that is not the zone on screen it says whose it is: "London time" for a zone being
   tried, "(the time where you were)" for a night recorded somewhere else.
+
+**U33. The page keeps the vault on this Mac once full access is allowed, and asks for that
+only from "Create local vault".** (1 Dec 2026, PLAN.md 14; B13; uses the core's P7 to P10.)
+- *Where the person's own vault starts.* `src/app/disk-vault.ts` is the `own` starter of
+  `setVaultStarters`. It looks without asking anything: where there is no `desktop` (a
+  browser, the artifact panel) the vault is held in memory as before; in the installed app
+  without full access it is held in memory and the screens offer "Create local vault"; with
+  full access on a Mac it calls `MacPlatform.openVault()` and passes the result to
+  `createCore()`. Every call that touches the Mac stays in `src/platform`; the app file only
+  decides what to ask for.
+- *A folder that cannot be opened is a failed start, never an empty vault.* The start rejects
+  `storage_unavailable` with a sentence for the cause it knows and the system's own words
+  after it, shown as text. Falling back to memory would look as if the data had gone.
+- *Full access is asked from the click and nowhere else.* `keepOnThisMac()` calls
+  `requestAccess()` before it awaits anything, and start-up never asks. PLAN.md 14 names
+  browser storage as the fallback; the core has memory or the folder, so the screens say
+  "in memory".
+- *What is in memory is not moved.* When the vault in memory already holds an import, the
+  first press only says that it is left behind and that the export has to be imported again;
+  the second press asks. Carrying it across would need the core (a backup in memory restored
+  into the folder) and is not built.
+- *The encrypted volume is offered only with FileVault off and only while the vault is
+  empty*, because the platform does not move an existing vault folder into it. The settings
+  chosen so far are carried into the new volume's vault, which is new by construction. They
+  are not carried over by "Create local vault": that folder may hold a vault from an earlier
+  launch with settings of its own.
+- *"Check again" asks macOS again.* The core's `encrypted` is fixed when it starts, so the
+  check runs in the platform layer and the vault is opened again only when the answer
+  changed. The state the screens read is set from what the vault was opened with, so the
+  protection row and what is offered under it cannot disagree.
+- *Nothing can be pressed while an import is running* (opening a vault stops the core on
+  screen), and nothing is offered over the demo vault.
+- *The first-run setup stays on its step.* Opening a vault closes the setup (U30); when one
+  of these buttons was pressed inside it, it is opened again on that step, and `App.tsx` no
+  longer opens it at the welcome over a setup that is already open.
+- *Tests.* `tests/ui/disk-vault.test.ts` runs the logic under Node against the stand-in Mac
+  of `tests/platform/fake-mac.ts`. `tests/e2e/disk-vault.e2e.ts` drives the built page
+  against the runtime mock: the vault moves to its folder from the click, an import is still
+  there after the app is opened again, the volume is created, a refusal is explained. For
+  that the mock now runs its stand-in when a tool is spawned by its full path in a system
+  folder (`/usr/bin/hdiutil`), which is how the platform layer names every tool.
+- *Not built.* "Install Meridian for Mac" outside the installed window and the fixed window
+  options (PLAN.md 14) need wrappers in `src/platform`; backups and restore in Settings; the
+  Downloads watcher; moving an import held in memory into the folder.

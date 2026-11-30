@@ -111,7 +111,8 @@ function useVaultState(): void {
     c.vault.info().then((info) => {
       // A vault that has never had an import opens on the first-run setup, once. Not over the import
       // layer: someone who is already importing has passed the welcome.
-      if (alive && !importOpen.peek() && shouldOnboard(info, wasOnboarded())) openOnboarding();
+      // Nor over a setup that is already open: a vault moved to this Mac from inside the setup stays on its step.
+      if (alive && !importOpen.peek() && !onboardingOpen.peek() && shouldOnboard(info, wasOnboarded())) openOnboarding();
       return apply(info);
     }, () => {});
     const stop = c.vault.onChange((info) => {

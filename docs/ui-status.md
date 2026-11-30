@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 30 Nov 2026, 21:15 UTC.
+Last updated: 30 Nov 2026, 21:45 UTC.
 
 ## How to resume
 
@@ -30,12 +30,17 @@ Last updated: 30 Nov 2026, 21:15 UTC.
 - Settings is `--hash prefs`. The first-run setup opens by itself on an empty vault:
   `node tests/ui/shoot.mjs app --query empty`, and at a step with
   `--eval "window.demo.onboarding('goals')"` (welcome, vault, time, goals, claude, ready).
-- The page entry (`src/app/main.tsx`) opens the real core with `createCore()` (an in-memory
-  vault until the platform layer passes a vault folder) and offers the demo vault through
-  `src/app/vaults.ts`; NOTES U30. `npm run e2e -- tests/e2e/app-start` drives the built page
-  on the real core. In the `app` preview, `?empty` starts from an empty vault with the demo
-  on offer, `window.demo.demoVault()` and `window.demo.ownVault()` switch vaults, and `?fail`
-  makes the own vault refuse to open (`--query "empty&fail"`, then
+- The page entry (`src/app/main.tsx`) opens the person's own vault through
+  `src/app/disk-vault.ts` (NOTES U33): from its folder on the Mac once full access is
+  allowed, in memory otherwise, and it offers the demo vault through `src/app/vaults.ts`
+  (NOTES U30). `npm run e2e -- tests/e2e/app-start` drives the built page on the real core
+  in a browser, and `npm run e2e -- tests/e2e/disk-vault` drives it as the installed app
+  against the stand-in Mac of `tests/harness` (set `MERIDIAN_SHOTS=dist/shots/disk`, and
+  `MERIDIAN_SHOT_THEME=light` or `MERIDIAN_SHOT_WIDTH=400`, to save pictures of each state).
+  The controls are `views/prefs/DiskVault.tsx` with their words in `disk-rules.ts`. In the
+  `app` preview, `?empty` starts from an empty vault with the demo on offer,
+  `window.demo.demoVault()` and `window.demo.ownVault()` switch vaults, and `?fail` makes
+  the own vault refuse to open (`--query "empty&fail"`, then
   `--eval "window.demo.ownVault()"`).
 - The core thread fixed what was seen on the real core (pull request 33): series `coverage`
   is now 1 when a bin was recorded as fully as that measure usually is, so the Timeline's
@@ -54,19 +59,23 @@ Last updated: 30 Nov 2026, 21:15 UTC.
   In the `app` preview `window.demo.write()` asks Claude for the week on screen,
   `window.demo.ledger()` opens the newest record, and `?noclaude` is a window where Claude
   cannot be asked. Tests: `tests/ui/claude-briefing.test.ts`, `tests/ui/ledger.test.ts`.
-- Asked of the core thread and not there yet: a setting to turn the briefing after an import
-  on or off (until then the interface sends nothing by itself), a record id on an Ask answer,
-  and reaction keys that do not depend on a card's position.
-- On main from the core thread and not used by the interface yet:
-  `query.baselineBand({ metric, range, step, baselineDays?, snapshot? })` for the Timeline's
-  baseline band (day and week steps only; `starts` line up with `query.series`), and the Mac
-  platform layer in `src/platform` (pull request 37): `openMacPlatform()` gives the vault
-  folder for `createCore({ ...(await mac.openVault()), zone })`, FileVault state, the
-  encrypted volume, and sealing and opening backup images. `src/app/main.tsx` still starts
-  the in-memory vault.
-- Next in order: start the vault on disk through the platform layer (page entry, first-run
-  setup, backups in Settings), then the Timeline's baseline band, then Log with soreness
-  pins, then What if?.
+- On main from the core thread (pull request 41) and not used by the interface yet: a
+  reaction to a "changed" card is keyed `changed:<the card's first evidence id>` with
+  `origin: "fable"` for Claude's briefing (so the `claude/` prefix can go) and an optional
+  `title`; `Settings.briefAfterImport` (default true: when on and Claude can be asked, the
+  page runs `briefing.fable(week)` after an import publishes); `AskAnswer.ledgerId`, so an
+  answer can open its own record instead of the list.
+- Also on main and not used yet: `query.baselineBand({ metric, range, step, baselineDays?,
+  snapshot? })` for the Timeline's baseline band (day and week steps only; `starts` line up
+  with `query.series`); in `src/platform/mac.ts`, sealing and opening backup images
+  (`sealBackup`, `openBackupImage`, `backupPassphrase`) and the Downloads watcher
+  (`watchExports`, `exportDigest`, `readExport`, `trashExport`). The desktop contract has no
+  folder picker, so a backup's destination is a default folder or a typed path.
+- Asked of the core thread: wrappers in `src/platform` for the install offer outside the
+  installed window and for the fixed window options (PLAN.md 14).
+- Next in order: backups and restore in Settings, the Downloads watcher and "Import latest",
+  the three items from pull request 41 above, then the Timeline's baseline band, then Log
+  with soreness pins, then What if?.
 
 ## Progress, weighted
 
@@ -87,6 +96,6 @@ Last updated: 30 Nov 2026, 21:15 UTC.
 | Lab | 5 | 0 | |
 | Canvas | 3 | 0 | |
 | Ask | 3 | 2.7 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; saved conversations list not built |
-| Settings and onboarding | 3 | 2.8 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; units, backups, the vault on disk and the Pro lane key are not built |
+| Settings and onboarding | 3 | 2.9 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; units, backups and the Pro lane key are not built |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **65.5** | About 66 finished and checked |
+| **Total** | **100** | **65.6** | About 66 finished and checked |
