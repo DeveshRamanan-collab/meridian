@@ -3,8 +3,8 @@
  * values live; a chart lane wants a `SeriesSlice`. This file only reshapes: each day becomes
  * one bin holding that day's stored value, and a day without a value stays empty. No DOM.
  */
-import type { DayTable, Fact, IsoDate, SeriesSlice, TimeRange } from "@/contracts";
-import { dayStartUtc, isoDate, localDayOf, parseIsoDate } from "@/util/tz";
+import type { CanonicalUnit, DayTable, Fact, IsoDate, IsoWeek, Maturity, SeriesSlice, TimeRange } from "@/contracts";
+import { dayStartUtc, isoDate, isoWeekOf, localDayOf, parseIsoDate } from "@/util/tz";
 
 const DAY = 86400;
 
@@ -71,17 +71,48 @@ export function spanForScope(scope: Fact["scope"], zone: string, weekRange: (wee
   return { from: isoDate(first - lead), to: isoDate(lastDay), focus: { from: isoDate(first), to: isoDate(lastDay) } };
 }
 
-/**
- * True when a fact is a total over a week ("4 workouts this week"), so its value and its
- * usual value are weekly totals and must not be drawn against daily values. Read from the
- * fact id (`f:workout.count.week.total:2026-W48`), which is the core's naming; a field on
- * the fact would be better and has been asked for.
- */
-export function isWeeklyTotal(fact: Pick<Fact, "id"> | undefined | null): boolean {
-  return !!fact && /\.week\.(total|sum|count)(:|$)/.test(fact.id);
-}
-
 /** True for a day column that counts recorded events (steps, workouts, drinks): drawn as bars, one per day. */
 export function isDailyCount(info: { unit: string; maturity: string } | undefined): boolean {
   return !!info && info.unit === "count" && info.maturity === "recorded_event";
+}
+
+/** The ISO weeks that the days `from`..`to` touch, oldest first. */
+export function weeksBetween(from: IsoDate, to: IsoDate): IsoWeek[] {
+  const out: IsoWeek[] = [];
+  const last = parseIsoDate(to);
+  for (let day = parseIsoDate(from); ; day += 7) {
+    // Step by whole weeks, and make sure the week holding `to` is included once.
+    const at = Math.min(day, last);
+    const { isoYear, week } = isoWeekOf(at);
+    const label = `${isoYear}-W${String(week).padStart(2, "0")}`;
+    if (out[out.length - 1] !== label) out.push(label);
+    if (day >= last || out.length > 520) break;
+  }
+  return out;
+}
+
+/**
+ * The engine's value for each week as a weekly series: one bin per week, placed at that
+ * week's own start. A week without a value stays empty. Nothing is added up here: each
+ * value is the engine's summary of its week.
+ */
+export function weekSeries(weeks: { week: IsoWeek; value: number | null; coverage: number }[], meta: { metric: string; snapshot: string; unit: CanonicalUnit; maturity: Maturity }, weekRange: (week: IsoWeek) => TimeRange): SeriesSlice | null {
+  const n = weeks.length;
+  if (n === 0) return null;
+  const count = new Uint32Array(n);
+  const coverage = new Float32Array(n);
+  const sum = new Float64Array(n).fill(NaN);
+  const min = new Float64Array(n).fill(NaN);
+  const max = new Float64Array(n).fill(NaN);
+  const last = new Float64Array(n).fill(NaN);
+  const starts = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const w = weeks[i]!;
+    starts[i] = weekRange(w.week).start;
+    if (w.value === null || !Number.isFinite(w.value)) continue;
+    count[i] = 1;
+    coverage[i] = w.coverage;
+    sum[i] = min[i] = max[i] = last[i] = w.value;
+  }
+  return { metric: meta.metric, snapshot: meta.snapshot, t0: starts[0]!, step: 7 * DAY, count, sum, min, max, last, coverage, starts, unit: meta.unit, maturity: meta.maturity };
 }

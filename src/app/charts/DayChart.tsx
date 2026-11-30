@@ -1,17 +1,19 @@
 /**
- * A small daily chart for a card or the evidence drawer: one metric, a few weeks of days,
- * the engine's usual value as a dashed rule, and the days in question on a faint backdrop.
- * Values come from the day table and the usual value from the fact; nothing is worked out
+ * A small chart for a card or the evidence drawer: one metric over a few weeks, the engine's
+ * usual value as a dashed rule, and the days in question on a faint backdrop. `MetricChart`
+ * draws one value per day from the day table, or one bar per week when the claim is about
+ * whole weeks (`step: "week"`). The usual value comes from the fact; nothing is worked out
  * here.
  */
 import { useMemo } from "preact/hooks";
-import type { CanonicalUnit, DayTable, IsoDate, MetricId } from "@/contracts";
+import type { CanonicalUnit, DayTable, IsoDate, Maturity, MetricId } from "@/contracts";
 import type { Palette } from "@/design/tokens";
 import { createChartLink, TimeChart, type ColorKey, type Layer } from "@/ui/charts";
 import { Skeleton } from "@/ui/kit";
 import { core, useResource } from "../core";
 import { displayZone, viewSnapshot } from "../selection";
 import { daySeries, daysRange, isDailyCount } from "./day-series";
+import { WeekChart } from "./WeekChart";
 
 export interface DayChartProps {
   metric: MetricId;
@@ -20,6 +22,10 @@ export interface DayChartProps {
   /** What the line is when the day table has no name for it: "Sleep onset". */
   label: string;
   color: ColorKey;
+  /** Which bins to draw: a value per day (the default) or the engine's summary of each week. */
+  step?: "day" | "week";
+  /** For weekly bins, how the values were arrived at (the day table says so itself for daily values). */
+  maturity?: Maturity;
   /** The value the comparison was made against, in the metric's unit. */
   usual?: number | null;
   /** The unit `usual` is in. The rule is drawn only when it is the chart's unit. */
@@ -34,6 +40,11 @@ export interface DayChartProps {
   ground?: keyof Palette;
   ariaLabel: string;
   onPointClick?(): void;
+}
+
+/** A daily or a weekly chart, as the claim's `step` says. */
+export function MetricChart(props: DayChartProps) {
+  return props.step === "week" ? <WeekChart {...props} /> : <DayChart {...props} />;
 }
 
 export function DayChart(props: DayChartProps) {

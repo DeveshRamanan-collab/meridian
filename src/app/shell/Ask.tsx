@@ -1,31 +1,181 @@
 /**
  * Ask (PLAN.md 10.8): the panel from the right where questions are typed in plain English.
  *
- * The contract for answering (`ai/ask` on MeridianCore) is not agreed yet, so this panel
- * says so plainly instead of pretending. What already works: opening and closing, the lane
- * choice, the example questions, and handing a question to the command palette's search so
- * a metric or destination can still be reached from here.
+ * The answer streams from the core: a status line with the real step, the query in plain
+ * English with its definitions (editable, A74), the text with evidence chips, charts the
+ * app draws itself, and "Go to" chips that apply a selection. Text from an answer is only
+ * ever rendered as text nodes.
  */
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { AskAnswer, AskDefinition, AskMode, Fact } from "@/contracts";
+import { formatDay } from "@/ui/format";
 import { Button, Chip, Icon, IconButton, Segmented } from "@/ui/kit";
-import { askOpen, paletteOpen } from "../ui";
+import { askMode, askQuestion, newConversation, setAskMode, stopAnswer, turns, type AskQuery, type Turn } from "../ask/state";
+import { DayChart } from "../charts/DayChart";
+import { core, useResource } from "../core";
+import { Cited, type FactMap } from "../evidence/Cited";
+import { go } from "../routes";
+import { propose, viewSnapshot } from "../selection";
+import { useMetricName, useTones } from "../tones";
+import { announce, askOpen } from "../ui";
 
-type Lane = "fable" | "deep" | "offline";
+const examples = ["How did I sleep this week?", "Did my resting heart rate change?", "How does this week's training compare with my usual?", "Was my afternoon fog different this week?"];
 
-const examples = [
-  "Why was I tired on Thursday?",
-  "Do late workouts change my sleep?",
-  "How does this week compare with my usual week?",
-  "Which nights were thinly recorded?",
-];
+const modeNote: Record<AskMode, string> = {
+  fable: "Numbers checked by the engine",
+  fable_deep: "Whole history, numbers checked",
+  offline: "Stays on this Mac",
+};
+
+/** The query an answer ran, in plain English, with terms you can redefine and ask again. */
+function QueryCard(props: { query: AskQuery; live: boolean; onRerun(definitions: AskDefinition[]): void }) {
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState(false);
+  const changed = props.query.definitions.some((d) => edits[d.term] !== undefined && edits[d.term]!.trim() !== "" && edits[d.term] !== d.meaning);
+  return (
+    <div class="ask-query surface-flat">
+      <p class="eyebrow">What was run</p>
+      <p class="t-13">{props.query.plain}</p>
+      {props.query.definitions.length ? (
+        <dl class="ask-defs">
+          {props.query.definitions.map((d) => (
+            <div key={d.term}>
+              <dt class="t-12 c-3">{d.term}</dt>
+              <dd class="t-12">
+                {editing ? (
+                  <input
+                    class="ask-def-input"
+                    type="text"
+                    value={edits[d.term] ?? d.meaning}
+                    aria-label={`What "${d.term}" means`}
+                    onInput={(e) => setEdits((cur) => ({ ...cur, [d.term]: (e.currentTarget as HTMLInputElement).value }))}
+                  />
+                ) : (
+                  d.meaning
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {props.query.definitions.length && !props.live ? (
+        <div class="ask-query-actions">
+          {editing ? (
+            <>
+              <Button size="sm" variant="primary" disabled={!changed} onClick={() => props.onRerun(props.query.definitions.map((d) => ({ term: d.term, meaning: (edits[d.term] ?? d.meaning).trim() || d.meaning })))}>
+                Ask again with these
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setEditing(false);
+                  setEdits({});
+                }}
+              >
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" variant="ghost" icon="log" onClick={() => setEditing(true)}>
+              Edit definitions
+            </Button>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function AnswerCharts(props: { charts: AskAnswer["charts"] }) {
+  const tone = useTones();
+  const nameOf = useMetricName();
+  return (
+    <>
+      {props.charts.map((ch) => (
+        <div class="ask-chart" key={`${ch.metric}:${ch.from}:${ch.to}`}>
+          <DayChart metric={ch.metric} from={ch.from} to={ch.to} label={nameOf(ch.metric)} color={tone(ch.metric) ?? "text2"} height={132} gutter={ch.metric.includes("onset") || ch.metric.includes("wake") ? 58 : 42} ground="bgFloat" ariaLabel={`${nameOf(ch.metric)}, day by day, ${formatDay(ch.from)} to ${formatDay(ch.to)}`} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+function TurnView(props: { turn: Turn }) {
+  const t = props.turn;
+  const c = core.value;
+  const snapshot = viewSnapshot.value;
+  const ids = useMemo(() => (t.answer?.ids ?? []).filter((id) => id.startsWith("f:")), [t.answer]);
+  // The facts behind the chips, so each can say what it is before it is opened.
+  const cited = useResource<Fact[]>(c && ids.length ? `factsByIds:${snapshot}:${ids.join(",")}` : null, () => c!.evidence.factsByIds(ids, snapshot || undefined));
+  const facts = useMemo<FactMap>(() => new Map((cited.data ?? []).map((f) => [f.id, f])), [cited.data]);
+  const live = t.state === "running";
+  const goTo = (g: AskAnswer["goTo"][number]) => {
+    const { snapshot: _s, origin: _o, ...patch } = g.selection as Record<string, unknown>;
+    propose(patch, { view: "ask", gesture: "link" }, g.label);
+    if (typeof g.selection.region === "string") go("body");
+    askOpen.value = false;
+    announce(`Selection set: ${g.label}`);
+  };
+  return (
+    <article class="ask-turn" aria-label={`Question: ${t.question}`}>
+      <p class="ask-question t-13 w-500">{t.question}</p>
+      {live ? (
+        <p class="ask-status t-12 c-2" role="status">
+          <span class="ask-pulse" aria-hidden="true" />
+          {t.status || "Working"}
+        </p>
+      ) : null}
+      {t.queries.map((q, i) => (
+        <QueryCard key={i} query={q} live={live} onRerun={(definitions) => askQuestion(t.question, { definitions })} />
+      ))}
+      {t.body ? <Cited text={t.body} facts={facts} class="ask-answer t-13 prose" /> : null}
+      <AnswerCharts charts={t.charts} />
+      {t.removed.length ? (
+        <details class="ask-removed">
+          <summary class="t-12 c-3">{t.removed.length === 1 ? "One sentence was removed by the checker" : `${t.removed.length} sentences were removed by the checker`}</summary>
+          <ul>
+            {t.removed.map((r, i) => (
+              <li key={i} class="t-12">
+                <span class="c-2">“{r.text}”</span> <span class="c-3">{r.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {t.state === "failed" ? (
+        <p class="ask-problem t-13" role="alert">
+          <Icon name="warning" size={16} />
+          <span>{t.problem ?? "The question could not be answered."} Nothing was changed.</span>
+        </p>
+      ) : null}
+      {t.state === "stopped" ? <p class="t-12 c-3">Stopped before the answer was finished.</p> : null}
+      {t.answer ? (
+        <footer class="ask-turn-foot">
+          {t.answer.goTo.map((g) => (
+            <Button key={g.label} size="sm" iconRight="arrowRight" onClick={() => goTo(g)}>
+              {g.label}
+            </Button>
+          ))}
+          <span class="t-11 c-3">
+            {t.answer.mode === "offline" ? "Answered on this Mac" : t.answer.fallback ? "Answered by a fallback model" : t.answer.mode === "fable_deep" ? "Answered by Fable Deep" : "Answered by Fable"}
+            {t.answer.model === "mock" ? " (demo answer)" : ""}
+          </span>
+        </footer>
+      ) : null}
+    </article>
+  );
+}
 
 export function Ask() {
   const open = askOpen.value;
-  const [lane, setLane] = useState<Lane>("fable");
+  const list = turns.value;
+  const mode = askMode.value;
   const [text, setText] = useState("");
-  const [asked, setAsked] = useState<string | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
+  const answering = list.some((t) => t.state === "running");
 
   useEffect(() => {
     if (!open) {
@@ -38,11 +188,18 @@ export function Ask() {
     return () => clearTimeout(id);
   }, [open]);
 
+  // A new question goes to the top of the panel, so its answer can be read from the start as it grows.
+  useEffect(() => {
+    const el = bodyRef.current;
+    const newest = el?.querySelector<HTMLElement>(".ask-turn:last-child");
+    if (el && newest) el.scrollTop = newest.offsetTop - el.offsetTop - 8;
+  }, [list.length]);
+
   const submit = (q: string) => {
-    const question = q.trim();
-    if (!question) return;
-    setAsked(question);
+    if (!q.trim() || answering) return;
+    askQuestion(q);
     setText("");
+    if (boxRef.current) boxRef.current.style.height = "auto";
   };
 
   return (
@@ -64,38 +221,33 @@ export function Ask() {
           <p class="eyebrow">Ask</p>
           <h2 class="t-15 w-600">Questions in plain English</h2>
         </div>
-        <IconButton icon="close" label="Close" keys="Esc" onClick={() => (askOpen.value = false)} />
+        <span class="ask-head-actions">
+          {list.length ? <IconButton icon="plus" label="Start a new conversation" onClick={newConversation} /> : null}
+          <IconButton icon="close" label="Close" keys="Esc" onClick={() => (askOpen.value = false)} />
+        </span>
       </header>
-      <div class="ask-body">
-        <Segmented<Lane>
+      <div class="ask-mode">
+        <Segmented<AskMode>
           label="Who answers"
           size="sm"
-          value={lane}
-          onChange={setLane}
+          value={mode}
+          onChange={setAskMode}
           options={[
             { value: "fable", label: "Fable", tip: "Claude Fable 5.2 with tools that read your data" },
-            { value: "deep", label: "Fable Deep", tip: "Reads your whole history in one pass. Costs more." },
+            { value: "fable_deep", label: "Fable Deep", tip: "Reads your whole history in one pass. Costs more." },
             { value: "offline", label: "Offline", tip: "Answers from the local engine only. Nothing leaves this Mac." },
           ]}
         />
-        {asked ? (
-          <div class="ask-examples" role="status">
-            <p class="t-13 w-500">“{asked}”</p>
-            <p class="t-13 c-2 prose">
-              Answering questions is not connected in this build yet. Nothing was sent anywhere. You can still jump straight to a metric or a screen by searching for it.
-            </p>
-            <div>
-              <Button
-                size="sm"
-                icon="search"
-                onClick={() => {
-                  askOpen.value = false;
-                  paletteOpen.value = true;
-                }}
-              >
-                Search instead
-              </Button>
-            </div>
+        <Chip icon="shield" dot={false}>
+          {modeNote[mode]}
+        </Chip>
+      </div>
+      <div class="ask-body" ref={bodyRef}>
+        {list.length ? (
+          <div class="ask-turns" aria-live="off">
+            {list.map((t) => (
+              <TurnView key={t.key} turn={t} />
+            ))}
           </div>
         ) : (
           <div class="ask-examples">
@@ -108,11 +260,6 @@ export function Ask() {
             ))}
           </div>
         )}
-        <p class="t-12 c-3">
-          <Chip icon="shield" dot={false}>
-            {lane === "offline" ? "Stays on this Mac" : "Every number is checked by the engine"}
-          </Chip>
-        </p>
       </div>
       <form
         class="ask-form"
@@ -125,7 +272,7 @@ export function Ask() {
           ref={boxRef}
           rows={1}
           value={text}
-          placeholder="Ask about your sleep, training or heart"
+          placeholder={list.length ? "Ask a follow-up" : "Ask about your sleep, training or heart"}
           aria-label="Your question"
           onInput={(e) => {
             const el = e.currentTarget as HTMLTextAreaElement;
@@ -140,7 +287,11 @@ export function Ask() {
             }
           }}
         />
-        <Button variant="primary" size="sm" icon="arrowUp" type="submit" aria-label="Ask" data-tip="Ask" data-keys="↩" disabled={text.trim() === ""} />
+        {answering ? (
+          <Button size="sm" icon="pause" type="button" aria-label="Stop" data-tip="Stop answering" onClick={stopAnswer} />
+        ) : (
+          <Button variant="primary" size="sm" icon="arrowUp" type="submit" aria-label="Ask" data-tip="Ask" data-keys="↩" disabled={text.trim() === ""} />
+        )}
       </form>
     </aside>
   );
