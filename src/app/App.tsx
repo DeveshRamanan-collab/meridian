@@ -11,11 +11,12 @@ import { core, invalidateResources } from "./core";
 import { bindKeys, installHotkeys, type Binding } from "./hotkeys";
 import { destinationById, destinations, go, route } from "./routes";
 import { backToWeek, canStepForward, isNarrowed, setDisplayZone, setViewSnapshot, setWeek, setWeeks, stepBack, stepForward, stepWeek, week, weeks } from "./selection";
+import { EvidenceDrawer } from "./evidence/EvidenceDrawer";
 import { Ask } from "./shell/Ask";
 import { Palette } from "./shell/Palette";
 import { Hud, MoreSheet, Rail, TabBar } from "./shell/Shell";
 import { Shortcuts } from "./shell/Shortcuts";
-import { announce, announcement, askOpen, closeTopOverlay, cycleAppearance, installAppearance, moreOpen, paletteOpen, shortcutsOpen } from "./ui";
+import { announce, announcement, askOpen, closeTopOverlay, cycleAppearance, evidenceTarget, installAppearance, moreOpen, paletteOpen, shortcutsOpen } from "./ui";
 import { views } from "./views";
 import { Soon } from "./views/Soon";
 
@@ -28,7 +29,7 @@ function globalKeys(): Binding[] {
     { combo: "mod+k", label: "Search everything", group: "General", run: () => (paletteOpen.value = !paletteOpen.value) },
     { combo: ["/", "mod+l"], label: "Ask a question", group: "General", run: () => (askOpen.value = true) },
     { combo: "?", label: "Show these shortcuts", group: "General", run: () => (shortcutsOpen.value = !shortcutsOpen.value) },
-    { combo: "Escape", label: "Close the panel on top", group: "General", inFields: true, when: () => paletteOpen.value || shortcutsOpen.value || moreOpen.value || askOpen.value, run: () => void closeTopOverlay() },
+    { combo: "Escape", label: "Close the panel on top", group: "General", inFields: true, when: () => paletteOpen.value || shortcutsOpen.value || moreOpen.value || askOpen.value || evidenceTarget.value !== null, run: () => void closeTopOverlay() },
     { combo: "[", label: "Previous week", group: "Time", run: () => stepWeek(-1) },
     { combo: "]", label: "Next week", group: "Time", run: () => stepWeek(1) },
     { combo: "Backspace", label: "Back one step in the selection", group: "Selection", when: () => isNarrowed.value, run: () => void stepBack() },
@@ -122,6 +123,7 @@ export function App() {
         <TabBar />
         <MoreSheet />
       </div>
+      <EvidenceDrawer />
       <Ask />
       <Palette />
       <Shortcuts />

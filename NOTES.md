@@ -373,6 +373,34 @@ agreed yet. Previews run on `tests/ui/stub-core.ts` (invented values, a handful 
 until the full mock core is merged; the top bar shows a "Demo data" chip whenever the core
 reports `mode: "mock"`.
 
+**U15. The Week screen draws the briefing it is given and adds nothing.** (30 Nov 2026.)
+`src/app/views/week`: a headline, then three columns in the order of PLAN.md 10.1 (changed
+enough to investigate, held up, worth measuring next), then the latest import and the open
+questions. Every number, comparison, sample count and confidence level on a card is a field
+of the briefing or of a fact the briefing cites; the view formats them and computes nothing.
+A briefing with no changes says "no meaningful change" instead of padding the column, a week
+with thin coverage shows a hatched note above the columns, and statements the validator
+removed are listed in a closed disclosure at the bottom so the removal is visible. Card
+reactions (useful, already knew, wrong, tell me more, snooze) are left out until the
+contract has a call that stores them; a button that forgets is worse than no button.
+
+**U16. A citation is a small mark after the number, and it opens the evidence drawer.**
+Briefing text carries markers such as `[f:sleep.onset.week.median]`. `src/app/evidence/
+text.ts` splits the text into runs and ids (plain string work, tested); `Cited` renders the
+runs as text nodes and each id as a round button showing the fact's maturity glyph. The
+last word before a marker, the mark and any punctuation after it are kept on one line, so a
+mark never wraps away from its number. Text from the briefing is never parsed as HTML, and
+square brackets that are not citation markers stay as written.
+
+**U17. One evidence drawer for every claim.** `src/app/evidence/EvidenceDrawer.tsx` opens
+from any citation or card (`openEvidence(id, claim?)`) and shows, in this order: the claim
+in words, the value and its comparison, the maturity label with its plain explanation, the
+sample and coverage, then the receipt (how it was calculated, formula, sources, records
+used, coverage by day with unrecorded days hatched, what was left out, snapshot and
+versions). "Reproduce" asks the core to recompute the fact and reports whether the answer
+matches; the drawer never recomputes anything itself. It reads `evidence.fact` and
+`evidence.receipt` through `useResource`, keyed by snapshot, so an import refreshes it.
+
 **G1. The Portal is one WebGL2 point field with a DOM readout beside it.** (30 Nov 2026.)
 `src/ui/portal`: up to 20,000 points fall into rings, one ring per metric family, sized by
 the family's share of the records read so far (`familyCounts` from `ImportProgress`). One
@@ -385,3 +413,20 @@ a bar, and nothing else changes. The same component draws every state of an impo
 dragging over, importing, waiting for review, published, identical, failed and cancelled.
 `PortalPill` is the small top-bar form for an import running in the background and
 `ReceiptSummary` is the tile block the Week screen reuses.
+
+**G2. Charts are Canvas2D lanes that share one time window through a `ChartLink`.**
+(30 Nov 2026.) `src/ui/charts`: `createChartLink` holds the visible range, the needle and the
+selected span; every `TimeChart`, `Hypnogram` and `CoverageRibbon` given the same link moves
+together, which is what makes a drag on one lane focus all of them (PLAN.md 9). The kit
+draws the contract's `SeriesSlice` columns as they are. The only arithmetic is `sum / count`
+to read a bin's stored mean; baselines, bands, forecasts and unusual points arrive as layers
+and are never worked out in the kit. Each of the seven evidence kinds of PLAN.md 11.5 has
+its own line style and legend mark, so the kind never rests on colour alone. Bins without
+samples break the line and are hatched; a line is never drawn across missing data. A
+forecast is a fan and a plan is a dashed outline. Every chart has a "view as table" switch
+that builds the table from the same layers, plus a keyboard path for the needle. Drawing is
+scheduled only through `onFrame`. Measured in headless Chromium: moving the needle costs
+1.2 to 1.6 ms on average and at most 8.4 ms, and a zoom step about 2 ms.
+Known limits: the selection lens is tinted, not blurred, to keep lines crisp; there is no
+touch pinch yet; day bins are fixed-width, so after a daylight-saving change they sit an
+hour off local midnight until the query layer supplies zone-aware bin edges.

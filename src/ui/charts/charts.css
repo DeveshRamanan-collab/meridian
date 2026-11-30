@@ -1,0 +1,525 @@
+/*
+ * Chart kit styles. Every colour is a custom property from tokens.css; canvas drawing reads
+ * the same values through @/design/tokens. Nothing here is smaller than 11 px.
+ */
+
+.mc {
+  position: relative;
+  display: grid;
+  gap: var(--s-1);
+  min-width: 0;
+  margin: 0;
+  container-type: inline-size;
+}
+
+.mc [hidden] {
+  display: none !important;
+}
+
+/* ─────────────────────────────────────────────── header */
+
+.mc-head {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s-3);
+  min-height: 24px;
+  min-width: 0;
+  padding-right: 56px;
+  font-size: var(--fs-11);
+  line-height: 1.35;
+  color: var(--text-2);
+}
+
+.mc-title {
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.mc-unit {
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.mc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-3);
+  min-width: 0;
+}
+
+.mc-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.mc-spacer {
+  flex: 1 1 0;
+}
+
+.mc-note {
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* In a narrow card the header wraps: everything then reads from the left. */
+@container (max-width: 520px) {
+  .mc-spacer {
+    display: none;
+  }
+
+  .mc-note {
+    flex-basis: 100%;
+    white-space: normal;
+  }
+}
+
+/* Secondary controls: in when the pointer is within 80 px, out 600 ms after it leaves (the
+   delay is the engine's), and always there for the keyboard. */
+.mc-controls {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.mc[data-near] .mc-controls,
+.mc:focus-within .mc-controls,
+.mc-tabled .mc-controls {
+  opacity: 1;
+}
+
+.mc-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-0);
+  color: var(--text-3);
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.mc-btn:hover {
+  background: var(--bg-3);
+  color: var(--text-1);
+}
+
+.mc-btn[aria-pressed="true"] {
+  background: var(--select);
+  color: var(--text-1);
+}
+
+/* ─────────────────────────────────────────────── stage */
+
+.mc-stage {
+  position: relative;
+  min-width: 0;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.mc-plot {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-0);
+}
+
+.mc-plot:focus-visible {
+  outline-offset: 3px;
+}
+
+.mc-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  pointer-events: none;
+}
+
+/* "No data": a fine 45 degree hatch that drifts one pixel a second, so it reads as unknown
+   and never as a calm value. The drift is a transform, so it costs no painting. */
+.mc-hatch {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mc-hatch-span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  border-inline: 1px solid var(--line);
+}
+
+.mc-hatch-span::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 -9px;
+  background-image: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 6px);
+  background-size: 8.4853px 8.4853px;
+  animation: mc-hatch-drift 8.4853s linear infinite;
+  will-change: transform;
+}
+
+@keyframes mc-hatch-drift {
+  to {
+    transform: translateX(8.4853px);
+  }
+}
+
+/* ─────────────────────────────────────────────── readout card */
+
+.mc-card {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  z-index: 3;
+  display: grid;
+  gap: 3px;
+  min-width: 132px;
+  max-width: min(260px, 78%);
+  padding: 7px 10px 8px;
+  border-radius: var(--r-1);
+  font-size: var(--fs-11);
+  line-height: 1.35;
+  color: var(--text-2);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-1) var(--ease-out),
+    visibility 0s linear var(--dur-1);
+  will-change: transform;
+}
+
+.mc-card.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--dur-1) var(--ease-out),
+    visibility 0s;
+}
+
+.mc-card-above {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.mc-card-title {
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+.mc-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, auto) 10px 1fr;
+  align-items: center;
+  column-gap: 6px;
+}
+
+.mc-row-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mc-row-value {
+  justify-self: end;
+  padding-left: var(--s-2);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+.mc-row-value.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.mc-row-note {
+  grid-column: 2 / -1;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ─────────────────────────────────────────────── swatches: shape says what kind of mark */
+
+.mc-swatch {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--tone, var(--text-3));
+}
+
+.mc-swatch[data-shape="bar"] {
+  width: 6px;
+  height: 10px;
+  margin-inline: 3px;
+  border-radius: 2px 2px 0 0;
+}
+
+.mc-swatch[data-shape="band"] {
+  height: 8px;
+  border-block: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+}
+
+.mc-swatch[data-shape="ring"] {
+  width: 9px;
+  height: 9px;
+  margin-inline: 1.5px;
+  border: 1.5px solid var(--tone);
+  border-radius: 50%;
+  background: none;
+}
+
+.mc-swatch[data-shape="fan"] {
+  height: 10px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--tone) 35%, transparent);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+
+.mc-swatch[data-shape="plan"] {
+  height: 9px;
+  border: 1.25px dashed var(--tone);
+  border-radius: 2px;
+  background: none;
+}
+
+.mc-swatch[data-shape="dot"] {
+  width: 6px;
+  height: 6px;
+  margin-inline: 3px;
+  border-radius: 50%;
+}
+
+.mc-swatch[data-shape="none"] {
+  height: 9px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(45deg, var(--text-3) 0 1px, transparent 1px 4px);
+}
+
+/* ─────────────────────────────────────────────── the seven evidence glyphs (PLAN.md 11.5) */
+
+.mc-glyph {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  color: var(--text-2);
+}
+
+.mc-glyph[data-m="recorded_event"] {
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.mc-glyph[data-m="device_estimate"] {
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+
+.mc-glyph[data-m="exact_arithmetic"] {
+  background:
+    linear-gradient(currentColor, currentColor) 0 2.5px / 100% 1.5px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 6px / 100% 1.5px no-repeat;
+}
+
+.mc-glyph[data-m="calculated"] {
+  border: 1.5px solid currentColor;
+  transform: rotate(45deg) scale(0.76);
+}
+
+.mc-glyph[data-m="association"] {
+  background: linear-gradient(currentColor, currentColor) 2px 4.25px / 6px 1.5px no-repeat;
+}
+
+.mc-glyph[data-m="association"]::before,
+.mc-glyph[data-m="association"]::after {
+  content: "";
+  position: absolute;
+  top: 2.75px;
+  width: 4.5px;
+  height: 4.5px;
+  border: 1.5px solid currentColor;
+  box-sizing: border-box;
+  transform: rotate(45deg);
+}
+
+.mc-glyph[data-m="association"]::before {
+  left: 0.5px;
+  border-top: 0;
+  border-right: 0;
+}
+
+.mc-glyph[data-m="association"]::after {
+  right: 0.5px;
+  border-bottom: 0;
+  border-left: 0;
+}
+
+.mc-glyph[data-m="experiment_result"] {
+  background: currentColor;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+
+.mc-glyph[data-m="forecast"] {
+  border: 1.5px dotted currentColor;
+  border-radius: 50%;
+}
+
+/* ─────────────────────────────────────────────── lens toolbar */
+
+.mc-lensbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  gap: 1px;
+  padding: 3px;
+  border-radius: var(--r-1);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    visibility 0s linear var(--dur-2);
+}
+
+.mc-lensbar.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    visibility 0s;
+}
+
+.mc-lens-btn {
+  padding: 3px 9px;
+  border-radius: var(--r-0);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.mc-lens-btn:hover {
+  background: var(--bg-3);
+  color: var(--text-1);
+}
+
+/* ─────────────────────────────────────────────── view as table */
+
+.mc-table-wrap {
+  max-height: var(--mc-table-height, 260px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+}
+
+.mc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+  line-height: 1.4;
+}
+
+.mc-table th,
+.mc-table td {
+  padding: 5px 10px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+
+.mc-table th:first-child {
+  text-align: left;
+}
+
+.mc-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-3);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.mc-table thead .mc-glyph {
+  margin-left: 6px;
+  vertical-align: -1px;
+}
+
+.mc-table tbody th {
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.mc-table td {
+  color: var(--text-1);
+}
+
+.mc-table td.is-empty {
+  color: var(--text-3);
+}
+
+.mc-table tbody tr:last-child th,
+.mc-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.mc-table-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding-top: var(--s-2);
+  font-size: var(--fs-11);
+  color: var(--text-3);
+}
+
+.mc-table-more {
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-11);
+  color: var(--text-2);
+}
+
+.mc-table-more:hover {
+  background: var(--bg-3);
+  color: var(--text-1);
+}
+
+/* ─────────────────────────────────────────────── sparkline */
+
+.mc-spark {
+  display: block;
+  flex: none;
+}
