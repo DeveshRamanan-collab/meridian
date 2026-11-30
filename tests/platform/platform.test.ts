@@ -119,6 +119,14 @@ describe("the real core on the Mac's vault folder", () => {
     const again = await openMeridian({ ...(await platform.openVault()), now, zone: "Australia/Sydney" });
     expect((await again.vault.info()).head).toBe(info.head);
     expect((await again.evidence.facts({ week })).map((f) => [f.id, f.value])).toEqual(facts.map((f) => [f.id, f.value]));
+    // the second core reads the derived cache from disk; its receipts still name their sources
+    let named = 0;
+    for (const f of facts.slice(0, 12)) {
+      const want = (await core.evidence.receipt(f.receipt)).sources;
+      expect((await again.evidence.receipt(f.receipt)).sources, f.id).toEqual(want);
+      named += want.length ? 1 : 0;
+    }
+    expect(named).toBeGreaterThan(0);
 
     // backup: the core writes a folder, the platform seals it and removes the unencrypted copy
     const b = await core.vault.backup().done;

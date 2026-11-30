@@ -3,7 +3,7 @@
  * real core computes facts exactly the way the tests do: one function, no hidden state.
  */
 import type { SnapshotId, UtcSeconds } from "../contracts/types";
-import type { Derived } from "../derive/derive";
+import { metricSourceDays, type Derived } from "../derive/derive";
 import { addLogColumns, frameFromDayTable, type FrameLog } from "../engine/frame";
 import type { EvidenceInput, SourceCount } from "./facts";
 
@@ -39,16 +39,13 @@ export function evidenceInputFromDerived(d: Derived, o: FromDerivedOptions): Evi
     const hit = perDay.get(metricId);
     if (hit) return hit;
     const m = d.metrics.get(metricId);
-    if (!m || m.partial) return null;
+    if (!m) return null;
     const out = new Map<number, Map<number, number>>();
-    const s = m.samples;
-    const atEnd = m.def.anchor === "end" || m.def.id === "sleep";
-    for (let i = 0; i < s.n; i++) {
-      if (m.kept && !m.kept[i]) continue;
-      const day = d.clock.day(atEnd ? s.t1[i]! : (s.t0[i]! + s.t1[i]!) / 2);
-      let bySrc = out.get(day);
-      if (!bySrc) out.set(day, (bySrc = new Map()));
-      bySrc.set(s.src[i]!, (bySrc.get(s.src[i]!) ?? 0) + 1);
+    const sd = metricSourceDays(d, m);
+    for (let i = 0; i < sd.day.length; i++) {
+      let bySrc = out.get(sd.day[i]!);
+      if (!bySrc) out.set(sd.day[i]!, (bySrc = new Map()));
+      bySrc.set(sd.src[i]!, sd.n[i]!);
     }
     perDay.set(metricId, out);
     return out;
