@@ -6,7 +6,7 @@
  *
  * All values are invented. Delete this file when the previews use the real mock.
  */
-import type { Briefing, CoreError, DayTable, EvidenceReceipt, Fact, ImportReceipt, IsoDate, IsoWeek, MeridianCore, MetricInfo, ReceiptId, Settings, SnapshotInfo, VaultInfo } from "@/contracts";
+import type { Briefing, CoreError, DayTable, EvidenceReceipt, Fact, ImportReceipt, IsoDate, IsoWeek, MeridianCore, MetricInfo, ReceiptId, Settings, SnapshotInfo, SourceInfo, VaultInfo } from "@/contracts";
 import { isoDate, parseIsoDate } from "@/util/tz";
 
 const NOW = Date.UTC(2026, 10, 30, 3, 12) / 1000;
@@ -47,6 +47,8 @@ const metric = (id: string, label: string, family: MetricInfo["family"], unit: M
  * `usual`. Sleep clock values are minutes from the midnight before the wake date.
  */
 const DAILY: Record<string, { usual: number; spread: number; week: number[] }> = {
+  "hrv.sdnn": { usual: 44, spread: 5, week: [45, 49, 46, NaN, 48, 47, 47] },
+  "resp.rate": { usual: 14.1, spread: 0.4, week: [14.3, NaN, 14.1, NaN, NaN, 14.2, NaN] },
   "sleep.onset": { usual: 1454, spread: 16, week: [1498, 1492, 1441, NaN, 1505, NaN, 1489] },
   "hr.resting": { usual: 58, spread: 1.6, week: [57, 56, 55, 56, 57, 55, 56] },
   steps: { usual: 9310, spread: 1900, week: [10210, 8140, 11630, 7420, 9980, 12040, 6940] },
@@ -128,6 +130,20 @@ export function createStubCore(opts: { empty?: boolean; weeks?: number } = {}): 
       meaningful: false,
       direction: "flat",
       comparison: { baseline: "9,310", baselineRaw: 9310, window: "previous 28 days", rule: "mean of daily totals", delta: "170 more" },
+    }),
+    fact("f:hrv.sdnn.week.mean", "Heart rate variability", "47 ms", 47, "ms", "device_estimate", {
+      metric: "hrv.sdnn",
+      n: { days: 6, of: 7 },
+      coverage: 0.86,
+      direction: "up",
+      comparison: { baseline: "44 ms", baselineRaw: 44, window: "previous 28 days", rule: "mean of nightly values", delta: "3 ms higher", z: 0.8 },
+    }),
+    fact("f:resp.rate.week.mean", "Respiratory rate asleep", "14.2 breaths/min", 14.2, "count/min", "device_estimate", {
+      metric: "resp.rate",
+      n: { nights: 3, of: 7 },
+      coverage: 0.43,
+      direction: "flat",
+      comparison: { baseline: "14.1 breaths/min", baselineRaw: 14.1, window: "previous 28 days", rule: "mean of nightly values", delta: "0.1 more", z: 0.2 },
     }),
     fact("f:assoc.late-workout.onset", "Sleep onset after late workouts", "24 min later", 1440, "s", "association", {
       metric: "sleep.onset",
@@ -273,6 +289,13 @@ export function createStubCore(opts: { empty?: boolean; weeks?: number } = {}): 
     },
     query: {
       metrics: async () => metrics,
+      sources: async (): Promise<SourceInfo[]> =>
+        opts.empty
+          ? []
+          : [
+              { id: "src:1", label: "Watch (invented)", category: "watch", name: "Invented Watch", priority: 0, first: NOW - 900 * DAY, last: NOW - 3600, recordCount: 1_100_000 },
+              { id: "src:2", label: "Phone (invented)", category: "phone", name: "Invented Phone", priority: 1, first: NOW - 900 * DAY, last: NOW - 7200, recordCount: 112_870 },
+            ],
       days: async (q: { from: IsoDate; to: IsoDate; columns?: string[] }): Promise<DayTable> => {
         const first = parseIsoDate(q.from);
         const n = Math.max(0, parseIsoDate(q.to) - first + 1);
@@ -285,7 +308,9 @@ export function createStubCore(opts: { empty?: boolean; weeks?: number } = {}): 
             const fromEnd = WEEK_END - (first + i);
             if (fromEnd < 0) return NaN;
             if (fromEnd < 7) return d.week[6 - fromEnd]!;
-            return fromEnd % 17 === 9 ? NaN : Math.round(d.usual + wobble(first + i, salt + id.length) * d.spread);
+            if (fromEnd % 17 === 9) return NaN;
+            const v = d.usual + wobble(first + i, salt + id.length) * d.spread;
+            return d.usual < 20 ? Math.round(v * 10) / 10 : Math.round(v);
           });
         });
         return { snapshot: head, dates, columns, info: wanted.map((id) => ({ id, label: metrics.find((m) => m.id === id)!.label, unit: metrics.find((m) => m.id === id)!.unit, family: metrics.find((m) => m.id === id)!.family, maturity: "device_estimate" })) };

@@ -3,18 +3,25 @@
  * becomes a colour wash, when it is hatched, and the words used for it. The 3D view, the 2D
  * map and the region list all go through this file so they cannot disagree.
  *
- * The Atlas never computes a statistic: `deviation`, `coverage` and `label` arrive ready
- * from the engine.
+ * The Atlas never computes a statistic: `deviation`, `coverage`, `verdict` and `label` arrive
+ * ready from the engine. It also never decides whether a change is good: a region is coloured
+ * as worse only when it is handed that verdict.
  */
 import type { FamilyColor, Palette, Rgba } from "@/design/tokens";
 import type { RegionId, RegionInfo } from "./regions";
 
 export interface RegionValue {
-  /** -1 (worse than your normal) … 0 (normal) … +1 (better); null when nothing was measured. */
+  /** How far from your normal: -1 (well below) … 0 (normal) … +1 (well above); null when nothing was measured. */
   deviation: number | null;
+  /**
+   * Whether that difference is better or worse for this measure, when the core says so.
+   * Without a verdict the region is coloured by the size of the difference only and is
+   * described as above or below your normal.
+   */
+  verdict?: "better" | "worse";
   /** 0 to 1. Below 0.5 the region is drawn hatched: "insufficient coverage". */
   coverage: number;
-  /** The family colour used when the region is better than normal. */
+  /** The family colour: used unless the verdict is "worse". */
   colorKey: FamilyColor;
   /** For example "resting 52 bpm, 2 below your normal". Shown in the hover label and the list. */
   label?: string;
@@ -96,14 +103,14 @@ function smoothstep(lo: number, hi: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Family colour when better than normal, the `worse` colour when worse, neutral near zero. */
+/** The family colour, or the `worse` colour when that is the verdict; neutral near zero; stronger the larger the difference. */
 export function washOf(v: RegionValue | undefined | null): Wash {
   const state = regionState(v);
   if (state === "empty" || !v || v.deviation === null) return { key: "neutral", tint: 0, strength: 0, hatched: true };
   const d = Math.min(1, Math.max(-1, v.deviation));
   const size = Math.abs(d);
   const strength = (0.24 + 0.76 * size) * (state === "sparse" ? 0.6 : 1);
-  return { key: d >= 0 ? v.colorKey : "worse", tint: smoothstep(0.06, 0.24, size), strength, hatched: state === "sparse" };
+  return { key: v.verdict === "worse" ? "worse" : v.colorKey, tint: smoothstep(0.06, 0.24, size), strength, hatched: state === "sparse" };
 }
 
 /** The wash as a colour and a strength, mixed from palette colours already parsed to floats. */
@@ -114,7 +121,7 @@ export function washColor(wash: Wash, pick: (key: keyof Palette) => Rgba): [numb
   return [n[0] + (c[0] - n[0]) * t, n[1] + (c[1] - n[1]) * t, n[2] + (c[2] - n[2]) * t, wash.strength];
 }
 
-/** "▲" better than normal, "▼" worse, "●" about normal, "" nothing measured: never colour alone. */
+/** "▲" above your normal, "▼" below, "●" about normal, "" nothing measured: never colour alone. */
 export function directionGlyph(v: RegionValue | undefined | null): string {
   if (regionState(v) === "empty" || !v || v.deviation === null) return "";
   if (v.deviation > 0.06) return "▲";
@@ -127,9 +134,9 @@ export function valueText(v: RegionValue | undefined | null): string {
   const state = regionState(v);
   if (state === "empty" || !v || v.deviation === null) return "nothing measured yet";
   if (v.label) return v.label;
-  if (v.deviation > 0.06) return "better than your normal";
-  if (v.deviation < -0.06) return "worse than your normal";
-  return "about your normal";
+  if (Math.abs(v.deviation) <= 0.06) return "about your normal";
+  if (v.verdict) return `${v.verdict} than your normal`;
+  return v.deviation > 0 ? "above your normal" : "below your normal";
 }
 
 /** The note that goes with a value, or an empty string. */

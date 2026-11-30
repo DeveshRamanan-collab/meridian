@@ -414,6 +414,23 @@ plus the 28 days before it. Sleep clock columns are minutes from the midnight be
 wake date and can pass 1440; `formatClock` wraps them for display. The metric colour hook
 moved to `src/app/tones.ts` because the drawer needs it too.
 
+**U19. The Body screen colours regions from the week's facts, and never says better or
+worse on its own.** (30 Nov 2026.) `src/app/views/body`: each region lists the metrics whose
+ids match its hints ("hr" covers "hr.resting", not "hrv.sdnn"), and is coloured by the one
+furthest from usual this week. `region-state.ts` reads that off facts: the standardised
+deviation is `fact.comparison.z`, and the only display rule is the colour scale, where
+three standard deviations is full strength. The contract cannot yet say which direction is
+good for a metric, so `RegionValue.verdict` stays empty, the Atlas uses the family colour at
+a strength that follows the size of the difference, and the words are "above" or "below
+your usual". The Atlas was changed to match: it colours a region amber only when it is
+handed the verdict "worse" (before, any negative number meant worse). The adapter's
+`MetricState` has the fields of the batch call the core plans (`evidence.metricStates`), so
+switching is a few lines. Clicking a region sets `Selection.region`; moving between regions
+replaces the breadcrumb step instead of stacking one per body part. The panel shows each
+metric's week value, the change as the core worded it, and a small line of daily values
+from the day table. A region with no metrics lists what could be measured there. Soreness
+pins are left out until the log contract can hold a point on the body.
+
 **G1. The Portal is one WebGL2 point field with a DOM readout beside it.** (30 Nov 2026.)
 `src/ui/portal`: up to 20,000 points fall into rings, one ring per metric family, sized by
 the family's share of the records read so far (`familyCounts` from `ImportProgress`). One

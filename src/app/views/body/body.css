@@ -1,0 +1,371 @@
+/* Body (PLAN.md 10.3): the Atlas on the left, the selected region and the region list on the right. */
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  gap: var(--s-5);
+  max-width: 1360px;
+  height: calc(100dvh - var(--hud-h) - var(--s-6) - var(--s-10));
+  min-height: 560px;
+  margin: 0 auto;
+}
+
+.body-empty {
+  display: grid;
+  place-items: center;
+  min-height: calc(100dvh - var(--hud-h) - 200px);
+}
+
+.body-empty > .empty {
+  width: min(520px, 100%);
+}
+
+/* ─────────────────────────────────────────────── the stage */
+
+.body-stage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--r-3);
+}
+
+.body-stage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-4) var(--s-5) 0;
+}
+
+.body-stage-head > div:first-child {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 46ch;
+}
+
+.body-view-buttons {
+  display: flex;
+  gap: var(--s-1);
+}
+
+.body-view-buttons[hidden] {
+  display: none;
+}
+
+.body-canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.body-canvas > :first-child {
+  width: 100%;
+  height: 100%;
+}
+
+/* Layers: a short ladder in the lower right corner, silhouette at the top. */
+.body-layers {
+  position: absolute;
+  right: var(--s-4);
+  bottom: var(--s-4);
+  display: grid;
+  gap: 2px;
+  padding: var(--s-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--bg-float) 82%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.body-layer {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 5px 10px 5px 8px;
+  border-radius: var(--r-1);
+  color: var(--text-2);
+  text-align: left;
+  transition:
+    background var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out);
+}
+
+.body-layer:hover {
+  background: var(--bg-3);
+  color: var(--text-1);
+}
+
+.body-layer.is-on {
+  background: var(--bg-3);
+  color: var(--text-1);
+}
+
+.body-layer-dot {
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--text-3);
+  border-radius: 50%;
+}
+
+.body-layer.is-on .body-layer-dot {
+  border-color: var(--brand-a);
+  background: var(--brand-a);
+}
+
+/* Weeks: a strip under the body, the week on screen marked. */
+.body-weeks {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  padding: var(--s-2) var(--s-4) var(--s-3);
+  border-top: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.body-week {
+  flex: none;
+  min-width: 34px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: var(--r-1);
+  color: var(--text-3);
+  transition:
+    background var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out);
+}
+
+.body-week:hover {
+  background: var(--bg-3);
+  color: var(--text-1);
+}
+
+.body-week.is-on {
+  background: var(--bg-3);
+  color: var(--text-1);
+  box-shadow: inset 0 -2px 0 var(--brand-a);
+}
+
+/* ─────────────────────────────────────────────── the side */
+
+.body-side {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--s-4);
+  min-width: 0;
+  min-height: 0;
+}
+
+.body-side > :only-child {
+  grid-row: 1 / -1;
+}
+
+.body-panel,
+.body-list {
+  min-width: 0;
+  border-radius: var(--r-3);
+}
+
+.body-panel {
+  display: grid;
+  gap: var(--s-4);
+  max-height: 58dvh;
+  padding: var(--s-5);
+  overflow-y: auto;
+  animation: body-panel-in var(--dur-3) var(--ease-out);
+}
+
+@keyframes body-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.body-panel-head {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-1);
+}
+
+.body-panel-head h2 {
+  margin: 0;
+}
+
+.body-list {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.body-list > .body-panel-head {
+  padding: var(--s-5) var(--s-5) var(--s-2);
+}
+
+.body-list > :last-child {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.body-metrics {
+  display: grid;
+}
+
+.body-metric {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.body-metric:first-child {
+  border-top: 0;
+}
+
+.body-metric-open {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+
+/* The whole row is the button's hit area. */
+.body-metric-open::after {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--s-2) * -1);
+  border-radius: var(--r-1);
+  transition: background var(--dur-2) var(--ease-out);
+}
+
+.body-metric-open:hover::after {
+  background: color-mix(in srgb, var(--text-1) 5%, transparent);
+}
+
+.body-metric-open:focus-visible {
+  outline: none;
+}
+
+.body-metric-open:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.body-metric-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+}
+
+.body-metric-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--s-2);
+}
+
+.body-metric-trend {
+  flex: none;
+  pointer-events: none;
+}
+
+.body-sources,
+.body-needs {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.body-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+
+.body-needs ul {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.body-needs li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.body-needs li > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-3);
+}
+
+/* ─────────────────────────────────────────────── narrower widths */
+
+@media (max-width: 1100px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .body-stage {
+    height: min(72dvh, 680px);
+    min-height: 480px;
+  }
+
+  .body-side {
+    grid-template-rows: auto auto;
+  }
+
+  .body-panel {
+    max-height: none;
+  }
+
+  .body-list > :last-child {
+    max-height: 60dvh;
+  }
+}
+
+@media (max-width: 719.98px) {
+  .body-stage {
+    height: auto;
+    min-height: 0;
+    grid-template-rows: auto auto auto;
+  }
+
+  .body-stage-head {
+    padding: var(--s-4) var(--s-4) 0;
+  }
+
+  .body-view-buttons {
+    display: none;
+  }
+
+  .body-layers {
+    display: none;
+  }
+
+  .body-weeks {
+    justify-content: flex-start;
+  }
+
+  .body-panel {
+    padding: var(--s-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .body-panel {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] .body-panel {
+  animation: none;
+}
