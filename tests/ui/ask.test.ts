@@ -125,8 +125,8 @@ describe("a conversation on the mock core", () => {
     expect(turns.value[0]!.mode).toBe("offline");
     await settled();
     expect(turns.value[0]!.answer!.mode).toBe("offline");
-    // Nothing went to Claude, so nothing is in the list of what was sent.
-    expect(await core.ai.ledger()).toHaveLength(0);
+    // Nothing went to Claude, so no question is in the list of what was sent.
+    expect(await core.ai.ledger({ feature: "ask" })).toHaveLength(0);
     setClaudeAvailable(true);
     expect(askMode.value).toBe("fable_deep");
     setClaudeAvailable(undefined);
@@ -137,9 +137,10 @@ describe("a conversation on the mock core", () => {
     const core = createMockMeridian({ latencyMs: 0, timeScale: 0 });
     askQuestion("How did I sleep this week?", { core });
     await settled();
-    const rows = await core.ai.ledger();
+    const rows = await core.ai.ledger({ feature: "ask" });
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ feature: "ask", outcome: "ok" });
+    expect(turns.value[0]!.answer!.ledgerId).toBe(rows[0]!.id);
   });
 
   it("stops on request and says so, without an answer", async () => {

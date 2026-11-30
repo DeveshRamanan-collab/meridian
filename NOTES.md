@@ -109,6 +109,25 @@ the local offset from UTC at the session's start and end in the zone its night i
 zone in UTC and a night recorded in Sydney, the example now reads in Sydney's clock. Both cores
 always fill them; the type marks them optional so stand-ins written before them still compile.
 
+**W14. Reactions are keyed by the card, briefings after an import, answers name their record**
+(1 Dec 2026, raised by the UI thread). Three additions:
+- *Reactions.* A reaction to a "changed" card is kept under `changed:<the card's first id>`
+  (its first evidence id), so a briefing rewritten in another order does not hand one card's
+  reaction to another. `BriefingReaction.origin` ("deterministic", the default, or "fable")
+  keeps reactions to Claude's briefing apart from reactions to the computed one, and an optional
+  `title` (200 characters at most) is the card's title as the person saw it. One reaction is
+  kept per week, origin and item; the next replaces it. The memory Claude is given names the
+  card by its title ("the card \"Shorter sleep\""), or the headline.
+- *`Settings.briefAfterImport`* (default on): when on and Claude can be asked, the interface
+  asks for the week's briefing right after an import is published (PLAN 9 step 5). The core
+  only keeps the setting; the interface makes the call, so it can show it and let it be stopped.
+- *`AskAnswer.ledgerId`*: the Transparency Ledger record of the Claude call behind the answer.
+  An offline answer given because Claude failed links to the failed call's record, so "What
+  Claude was given" still opens what was sent; an answer Claude was never asked for has none.
+  A record the person deleted keeps its id on the briefing or answer and reads `not_found`.
+The demo vault's two seeded Claude briefings now have ledger rows of their own, recorded at
+the briefing's time, so its "Sent to Claude" list is not empty; the list is newest first by time.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)

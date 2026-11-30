@@ -216,6 +216,8 @@ describe("asking Claude to write the week", () => {
 
   it("stops on request, says so and keeps nothing", async () => {
     const c = mock({ latencyMs: 20, timeScale: 1 });
+    // the demo vault's own saved Claude briefings are already in the list
+    const before = (await c.ai.ledger()).map((r) => r.id);
     writeWithClaude(WEEK, c);
     await new Promise((r) => setTimeout(r, 40));
     stopWriting();
@@ -223,7 +225,7 @@ describe("asking Claude to write the week", () => {
     expect(fableDraft.value).toBeNull();
     expect(fableWritten.value).toBeNull();
     expect(fableProblem.value).toEqual({ week: WEEK, text: "Stopped. The computed briefing is unchanged." });
-    expect(await c.ai.ledger()).toHaveLength(0);
+    expect((await c.ai.ledger()).map((r) => r.id)).toEqual(before);
     // Asking again clears what the last attempt said.
     writeWithClaude(WEEK, mock());
     expect(fableProblem.value).toBeNull();

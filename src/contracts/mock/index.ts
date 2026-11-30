@@ -65,10 +65,10 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
   /** The demo's Transparency Ledger: one row per simulated Claude call (no request is ever sent). */
   const aiCalls: AiCall[] = [];
   let aiSeq = 0;
-  const recordAi = (feature: AiCall["feature"], subject: string, reply: string, removed: number): string => {
+  const recordAi = (feature: AiCall["feature"], subject: string, reply: string, removed: number, at = vault.clock()): string => {
     const id = `ai:${++aiSeq}`;
     const payload = `(The demo vault sends nothing to Claude; in the app this row holds everything Claude was given for ${subject}.)`;
-    aiCalls.push({ id, at: vault.clock(), lane: "R", feature, subject, modelRequested: FABLE_MODEL, modelApplied: FABLE_MODEL, tierApplied: "complex", effort: feature === "briefing" ? "high" : "medium", inputBytes: payload.length, outputBytes: reply.length, payload, reply, tools: [], outcome: "ok", removed, trimmed: [] });
+    aiCalls.push({ id, at, lane: "R", feature, subject, modelRequested: FABLE_MODEL, modelApplied: FABLE_MODEL, tierApplied: "complex", effort: feature === "briefing" ? "high" : "medium", inputBytes: payload.length, outputBytes: reply.length, payload, reply, tools: [], outcome: "ok", removed, trimmed: [] });
     return id;
   };
   const data = new DataStore(world, logs, () => previewing ?? vault.settings);
@@ -136,7 +136,10 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
     const weeks = ev.weeks(snap).slice(0, 2);
     const head = vault.snapshot(vault.head)!;
     weeks.forEach((w, i) => {
-      if (!savedBriefings.has(w)) savedBriefings.set(w, buildBriefing(ev, w, snap, vault.settings.baselineDays, head.info.importedAt + 300 - i * 7 * 86400, "fable").briefing);
+      if (savedBriefings.has(w)) return;
+      const b = buildBriefing(ev, w, snap, vault.settings.baselineDays, head.info.importedAt + 300 - i * 7 * 86400, "fable").briefing;
+      b.ledgerId = recordAi("briefing", w, JSON.stringify({ headline: b.headline, changed: b.changed }), b.removed.length, b.createdAt);
+      savedBriefings.set(w, b);
     });
   };
 
@@ -441,8 +444,10 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         ask(() => {
           if (!r || typeof r.week !== "string" || typeof r.item !== "string" || !REACTIONS.includes(r.reaction)) throw coreError("invalid_query", "A reaction needs a week, a card and one of useful, already_knew, wrong, tell_me_more or snooze.");
           if (r.reaction === "snooze" && !r.snooze) throw coreError("invalid_query", "A snooze needs a metric and an end date.");
+          if (r.origin !== undefined && r.origin !== "deterministic" && r.origin !== "fable") throw coreError("invalid_query", "origin must be deterministic or fable.");
+          if (r.title !== undefined && (typeof r.title !== "string" || r.title.length > 200)) throw coreError("invalid_query", "title is the card's title, 200 characters at most.");
           const saved: BriefingReaction = { ...structuredClone(r), at: vault.clock() };
-          const list = (reactions.get(r.week) ?? []).filter((x) => x.item !== r.item);
+          const list = (reactions.get(r.week) ?? []).filter((x) => !(x.item === r.item && (x.origin ?? "deterministic") === (r.origin ?? "deterministic")));
           list.push(saved);
           reactions.set(r.week, list);
           return structuredClone(saved);
@@ -463,10 +468,10 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
             if (cancelled()) throw signalCancelled();
             emit(d);
           }
+          if (q.mode !== "offline") plan.answer.ledgerId = recordAi("ask", conversationId, plan.answer.body, plan.answer.removed.length);
           const list = conversations.get(conversationId) ?? [];
           list.push(plan.answer);
           conversations.set(conversationId, list);
-          if (q.mode !== "offline") recordAi("ask", conversationId, plan.answer.body, plan.answer.removed.length);
           emit({ type: "done", answer: plan.answer });
           return structuredClone(plan.answer);
         }),
@@ -487,13 +492,17 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
       ledger: (q) =>
         ask(() => {
           if (q?.feature !== undefined && q.feature !== "briefing" && q.feature !== "ask") throw coreError("invalid_query", "feature must be briefing or ask.");
+          ensureSaved();
           return aiCalls
             .filter((e) => (!q?.feature || e.feature === q.feature) && (q?.from === undefined || e.at >= q.from) && (q?.to === undefined || e.at < q.to))
             .reverse()
+            // newest first by time: the seeded briefings are recorded at their own (earlier) times
+            .sort((a, b) => b.at - a.at)
             .map(({ payload, reply, tools, ...rest }) => ({ ...rest, toolCount: tools.length, expired: payload === null && reply === null }));
         }),
       ledgerEntry: (id) =>
         ask(() => {
+          ensureSaved();
           const e = aiCalls.find((x) => x.id === id);
           if (!e) throw coreError("not_found", `No Claude call ${id} in the ledger.`);
           return structuredClone(e);

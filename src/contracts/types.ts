@@ -587,8 +587,16 @@ export type BriefingReactionKind = "useful" | "already_knew" | "wrong" | "tell_m
 /** Your reaction to one briefing card (PLAN.md 10.1); the next briefing reads them. */
 export interface BriefingReaction {
   week: IsoWeek;
-  /** The card: "changed:<index>", "heldUp:<insightId>", "measureNext:<index>" or "headline". */
+  /**
+   * The card: "headline", "changed:<the card's first id>" (its first fact or engine result id,
+   * which stays the same when the briefing is written again), "heldUp:<insightId>" or
+   * "measureNext:<index>". One reaction is kept per week, origin and item.
+   */
   item: string;
+  /** Which briefing the card was on: the computed one (default) or Claude's. */
+  origin?: "deterministic" | "fable";
+  /** The card's title when the person reacted, so Claude's memory can say which card (200 characters at most). */
+  title?: string;
   reaction: BriefingReactionKind;
   note?: string;
   /** For "snooze": the metric to leave out, and until when. */
@@ -639,6 +647,11 @@ export interface AskAnswer {
   removed: { text: string; reason: string }[];
   /** True when a fallback model answered (labelled in the interface). */
   fallback: boolean;
+  /**
+   * The Transparency Ledger's record of the Claude call behind this answer: Claude's answer, or
+   * the failed call before an offline answer. Absent when Claude was not asked.
+   */
+  ledgerId?: string;
   createdAt: UtcSeconds;
 }
 
@@ -748,6 +761,12 @@ export interface Settings {
   goals: ("sleep" | "energy_fog" | "training")[];
   /** The person's goals in their own words (first run, step 4). Untrusted text: render with textContent. At most 2000 characters. */
   goalsInOwnWords: string;
+  /**
+   * Ask Claude for the week's briefing right after an import publishes (PLAN.md 9 step 5: the
+   * computed briefing shows first and Claude's streams in on top). Default true; off, Claude is
+   * asked only when the person asks.
+   */
+  briefAfterImport: boolean;
   reducedMotion: "system" | "on" | "off";
 }
 

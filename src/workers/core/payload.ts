@@ -110,7 +110,11 @@ export async function weekSections(p: PayloadInput): Promise<DataSection[]> {
   if (p.settings.goalsInOwnWords) memory.push(`Goals in their own words: ${p.settings.goalsInOwnWords}`);
   memory.push(`Goals chosen in Settings: ${p.settings.goals.join(", ") || "none"}.`);
   for (const b of p.earlier.slice(0, 12)) memory.push(`Briefing for ${b.week}: ${b.headline.replace(/\[[^\]]+\]/g, "").trim()}`);
-  for (const r of p.reactions.slice(-20)) memory.push(`Reaction to ${r.week} ${r.item}: ${r.reaction}${r.note ? ` (${r.note})` : ""}`);
+  for (const r of p.reactions.slice(-20)) {
+    const which = r.origin === "fable" ? "your briefing" : "the computed briefing";
+    const card = r.title ? `the card "${r.title}"` : r.item === "headline" ? "the headline" : `card ${r.item}`;
+    memory.push(`Reaction to ${which} for ${r.week}, ${card}: ${r.reaction.replace(/_/g, " ")}${r.note ? ` (${r.note})` : ""}`);
+  }
 
   return [
     { title: "Checked facts (cite these ids)", body: facts.join("\n") || "(none)", priority: 100 },

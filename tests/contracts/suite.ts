@@ -407,6 +407,10 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await c.vault.updateSettings({ goalsInOwnWords: words })).goalsInOwnWords).toBe(words);
       expect((await c.vault.settings()).goalsInOwnWords).toBe(words);
       expect((await errorOf(c.vault.updateSettings({ goalsInOwnWords: "x".repeat(2001) }))).code).toBe("invalid_query");
+      expect(s.briefAfterImport).toBe(true);
+      expect((await c.vault.updateSettings({ briefAfterImport: false })).briefAfterImport).toBe(false);
+      expect((await c.vault.settings()).briefAfterImport).toBe(false);
+      expect((await errorOf(c.vault.updateSettings({ briefAfterImport: "yes" as unknown as boolean }))).code).toBe("invalid_query");
     });
 
     it("previews a sleep-date rule change, and applying it gives exactly the preview", async () => {
@@ -616,6 +620,19 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
         ["changed:1", "snooze"],
       ]);
       expect((await errorOf(c.briefing.react({ week: latestWeek, item: "changed:2", reaction: "snooze" }))).code).toBe("invalid_query");
+      // Claude's briefing keeps its own reactions, keyed by the card's first id, with the card's title
+      await c.briefing.react({ week: latestWeek, item: "changed:f:steps", origin: "fable", title: "Steps fell", reaction: "wrong" });
+      await c.briefing.react({ week: latestWeek, item: "changed:0", origin: "fable", reaction: "useful" });
+      const both = await c.briefing.reactions(latestWeek);
+      expect(both.map((x) => [x.origin ?? "deterministic", x.item, x.reaction])).toEqual([
+        ["deterministic", "changed:0", "already_knew"],
+        ["deterministic", "changed:1", "snooze"],
+        ["fable", "changed:f:steps", "wrong"],
+        ["fable", "changed:0", "useful"],
+      ]);
+      expect(both[2]!.title).toBe("Steps fell");
+      expect((await errorOf(c.briefing.react({ week: latestWeek, item: "changed:0", origin: "claude" as "fable", reaction: "useful" }))).code).toBe("invalid_query");
+      expect((await errorOf(c.briefing.react({ week: latestWeek, item: "changed:0", title: "x".repeat(201), reaction: "useful" }))).code).toBe("invalid_query");
     });
 
     it("answers a question with numbers that all come from cited facts, and keeps the conversation", async () => {
@@ -664,8 +681,19 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
         expect((await c.ai.ledgerEntry(row!.id)).payload).toEqual(expect.any(String));
         await c.ai.forget(row!.id);
         expect((await c.ai.ledger()).map((r) => r.id)).not.toContain(row!.id);
+        // an answer from Claude links to its own record; every other saved briefing's record exists
+        // (the one just forgotten keeps its id, which now reads not_found)
+        const answer = await c.ask.ask({ question: "How did I sleep this week?" }).done;
+        expect(answer.ledgerId).toBe((await c.ai.ledger({ feature: "ask" }))[0]!.id);
+        for (const w of await c.briefing.weeks()) {
+          const saved = await c.briefing.saved(w);
+          if (!saved?.ledgerId) continue;
+          if (saved.ledgerId === row!.id) expect((await errorOf(c.ai.ledgerEntry(saved.ledgerId))).code).toBe("not_found");
+          else expect((await c.ai.ledgerEntry(saved.ledgerId)).feature).toBe("briefing");
+        }
       } else {
         expect((await errorOf(c.briefing.fable((await c.briefing.weeks())[0]!).done)).code).toBe("permission_denied");
+        expect((await c.ask.ask({ question: "How did I sleep this week?" }).done).ledgerId).toBeUndefined();
       }
     });
 

@@ -120,18 +120,21 @@ describe("whether Claude can be asked", () => {
 describe("the mock core's ledger, as the screen reads it", () => {
   it("lists a briefing and a question newest first, opens one in full and forgets it", async () => {
     const c = createMockMeridian({ latencyMs: 0, timeScale: 0 });
-    expect(await c.ai.ledger()).toEqual([]);
+    // the demo vault starts with the records of its two saved Claude briefings
+    const seeded = (await c.ai.ledger()).map((r) => r.id);
+    expect(seeded).toHaveLength(2);
     const b = await c.briefing.fable("2026-W48" as never).done;
     await c.ask.ask({ question: "How did I sleep this week?", mode: "fable" }).done;
     await c.ask.ask({ question: "And the week before?", mode: "offline" }).done;
-    const rows = await c.ai.ledger();
+    const rows = (await c.ai.ledger()).filter((r) => !seeded.includes(r.id));
     expect(rows.map((r) => r.feature)).toEqual(["ask", "briefing"]);
+    expect((await c.ai.ledger()).slice(0, 2).map((r) => r.id)).toEqual(rows.map((r) => r.id));
     expect(rows.filter((r) => matchCall(r, "", "briefing")).map((r) => r.id)).toEqual([b.ledgerId]);
     const entry = await c.ai.ledgerEntry(b.ledgerId!);
     expect(typeof entry.payload).toBe("string");
     expect(entry.reply).toContain(b.headline);
     await c.ai.forget(b.ledgerId!);
-    expect((await c.ai.ledger()).map((r) => r.feature)).toEqual(["ask"]);
+    expect((await c.ai.ledger()).filter((r) => !seeded.includes(r.id)).map((r) => r.feature)).toEqual(["ask"]);
     await expect(c.ai.ledgerEntry(b.ledgerId!)).rejects.toMatchObject({ code: "not_found" });
   });
 
