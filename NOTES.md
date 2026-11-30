@@ -295,6 +295,22 @@ own change: Fable's briefing and Ask answers (Ask answers offline from the week'
 it fell back); the import's derive and facts phases (derive runs after publishing, so the
 progress shows no derive phase yet); import lane B needs `openPath` from the platform.
 
+**S23. The core runs in a worker and the page talks to it in messages.** (1 Dec 2026.)
+`createCore()` in `src/workers/start.ts` starts the real core in a worker and returns a
+`MeridianCore` whose every member is a message (`src/workers/rpc.ts`): plain calls are request
+and reply, the six long operations stream progress and can be cancelled, `onChange` and
+`onImported` are subscriptions, and errors cross as `CoreError` objects. Arrays cross by copy,
+never by transfer, because the core keeps its cached arrays. The vault's files stay on the
+page's side, because only the page can reach `desktop.fs`: the page serves them on a second port
+and the worker's `PortFs` sends each file call there (`src/workers/fsrpc.ts`), copying bytes so
+neither side holds a detached buffer. `createDemoCore()` serves the mock's synthetic person from
+the same worker, so even the demo's statistics stay off the page's thread. One core runs at a
+time: starting one stops the last, and calls still waiting on a stopped core reject with
+`cancelled` rather than hanging. Checked in Chromium (`tests/e2e/core-worker.e2e.ts`): a tiny
+synthetic export imports through the worker, its day table equals the in-process core's, a
+fresh worker reopens the vault from the page's side, and the page's timer never waited more
+than about 6 ms during the import. The contract suite also passes over a `MessageChannel`.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
