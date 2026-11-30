@@ -17,6 +17,8 @@ export interface PreviewSide {
   columns: Record<string, Float64Array>;
   /** Sleep sessions with naps. */
   sessions: SleepSession[];
+  /** The local clock's offset from UTC at an instant, in minutes, as this side dates days. */
+  offsetMinutes(t: number): number;
 }
 
 const same = (a: number, b: number) => (Number.isNaN(a) && Number.isNaN(b)) || a === b;
@@ -35,7 +37,15 @@ export function compareSides(
     const a = now.get(k);
     if (b && a && b.date === a.date && b.kind === a.kind) continue;
     const s = (a ?? b)!;
-    sessions.push({ start: s.start, end: s.end, before: b ? { date: b.date, kind: b.kind } : null, after: a ? { date: a.date, kind: a.kind } : null });
+    const side = a ? after : before;
+    sessions.push({
+      start: s.start,
+      end: s.end,
+      startOffsetMinutes: side.offsetMinutes(s.start),
+      endOffsetMinutes: side.offsetMinutes(s.end),
+      before: b ? { date: b.date, kind: b.kind } : null,
+      after: a ? { date: a.date, kind: a.kind } : null,
+    });
   }
   sessions.sort((x, y) => x.start - y.start || x.end - y.end);
 

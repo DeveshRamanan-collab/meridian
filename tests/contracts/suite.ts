@@ -424,6 +424,13 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       const moved = p.sessions.filter((x) => x.before?.kind === "main" && x.after?.kind === "main" && x.before.date !== x.after.date);
       expect(moved.length).toBeGreaterThan(10);
       for (const m of moved) expect(m.after!.date < m.before!.date).toBe(true);
+      // Each row carries the clock it is dated by: the start's local date is the new label, the wake's the old.
+      const localDate = (t: number, offsetMinutes: number) => isoDate(Math.floor((t + offsetMinutes * 60) / 86400));
+      for (const m of moved) {
+        expect(localDate(m.start, m.startOffsetMinutes!), String(m.start)).toBe(m.after!.date);
+        expect(localDate(m.end, m.endOffsetMinutes!), String(m.end)).toBe(m.before!.date);
+      }
+      for (const x of p.sessions) expect(Number.isInteger(x.startOffsetMinutes) && Math.abs(x.endOffsetMinutes!) <= 14 * 60).toBe(true);
       expect(p.days.length).toBeGreaterThan(0);
 
       const before = await c.query.days({ from: p.from, to: p.to, columns: p.columns });
@@ -506,6 +513,46 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
         checked += 1;
       }
       expect(checked).toBeGreaterThan(0);
+    });
+
+    it("draws your normal behind a series: the same bins, the median inside its band, nothing before there is history", async () => {
+      const settings = await core.vault.settings();
+      // one day, against the days before it, recomputed here from the day series
+      const one = await core.query.baselineBand({ metric: "steps", range: dayRange(lastDay), step: 86400, baselineDays: 28 });
+      const before = await core.query.series({ metric: "steps", range: { start: dayStartUtc(zone, lastDay - 28), end: dayStartUtc(zone, lastDay) }, step: 86400 });
+      const totals = [...before.count].flatMap((c, i) => (c > 0 ? [before.sum[i]!] : []));
+      expect(totals.length).toBeGreaterThanOrEqual(3);
+      const sorted = totals.slice().sort((a, b) => a - b);
+      const mid = sorted.length >> 1;
+      const median = sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+      expect(one.center[0]).toBeCloseTo(median, 6);
+      expect(one.windowDays).toBe(28);
+      expect(one.starts[0]).toBe(dayStartUtc(zone, lastDay));
+
+      // a stretch that starts before the first data: same bins as the series, band only once there is history
+      const steps = (await core.query.metrics()).find((m) => m.id === "steps")!;
+      const firstDay = localDayOf(zone, steps.first!);
+      for (const [metric, step, start] of [["steps", 86400, firstDay - 5], ["hr", 86400, firstDay - 5], ["steps", 604800, lastDay - 181]] as const) {
+        const range = { start: dayStartUtc(zone, start), end: dayStartUtc(zone, lastDay + 1) };
+        const [series, band] = await Promise.all([core.query.series({ metric, range, step }), core.query.baselineBand({ metric, range, step })]);
+        const where = `${metric} at ${step}`;
+        expect(band.metric, where).toBe(metric);
+        expect(band.snapshot, where).toBe(series.snapshot);
+        expect(band.step, where).toBe(step);
+        expect(band.windowDays, where).toBe(settings.baselineDays);
+        expect([...band.starts], where).toEqual([...(series.starts ?? series.count.map((_, i) => series.t0 + i * step))]);
+        for (let i = 0; i < band.starts.length; i++) {
+          if (!Number.isFinite(band.center[i]!)) continue;
+          expect(band.low[i]!, where).toBeLessThanOrEqual(band.center[i]!);
+          expect(band.center[i]!, where).toBeLessThanOrEqual(band.high[i]!);
+        }
+        expect(Number.isFinite(band.center[band.starts.length - 1]!), where).toBe(true);
+        if (step === 86400) expect(band.center.slice(0, 8).every((v) => Number.isNaN(v)), where).toBe(true);
+        expect(band.words, where).toMatch(/median/);
+      }
+      expect((await errorOf(core.query.baselineBand({ metric: "steps", range: dayRange(lastDay), step: 3600 as 86400 }))).code).toBe("invalid_query");
+      expect((await errorOf(core.query.baselineBand({ metric: "steps", range: dayRange(lastDay), step: 86400, baselineDays: 3 }))).code).toBe("invalid_query");
+      expect((await errorOf(core.query.baselineBand({ metric: "nope", range: dayRange(lastDay), step: 86400 }))).code).toBe("invalid_query");
     });
 
     it("gives each metric's week against your normal, backed by a fact, with a verdict only where the catalogue judges", async () => {

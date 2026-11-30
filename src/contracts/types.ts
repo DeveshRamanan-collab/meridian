@@ -269,6 +269,29 @@ export interface SeriesSlice {
   maturity: Maturity;
 }
 
+/**
+ * "Your normal" behind a series (PLAN.md 10.4, 19.1): for each day or week bin, the median of
+ * the bins before it over the baseline window, and one robust spread either side. Same bins as
+ * `query.series` at that step (place bin i at `starts[i]`); NaN where the window holds too few
+ * values, so the band begins once there is enough history.
+ */
+export interface BaselineBand {
+  metric: MetricId;
+  snapshot: SnapshotId;
+  unit: CanonicalUnit;
+  t0: UtcSeconds;
+  step: 86400 | 604800;
+  starts: Float64Array;
+  /** The median of the window: a daily or weekly total for summed measures, else the mean. */
+  center: Float64Array;
+  low: Float64Array;
+  high: Float64Array;
+  /** The baseline window used, in days. */
+  windowDays: number;
+  /** How the band was made, in words, for the evidence drawer and the lane's tooltip. */
+  words: string;
+}
+
 /** Raw points for a short range (below a day), already source-resolved unless asked otherwise. */
 export interface RawPoints {
   metric: MetricId;
@@ -747,6 +770,14 @@ export interface SettingsPreview {
   sessions: {
     start: UtcSeconds;
     end: UtcSeconds;
+    /**
+     * Local clock offsets at `start` and `end`, in minutes east of UTC, in the zone the night is
+     * dated in (under the settings that would apply; today's where the session exists today only).
+     * Show the clock times with these to show the clock where the person slept. Always present
+     * from both cores; optional so older stand-ins still type-check.
+     */
+    startOffsetMinutes?: number;
+    endOffsetMinutes?: number;
     before: { date: IsoDate; kind: SleepSession["kind"] } | null;
     after: { date: IsoDate; kind: SleepSession["kind"] } | null;
   }[];

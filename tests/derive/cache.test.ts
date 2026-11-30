@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { cacheDir, decodeBundle, encodeBundle, loadMetricDetail, pruneDerivedCaches, readDerivedCache, writeDerivedCache } from "@/derive/cache";
-import { DEFAULT_DERIVE_SETTINGS, deriveSnapshot, type Derived } from "@/derive/derive";
+import { DEFAULT_DERIVE_SETTINGS, deriveSnapshot, metricInfo, type Derived } from "@/derive/derive";
 import * as query from "@/derive/query";
 import { MemoryFs } from "@/store/fs";
 import { importArchive } from "@/store/importer";
@@ -64,6 +64,18 @@ describe("derived cache in the vault", () => {
     expect(c.sources.infos()).toEqual(fresh.sources.infos());
     expect(c.zones).toEqual(fresh.zones);
     expect(c.clock.segments).toEqual(fresh.clock.segments);
+  });
+
+  it("lists every metric with its first and last sample and its sources before any detail is read", async () => {
+    const c = (await readDerivedCache(fs, fresh.snapshot, settings))!;
+    for (const id of fresh.metrics.keys()) {
+      expect(c.metrics.get(id)!.partial, id).toBeTruthy();
+      expect(metricInfo(c, id), id).toEqual(metricInfo(fresh, id));
+    }
+    expect(metricInfo(c, "steps")!.first).not.toBeNull();
+    expect(metricInfo(c, "steps")!.sources.length).toBeGreaterThan(0);
+    await loadMetricDetail(fs, c, ["steps"]);
+    expect(metricInfo(c, "steps")).toEqual(metricInfo(fresh, "steps"));
   });
 
   it("answers day-level queries at once and asks for detail before finer ones", async () => {

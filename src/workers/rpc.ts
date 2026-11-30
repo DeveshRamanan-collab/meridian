@@ -248,7 +248,7 @@ export function connectCore(port: Port, mode: MeridianCore["mode"] = "real", o: 
     mode,
     ingest: service("ingest", ["importArchive", "decide", "discardStaged", "changes", "changeRecords", "receipts", "onImported"]),
     vault: service("vault", ["info", "setViewSnapshot", "backup", "restore", "settings", "updateSettings", "previewSettings", "onChange"]),
-    query: service("query", ["metrics", "sources", "series", "seriesBatch", "raw", "days", "dayColumns", "events", "sleepSessions", "night", "workouts", "workout", "coverage", "resolution"]),
+    query: service("query", ["metrics", "sources", "series", "baselineBand", "seriesBatch", "raw", "days", "dayColumns", "events", "sleepSessions", "night", "workouts", "workout", "coverage", "resolution"]),
     evidence: service("evidence", ["facts", "fact", "factsByIds", "metricStates", "receipt", "reproduce"]),
     briefing: service("briefing", ["deterministic", "fable", "saved", "weeks", "react", "reactions"]),
     ask: service("ask", ["ask", "conversations", "conversation"]),

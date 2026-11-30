@@ -11,6 +11,7 @@
  */
 import type {
   AiCall,
+  BaselineBand,
   AiCallSummary,
   AiStatus,
   AskAnswer,
@@ -120,6 +121,12 @@ export interface QueryClient {
   metrics(snapshot?: SnapshotId): Promise<MetricInfo[]>;
   sources(snapshot?: SnapshotId): Promise<SourceInfo[]>;
   series(q: SeriesQuery): Promise<SeriesSlice>;
+  /**
+   * "Your normal" for a lane, bin for bin with `series` at the same step (day or week only: a
+   * daily normal stretched over hours would hide the daily rhythm). `baselineDays` (7 to 365)
+   * overrides Settings for one drawer's comparison (A85).
+   */
+  baselineBand(q: { metric: MetricId; range: TimeRange; step: 86400 | 604800; baselineDays?: number; snapshot?: SnapshotId }): Promise<BaselineBand>;
   /** Several series in one round trip (a panel's whole query set). */
   seriesBatch(qs: SeriesQuery[]): Promise<SeriesSlice[]>;
   raw(q: { metric: MetricId; range: TimeRange; resolved?: boolean; cursor?: string; snapshot?: SnapshotId }): Promise<RawPoints>;
