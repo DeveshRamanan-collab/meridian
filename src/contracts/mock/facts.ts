@@ -15,7 +15,7 @@ import type { DataStore, SnapView } from "./data";
 import { snapKey } from "./data";
 import { coreError, countWord, fixed, formatClock, formatDuration, groupThousands, isoWeekLabel, parseIsoWeek, shortDate, signed } from "./util";
 
-export type Fmt = "duration" | "clock" | "pct" | "int" | "dec1" | "temp" | "rating" | "km" | "ml";
+export type Fmt = "duration" | "clock" | "pct" | "frac" | "int" | "dec1" | "temp" | "rating" | "km" | "ml";
 
 export interface WeekFactDef {
   column: string;
@@ -37,34 +37,34 @@ export const WEEK_FACTS: WeekFactDef[] = [
   { column: "sleep.asleep", label: "Time asleep", kind: "device_estimate", unit: "min", fmt: "duration", floor: 30, nightly: true, minN: 3, up: "nights were longer", down: "nights were shorter", unitWord: "" },
   { column: "sleep.onset", label: "Sleep onset", kind: "device_estimate", unit: "clock", fmt: "clock", floor: 25, nightly: true, minN: 3, up: "sleep shifted later", down: "sleep shifted earlier", unitWord: "" },
   { column: "sleep.wake", label: "Wake time", kind: "device_estimate", unit: "clock", fmt: "clock", floor: 25, nightly: true, minN: 3, up: "you woke later", down: "you woke earlier", unitWord: "" },
-  { column: "sleep.efficiency", label: "Sleep efficiency", kind: "calculated", unit: "%", fmt: "pct", floor: 3, nightly: true, minN: 3, up: "sleep efficiency rose", down: "sleep efficiency fell", unitWord: "" },
+  { column: "sleep.efficiency", label: "Sleep efficiency", kind: "calculated", unit: "none", fmt: "frac", floor: 0.03, nightly: true, minN: 3, up: "sleep efficiency rose", down: "sleep efficiency fell", unitWord: "" },
   { column: "hrv.night", label: "Overnight HRV", kind: "device_estimate", unit: "ms", fmt: "int", floor: 8, nightly: true, minN: 3, up: "overnight HRV was higher", down: "overnight HRV was lower", unitWord: " ms" },
   { column: "resp.night", label: "Overnight respiratory rate", kind: "device_estimate", unit: "count/min", fmt: "dec1", floor: 0.6, nightly: true, minN: 3, up: "breathing rate at night rose", down: "breathing rate at night fell", unitWord: " breaths a minute" },
-  { column: "wrist.temp", label: "Wrist temperature deviation", kind: "device_estimate", unit: "degC", fmt: "temp", floor: 0.3, nightly: true, minN: 3, up: "wrist temperature ran warmer", down: "wrist temperature ran cooler", unitWord: " °C" },
+  { column: "temp.wrist", label: "Wrist temperature deviation", kind: "device_estimate", unit: "degC", fmt: "temp", floor: 0.3, nightly: true, minN: 3, up: "wrist temperature ran warmer", down: "wrist temperature ran cooler", unitWord: " °C" },
   { column: "hr.resting", label: "Resting heart rate", kind: "device_estimate", unit: "count/min", fmt: "int", floor: 2, nightly: false, minN: 3, up: "resting heart rate was higher", down: "resting heart rate was lower", unitWord: " bpm" },
   { column: "hr.walking", label: "Walking heart rate", kind: "device_estimate", unit: "count/min", fmt: "int", floor: 4, nightly: false, minN: 3, up: "walking heart rate was higher", down: "walking heart rate was lower", unitWord: " bpm" },
   { column: "steps", label: "Daily steps", kind: "device_estimate", unit: "count", fmt: "int", floor: 2500, nightly: false, minN: 3, up: "you walked more", down: "you walked less", unitWord: " steps" },
   { column: "distance", label: "Walking and running distance", kind: "device_estimate", unit: "m", fmt: "km", floor: 2000, nightly: false, minN: 3, up: "you covered more distance", down: "you covered less distance", unitWord: "" },
-  { column: "exercise", label: "Exercise minutes", kind: "device_estimate", unit: "min", fmt: "int", floor: 15, nightly: false, minN: 3, up: "exercise minutes rose", down: "exercise minutes fell", unitWord: " minutes" },
+  { column: "exercise.min", label: "Exercise minutes", kind: "device_estimate", unit: "min", fmt: "int", floor: 15, nightly: false, minN: 3, up: "exercise minutes rose", down: "exercise minutes fell", unitWord: " minutes" },
   { column: "energy.active", label: "Active energy", kind: "device_estimate", unit: "kcal", fmt: "int", floor: 180, nightly: false, minN: 3, up: "active energy rose", down: "active energy fell", unitWord: " kcal" },
-  { column: "daylight", label: "Time in daylight", kind: "device_estimate", unit: "min", fmt: "int", floor: 30, nightly: false, minN: 3, up: "you spent more time in daylight", down: "you spent less time in daylight", unitWord: " minutes" },
+  { column: "daylight.min", label: "Time in daylight", kind: "device_estimate", unit: "min", fmt: "int", floor: 30, nightly: false, minN: 3, up: "you spent more time in daylight", down: "you spent less time in daylight", unitWord: " minutes" },
   { column: "log.fog", label: "Afternoon fog", kind: "recorded_event", unit: "score", fmt: "rating", floor: 1.5, nightly: false, minN: 3, up: "afternoon fog was higher", down: "afternoon fog was lower", unitWord: " out of 10" },
   { column: "log.energy", label: "Energy rating", kind: "recorded_event", unit: "score", fmt: "rating", floor: 1.5, nightly: false, minN: 3, up: "energy ratings rose", down: "energy ratings fell", unitWord: " out of 10" },
-  { column: "body.mass", label: "Weight", kind: "device_estimate", unit: "kg", fmt: "dec1", floor: 0.8, nightly: false, minN: 2, up: "weight was higher", down: "weight was lower", unitWord: " kg" },
-  { column: "body.fat", label: "Body fat", kind: "device_estimate", unit: "%", fmt: "dec1", floor: 1, nightly: false, minN: 2, up: "body fat read higher", down: "body fat read lower", unitWord: "%" },
+  { column: "weight", label: "Weight", kind: "device_estimate", unit: "kg", fmt: "dec1", floor: 0.8, nightly: false, minN: 2, up: "weight was higher", down: "weight was lower", unitWord: " kg" },
+  { column: "bodyfat", label: "Body fat", kind: "device_estimate", unit: "%", fmt: "dec1", floor: 1, nightly: false, minN: 2, up: "body fat read higher", down: "body fat read lower", unitWord: "%" },
   { column: "vo2max", label: "Cardio fitness (VO2 max)", kind: "device_estimate", unit: "mL/(kg·min)", fmt: "dec1", floor: 2, nightly: false, minN: 1, up: "cardio fitness rose", down: "cardio fitness fell", unitWord: "" },
   { column: "spo2", label: "Blood oxygen", kind: "device_estimate", unit: "%", fmt: "dec1", floor: 1.5, nightly: false, minN: 3, up: "blood oxygen read higher", down: "blood oxygen read lower", unitWord: "%" },
-  { column: "water", label: "Water", kind: "recorded_event", unit: "none", fmt: "ml", floor: 700, nightly: false, minN: 3, up: "you drank more water", down: "you drank less water", unitWord: "" },
+  { column: "water", label: "Water", kind: "recorded_event", unit: "mL", fmt: "ml", floor: 700, nightly: false, minN: 3, up: "you drank more water", down: "you drank less water", unitWord: "" },
   { column: "workout.count", label: "Workouts", kind: "exact_arithmetic", unit: "count", fmt: "int", floor: 3, nightly: false, total: true, minN: 0, up: "training rose", down: "training dropped", unitWord: "" },
 ];
 
 const WEEK_FACT_BY_COLUMN = new Map(WEEK_FACTS.map((d) => [d.column, d]));
 
 /** Day facts: one per column per date, where the value exists. */
-const DAY_FACT_COLUMNS = ["sleep.asleep", "sleep.onset", "sleep.wake", "sleep.efficiency", "hrv.night", "hr.resting", "steps", "exercise", "energy.active", "log.fog", "log.energy", "workout.count"];
+const DAY_FACT_COLUMNS = ["sleep.asleep", "sleep.onset", "sleep.wake", "sleep.efficiency", "hrv.night", "hr.resting", "steps", "exercise.min", "energy.active", "log.fog", "log.energy", "workout.count"];
 
 /** Headline-eligible week facts, most interesting first. */
-const HEADLINE_COLUMNS = ["sleep.onset", "sleep.asleep", "log.fog", "hr.resting", "hrv.night", "steps", "exercise", "workout.count", "log.energy", "wrist.temp", "body.mass", "daylight"];
+const HEADLINE_COLUMNS = ["sleep.onset", "sleep.asleep", "log.fog", "hr.resting", "hrv.night", "steps", "exercise.min", "workout.count", "log.energy", "temp.wrist", "weight", "daylight.min"];
 
 export const SHORT_NIGHT_MIN = 390;
 const ASSOC_DAYS = 120;
@@ -78,6 +78,8 @@ export function format(fmt: Fmt, v: number): string {
       return formatClock(v);
     case "pct":
       return `${Math.round(v)}%`;
+    case "frac":
+      return `${Math.round(v * 100)}%`;
     case "int":
       return groupThousands(v);
     case "dec1":
@@ -98,6 +100,7 @@ export function format(fmt: Fmt, v: number): string {
 export function formatDelta(fmt: Fmt, d: number): string {
   if (fmt === "duration" || fmt === "clock") return signed(formatDuration(d), Math.round(d));
   if (fmt === "pct") return signed(`${Math.abs(Math.round(d))} points`, Math.round(d));
+  if (fmt === "frac") return signed(`${Math.abs(Math.round(d * 100))} points`, Math.round(d * 100));
   if (fmt === "temp") return signed(fixed(Math.abs(d), 2), Math.round(d * 100) === 0 ? 0 : d);
   const s = format(fmt, Math.abs(d));
   return signed(s, Number(s.replace(/[^\d.]/g, "")) === 0 ? 0 : d);
@@ -263,7 +266,7 @@ export class Evidence {
     if (c.how === "logs" || c.how === "workouts") return null;
     const m = c.metric ?? "";
     if (m === "steps" || m === "distance") return "cov.activity";
-    if (m === "body.mass" || m === "body.fat" || m === "water") return null;
+    if (m === "weight" || m === "bodyfat" || m === "water") return null;
     return "cov.heart";
   }
 

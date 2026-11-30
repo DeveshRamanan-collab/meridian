@@ -261,7 +261,7 @@ export interface BaselineResult {
 }
 
 export interface TrendParams extends WindowParams {
-  metric?: string; // default "body.mass"
+  metric?: string; // default "weight"
 }
 
 export interface TrendResult {

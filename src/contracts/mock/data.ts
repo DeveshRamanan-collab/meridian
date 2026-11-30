@@ -82,6 +82,7 @@ interface Ctx {
   zone: string;
   rank: number[]; // source index → rank (lower wins)
   rule: Settings["sleepDateRule"];
+  nap: Settings["napWindow"];
   base: Map<number, Map<string, Agg>>;
   special: Map<string, Map<string, Agg>>;
   sessions: Map<string, SessionRec[]>;
@@ -167,10 +168,11 @@ export class DataStore {
       const i = s.sourcePriority.indexOf(src.id);
       return i < 0 ? 100 + src.idx : i;
     });
-    const sig = `${s.displayZone}|${rank.join(",")}|${s.sleepDateRule}`;
+    const nw = s.napWindow;
+    const sig = `${s.displayZone}|${rank.join(",")}|${s.sleepDateRule}|${nw.earliestMin},${nw.latestMin},${nw.maxHours}`;
     let c = this.ctxs.get(sig);
     if (!c) {
-      c = { sig, zone: s.displayZone, rank, rule: s.sleepDateRule, base: new Map(), special: new Map(), sessions: new Map() };
+      c = { sig, zone: s.displayZone, rank, rule: s.sleepDateRule, nap: { ...nw }, base: new Map(), special: new Map(), sessions: new Map() };
       this.ctxs.set(sig, c);
     }
     return c;
@@ -304,7 +306,7 @@ export class DataStore {
         }
         if (!this.kept(ctx, src, ps.mask[i]!)) continue;
         const v = ps.v[i]!;
-        if (dur === 0 || def.agg === "mean") {
+        if (dur === 0 || def.agg !== "sum") {
           const k = binOf(edges, t);
           if (k >= 0) addTo(b, k, v);
           continue;
@@ -375,7 +377,8 @@ export class DataStore {
     const z = this.zone();
     const d0 = localDayOf(z, edges[0]!) - 1;
     const d1 = localDayOf(z, edges[n]! - 1) + 1;
-    const recs = this.sessions(d0, d1, snap).filter((r) => r.session.kind === "main");
+    const summed = SUMMED_SLEEP.has(metric);
+    const recs = this.sessions(d0, d1, snap).filter((r) => r.session.kind === "main" || (summed && r.session.kind === "split"));
     for (const r of recs) {
       const s = r.session;
       const v = sessionValue(metric, s);
@@ -490,7 +493,7 @@ export class DataStore {
       if (!recs) {
         recs = [];
         u.sleeps.forEach((raw, k) => {
-          const r = deriveSession(raw, ctx.zone, ctx.rule, d, k, full ? Infinity : snap.end);
+          const r = deriveSession(raw, ctx.zone, ctx.rule, ctx.nap, d, full ? Infinity : snap.end);
           if (r) recs!.push(r);
         });
         ctx.sessions.set(key, recs);
@@ -501,7 +504,7 @@ export class DataStore {
       }
     }
     out.sort((a, b) => a.session.start - b.session.start);
-    return out;
+    return labelSessions(out);
   }
 
   /** The main session for a date (the longest if there are two). */
@@ -527,12 +530,19 @@ export class DataStore {
       for (let i = 0; i < ps.n; i++) if (ps.t[i]! >= from && ps.t[i]! < to && ps.t[i]! <= snap.end) vals.push(ps.v[i]!);
       return vals.length ? median(vals) : NaN;
     };
-    const out = {
+    const countIn = (metric: string, from: number, to: number) => {
+      const ps = u.points.get(metric) ?? EMPTY_POINTS;
+      let c = 0;
+      for (let i = 0; i < ps.n; i++) if (ps.t[i]! >= from && ps.t[i]! < to && ps.t[i]! <= snap.end) c++;
+      return c;
+    };
+    const out: Record<string, number> = {
       "hrv.night": pick("hrv.sdnn", s.start, s.end),
       "hr.sleep": pick("hr", s.start, s.end),
       "resp.night": pick("resp", s.start, s.end),
-      spo2: pick("spo2", s.start, s.end),
-      "wrist.temp": pick("wrist.temp", s.start, s.end + 60),
+      "spo2.night": pick("spo2", s.start, s.end),
+      "hrv.night_count": countIn("hrv.sdnn", s.start, s.end),
+      "temp.wrist": pick("temp.wrist", s.start, s.end + 60),
     };
     this.nightCols.set(key, out);
     return out;
@@ -787,16 +797,16 @@ export class DataStore {
       const srcs = [...bin.keys()].sort((x, y) => ctx.rank[x]! - ctx.rank[y]!);
       const win = srcs[0]!;
       const cell = bin.get(win)!;
-      const value = def.agg === "sum" ? cell.v : cell.v / cell.n;
+      const value = def.agg !== "mean" ? cell.v : cell.v / cell.n;
       bins.push({ start: a + m * 60, present: srcs.map((s) => SOURCE_IDS[s]!), winner: SOURCE_IDS[win]!, value });
-      resolvedTotal += def.agg === "sum" ? value : cell.v;
+      resolvedTotal += def.agg !== "mean" ? value : cell.v;
       resolvedN += cell.n;
     }
     const order = SOURCES.slice().sort((x, y) => ctx.rank[x.idx]! - ctx.rank[y.idx]!).map((s) => s.label);
     return {
       bins,
       totalsBySource,
-      resolvedTotal: def.agg === "sum" ? resolvedTotal : resolvedN ? resolvedTotal / resolvedN : 0,
+      resolvedTotal: def.agg !== "mean" ? resolvedTotal : resolvedN ? resolvedTotal / resolvedN : 0,
       rule:
         def.agg === "sum"
           ? `In each one-minute bin the highest-priority source with data wins (${order.join(", then ")}); a record's value is split evenly across the minutes it spans, and the day total is the sum of the winning minutes.`
@@ -912,47 +922,70 @@ export class DataStore {
       return c.how === "session" || c.how === "night" || id === "cov.sleep";
     });
     const mains: (SessionRec | null)[] = new Array(n).fill(null);
+    const splits: SessionRec[][] = Array.from({ length: n }, () => []);
+    const napCount = new Float64Array(n).fill(NaN);
     const napMin = new Float64Array(n).fill(NaN);
     if (needSessions) {
       for (const r of this.sessions(d0, d1, snap)) {
         const k = parseDay(r.session.date) - d0;
-        if (r.session.kind === "main") {
-          const cur = mains[k];
-          if (!cur || (r.session.inBedMin ?? 0) > (cur.session.inBedMin ?? 0)) mains[k] = r;
-        } else if (r.session.asleepMin !== null) napMin[k] = (Number.isNaN(napMin[k]!) ? 0 : napMin[k]!) + r.session.asleepMin;
+        if (r.session.kind === "main") mains[k] = r;
+        else if (r.session.kind === "split") splits[k]!.push(r);
+        else {
+          napCount[k] = (Number.isNaN(napCount[k]!) ? 0 : napCount[k]!) + 1;
+          if (r.session.asleepMin !== null) napMin[k] = (Number.isNaN(napMin[k]!) ? 0 : napMin[k]!) + r.session.asleepMin;
+        }
       }
     }
+    const z = this.zone();
+    // a day inside the data whose start the snapshot has reached: coverage there is 0, not NaN
+    const measured = (k: number) => d0 + k >= this.world.firstDay && dayStartUtc(z, d0 + k) < snap.end;
     for (const id of ids) {
       const c = COLUMN_BY_ID.get(id)!;
       const col = cols[id]!;
       if (c.how === "series") {
-        const def = METRIC_BY_ID.get(id)!;
+        const metric = c.metric ?? id;
+        const def = METRIC_BY_ID.get(metric)!;
         for (let k = 0; k < n; k++) {
-          const g = aggs![k]!.get(id)!;
+          const g = aggs![k]!.get(metric)!;
           if (!g.count) continue;
-          col[k] = def.agg === "sum" ? g.sum : g.sum / g.count;
+          col[k] = c.stat === "min" ? g.min : c.stat === "max" ? g.max : def.agg === "mean" ? g.sum / g.count : g.sum;
         }
       } else if (c.how === "coverage") {
         if (id === "cov.sleep") {
           for (let k = 0; k < n; k++) if (mains[k]) col[k] = mains[k]!.coverage;
+            else if (measured(k)) col[k] = 0;
         } else {
           const metric = id === "cov.heart" ? "hr" : "steps";
-          const z = this.zone();
-          for (let k = 0; k < n; k++) {
-            if (dayStartUtc(z, d0 + k) >= snap.end) continue;
-            col[k] = aggs![k]!.get(metric)!.cov;
-          }
+          for (let k = 0; k < n; k++) if (measured(k)) col[k] = aggs![k]!.get(metric)!.cov;
         }
       } else if (c.how === "session") {
         if (id === "sleep.naps") {
+          col.set(napCount);
+          continue;
+        }
+        if (id === "sleep.nap_min") {
           col.set(napMin);
           continue;
         }
+        const summed = SUMMED_SLEEP.has(id);
         for (let k = 0; k < n; k++) {
           const r = mains[k];
           if (!r) continue;
+          if (id === "sleep.efficiency" && splits[k]!.length) {
+            let asleep = r.session.asleepMin ?? 0;
+            let inBed = r.session.inBedMin ?? 0;
+            for (const x of splits[k]!) {
+              asleep += x.session.asleepMin ?? 0;
+              inBed += x.session.inBedMin ?? 0;
+            }
+            if (inBed > 0 && r.session.asleepMin !== null) col[k] = asleep / inBed;
+            continue;
+          }
           const v = sessionValue(id, r.session);
-          if (v !== null) col[k] = v;
+          if (v === null) continue;
+          let total = v;
+          if (summed) for (const x of splits[k]!) total += sessionValue(id, x.session) ?? 0;
+          col[k] = total;
         }
       } else if (c.how === "night") {
         for (let k = 0; k < n; k++) {
@@ -961,6 +994,36 @@ export class DataStore {
           const v = this.nightValues(r, snap)[id];
           if (v !== undefined) col[k] = v;
         }
+      }
+    }
+    const mixIds = ids.filter((id) => COLUMN_BY_ID.get(id)!.how === "mix");
+    if (mixIds.length) {
+      const ctx = this.ctx();
+      const edges = this.dayEdges(d0, d1);
+      const all = new Float64Array(n);
+      const watch = new Float64Array(n);
+      const inWorkout = new Float64Array(n);
+      const any = new Uint8Array(n);
+      for (const u of this.unitsFor(edges[0]!, edges[n]!, snap)) {
+        const ps = u.points.get("steps") ?? EMPTY_POINTS;
+        const removed = snap.removal ? this.removalSet(u) : null;
+        const spans = u.workouts.filter((w) => w.end <= snap.end).map((w) => [w.start, w.end] as const);
+        for (let i = 0; i < ps.n; i++) {
+          const t = ps.t[i]!;
+          if (t + ps.dur[i]! > snap.end || (removed && removed.has(i))) continue;
+          if (!this.kept(ctx, ps.src[i]!, ps.mask[i]!)) continue;
+          const k = binOf(edges, t);
+          if (k < 0) continue;
+          const v = ps.v[i]!;
+          any[k] = 1;
+          all[k]! += v;
+          if (ps.src[i] === WATCH) watch[k]! += v;
+          if (spans.some(([s0, s1]) => t >= s0 && t < s1)) inWorkout[k]! += v;
+        }
+      }
+      for (let k = 0; k < n; k++) {
+        if (cols["mix.watch_steps"] && all[k]! > 0) cols["mix.watch_steps"]![k] = watch[k]! / all[k]!;
+        if (cols["steps.nonworkout"] && any[k]) cols["steps.nonworkout"]![k] = all[k]! - inWorkout[k]!;
       }
     }
     const logIds = ids.filter((id) => COLUMN_BY_ID.get(id)!.how === "logs");
@@ -992,22 +1055,20 @@ export class DataStore {
     }
     const wIds = ids.filter((id) => COLUMN_BY_ID.get(id)!.how === "workouts");
     if (wIds.length) {
-      const z = this.zone();
       const a = dayStartUtc(z, d0);
       const b = dayStartUtc(z, d1 + 1);
-      const cnt = new Float64Array(n);
-      const min = new Float64Array(n);
-      for (const { raw } of this.workoutsIn(a, b, snap)) {
+      const wantKcal = !!cols["workout.kcal"];
+      // like the real core, a day without a workout has no workout values (NaN), not zero
+      const add = (col: Float64Array | undefined, k: number, v: number) => {
+        if (!col || !Number.isFinite(v)) return;
+        col[k] = (Number.isNaN(col[k]!) ? 0 : col[k]!) + v;
+      };
+      for (const { raw, unit } of this.workoutsIn(a, b, snap)) {
         const k = localDayOf(z, raw.start) - d0;
         if (k < 0 || k >= n) continue;
-        cnt[k]!++;
-        min[k]! += Math.round((raw.end - raw.start) / 60);
-      }
-      for (let k = 0; k < n; k++) {
-        const ds = dayStartUtc(z, d0 + k);
-        if (ds >= snap.end || d0 + k < this.world.firstDay) continue;
-        if (cols["workout.count"]) cols["workout.count"]![k] = cnt[k]!;
-        if (cols["workout.min"]) cols["workout.min"]![k] = min[k]!;
+        add(cols["workout.count"], k, 1);
+        add(cols["workout.min"], k, Math.round((raw.end - raw.start) / 60));
+        if (wantKcal) add(cols["workout.kcal"], k, this.workoutSummary(raw, unit, snap).energyKcal ?? NaN);
       }
     }
     return cols;
@@ -1113,8 +1174,8 @@ export class DataStore {
         hrMedian: num(nv?.["hr.sleep"]),
         hrvMedian: num(nv?.["hrv.night"]),
         respiratory: num(nv?.["resp.night"]),
-        wristTempDev: num(nv?.["wrist.temp"]),
-        spo2: num(nv?.spo2),
+        wristTempDev: num(nv?.["temp.wrist"]),
+        spo2: num(nv?.["spo2.night"]),
       },
       nextDayLogs: structuredClone(nextDayLogs),
       facts: factIds,
@@ -1165,13 +1226,47 @@ export function sessionValue(metric: string, s: SleepSession): number | null {
     case "sleep.wake":
       return s.wakeClock;
     case "sleep.efficiency":
-      return s.efficiency === null ? null : s.efficiency * 100;
+      return s.efficiency;
+    case "sleep.midpoint":
+      return s.onsetClock === null || s.wakeClock === null ? null : (s.onsetClock + s.wakeClock) / 2;
+    case "sleep.waso":
+      return s.wasoMin;
+    case "sleep.awakenings":
+      return s.asleepMin === null ? null : s.awakenings;
     default:
       return null;
   }
 }
 
-function deriveSession(raw: RawSleep, zone: string, rule: Settings["sleepDateRule"], unitDay: number, k: number, snapEnd: number): SessionRec | null {
+/** Stage metrics whose night value adds the split sessions to the main one (as the real core does). */
+const SUMMED_SLEEP = new Set(["sleep.inbed", "sleep.asleep", "sleep.core", "sleep.deep", "sleep.rem", "sleep.awake", "sleep.waso", "sleep.awakenings"]);
+
+/**
+ * The real core's labelling (src/derive/sleep.ts): per date, the non-nap session with the most
+ * sleep is "main" and any other is "split"; ids are ev:sleep:<date>, ev:sleep:<date>:split and
+ * ev:nap:<date>, with ":2", ":3" for repeats. Returns new records; cached ones are not mutated.
+ */
+function labelSessions(recs: SessionRec[]): SessionRec[] {
+  const best = new Map<string, SessionRec>();
+  for (const r of recs) {
+    if (r.session.kind === "nap") continue;
+    const cur = best.get(r.session.date);
+    if (!cur || (r.session.asleepMin ?? 0) > (cur.session.asleepMin ?? 0)) best.set(r.session.date, r);
+  }
+  const seen = new Map<string, number>();
+  return recs.map((r) => {
+    const s = r.session;
+    const kind: SleepSession["kind"] = s.kind === "nap" ? "nap" : best.get(s.date) === r ? "main" : "split";
+    const base = kind === "nap" ? `ev:nap:${s.date}` : kind === "split" ? `ev:sleep:${s.date}:split` : `ev:sleep:${s.date}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    const id = n === 0 ? base : `${base}:${n + 1}`;
+    if (id === s.id && kind === s.kind) return r;
+    return { ...r, session: { ...s, id, kind } };
+  });
+}
+
+function deriveSession(raw: RawSleep, zone: string, rule: Settings["sleepDateRule"], napRule: Settings["napWindow"], unitDay: number, snapEnd: number): SessionRec | null {
   const ivs = raw.intervals.filter((i) => i.end <= snapEnd);
   if (!ivs.length) return null;
   let start = Infinity;
@@ -1212,8 +1307,13 @@ function deriveSession(raw: RawSleep, zone: string, rule: Settings["sleepDateRul
     }
   }
   const wakeT = last ?? end;
-  const date = raw.kind === "main" ? (rule === "wake_date" ? localDayOf(zone, wakeT - 1) : localDayOf(zone, start)) : localDayOf(zone, start);
-  const refDay = raw.kind === "main" ? localDayOf(zone, wakeT - 1) - 1 : date;
+  // A nap is shorter than the nap window's limit and starts inside it; it belongs to the date it
+  // starts. Anything else is overnight sleep (main or split), dated by waking.
+  const lt0 = utcToLocal(zone, start);
+  const startMin = lt0.secondOfDay / 60;
+  const isNap = end - start < napRule.maxHours * 3600 && startMin >= napRule.earliestMin && startMin < napRule.latestMin;
+  const date = !isNap ? (rule === "wake_date" ? localDayOf(zone, wakeT - 1) : localDayOf(zone, start)) : localDayOf(zone, start);
+  const refDay = !isNap ? localDayOf(zone, wakeT - 1) - 1 : date;
   const clock = (t: number) => {
     const lt = utcToLocal(zone, t);
     return (lt.dayNumber - refDay) * 1440 + lt.secondOfDay / 60;
@@ -1223,13 +1323,12 @@ function deriveSession(raw: RawSleep, zone: string, rule: Settings["sleepDateRul
   const asleepMin = first === null ? null : asleepSec / 60;
   const inBedMin = inBedSec / 60;
   const iso = isoDate(date);
-  const lt0 = utcToLocal(zone, start);
-  const id = raw.kind === "main" ? `ev:sleep:${iso}` : `ev:nap:${iso}:${String(lt0.hour).padStart(2, "0")}${String(lt0.minute).padStart(2, "0")}`;
+  const id = isNap ? `ev:nap:${iso}` : `ev:sleep:${iso}`;
   const intervals: SleepInterval[] = ivs.map((i) => ({ start: i.start, end: i.end, stage: i.stage, source: SOURCE_IDS[i.src]! }));
   const session: SleepSession = {
     id,
     date: iso,
-    kind: raw.kind,
+    kind: isNap ? "nap" : "main",
     start,
     end,
     inBedMin,
@@ -1243,7 +1342,6 @@ function deriveSession(raw: RawSleep, zone: string, rule: Settings["sleepDateRul
     primarySource: watchSec > 0 ? SOURCE_IDS[WATCH]! : SOURCE_IDS[PHONE]!,
     intervals,
   };
-  void k;
   return { session, coverage: inBedSec > 0 ? Math.min(1, watchSec / inBedSec) : 0, unitDay };
 }
 

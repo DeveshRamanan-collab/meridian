@@ -40,8 +40,12 @@ export interface MockTruth {
   lateNightStreak: { from: IsoDate; to: IsoDate; week: IsoWeek };
   /** Three nights in Perth: records carry a UTC+08:00 offset and a travel event. */
   travel: { zone: string; departure: IsoDate; returnDate: IsoDate; nights: IsoDate[] };
-  /** A short sleep that starts after local midnight and is labelled as a nap of that date. */
-  napAfterMidnight: IsoDate;
+  /**
+   * A night with two sleeps: a short one starting just after midnight (00:20, 75 minutes) and the
+   * main one from about 03:05. Under the real core's rules the short one is not a nap (naps start
+   * between 09:00 and 20:00) but split sleep: `ev:sleep:<date>:split`, counted in that night's totals.
+   */
+  splitSleep: IsoDate;
   /** Days of 23 and 25 hours in the display zone inside the history. */
   dstDays: { date: IsoDate; hours: 23 | 25 }[];
   /** In the import staged for review: a revised historical night and a possible removal. */
@@ -63,7 +67,7 @@ export interface TruthDays {
   lateStreak: number[];
   travelNights: number[];
   departure: number;
-  napAfterMidnight: number;
+  splitSleep: number;
   revisedNight: number;
   removal: number;
   ecg: number;
@@ -86,7 +90,7 @@ export function truthDays(now: number, zone: string): TruthDays {
     lateStreak: range(M - 6, M - 2),
     travelNights: range(M - 87, M - 85),
     departure: M - 88,
-    napAfterMidnight: M - 40,
+    splitSleep: M - 40,
     revisedNight: M - 34,
     removal: M - 27,
     ecg: M - 180,
@@ -123,7 +127,7 @@ export function mockTruth(opts: { now?: number; zone?: string } = {}): MockTruth
     quietWeek: weekOf(t.quietMonday),
     lateNightStreak: { from: isoDate(t.lateStreak[0]!), to: isoDate(t.lateStreak[t.lateStreak.length - 1]!), week: weekOf(t.lateStreak[0]!) },
     travel: { zone: TRAVEL_ZONE, departure: isoDate(t.departure), returnDate: isoDate(t.travelNights[t.travelNights.length - 1]!), nights: t.travelNights.map(isoDate) },
-    napAfterMidnight: isoDate(t.napAfterMidnight),
+    splitSleep: isoDate(t.splitSleep),
     dstDays: dst,
     staged: { revisedNight: isoDate(t.revisedNight), possibleRemoval: isoDate(t.removal) },
     ecg: isoDate(t.ecg),

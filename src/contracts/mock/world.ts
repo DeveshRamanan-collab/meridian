@@ -330,7 +330,7 @@ export class World {
       onsetMin = 1410 + r.next() * 10;
       wakeMin = 325 + r.next() * 10;
       short = true;
-    } else if (day === this.days.napAfterMidnight) {
+    } else if (day === this.days.splitSleep) {
       onsetMin = 1440 + 185;
       wakeMin = 570;
     } else if (!quiet && r.next() < 0.13) {
@@ -551,7 +551,7 @@ export class World {
 
     // ── naps (main sleep is in the night plan)
     const naps: { a: number; b: number }[] = [];
-    if (day + 1 === this.days.napAfterMidnight) {
+    if (day + 1 === this.days.splitSleep) {
       const a = minuteOf(this.wall(this.zoneFor(day + 1), day + 1, 20));
       naps.push({ a, b: a + 75 });
     } else if (!plan.quiet && !plan.gap && day > this.firstDay && rMisc.next() < (plan.weekday >= 5 ? 0.12 : 0.04)) {
@@ -586,7 +586,8 @@ export class World {
         cadence[m] = prof.cadence * (isInterval ? burst : 1) * (1 + rAct.normal() * 0.04);
         outdoor[m] = prof.outdoor ? 1 : 0;
       }
-      const id = `ev:workout:${hex8(hash32(`${this.seed}|workout|${day}|${k}`))}`;
+      // twelve hex digits, like the real core
+      const id = `ev:workout:${hex8(hash32(`${this.seed}|workout|${day}|${k}`))}${hex8(hash32(`${this.seed}|workout2|${day}|${k}`)).slice(0, 4)}`;
       this.workoutIndex.set(id, day);
       const durMin = b - a;
       const strength =
@@ -707,7 +708,11 @@ export class World {
           }
           // step length and flights from the phone, during walking bouts
           if (mask & (1 << PHONE) && state[m] === 4 && e - m >= 3) {
-            pb("walking.steplength").push(utcOf(Math.floor((m + e) / 2)) + rSteps.int(50), 0, Math.round((0.72 + rSteps.normal() * 0.02) * 1000) / 1000, PHONE);
+            const tLen = utcOf(Math.floor((m + e) / 2)) + rSteps.int(50);
+            const stepLen = Math.round((0.72 + rSteps.normal() * 0.02) * 1000) / 1000;
+            pb("walk.step_length").push(tLen, 0, stepLen, PHONE);
+            // speed = step length × cadence (about 1.85 steps a second); no extra random draws
+            pb("walk.speed").push(tLen + 1, 0, Math.round(stepLen * 1.85 * 100) / 100, PHONE);
             if (rSteps.next() < 0.35) pb("flights").push(utcOf(m + 1), 60, 1 + rSteps.int(2), PHONE);
           }
         }
@@ -755,7 +760,7 @@ export class World {
       let e = m + 1;
       const cap = Math.min(hourEnd(m), m + 5);
       while (e < cap && worn[e] && met[e]! >= 3.8) e++;
-      pb("exercise").push(utcOf(m), (e - m) * 60, e - m, WATCH);
+      pb("exercise.min").push(utcOf(m), (e - m) * 60, e - m, WATCH);
       m = e;
     }
 
@@ -773,7 +778,10 @@ export class World {
         const k = Math.min(wornAwake - 5, 2 + rMisc.int(4) + Math.round(active / 10));
         let a = h + rMisc.int(Math.max(1, he - h - k));
         while (a < he - k && !worn[a]) a++;
-        if (k > 0 && a + k <= he) pb("stand").push(utcOf(a), k * 60, k, WATCH);
+        if (k > 0 && a + k <= he) {
+          pb("stand.min").push(utcOf(a), k * 60, k, WATCH);
+          pb("stand.hours").push(utcOf(h), 0, 1, WATCH);
+        }
       }
       h = he;
     }
@@ -792,7 +800,7 @@ export class World {
       let e = m + 1;
       const cap = hourEnd(m);
       while (e < cap && worn[e] && outdoor[e] && daytime(e)) e++;
-      pb("daylight").push(utcOf(m), (e - m) * 60, e - m, WATCH);
+      pb("daylight.min").push(utcOf(m), (e - m) * 60, e - m, WATCH);
       m = e;
     }
 
@@ -827,7 +835,7 @@ export class World {
         for (let t = np.onset + 900; t < nightEnd; t += 1800) pb("resp").push(t + rHr.int(120), 0, Math.round((plan.resp + rHr.normal() * 0.4) * 10) / 10, WATCH);
         for (let t = np.onset + 1800; t < nightEnd; t += 3600) pb("spo2").push(t + rHr.int(300), 0, Math.round(clamp(96.4 + rHr.normal() * 0.8, 90, 100) * 10) / 10, WATCH);
       }
-      if (np.watch === "worn") pb("wrist.temp").push(np.wake, 0, Math.round(plan.wristDev * 100) / 100, WATCH);
+      if (np.watch === "worn") pb("temp.wrist").push(np.wake, 0, Math.round(plan.wristDev * 100) / 100, WATCH);
     }
     // a daytime HRV reading
     {
@@ -875,7 +883,7 @@ export class World {
         let m = a;
         while (m < a + len) {
           const e = Math.min(a + len, hourEnd(m));
-          pb("mindful").push(utcOf(m), (e - m) * 60, e - m, WATCH);
+          pb("mindful.min").push(utcOf(m), (e - m) * 60, e - m, WATCH);
           m = e;
         }
       }
@@ -885,8 +893,8 @@ export class World {
     if (!plan.travel && day > this.firstDay && rMisc.next() < 0.62) {
       const m = Math.max(wakeM, inBedEndM) + 12 + rMisc.int(10);
       if (m < N) {
-        pb("body.mass").push(utcOf(m), 0, Math.round(plan.mass * 10) / 10, SCALE);
-        pb("body.fat").push(utcOf(m) + 5, 0, Math.round(plan.fat * 10) / 10, SCALE);
+        pb("weight").push(utcOf(m), 0, Math.round(plan.mass * 10) / 10, SCALE);
+        pb("bodyfat").push(utcOf(m) + 5, 0, Math.round(plan.fat * 10) / 10, SCALE);
       }
     }
 
@@ -925,6 +933,7 @@ export class World {
       for (const iv of s.intervals) {
         const id = iv.stage === "in_bed" ? "sleep.inbed" : `sleep.${iv.stage}`;
         pb(id).push(iv.start, iv.end - iv.start, (iv.end - iv.start) / 60, iv.src);
+        pb("sleep").push(iv.start, iv.end - iv.start, 1, iv.src);
         if (iv.stage === "core" || iv.stage === "deep" || iv.stage === "rem") pb("sleep.asleep").push(iv.start, iv.end - iv.start, (iv.end - iv.start) / 60, iv.src);
       }
     }

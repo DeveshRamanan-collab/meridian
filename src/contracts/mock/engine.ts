@@ -455,7 +455,7 @@ function matchedDays(p: Record<string, unknown>, c: Ctx) {
   const exposure = str(p, "exposure", "alcohol");
   const outcome = column(c, p, "outcome", exposure === "short_sleep" ? "log.fog" : "hrv.night");
   const matchOnRaw = p.matchOn;
-  const matchOn = Array.isArray(matchOnRaw) ? matchOnRaw.map(String) : ["weekday", "exercise"];
+  const matchOn = Array.isArray(matchOnRaw) ? matchOnRaw.map(String) : ["weekday", "exercise.min"];
   for (const m of matchOn) if (m !== "weekday") c.col(m);
   const { a, b } = c.window(p);
   const ex = exposureOf(c, exposure);
@@ -616,7 +616,7 @@ function lookalikes(p: Record<string, unknown>, c: Ctx, ev: Evidence) {
     };
     return { result, summary: `Found ${matches.length} workouts most like ${target.label} on ${result.matches.length ? "similar effort and length" : "no comparable sessions"}.`, days: b - a + 1 };
   }
-  const features = kind === "night" ? ["sleep.asleep", "sleep.onset", "sleep.efficiency", "hrv.night"] : ["steps", "exercise", "log.fog", "hr.resting"];
+  const features = kind === "night" ? ["sleep.asleep", "sleep.onset", "sleep.efficiency", "hrv.night"] : ["steps", "exercise.min", "log.fog", "hr.resting"];
   const target = p.id !== undefined ? parseDateOrThrow(p.id, "id") : c.last;
   if (target < c.t.d0 || target > c.last) throw coreError("invalid_query", "The target date is outside the data.");
   const scale = new Map(features.map((f) => {
@@ -1215,7 +1215,7 @@ function baseline(p: Record<string, unknown>, c: Ctx, ev: Evidence) {
 }
 
 function trend(p: Record<string, unknown>, c: Ctx) {
-  const metric = column(c, p, "metric", "body.mass");
+  const metric = column(c, p, "metric", "weight");
   const { a, b } = c.window(p);
   const xs: number[] = [];
   const ys: number[] = [];
