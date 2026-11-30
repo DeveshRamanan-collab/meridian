@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { cacheDir, decodeBundle, encodeBundle, loadMetricDetail, pruneDerivedCaches, readDerivedCache, writeDerivedCache } from "@/derive/cache";
-import { DEFAULT_DERIVE_SETTINGS, deriveSnapshot, metricInfo, type Derived } from "@/derive/derive";
+import { DEFAULT_DERIVE_SETTINGS, deriveSnapshot, metricInfo, metricSourceDays, type Derived } from "@/derive/derive";
+import { evidenceInputFromDerived } from "@/evidence/fromDerived";
 import * as query from "@/derive/query";
 import { MemoryFs } from "@/store/fs";
 import { importArchive } from "@/store/importer";
@@ -76,6 +77,18 @@ describe("derived cache in the vault", () => {
     expect(metricInfo(c, "steps")!.sources.length).toBeGreaterThan(0);
     await loadMetricDetail(fs, c, ["steps"]);
     expect(metricInfo(c, "steps")).toEqual(metricInfo(fresh, "steps"));
+  });
+
+  it("keeps each metric's per-day source counts, so receipts read from the cache name their sources", async () => {
+    const c = (await readDerivedCache(fs, fresh.snapshot, settings))!;
+    for (const [id, m] of fresh.metrics) expect(metricSourceDays(c, c.metrics.get(id)!), id).toEqual(metricSourceDays(fresh, m));
+    const days = [...new Set(metricSourceDays(fresh, fresh.metrics.get("steps")!).day)];
+    expect(days.length).toBeGreaterThan(5);
+    const opts = { snapshot: fresh.snapshot, zone: settings.zone, end: 1_800_000_000, importerVersion: "test", baselineDays: 28, logs: [] };
+    const want = evidenceInputFromDerived(fresh, opts);
+    const got = evidenceInputFromDerived(c, opts);
+    for (const col of ["steps", "hr.resting", "sleep.asleep"]) expect(got.sourcesFor(col, days), col).toEqual(want.sourcesFor(col, days));
+    expect(got.sourcesFor("steps", days).length).toBeGreaterThan(0);
   });
 
   it("answers day-level queries at once and asks for detail before finer ones", async () => {

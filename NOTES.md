@@ -581,6 +581,15 @@ the mean of its samples otherwise. A band needs at least a third of the window's
 cores compute it with `src/derive/band.ts` from two series slices, so the mock and the real core
 agree by construction.
 
+**D14. Each metric's per-day source counts are kept in the derived cache.** (1 Dec 2026, closes
+the gap in V3.) A receipt lists how many records each source contributed over its days. Those
+counts came from the samples, which a snapshot opened from the cache does not load, so after a
+restart every receipt read from the cache had an empty source list. `metricSourceDays` in
+`src/derive/derive.ts` now counts them once (day, source, records; resolved records only; sleep
+and end-anchored measures on the day they end) and the cache's core file stores them
+(`CACHE_FORMAT` 3). A year of synthetic data adds 15,272 rows, about 150 KB, to a 2.8 MB core
+file. Receipts from a cached snapshot now equal those from a fresh derive.
+
 ## Evidence
 
 **V1. One table of weekly facts, shared by the mock and the real core.** (1 Dec 2026.)
@@ -604,7 +613,7 @@ and the sources by plain label (two devices with the same generic label read as 
 Known gaps, to close with the real core: real sleep coverage is 1 for any recorded night (no
 thin-night detection yet, unlike the mock), and source counts need full metric detail, so a
 metric read only from the derive cache gets no source list until per-day source counts are
-stored in the cache.
+stored in the cache (closed by D14).
 
 **V4. One briefing builder for the real core and the mock.** (1 Dec 2026.)
 `src/evidence/briefing.ts` builds the deterministic weekly briefing from the week's facts
