@@ -6,7 +6,7 @@
  * grammar and arrive here as one more provider when that exists; the palette itself only
  * ranks and runs commands.
  */
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { MetricInfo } from "@/contracts";
 import { colorForMetric } from "@/design/tokens";
 import { formatWeek } from "@/ui/format";
@@ -14,6 +14,7 @@ import { FamilyDot, Icon, Keys, type IconName, type Tone } from "@/ui/kit";
 import { core, useResource } from "../core";
 import { fuzzyScore } from "../fuzzy";
 import { comboLabel } from "../hotkeys";
+import { downloadsWatched, importLatest } from "../downloads";
 import { openImport } from "../import/state";
 import { destinations, go } from "../routes";
 import { backToWeek, isNarrowed, propose, setWeek, stepWeek, viewSnapshot, weeks } from "../selection";
@@ -42,6 +43,7 @@ function useCommands(): Command[] {
   const look = appearance.value;
   const motion = motionChoice.value;
   const demo = onDemo.value;
+  const watched = downloadsWatched.value;
   return useMemo(() => {
     const out: Command[] = [];
     for (const d of destinations) {
@@ -50,6 +52,7 @@ function useCommands(): Command[] {
     out.push(
       { id: "act:ask", group: "Actions", title: "Ask a question", hint: "In plain English", keys: "/", icon: "ask", run: () => (askOpen.value = true) },
       { id: "act:import", group: "Actions", title: "Import a Health export", hint: "Opens the import screen", keys: comboLabel("mod+o"), icon: "import", words: "zip airdrop", run: openImport },
+      ...(watched ? [{ id: "act:import-latest", group: "Actions", title: "Import the latest export from Downloads", hint: "Looks in Downloads now", keys: comboLabel("mod+i"), icon: "import", words: "zip airdrop newest auto", run: () => void importLatest() } satisfies Command] : []),
       { id: "act:prev", group: "Actions", title: "Previous week", keys: "[", icon: "chevronLeft", run: () => stepWeek(-1) },
       { id: "act:next", group: "Actions", title: "Next week", keys: "]", icon: "chevronRight", run: () => stepWeek(1) },
       { id: "act:keys", group: "Actions", title: "Keyboard shortcuts", keys: "?", icon: "keyboard", words: "hotkeys help", run: () => (shortcutsOpen.value = true) },
@@ -96,7 +99,7 @@ function useCommands(): Command[] {
       });
     }
     return out;
-  }, [metrics.data, weekList, narrowed, look, motion, demo]);
+  }, [metrics.data, weekList, narrowed, look, motion, demo, watched]);
 }
 
 export function Palette() {
@@ -118,11 +121,13 @@ export function Palette() {
       .map((x) => x.c);
   }, [commands, query]);
 
-  useEffect(() => {
+  // Emptied and focused in the same task as the opening, so text typed straight after the shortcut is neither lost nor wiped a moment later.
+  useLayoutEffect(() => {
     if (!open) return;
     setQuery("");
     setIndex(0);
-    const id = setTimeout(() => inputRef.current?.focus(), 20);
+    inputRef.current?.focus();
+    const id = setTimeout(() => document.activeElement !== inputRef.current && inputRef.current?.focus(), 20);
     return () => clearTimeout(id);
   }, [open]);
 

@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 30 Nov 2026, 21:45 UTC.
+Last updated: 30 Nov 2026, 22:15 UTC.
 
 ## How to resume
 
@@ -18,7 +18,9 @@ Last updated: 30 Nov 2026, 21:45 UTC.
   invented data with planted patterns listed in `MOCK_TRUTH`). `window.demo` in the `app`
   preview opens states that need a gesture: `evidence()`, `palette(q)`, `shortcuts()`,
   `ask(question)`, `narrow()`, `importer()`, `importing(hide)`, `notExport()` and
-  `receipt(outcome)`, for example `--eval "window.demo.receipt('staged_for_review')"`.
+  `receipt(outcome)`, for example `--eval "window.demo.receipt('staged_for_review')"`; also
+  `found(state, open)` for the export found in Downloads (new, checking, reading, already,
+  too_big, failed; `open` false shows only the top bar's button) and `nothingNew()`.
 - The code has no formatter configuration and uses long lines (about 200 columns). Do not
   run `prettier --write` with its defaults: it rewraps whole files.
 - A screenshot of a state that takes time (an import, an answer) needs the eval to return a
@@ -65,15 +67,22 @@ Last updated: 30 Nov 2026, 21:45 UTC.
   `title`; `Settings.briefAfterImport` (default true: when on and Claude can be asked, the
   page runs `briefing.fable(week)` after an import publishes); `AskAnswer.ledgerId`, so an
   answer can open its own record instead of the list.
+- Exports in Downloads (NOTES U34): `src/app/downloads.ts` watches while the person's own
+  vault is open from its folder on the Mac; the card is `import/FoundCard.tsx` with its words
+  in `import/found-rules.ts`; the top bar's "New export" button is in `shell/Shell.tsx`; the
+  search command and Command-I call `importLatest()`. Tests: `tests/ui/downloads.test.ts`
+  and the "waiting in Downloads" part of `tests/e2e/disk-vault.e2e.ts`.
 - Also on main and not used yet: `query.baselineBand({ metric, range, step, baselineDays?,
   snapshot? })` for the Timeline's baseline band (day and week steps only; `starts` line up
-  with `query.series`); in `src/platform/mac.ts`, sealing and opening backup images
-  (`sealBackup`, `openBackupImage`, `backupPassphrase`) and the Downloads watcher
-  (`watchExports`, `exportDigest`, `readExport`, `trashExport`). The desktop contract has no
+  with `query.series`); in `src/platform/mac.ts`, backups (`sealBackup`, which creates its
+  folder, `listBackups(folder)`, `openBackupImage`, `backupPassphrase`); in
+  `src/platform/desktop.ts`, `installState` and `requestInstall` for the install offer and
+  `applyWindowOptions` for the fixed window options (NOTES P12). The desktop contract has no
   folder picker, so a backup's destination is a default folder or a typed path.
-- Asked of the core thread: wrappers in `src/platform` for the install offer outside the
-  installed window and for the fixed window options (PLAN.md 14).
-- Next in order: backups and restore in Settings, the Downloads watcher and "Import latest",
+- The real import's progress now reports stage, derive, facts, publish, done in that order
+  and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
+  been checked against it yet.
+- Next in order: backups and restore in Settings, the install offer and the window options,
   the three items from pull request 41 above, then the Timeline's baseline band, then Log
   with soreness pins, then What if?.
 
@@ -89,7 +98,7 @@ Last updated: 30 Nov 2026, 21:45 UTC.
 | Week screen and evidence drawer | 9 | 9 | Charts in cards and drawer (daily or weekly bins), card reactions, Claude's briefing when asked for |
 | Timeline | 8 | 4.5 | Lanes, seven lenses, zoom from all history to minutes, chosen-range actions, checked in both themes at desktop and phone width; baseline band, day replay, event alignment, clock versus body time and the calendar lens are not built |
 | Body screen (Atlas plus region panels) | 4 | 3.5 | Checked in both themes; soreness pins wait for the log screen |
-| Import, receipt, review and Evidence screens | 8 | 7.5 | Import layer, receipt, review, the six Evidence sections and the list of everything sent to Claude are done; import from Downloads, raw sample tables and the device bridge are not |
+| Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections, the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
 | Log | 4 | 0 | |
 | What if? | 7 | 0 | |
 | Experiments | 5 | 0 | |
@@ -98,4 +107,4 @@ Last updated: 30 Nov 2026, 21:45 UTC.
 | Ask | 3 | 2.7 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; saved conversations list not built |
 | Settings and onboarding | 3 | 2.9 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; units, backups and the Pro lane key are not built |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **65.6** | About 66 finished and checked |
+| **Total** | **100** | **65.8** | About 66 finished and checked |

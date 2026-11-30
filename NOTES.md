@@ -1406,3 +1406,46 @@ only from "Create local vault".** (1 Dec 2026, PLAN.md 14; B13; uses the core's 
 - *Not built.* "Install Meridian for Mac" outside the installed window and the fixed window
   options (PLAN.md 14) need wrappers in `src/platform`; backups and restore in Settings; the
   Downloads watcher; moving an import held in memory into the folder.
+
+**U34. An export that lands in Downloads is offered, and imported only when the person says
+so.** (1 Dec 2026, PLAN.md 8 steps 2 and 3, 13, 14; M3; uses the core's P11.)
+- *When Downloads is looked at.* `src/app/downloads.ts` starts the platform layer's watcher
+  only while the person's own vault is open from its folder on this Mac (U33), and stops it
+  for the demo vault, a vault held in memory and a vault that failed to open. Without full
+  access nothing on disk is read, so there is nothing to watch. "Newer than the last import"
+  is the newest snapshot's import time, read from the vault and kept current as it changes.
+- *What the person is told.* One notification ("New Health export found in Downloads (612 MB).
+  Open Meridian to import it."), "1" on the Dock tile, a "New export" button in the top bar
+  and a card on the import layer with the file's name, size and time. The name comes from
+  Downloads and is shown as text. A notification has no click handler (PLAN.md 14), so the
+  button and the card are where the import is started.
+- *Nothing is imported without a press.* PLAN.md 14: "Exports start importing only when you
+  confirm." The card's "Import it", the search command "Import the latest export from
+  Downloads" and its key (Command-I, PLAN.md 13) are that confirmation. "Not now" puts the
+  offer away for the session; the platform layer reports a file once.
+- *An archive already in the vault is not read again.* Before reading, the file's SHA-256
+  (worked out by `shasum` in the platform layer) is compared with the digests of the imports
+  in the vault. A match says which file it was and when the same archive was imported, and
+  changes nothing. A digest that cannot be worked out does not block the import, because the
+  core recognises an identical archive too.
+- *A file too large to read is shown in Finder* (`EFBIG`, PLAN.md 14 lane B's fallback) with
+  a line asking for it to be dropped on the window. Any other failure shows the system's own
+  words as text and offers to try again.
+- *Nothing is moved to the Trash.* PLAN.md 14 allows it "if you turn that on"; no such
+  setting exists yet, so the export stays in Downloads and `trashExport` is not called.
+- *"Nothing new" is said on screen.* When the command finds no export newer than the last
+  import, the import layer opens with a card saying so and what is looked for, until the
+  layer closes. A spoken announcement alone would leave a sighted person looking at an
+  unchanged screen.
+- *The search box and the Ask box take focus in the same task as their opening.* They used
+  to empty themselves and take focus in an effect after the next frame, so text typed
+  straight after the shortcut could be wiped or land on the page's single-key shortcuts.
+  The test of the built page found it: it typed a query at once and ran the first
+  destination instead of the command.
+- *Tests.* `tests/ui/downloads.test.ts` runs the logic under Node against the stand-in Mac;
+  `tests/e2e/disk-vault.e2e.ts` drives the built page: an export waiting in Downloads is
+  found within seconds, notified once and badged, imported only on the press, left where it
+  was, and recognised under another name from the search command and from Command-I.
+- *Not built.* The Sunday reminder and the menu bar item (PLAN.md 8 step 1 and 14), a second
+  folder or the iCloud Drive inbox, the Trash setting, and the File menu itself (the keys
+  work in the page).

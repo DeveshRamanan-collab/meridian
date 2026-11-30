@@ -6,7 +6,7 @@
  * app draws itself, and "Go to" chips that apply a selection. Text from an answer is only
  * ever rendered as text nodes.
  */
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { AiStatus, AskAnswer, AskDefinition, AskMode, Fact } from "@/contracts";
 import { formatDay } from "@/ui/format";
 import { Button, Chip, Icon, IconButton, Segmented } from "@/ui/kit";
@@ -202,14 +202,16 @@ export function Ask() {
   const lastFocus = useRef<HTMLElement | null>(null);
   const answering = list.some((t) => t.state === "running");
 
-  useEffect(() => {
+  // Focused in the same task as the opening, so a question typed straight after the shortcut lands in the box and not on the page's own keys.
+  useLayoutEffect(() => {
     if (!open) {
       lastFocus.current?.focus?.();
       lastFocus.current = null;
       return;
     }
     lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const id = setTimeout(() => boxRef.current?.focus(), 30);
+    boxRef.current?.focus();
+    const id = setTimeout(() => document.activeElement !== boxRef.current && boxRef.current?.focus(), 30);
     return () => clearTimeout(id);
   }, [open]);
 

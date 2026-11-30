@@ -37,6 +37,75 @@
   padding-right: 52px;
 }
 
+/* The export found in Downloads: a card at the foot of the layer, over the Portal and clear of its last line. */
+.import-found {
+  position: fixed;
+  left: 50%;
+  bottom: 56px;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3) var(--s-4);
+  width: min(640px, calc(100% - 2 * var(--s-4)));
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-3);
+  transform: translateX(-50%);
+  animation: import-found-in var(--dur-3) var(--ease-out);
+}
+
+@keyframes import-found-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+.import-found-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--bg-3);
+  color: var(--accent);
+}
+
+.import-found-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.import-found-text p {
+  overflow-wrap: anywhere;
+}
+
+.import-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+/* On a narrow screen the foot of the layer holds the Portal's own button, so the card sits under the heading. */
+@media (max-width: 560px) {
+  .import-found {
+    top: 56px;
+    bottom: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The words need the width, and the card has to end above the Portal's ring. */
+  .import-found-icon {
+    display: none;
+  }
+
+  .import-found-actions {
+    justify-content: flex-start;
+  }
+}
+
 .import-receipt {
   width: min(920px, 100%);
   margin: 0 auto;
@@ -236,11 +305,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) .import-layer {
+  :root:not([data-motion="full"]) .import-layer,
+  :root:not([data-motion="full"]) .import-found {
     animation: none;
   }
 }
 
-:root[data-motion="reduced"] .import-layer {
+:root[data-motion="reduced"] .import-layer,
+:root[data-motion="reduced"] .import-found {
   animation: none;
 }

@@ -14,6 +14,7 @@ import { destinationById, destinations, go, route, type Destination } from "../r
 import { NO_WEEK, canStepWeek, crumbs, displayZone, goToCrumb, stepBack, stepWeek, viewSnapshot, week, weeks, setWeek } from "../selection";
 import { askOpen, moreOpen, paletteOpen } from "../ui";
 import { PortalPill } from "@/ui/portal/Portal";
+import { foundExport } from "../downloads";
 import { cancelImport, importOpen, importView, openImport } from "../import/state";
 import { leaveDemo, onDemo } from "../vaults";
 import "./shell.css";
@@ -304,6 +305,11 @@ export function Hud() {
       </div>
       <div class="hud-right">
         {importing && !importOpen.value ? <PortalPill progress={importView.value.progress} onCancel={cancelImport} onOpen={openImport} /> : null}
+        {foundExport.value?.state === "new" && !importing && !importOpen.value ? (
+          <Button size="sm" icon="import" class="hud-found" aria-label="New export in Downloads. Open the import screen." data-tip="A new Health export is in Downloads" onClick={openImport}>
+            New export
+          </Button>
+        ) : null}
         <WeekStepper />
         <SnapshotIndicator vault={vault.data} />
         <button type="button" class="hud-search" onClick={() => (paletteOpen.value = true)} aria-label="Search and commands" data-tip="Search everything" data-keys="⌘ K">

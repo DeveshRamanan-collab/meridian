@@ -833,10 +833,25 @@ button.crumb:focus-visible {
   /* Leaving the demo stays in Settings and in search when the top bar has no room for it. */
   .hud-search > span,
   .hud-search > kbd,
+  .hud-found > .btn-label,
   .crumbs ol > li:not(.is-current),
   .snapshot > .chip + .chip,
   .snapshot > .hud-leave {
     display: none;
+  }
+
+  /* While a new export is waiting, its button takes the place of the snapshot chip. */
+  .hud-right:has(.hud-found) .snapshot {
+    display: none;
+  }
+
+  /* The new-export button keeps its icon; its name is still read out and shown on hover. */
+  .hud-found {
+    flex: none;
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+    color: var(--accent);
   }
 
   .hud-search {
