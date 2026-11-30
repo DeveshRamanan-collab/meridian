@@ -1,0 +1,488 @@
+/* Week (PLAN.md 10.1): a headline, three columns, then the import and the open questions. */
+
+.week {
+  display: grid;
+  gap: var(--s-8);
+  max-width: 1360px;
+  margin: 0 auto;
+  transition: opacity var(--dur-3) var(--ease-out);
+}
+
+.week.is-stale {
+  opacity: 0.55;
+}
+
+.week-empty {
+  place-items: center;
+  min-height: calc(100dvh - var(--hud-h) - 200px);
+}
+
+.week-empty > .empty {
+  width: min(520px, 100%);
+}
+
+/* ─────────────────────────────────────────────── hero */
+
+.week-hero {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-2) 0;
+}
+
+.week-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.week-headline {
+  max-width: 22em;
+  margin: 0;
+  font-size: clamp(1.75rem, 1rem + 2.2vw, 2.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.024em;
+  text-wrap: balance;
+}
+
+.week-coverage {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: fit-content;
+  max-width: 100%;
+  margin-top: var(--s-1);
+  padding: 6px 6px 6px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+}
+
+.week-coverage > p {
+  min-width: 0;
+}
+
+/* The hatch says "not recorded" the same way it does on every chart. */
+.week-coverage-hatch {
+  flex: none;
+  align-self: stretch;
+  width: 28px;
+  margin: -6px 0;
+  border-right: 1px solid var(--line);
+}
+
+/* ─────────────────────────────────────────────── columns */
+
+.week-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-5);
+  align-items: start;
+}
+
+.week-col {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.week-col-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--s-2) var(--s-1);
+}
+
+.week-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--bg-3);
+  color: var(--text-2);
+}
+
+/* ─────────────────────────────────────────────── a change worth investigating */
+
+.claim {
+  --tone: var(--neutral);
+  position: relative;
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-5);
+  border-radius: var(--r-3);
+  background-image: radial-gradient(130% 90% at 0% 0%, color-mix(in srgb, var(--tone) 13%, transparent), transparent 58%);
+  animation: claim-in var(--dur-4) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 70ms);
+  transition:
+    transform var(--dur-3) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
+}
+
+.claim:hover {
+  border-color: var(--line-strong);
+  transform: translateY(-2px);
+}
+
+.claim:has(.claim-open:active) {
+  transform: translateY(0) scale(0.995);
+}
+
+.claim:has(.claim-open:focus-visible) {
+  outline: 2px solid var(--tone);
+  outline-offset: 2px;
+}
+
+@keyframes claim-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.claim-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.claim-head h3 {
+  margin: 0;
+}
+
+/* The title is the button; its hit area is the whole card. */
+.claim-open {
+  text-align: left;
+  font-weight: inherit;
+}
+
+.claim-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.claim-open:focus-visible {
+  outline: none;
+}
+
+.claim .cite,
+.claim .claim-chart,
+.claim .claim-go,
+.claim .chip[data-tip],
+.claim .confidence,
+.claim .maturity {
+  position: relative;
+  z-index: 1;
+}
+
+.claim-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-3);
+}
+
+.claim-number {
+  font-family: var(--font-display);
+  font-size: var(--fs-44);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.024em;
+  color: var(--text-1);
+}
+
+.claim-compare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.claim-compare .delta {
+  color: var(--tone);
+}
+
+/* The chart sits above the card's stretched button so its needle and keys work. */
+.claim-chart {
+  min-width: 0;
+}
+
+.claim-body {
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.claim-contrary {
+  display: flex;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-radius: var(--r-1);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+
+.claim-contrary > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-3);
+}
+
+.claim-contrary > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.claim-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.claim-go {
+  margin-left: auto;
+}
+
+.confidence {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.confidence-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.confidence-dots > i {
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--text-3);
+  border-radius: 50%;
+}
+
+.confidence-dots > i.is-on {
+  border-color: var(--text-2);
+  background: var(--text-2);
+}
+
+/* ─────────────────────────────────────────────── held up */
+
+.held {
+  display: grid;
+  border-radius: var(--r-3);
+}
+
+.held > li {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-2);
+  padding: var(--s-4) var(--s-5);
+  border-top: 1px solid var(--line);
+}
+
+.held > li:first-child {
+  border-top: 0;
+}
+
+.held p,
+.plan-actual p {
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.plan-actual {
+  display: grid;
+  gap: var(--s-3);
+  border-radius: var(--r-3);
+}
+
+/* ─────────────────────────────────────────────── worth measuring next */
+
+.next {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-4) var(--s-5) var(--s-5);
+  border-radius: var(--r-3);
+}
+
+.next h3 {
+  margin: 0;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.next > div {
+  margin-top: var(--s-1);
+}
+
+.next-step {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+}
+
+.next-step > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--brand-a);
+}
+
+.next-experiment {
+  background-image: radial-gradient(130% 90% at 100% 0%, color-mix(in srgb, var(--plan) 12%, transparent), transparent 58%);
+}
+
+.next-arms {
+  display: grid;
+  gap: 6px;
+  margin: var(--s-1) 0;
+}
+
+.next-arms > li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.next-arm {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-0);
+  color: var(--text-2);
+  font-size: var(--fs-11);
+}
+
+/* ─────────────────────────────────────────────── below the columns */
+
+.week-below {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: var(--s-5);
+  align-items: start;
+}
+
+.week-below > :only-child {
+  grid-column: 1 / -1;
+}
+
+.week-receipt,
+.week-questions {
+  border-radius: var(--r-3);
+}
+
+.week-questions {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.week-questions ul {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.week-questions li {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+  line-height: 1.45;
+}
+
+.week-questions li > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-3);
+}
+
+.week-removed {
+  padding: 0 var(--s-2);
+}
+
+.week-removed summary {
+  cursor: pointer;
+}
+
+.week-removed ul {
+  display: grid;
+  gap: 4px;
+  margin-top: var(--s-2);
+}
+
+/* ─────────────────────────────────────────────── narrower widths */
+
+@media (max-width: 1100px) {
+  .week-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .week-col-changed {
+    grid-column: 1 / -1;
+  }
+
+  .week-below {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 719.98px) {
+  .week {
+    gap: var(--s-6);
+  }
+
+  .week-cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-6);
+  }
+
+  .week-hero {
+    padding: var(--s-2) var(--s-2) 0;
+  }
+
+  .week-coverage {
+    flex-wrap: wrap;
+    padding: var(--s-2) var(--s-2) var(--s-2) 0;
+  }
+
+  .week-coverage > p {
+    flex: 1 1 200px;
+  }
+
+  .week-coverage-hatch {
+    width: 12px;
+    margin: calc(var(--s-2) * -1) 0;
+  }
+
+  .claim,
+  .next,
+  .held > li {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .claim {
+    animation: none;
+  }
+
+  :root:not([data-motion="full"]) .claim:hover {
+    transform: none;
+  }
+}
+
+:root[data-motion="reduced"] .claim {
+  animation: none;
+}
+
+:root[data-motion="reduced"] .claim:hover {
+  transform: none;
+}

@@ -1,0 +1,190 @@
+/**
+ * Reading a `SeriesSlice` for drawing: which number a bin shows, where a line must break,
+ * which spans are empty, and the per-pixel-column index that makes hit-testing a single
+ * array read. Nothing here computes a statistic beyond `sum / count` for a bin's own mean,
+ * which the contract stores as two columns. Pure: no DOM access.
+ */
+import type { SeriesSlice, TimeRange } from "@/contracts";
+
+export type ValueKind = "mean" | "last" | "sum" | "min" | "max";
+
+/** The value of bin `i`, or NaN when the bin is out of range or has no samples. */
+export function binValue(s: SeriesSlice, i: number, kind: ValueKind): number {
+  if (i < 0 || i >= s.count.length) return NaN;
+  const n = s.count[i]!;
+  if (n === 0) return NaN;
+  switch (kind) {
+    case "mean":
+      return s.sum[i]! / n;
+    case "sum":
+      return s.sum[i]!;
+    case "min":
+      return s.min[i]!;
+    case "max":
+      return s.max[i]!;
+    case "last":
+      return s.last[i]!;
+  }
+}
+
+/** One value per bin, NaN for empty bins. */
+export function selectValues(s: SeriesSlice, kind: ValueKind): Float64Array {
+  const out = new Float64Array(s.count.length);
+  for (let i = 0; i < out.length; i++) out[i] = binValue(s, i, kind);
+  return out;
+}
+
+/**
+ * Where bins sit in time. `starts`, when given, is the UTC start of each bin and wins over
+ * `t0 + i * step`: local days and weeks are not all the same length (a daylight-saving day
+ * has 23 or 25 hours). Outside `starts` the bins continue at the nominal `step`.
+ */
+export interface Bins {
+  t0: number;
+  step: number;
+  starts?: ArrayLike<number>;
+}
+
+/** Index of the bin that contains `t`. May lie outside the slice. */
+export function binAt(s: Bins, t: number): number {
+  const st = s.starts;
+  if (!st || st.length === 0) return Math.floor((t - s.t0) / s.step);
+  const n = st.length;
+  if (t < st[0]!) return Math.floor((t - st[0]!) / s.step);
+  if (t >= st[n - 1]!) return n - 1 + Math.floor((t - st[n - 1]!) / s.step);
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (st[mid]! <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+export function binStart(s: Bins, i: number): number {
+  const st = s.starts;
+  if (!st || st.length === 0) return s.t0 + i * s.step;
+  const n = st.length;
+  if (i < 0) return st[0]! + i * s.step;
+  if (i < n) return st[i]!;
+  return st[n - 1]! + (i - n + 1) * s.step;
+}
+
+/** Marks are drawn at the middle of their bin. */
+export function binCenter(s: Bins, i: number): number {
+  return (binStart(s, i) + binStart(s, i + 1)) / 2;
+}
+
+/** A stretch of bins joined by one line: `from` and `to` are bin indexes, both included. */
+export interface Run {
+  from: number;
+  to: number;
+}
+
+/**
+ * Splits bins [i0, i1] into runs of drawable values. A bin whose value is not finite (count 0
+ * or NaN) ends the run, so a line is never drawn across missing data. `maxBridge` is how many
+ * consecutive empty bins a run may step over: 0 by default, and never more than 1.
+ */
+export function runs(values: ArrayLike<number>, i0 = 0, i1 = values.length - 1, maxBridge = 0): Run[] {
+  const bridge = Math.max(0, Math.min(1, maxBridge));
+  const out: Run[] = [];
+  const lo = Math.max(0, i0);
+  const hi = Math.min(values.length - 1, i1);
+  let from = -1;
+  let lastGood = -1;
+  for (let i = lo; i <= hi; i++) {
+    if (Number.isFinite(values[i]!)) {
+      if (from < 0) from = i;
+      else if (i - lastGood - 1 > bridge) {
+        out.push({ from, to: lastGood });
+        from = i;
+      }
+      lastGood = i;
+    }
+  }
+  if (from >= 0) out.push({ from, to: lastGood });
+  return out;
+}
+
+/** Spans of at least `minBins` consecutive empty bins, as time ranges: where the hatch goes. */
+export function emptySpans(values: ArrayLike<number>, bins: Bins, minBins = 1): TimeRange[] {
+  const out: TimeRange[] = [];
+  let start = -1;
+  for (let i = 0; i <= values.length; i++) {
+    const empty = i < values.length && !Number.isFinite(values[i]!);
+    if (empty && start < 0) start = i;
+    else if (!empty && start >= 0) {
+      if (i - start >= minBins) out.push({ start: binStart(bins, start), end: binStart(bins, i) });
+      start = -1;
+    }
+  }
+  return out;
+}
+
+/**
+ * The per-pixel-column index. `xs` are the x positions of the points that can be hit, in
+ * pixels from the left edge of the plot and sorted ascending; the result has one entry per
+ * pixel column holding the position in `xs` of the nearest point, or -1 when there are none.
+ * Built once per redraw in O(columns + points); a hit-test afterwards is one array read.
+ */
+export function buildColumnIndex(xs: ArrayLike<number>, width: number): Int32Array {
+  const w = Math.max(0, Math.ceil(width));
+  const out = new Int32Array(w);
+  const n = xs.length;
+  if (n === 0) {
+    out.fill(-1);
+    return out;
+  }
+  let k = 0;
+  for (let c = 0; c < w; c++) {
+    const x = c + 0.5;
+    while (k + 1 < n && Math.abs(xs[k + 1]! - x) <= Math.abs(xs[k]! - x)) k++;
+    out[c] = k;
+  }
+  return out;
+}
+
+/**
+ * The point nearest to `x` (pixels from the left edge of the plot) if it is within
+ * `threshold` pixels, else -1. Reads one entry of the index and one of `xs`.
+ */
+export function snapToColumn(index: Int32Array, xs: ArrayLike<number>, x: number, threshold: number): number {
+  if (index.length === 0) return -1;
+  const c = Math.max(0, Math.min(index.length - 1, Math.floor(x)));
+  const k = index[c]!;
+  if (k < 0) return -1;
+  return Math.abs(xs[k]! - x) <= threshold ? k : -1;
+}
+
+/** Snap distances of PLAN.md 12.3: 10 px for a pointer, 14 px for touch and for markers. */
+export const SNAP_PX = 10;
+export const SNAP_TOUCH_PX = 14;
+
+function plural(n: number, unit: string): string {
+  return `${n}-${unit} bins`;
+}
+
+/** "1-hour bins", "5-minute bins", "1-day bins", "1-week bins". */
+export function describeStep(step: number): string {
+  if (step % 604800 === 0) return plural(step / 604800, "week");
+  if (step % 86400 === 0) return plural(step / 86400, "day");
+  if (step % 3600 === 0) return plural(step / 3600, "hour");
+  if (step % 60 === 0) return plural(step / 60, "minute");
+  return plural(step, "second");
+}
+
+const kindWords: Record<ValueKind, string> = { mean: "mean", sum: "total", last: "last value", min: "lowest", max: "highest" };
+
+/** The aggregation in use, written small in a corner: "1-hour bins, mean, min–max envelope". */
+export function aggregationLabel(step: number, kind: ValueKind, envelope = false): string {
+  return `${describeStep(step)}, ${kindWords[kind]}${envelope ? ", min–max envelope" : ""}`;
+}
+
+/** The first and last bin whose centre can be seen in `range`, widened by one bin each side. */
+export function visibleBins(s: Bins, n: number, range: TimeRange): [number, number] {
+  const i0 = Math.max(0, binAt(s, range.start) - 1);
+  const i1 = Math.min(n - 1, binAt(s, range.end) + 1);
+  return [i0, i1];
+}

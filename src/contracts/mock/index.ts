@@ -1,0 +1,432 @@
+/**
+ * `createMockMeridian()`: the whole `MeridianCore` on seeded synthetic data, for building and
+ * testing screens before (and alongside) the real core. Same seed, same data. Everything is
+ * invented; the planted patterns are listed in `MOCK_TRUTH`.
+ *
+ * Runs in a browser, a Web Worker or Node: no Node APIs and no DOM beyond reading a `File`.
+ */
+import type { MeridianCore, SeriesQuery } from "../clients";
+import type { AskAnswer, AskDelta, Briefing, BriefingDelta, BriefingReaction, BriefingReactionKind, DayEventKind, DayTable, IsoWeek, MetricInfo, SeriesSlice, SourceInfo } from "../types";
+import { dayStartUtc, isoDate, localDayOf } from "../../util/tz";
+import { buildBriefing } from "./briefing";
+import { COLUMN_BY_ID, METRIC_BY_ID, METRICS, RAW_METRICS, SOURCES, resolutionsOf } from "./catalog";
+import { DataStore, type SnapView } from "./data";
+import { MockEngine } from "./engine";
+import { Evidence } from "./facts";
+import { MockVault } from "./ingest";
+import { LogStore } from "./logs";
+import { metricStates, planAnswer } from "./states";
+import { betterDirection } from "../../derive/catalog";
+import { DEFAULT_NOW, DEFAULT_SEED, DEFAULT_ZONE, MOCK_TRUTH, mockTruth, type MockTruth } from "./truth";
+import { coreError, createHandle, delay, parseDateOrThrow, respond } from "./util";
+import { World } from "./world";
+
+export { MOCK_TRUTH, mockTruth };
+export type { MockTruth };
+
+export interface MockOptions {
+  /** Changes the noise, never the planted dates. Default 20261130. */
+  seed?: number;
+  /** The mock's present, UTC seconds. Default 2026-11-30T03:00:00Z (Monday afternoon in Sydney). */
+  now?: number;
+  /** Delay before every answer, in milliseconds. Default 30; tests use 0. */
+  latencyMs?: number;
+  /** Home zone of the simulated person. Default Australia/Sydney. */
+  zone?: string;
+  /** Multiplies the length of long operations (an import takes about 4 s at 1). Tests use 0. */
+  timeScale?: number;
+  /** Start with an empty vault (no imports, every read rejects with no_snapshot). */
+  empty?: boolean;
+}
+
+const STEPS = [60, 300, 3600, 86400, 604800] as const;
+const MAX_BINS = 20000;
+const RAW_MAX_SPAN = 90000;
+const RAW_PAGE = 20000;
+const DAYS_MAX = 4000;
+const EVENT_KINDS: DayEventKind[] = ["sleep", "nap", "workout", "hr_notification", "irregular_rhythm", "ecg", "symptom", "meal", "checkin", "tag", "life_event", "chapter", "travel", "device_change", "experiment", "calendar"];
+
+export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
+  const now = opts.now ?? DEFAULT_NOW;
+  const zone = opts.zone ?? DEFAULT_ZONE;
+  const latency = Math.max(0, opts.latencyMs ?? 30);
+  const timeScale = Math.max(0, opts.timeScale ?? 1);
+  const world = new World({ seed: opts.seed ?? DEFAULT_SEED, now, zone });
+  let vault: MockVault;
+  const logs = new LogStore(world, () => vault.clock());
+  const data = new DataStore(world, logs, () => vault.settings);
+  vault = new MockVault(world, data, zone, () => timeScale, !!opts.empty);
+  const ev = new Evidence(data, () => vault.settings.baselineDays);
+  const engine = new MockEngine(ev, (id) => vault.viewFor(id), () => vault.settings.baselineDays, () => 150 * timeScale);
+  const savedBriefings = new Map<string, Briefing>();
+  const reactions = new Map<string, BriefingReaction[]>();
+  const conversations = new Map<string, AskAnswer[]>();
+  let askSeq = 0;
+  let seeded = false;
+
+  const ask = <T>(fn: () => T | Promise<T>) => respond(latency, fn);
+  const view = (id?: string) => vault.viewFor(id);
+
+  // ───────────────────────────────────────────────────────── validation helpers
+
+  const metricOf = (id: unknown) => {
+    const def = typeof id === "string" ? METRIC_BY_ID.get(id) : undefined;
+    if (!def) throw coreError("invalid_query", `Unknown metric ${String(id)}.`);
+    return def;
+  };
+  const rangeOf = (r: unknown, field = "range") => {
+    const x = r as { start?: unknown; end?: unknown } | undefined;
+    if (!x || typeof x.start !== "number" || typeof x.end !== "number" || !Number.isFinite(x.start) || !Number.isFinite(x.end)) throw coreError("invalid_query", `${field} needs numeric start and end (UTC seconds).`);
+    if (!(x.end > x.start)) throw coreError("invalid_query", `${field} must end after it starts.`);
+    return { start: x.start, end: x.end };
+  };
+  const dayRange = (from: unknown, to: unknown) => {
+    const d0 = parseDateOrThrow(from, "from");
+    const d1 = parseDateOrThrow(to, "to");
+    if (d1 < d0) throw coreError("invalid_query", "`to` is before `from`.");
+    if (d1 - d0 + 1 > DAYS_MAX) throw coreError("invalid_query", `At most ${DAYS_MAX} days per request.`);
+    return { d0, d1 };
+  };
+
+  const seriesOf = (q: SeriesQuery): SeriesSlice => {
+    if (!q || typeof q !== "object") throw coreError("invalid_query", "A series query is an object.");
+    const def = metricOf(q.metric);
+    const { start, end } = rangeOf(q.range);
+    const allowed = def.derivedFrom ? [86400, 604800] : resolutionsOf(def);
+    let step: number;
+    if (q.step !== undefined) {
+      if (!STEPS.includes(q.step) || !allowed.includes(q.step)) throw coreError("invalid_query", `${def.id} has no level of ${String(q.step)} seconds; available: ${allowed.join(", ")}.`);
+      step = q.step;
+    } else {
+      const target = q.targetBins ?? 600;
+      if (!(typeof target === "number" && target >= 1)) throw coreError("invalid_query", "targetBins must be a positive number.");
+      step = allowed.find((s) => (end - start) / s <= target) ?? allowed[allowed.length - 1]!;
+    }
+    if ((end - start) / step > MAX_BINS) throw coreError("invalid_query", `That is more than ${MAX_BINS} bins; use a coarser step.`);
+    return data.series(def.id, start, end, step, view(q.snapshot));
+  };
+
+  const ensureSaved = () => {
+    if (seeded) return;
+    seeded = true;
+    if (!vault.head) return;
+    const snap = vault.viewFor(vault.head);
+    const weeks = ev.weeks(snap).slice(0, 2);
+    const head = vault.snapshot(vault.head)!;
+    weeks.forEach((w, i) => {
+      if (!savedBriefings.has(w)) savedBriefings.set(w, buildBriefing(ev, w, snap, vault.settings.baselineDays, head.info.importedAt + 300 - i * 7 * 86400, "fable").briefing);
+    });
+  };
+
+  const sourceInfos = (snap: SnapView): SourceInfo[] => {
+    const rank = data.ctx().rank;
+    const aggs = data.dayAggs(world.firstDay, Math.min(world.lastDay, localDayOf(zone, snap.end)), snap);
+    const counts = SOURCES.map(() => 0);
+    const first = SOURCES.map(() => Infinity);
+    const last = SOURCES.map(() => -Infinity);
+    for (const day of aggs) {
+      for (const g of day.values()) {
+        for (let s = 0; s < SOURCES.length; s++) {
+          if (!g.bySrc[s]) continue;
+          counts[s]! += g.bySrc[s]!;
+          if (g.firstT < first[s]!) first[s] = g.firstT;
+          if (g.lastT > last[s]!) last[s] = g.lastT;
+        }
+      }
+    }
+    return SOURCES.map((s) => ({
+      id: s.id,
+      label: s.label,
+      category: s.category,
+      name: s.name,
+      ...(s.device ? { device: s.device } : {}),
+      priority: rank[s.idx]!,
+      first: Number.isFinite(first[s.idx]!) ? first[s.idx]! : 0,
+      last: Number.isFinite(last[s.idx]!) ? last[s.idx]! : 0,
+      recordCount: counts[s.idx]!,
+    })).sort((a, b) => a.priority - b.priority);
+  };
+
+  const metricInfos = (snap: SnapView): MetricInfo[] => {
+    const lastDay = Math.min(world.lastDay, localDayOf(zone, snap.end - 1));
+    const d90 = Math.max(world.firstDay, lastDay - 89);
+    const cols = data.dayColumns(d90, lastDay, METRICS.filter((m) => m.id !== "sleep").map((m) => m.id), snap);
+    const dataStart = dayStartUtc(world.zone, world.firstDay) + 36000;
+    return METRICS.map((m) => {
+      const col = cols[m.id === "sleep" ? "sleep.inbed" : m.id];
+      let have = 0;
+      if (col) for (let i = 0; i < col.length; i++) if (Number.isFinite(col[i]!) && !(m.agg === "sum" && m.derivedFrom === "logs" && col[i] === 0)) have++;
+      const info: MetricInfo = {
+        id: m.id,
+        label: m.label,
+        family: m.family,
+        kind: m.kind,
+        unit: m.unit,
+        displayUnits: [...m.displayUnits],
+        maturity: m.maturity,
+        appleTypes: [...m.appleTypes],
+        first: dataStart,
+        last: snap.end,
+        sources: m.sources.map((s) => SOURCES[s]!.id),
+        coverage90: Math.round((have / (lastDay - d90 + 1)) * 1000) / 1000,
+        resolutions: m.derivedFrom ? [86400, 604800] : resolutionsOf(m),
+      };
+      if (m.accuracyNote) info.accuracyNote = m.accuracyNote;
+      const better = betterDirection(m.id);
+      if (better) info.better = better;
+      return info;
+    });
+  };
+
+  // ───────────────────────────────────────────────────────── the core
+
+  const core: MeridianCore = {
+    mode: "mock",
+
+    ingest: {
+      importArchive: (input) => vault.importArchive(input),
+      decide: (importId, decisions) => ask(() => vault.decide(importId, decisions)),
+      discardStaged: (importId) => ask(() => vault.discardStaged(importId)),
+      changes: (importId) =>
+        ask(() => {
+          vault.ensureReceipts();
+          return structuredClone(vault.importRec(importId).receipt.changes);
+        }),
+      changeRecords: (importId, groupId, cursor) => ask(() => vault.changeRecords(importId, groupId, cursor)),
+      receipts: () => ask(() => vault.receipts()),
+      onImported: (cb) => vault.onImported(cb),
+    },
+
+    vault: {
+      info: () => ask(() => vault.info()),
+      setViewSnapshot: (id) => ask(() => vault.setView(id)),
+      backup: (destination) => vault.backup(destination),
+      restore: (source) => vault.restore(source),
+      settings: () => ask(() => structuredClone(vault.settings)),
+      updateSettings: (patch) => ask(() => vault.updateSettings(patch)),
+      onChange: (cb) => vault.onChange(cb),
+    },
+
+    query: {
+      metrics: (snapshot) => ask(() => metricInfos(view(snapshot))),
+      sources: (snapshot) => ask(() => sourceInfos(view(snapshot))),
+      series: (q) => ask(() => seriesOf(q)),
+      seriesBatch: (qs) =>
+        ask(() => {
+          if (!Array.isArray(qs)) throw coreError("invalid_query", "seriesBatch takes a list of queries.");
+          return qs.map(seriesOf);
+        }),
+      raw: (q) =>
+        ask(() => {
+          const def = metricOf(q?.metric);
+          if (!RAW_METRICS.includes(def.id)) throw coreError("invalid_query", `${def.id} is computed, not recorded, so it has no raw points.`);
+          const { start, end } = rangeOf(q.range);
+          if (end - start > RAW_MAX_SPAN) throw coreError("invalid_query", `Raw points cover at most ${RAW_MAX_SPAN} seconds per request; use series for longer ranges.`);
+          let offset = 0;
+          if (q.cursor !== undefined) {
+            const m = /^o:(\d+)$/.exec(String(q.cursor));
+            if (!m) throw coreError("invalid_query", "Unknown cursor.");
+            offset = +m[1]!;
+          }
+          return data.raw(def.id, start, end, view(q.snapshot), q.resolved !== false, offset, RAW_PAGE);
+        }),
+      days: (q) =>
+        ask((): DayTable => {
+          const { d0, d1 } = dayRange(q?.from, q?.to);
+          const ids = q.columns ?? data.allColumnIds();
+          if (!Array.isArray(ids)) throw coreError("invalid_query", "columns must be a list of column ids.");
+          for (const id of ids) if (!COLUMN_BY_ID.has(id)) throw coreError("invalid_query", `Unknown day-table column ${String(id)}.`);
+          const snap = view(q.snapshot);
+          const cols = data.dayColumns(d0, d1, ids, snap);
+          const dates: string[] = [];
+          for (let d = d0; d <= d1; d++) dates.push(isoDate(d));
+          return { snapshot: snap.id, dates, columns: cols, info: ids.map((id) => infoOf(id)) };
+        }),
+      events: (q) =>
+        ask(() => {
+          const { start, end } = rangeOf(q?.range);
+          if (q.kinds !== undefined && (!Array.isArray(q.kinds) || q.kinds.some((k) => !EVENT_KINDS.includes(k)))) throw coreError("invalid_query", "Unknown event kind.");
+          return data.events(start, end, q.kinds, view(q.snapshot));
+        }),
+      sleepSessions: (q) =>
+        ask(() => {
+          const { d0, d1 } = dayRange(q?.from, q?.to);
+          const naps = q.includeNaps === true;
+          return data
+            .sessions(d0, d1, view(q.snapshot))
+            .filter((r) => naps || r.session.kind !== "nap")
+            .map((r) => structuredClone(r.session));
+        }),
+      night: (date, snapshot) =>
+        ask(() => {
+          const day = parseDateOrThrow(date, "date");
+          if (day < world.firstDay || day > world.lastDay) throw coreError("not_found", `No night on ${date}.`);
+          const snap = view(snapshot);
+          const factIds = ev.dayFacts(day, snap).facts.map((f) => f.id);
+          return data.night(day, snap, factIds);
+        }),
+      workouts: (q) =>
+        ask(() => {
+          const { start, end } = rangeOf(q?.range);
+          const snap = view(q.snapshot);
+          return data.workoutsIn(start, end, snap).map(({ raw, unit }) => data.workoutSummary(raw, unit, snap));
+        }),
+      workout: (id, snapshot) =>
+        ask(() => {
+          if (typeof id !== "string" || !id.startsWith("ev:workout:")) throw coreError("not_found", `No workout ${String(id)}.`);
+          return data.workoutDetail(id, view(snapshot));
+        }),
+      coverage: (q) =>
+        ask(() => {
+          const def = metricOf(q?.metric);
+          const { d0, d1 } = dayRange(q.from, q.to);
+          return data.coverage(def.id, d0, d1, view(q.snapshot), q.bySource === true);
+        }),
+      resolution: (q) =>
+        ask(() => {
+          const def = metricOf(q?.metric);
+          if (!RAW_METRICS.includes(def.id)) throw coreError("invalid_query", `${def.id} is computed, not recorded, so it has no source resolution.`);
+          const day = parseDateOrThrow(q.date, "date");
+          if (q.priority !== undefined && (!Array.isArray(q.priority) || q.priority.some((id) => typeof id !== "string"))) throw coreError("invalid_query", "priority must be a list of source ids.");
+          return data.resolution(def.id, day, view(q.snapshot), q.priority);
+        }),
+    },
+
+    evidence: {
+      facts: (q) =>
+        ask(() => {
+          const snap = view(q?.snapshot);
+          let facts;
+          if (q?.date !== undefined) facts = ev.dayFacts(parseDateOrThrow(q.date, "date"), snap).facts;
+          else facts = ev.weekFacts(q?.week ?? ev.weeks(snap)[0]!, snap).facts;
+          if (q?.metric !== undefined) facts = facts.filter((f) => f.metric === q.metric || f.id.startsWith(`f:${q.metric}.`));
+          return structuredClone(facts);
+        }),
+      fact: (id, snapshot) => ask(() => structuredClone(ev.fact(id, view(snapshot)).fact)),
+      factsByIds: (ids, snapshot) =>
+        ask(() => {
+          if (!Array.isArray(ids)) throw coreError("invalid_query", "ids must be a list of fact ids.");
+          const snap = view(snapshot);
+          return ids.map((id) => structuredClone(ev.fact(id, snap).fact));
+        }),
+      metricStates: (q) =>
+        ask(() => {
+          if (!q || !Array.isArray(q.metrics)) throw coreError("invalid_query", "metrics must be a list of metric ids.");
+          const snap = view(q.snapshot);
+          return metricStates(ev, q.week ?? ev.weeks(snap)[0]!, q.metrics, snap);
+        }),
+      receipt: (id, snapshot) =>
+        ask(() => {
+          if (typeof id === "string" && id.startsWith("r:engine:")) return engine.receipt(id);
+          return ev.receipt(id, view(snapshot));
+        }),
+      reproduce: (id) =>
+        ask(() => {
+          if (typeof id === "string" && id.startsWith("r:engine:")) return engine.reproduce(id);
+          return ev.reproduce(id, view());
+        }),
+    },
+
+    briefing: {
+      deterministic: (week, snapshot) => ask(() => buildBriefing(ev, week, view(snapshot), vault.settings.baselineDays, vault.clock(), "deterministic").briefing),
+      fable: (week, opts2) =>
+        createHandle<Briefing, BriefingDelta>(`fable:${week}:${opts2?.effort ?? "medium"}`, async ({ emit, cancelled, signalCancelled }) => {
+          const step = async () => {
+            await delay((latency + 120) * timeScale);
+            if (cancelled()) throw signalCancelled();
+          };
+          emit({ type: "status", text: "Reading this week's facts" });
+          await step();
+          const snap = view();
+          const b = buildBriefing(ev, week as IsoWeek, snap, vault.settings.baselineDays, vault.clock(), "fable").briefing;
+          emit({ type: "status", text: `Checking ${b.changed.length + b.heldUp.length} findings against the facts` });
+          await step();
+          emit({ type: "headline", text: b.headline });
+          for (let i = 0; i < b.changed.length; i++) {
+            await step();
+            emit({ type: "item", section: "changed", index: i, item: b.changed[i]! });
+          }
+          for (const r of b.removed) {
+            await step();
+            emit({ type: "removed", text: r.text, reason: r.reason });
+          }
+          await step();
+          savedBriefings.set(week, b);
+          emit({ type: "done", briefing: b });
+          return structuredClone(b);
+        }),
+      saved: (week) =>
+        ask(() => {
+          ensureSaved();
+          const b = savedBriefings.get(week);
+          return b ? structuredClone(b) : null;
+        }),
+      weeks: () => ask(() => ev.weeks(view())),
+      react: (r) =>
+        ask(() => {
+          if (!r || typeof r.week !== "string" || typeof r.item !== "string" || !REACTIONS.includes(r.reaction)) throw coreError("invalid_query", "A reaction needs a week, a card and one of useful, already_knew, wrong, tell_me_more or snooze.");
+          if (r.reaction === "snooze" && !r.snooze) throw coreError("invalid_query", "A snooze needs a metric and an end date.");
+          const saved: BriefingReaction = { ...structuredClone(r), at: vault.clock() };
+          const list = (reactions.get(r.week) ?? []).filter((x) => x.item !== r.item);
+          list.push(saved);
+          reactions.set(r.week, list);
+          return structuredClone(saved);
+        }),
+      reactions: (week) => ask(() => structuredClone(reactions.get(week) ?? [])),
+    },
+
+    ask: {
+      ask: (q) =>
+        createHandle<AskAnswer, AskDelta>(`ask:${++askSeq}`, async ({ emit, cancelled, signalCancelled }) => {
+          if (!q || typeof q.question !== "string" || !q.question.trim()) throw coreError("invalid_query", "Ask needs a question.");
+          const snap = view();
+          const conversationId = q.conversationId ?? `conv:${askSeq}`;
+          if (q.conversationId !== undefined && !conversations.has(q.conversationId)) throw coreError("not_found", `No conversation ${q.conversationId}.`);
+          const plan = planAnswer(ev, q, ev.weeks(snap)[0]!, snap, { answer: `ask:${askSeq}`, conversation: conversationId }, vault.clock());
+          for (const d of plan.deltas) {
+            await delay((latency + 60) * timeScale);
+            if (cancelled()) throw signalCancelled();
+            emit(d);
+          }
+          const list = conversations.get(conversationId) ?? [];
+          list.push(plan.answer);
+          conversations.set(conversationId, list);
+          emit({ type: "done", answer: plan.answer });
+          return structuredClone(plan.answer);
+        }),
+      conversations: () =>
+        ask(() =>
+          [...conversations].map(([id, answers]) => ({ id, title: answers[0]!.question.slice(0, 80), updatedAt: answers[answers.length - 1]!.createdAt })).sort((a, b) => b.updatedAt - a.updatedAt),
+        ),
+      conversation: (id) =>
+        ask(() => {
+          const c = conversations.get(id);
+          if (!c) throw coreError("not_found", `No conversation ${id}.`);
+          return structuredClone(c);
+        }),
+    },
+
+    logs: {
+      list: (q) =>
+        ask(() => {
+          const r = rangeOf(q?.range);
+          return logs.list(r, q.kinds);
+        }),
+      add: (e) => ask(() => logs.add(e)),
+      edit: (id, patch) => ask(() => logs.edit(id, patch)),
+      history: (id) => ask(() => logs.history(id)),
+    },
+
+    engine: {
+      run: (method, params, o) => engine.run(method, params, o),
+    },
+  };
+  return core;
+}
+
+function infoOf(id: string) {
+  const c = COLUMN_BY_ID.get(id)!;
+  return { id: c.id, label: c.label, unit: c.unit, family: c.family, maturity: c.maturity };
+}
+
+const REACTIONS: BriefingReactionKind[] = ["useful", "already_knew", "wrong", "tell_me_more", "snooze"];

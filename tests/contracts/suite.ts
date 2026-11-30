@@ -1,0 +1,480 @@
+/**
+ * The contract suite: behaviour any `MeridianCore` must show, whatever data it holds. It runs on
+ * the mock now (mock.test.ts) and is meant to run on the real core once the worker lands.
+ *
+ * It finds its own dates from the core (the HEAD snapshot, the briefing weeks, the display zone),
+ * so it assumes nothing about the data except that there is some: a few weeks of steps, heart
+ * rate and sleep, and at least one published snapshot.
+ */
+import { beforeAll, describe, expect, it } from "vitest";
+import type { Briefing, CoreError, EngineMethod, ImportPhase, ImportProgress, MeridianCore } from "@/contracts";
+import { dayStartUtc, isoDate, localDayOf, transitionsBetween } from "@/util/tz";
+import { check, ENGINE_SHAPES, FACT_SHAPE, RAW_SHAPE, RECEIPT_SHAPE, SERIES_SHAPE, SESSION_SHAPE } from "./shapes";
+
+export interface SuiteCaps {
+  /** A core with nothing imported, for the no_snapshot checks. */
+  makeEmpty?: () => MeridianCore | Promise<MeridianCore>;
+  /** The core can import arbitrary bytes (the mock can; the real core needs a real export). */
+  importsAnyFile?: boolean;
+}
+
+type MakeCore = (opts: { seed: number }) => MeridianCore | Promise<MeridianCore>;
+
+const PHASE_ORDER: ImportPhase[] = ["digest", "unzip", "scan", "attachments", "diff", "stage", "derive", "facts", "review", "publish", "done"];
+
+export async function errorOf(p: Promise<unknown>): Promise<CoreError> {
+  try {
+    await p;
+  } catch (e) {
+    return e as CoreError;
+  }
+  throw new Error("expected the call to reject");
+}
+
+/** Numbers written in a text, ignoring [f:…] and [r:…] citations. */
+export function numbersIn(text: string): string[] {
+  return text.replace(/\[[fr]:[^\]]*\]/g, " ").match(/\d[\d,.:]*/g)?.map((t) => t.replace(/[.,:]$/, "")) ?? [];
+}
+
+export function citationsIn(text: string): string[] {
+  return [...text.matchAll(/\[([fr]:[^\]]+)\]/g)].map((m) => m[1]!);
+}
+
+/** Every text of a briefing that may carry numbers, with the ids it cites. */
+export function briefingTexts(b: Briefing): { where: string; text: string }[] {
+  const out: { where: string; text: string }[] = [];
+  b.changed.forEach((it, i) => {
+    out.push({ where: `changed[${i}].body`, text: it.body });
+    if (it.contraryExample) out.push({ where: `changed[${i}].contraryExample`, text: it.contraryExample.body });
+  });
+  b.heldUp.forEach((h, i) => out.push({ where: `heldUp[${i}]`, text: h.body }));
+  if (b.planVsActual) out.push({ where: "planVsActual", text: b.planVsActual.body });
+  b.measureNext.forEach((m, i) => out.push({ where: `measureNext[${i}].why`, text: m.why }));
+  return out;
+}
+
+export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps = {}): void {
+  describe(`contract: ${name}`, () => {
+    let core: MeridianCore;
+    let zone: string;
+    let headId: string;
+    let lastDay: number; // last complete local day of HEAD
+    let latestWeek: string;
+
+    beforeAll(async () => {
+      core = await makeCore({ seed: 7 });
+      const info = await core.vault.info();
+      zone = (await core.vault.settings()).displayZone;
+      headId = info.head!;
+      const head = info.snapshots.find((s) => s.id === headId)!;
+      lastDay = localDayOf(zone, head.exportDate) - 1;
+      latestWeek = (await core.briefing.weeks())[0]!;
+    });
+
+    const dayRange = (d: number) => ({ start: dayStartUtc(zone, d), end: dayStartUtc(zone, d + 1) });
+
+    it("is deterministic: the same seed gives the same data", async () => {
+      const a = await makeCore({ seed: 11 });
+      const b = await makeCore({ seed: 11 });
+      const ia = await a.vault.info();
+      const ib = await b.vault.info();
+      const da = localDayOf(zone, ia.snapshots.find((s) => s.id === ia.head)!.exportDate) - 1;
+      const q = { from: isoDate(da - 13), to: isoDate(da), columns: ["steps", "hr.resting", "sleep.asleep", "sleep.onset"] };
+      const ta = await a.query.days(q);
+      const tb = await b.query.days(q);
+      for (const c of q.columns) expect(Array.from(tb.columns[c]!), c).toEqual(Array.from(ta.columns[c]!));
+      const sa = await a.query.series({ metric: "hr", range: dayRange(da), step: 300 });
+      const sb = await b.query.series({ metric: "hr", range: dayRange(da), step: 300 });
+      expect(Array.from(sb.sum)).toEqual(Array.from(sa.sum));
+      expect(ib.head).toBe(ia.head);
+    });
+
+    it("day table totals equal the day series and the hourly series", async () => {
+      const from = lastDay - 13;
+      const t = await core.query.days({ from: isoDate(from), to: isoDate(lastDay), columns: ["steps", "energy.active"] });
+      expect(t.snapshot).toBe(headId);
+      expect(t.dates.length).toBe(14);
+      for (const metric of ["steps", "energy.active"]) {
+        const day = await core.query.series({ metric, range: { start: dayStartUtc(zone, from), end: dayStartUtc(zone, lastDay + 1) }, step: 86400 });
+        expect(check(day, SERIES_SHAPE)).toEqual([]);
+        expect(day.sum.length).toBe(14);
+        for (let i = 0; i < 14; i++) {
+          const want = t.columns[metric]![i]!;
+          expect(day.starts![i]).toBe(dayStartUtc(zone, from + i));
+          if (!Number.isFinite(want)) continue;
+          expect(day.sum[i]!, `${metric} day ${t.dates[i]}`).toBeCloseTo(want, 6);
+          const hours = await core.query.series({ metric, range: dayRange(from + i), step: 3600 });
+          let s = 0;
+          for (let k = 0; k < hours.sum.length; k++) if (hours.count[k]) s += hours.sum[k]!;
+          expect(s, `${metric} hours of ${t.dates[i]}`).toBeCloseTo(want, 6);
+        }
+      }
+    });
+
+    it("kept raw points add up to the resolved total and the day table", async () => {
+      const d = lastDay - 2;
+      const t = await core.query.days({ from: isoDate(d), to: isoDate(d), columns: ["steps"] });
+      const res = await core.query.resolution({ metric: "steps", date: isoDate(d) });
+      const raw = await core.query.raw({ metric: "steps", range: dayRange(d), resolved: false });
+      expect(check(raw, RAW_SHAPE)).toEqual([]);
+      let kept = 0;
+      let all = 0;
+      for (let i = 0; i < raw.v.length; i++) {
+        all += raw.v[i]!;
+        if (raw.kept[i]) kept += raw.v[i]!;
+      }
+      expect(all).toBeGreaterThan(kept); // two sources overlap, so some points lose
+      expect(kept).toBeCloseTo(res.resolvedTotal, 6);
+      expect(kept).toBeCloseTo(t.columns.steps![0]!, 6);
+      const totals = Object.values(res.totalsBySource).reduce((a, b) => a + b, 0);
+      expect(totals).toBeCloseTo(all, 6);
+      // replaying with another priority changes the winners but not the minutes covered
+      const sources = await core.query.sources();
+      const flipped = await core.query.resolution({ metric: "steps", date: isoDate(d), priority: [...sources.map((s) => s.id)].reverse() });
+      expect(flipped.bins.length).toBe(res.bins.length);
+    });
+
+    it("sleep sessions match the day table and the night view", async () => {
+      const from = lastDay - 20;
+      const ss = await core.query.sleepSessions({ from: isoDate(from), to: isoDate(lastDay) });
+      for (const s of ss) expect(check(s, SESSION_SHAPE), s.id).toEqual([]);
+      expect(ss.some((s) => s.kind === "nap")).toBe(false); // naps only when asked
+      const t = await core.query.days({ from: isoDate(from), to: isoDate(lastDay), columns: ["sleep.asleep", "sleep.inbed", "sleep.onset", "sleep.wake", "sleep.efficiency"] });
+      for (let i = 0; i < t.dates.length; i++) {
+        const date = t.dates[i]!;
+        const of = ss.filter((s) => s.date === date && s.kind !== "nap");
+        const main = of.find((s) => s.kind === "main");
+        if (!main) {
+          expect(Number.isNaN(t.columns["sleep.asleep"]![i]!), date).toBe(true);
+          continue;
+        }
+        expect(main.id).toBe(`ev:sleep:${date}`);
+        const asleep = of.reduce((a, s) => a + (s.asleepMin ?? 0), 0);
+        expect(t.columns["sleep.asleep"]![i]!, date).toBeCloseTo(asleep, 6);
+        expect(t.columns["sleep.onset"]![i]!, date).toBeCloseTo(main.onsetClock!, 6);
+        expect(t.columns["sleep.wake"]![i]!, date).toBeCloseTo(main.wakeClock!, 6);
+        const eff = t.columns["sleep.efficiency"]![i]!;
+        expect(eff).toBeGreaterThan(0);
+        expect(eff).toBeLessThanOrEqual(1);
+        const night = await core.query.night(date);
+        expect(night.session?.id).toBe(main.id);
+      }
+      const withNaps = await core.query.sleepSessions({ from: isoDate(from - 60), to: isoDate(lastDay), includeNaps: true });
+      for (const n of withNaps.filter((s) => s.kind === "nap")) expect(n.id.startsWith(`ev:nap:${n.date}`)).toBe(true);
+    });
+
+    it("hourly bins follow daylight saving: 23 and 25 hours", async () => {
+      const info = await core.vault.info();
+      const head = info.snapshots.find((s) => s.id === headId)!;
+      const trs = transitionsBetween(zone, head.firstRecord + 86400, head.exportDate - 86400);
+      if (!trs.length) return;
+      for (const tr of trs) {
+        const d = localDayOf(zone, tr.at);
+        const s = await core.query.series({ metric: "hr", range: dayRange(d), step: 3600 });
+        expect(s.count.length, isoDate(d)).toBe(tr.after > tr.before ? 23 : 25);
+        const day = await core.query.series({ metric: "steps", range: dayRange(d), step: 86400 });
+        expect(day.sum.length).toBe(1);
+        expect(day.starts![0]).toBe(dayStartUtc(zone, d));
+      }
+    });
+
+    it("every number in every weekly briefing is a cited fact's value, and every citation resolves", async () => {
+      const weeks = await core.briefing.weeks();
+      expect(weeks.length).toBeGreaterThan(4);
+      const resolved = new Map<string, string>();
+      for (const week of weeks) {
+        const b = await core.briefing.deterministic(week);
+        expect(b.week).toBe(week);
+        expect(b.origin).toBe("deterministic");
+        expect(/\d/.test(b.headline), `${week} headline: ${b.headline}`).toBe(false);
+        for (const { where, text } of briefingTexts(b)) {
+          const ids = citationsIn(text);
+          const values: string[] = [];
+          for (const id of ids) {
+            if (!resolved.has(id)) {
+              const f = id.startsWith("f:") ? await core.evidence.fact(id) : null;
+              resolved.set(id, f ? f.value : "");
+            }
+            values.push(resolved.get(id)!);
+          }
+          for (const n of numbersIn(text)) expect(values.some((v) => v.includes(n)), `${week} ${where}: "${n}" not in a cited fact (${values.join(" | ")}) — ${text}`).toBe(true);
+        }
+        for (const it of b.changed) for (const id of it.ids) expect(resolved.has(id) || (await core.evidence.fact(id)).id === id).toBe(true);
+      }
+    });
+
+    it("every fact's receipt resolves, and reproducing it gives the same value", async () => {
+      const facts = await core.evidence.facts({ week: latestWeek });
+      expect(facts.length).toBeGreaterThan(10);
+      for (const f of facts) {
+        expect(check(f, FACT_SHAPE), f.id).toEqual([]);
+        const r = await core.evidence.receipt(f.receipt);
+        expect(r.factId).toBe(f.id);
+        expect(r.snapshot).toBe(f.snapshot);
+      }
+      const dayFacts = await core.evidence.facts({ date: isoDate(lastDay - 1) });
+      for (const f of dayFacts) expect((await core.evidence.receipt(f.receipt)).id).toBe(f.receipt);
+      const rep = await core.evidence.reproduce(facts[0]!.receipt);
+      expect(rep.identical).toBe(true);
+    });
+
+    it("every engine method returns its typed result, reports progress and is citable", async () => {
+      for (const method of Object.keys(ENGINE_SHAPES) as EngineMethod[]) {
+        const h = core.engine.run(method, {});
+        const steps: string[] = [];
+        h.onProgress((p) => steps.push(p.step));
+        const r = await h.done;
+        expect(r.method).toBe(method);
+        expect(r.snapshot).toBe(headId);
+        expect(r.summary).toMatch(/^[A-Z0-9].*\.$/);
+        expect(check(r.result, ENGINE_SHAPES[method]), method).toEqual([]);
+        expect(steps.length, method).toBeGreaterThan(0);
+        const receipt = await core.evidence.receipt(r.id);
+        expect(receipt.id).toBe(r.id);
+        expect((await core.evidence.reproduce(r.id)).identical).toBe(true);
+      }
+      const bad = await errorOf(core.engine.run("changepoints", { metric: "no.such.column" }).done);
+      expect(bad.code).toBe("invalid_query");
+    });
+
+    it("rejects with the contract's error codes", async () => {
+      expect((await errorOf(core.query.series({ metric: "nope", range: { start: 0, end: 10 } }))).code).toBe("invalid_query");
+      expect((await errorOf(core.query.days({ from: "2026-02-30", to: "2026-03-01" }))).code).toBe("invalid_query");
+      expect((await errorOf(core.query.days({ from: isoDate(lastDay), to: isoDate(lastDay - 3) }))).code).toBe("invalid_query");
+      expect((await errorOf(core.query.raw({ metric: "steps", range: { start: 0, end: 200000 } }))).code).toBe("invalid_query");
+      expect((await errorOf(core.evidence.fact("f:nothing.here:2026-W01"))).code).toBe("not_found");
+      expect((await errorOf(core.evidence.receipt("r:nothing.here:2026-W01"))).code).toBe("not_found");
+      expect((await errorOf(core.query.workout("ev:workout:000000000000"))).code).toBe("not_found");
+      expect((await errorOf(core.vault.setViewSnapshot("s_nope"))).code).toBe("not_found");
+      expect((await errorOf(core.logs.edit("log:nope", { value: 3 }))).code).toBe("not_found");
+      if (caps.makeEmpty) {
+        const empty = await caps.makeEmpty();
+        expect((await errorOf(empty.query.days({ from: isoDate(lastDay), to: isoDate(lastDay) }))).code).toBe("no_snapshot");
+        expect((await errorOf(empty.briefing.weeks())).code).toBe("no_snapshot");
+        expect((await empty.vault.info()).head).toBeNull();
+      }
+    });
+
+    it("pointing reads at an older snapshot changes the stamp, and null returns to HEAD", async () => {
+      const c = await makeCore({ seed: 7 });
+      const info = await c.vault.info();
+      const older = info.snapshots.find((s) => s.status === "superseded");
+      if (!older) return;
+      await c.vault.setViewSnapshot(older.id);
+      const q = { from: isoDate(lastDay - 3), to: isoDate(lastDay - 3), columns: ["steps"] };
+      expect((await c.query.days(q)).snapshot).toBe(older.id);
+      expect((await c.query.series({ metric: "steps", range: dayRange(lastDay - 30), step: 3600 })).snapshot).toBe(older.id);
+      expect((await c.vault.info()).head).toBe(info.head); // HEAD does not move
+      await c.vault.setViewSnapshot(null);
+      expect((await c.query.days(q)).snapshot).toBe(info.head);
+    });
+
+    it("log entries keep every version", async () => {
+      const c = await makeCore({ seed: 7 });
+      const at = dayStartUtc(zone, lastDay) + 15 * 3600;
+      const e = await c.logs.add({ kind: "rating", key: "fog", value: 6, refersTo: { start: at, end: at + 4 * 3600 }, lane: "app" });
+      expect(e.version).toBe(1);
+      const e2 = await c.logs.edit(e.id, { value: 4, note: "Better after lunch" });
+      expect(e2.version).toBe(2);
+      expect(e2.value).toBe(4);
+      const hist = await c.logs.history(e.id);
+      expect(hist.map((x) => x.version)).toEqual([1, 2]);
+      expect(hist[0]!.value).toBe(6);
+      const list = await c.logs.list({ range: { start: at - 3600, end: at + 3600 } });
+      const mine = list.filter((x) => x.id === e.id);
+      expect(mine.length).toBe(1);
+      expect(mine[0]!.version).toBe(2);
+    });
+
+    it("receipts are well formed and snapshots agree with them", async () => {
+      const rs = await core.ingest.receipts();
+      expect(rs.length).toBeGreaterThan(0);
+      for (const r of rs) expect(check(r, RECEIPT_SHAPE), r.importId).toEqual([]);
+      const info = await core.vault.info();
+      const ids = new Set(info.snapshots.map((s) => s.id));
+      for (const r of rs) if (r.snapshot && r.outcome !== "cancelled") expect(ids.has(r.snapshot), r.importId).toBe(true);
+      const headReceipt = rs.find((r) => r.snapshot === info.head && r.outcome === "published")!;
+      const head = info.snapshots.find((s) => s.id === info.head)!;
+      expect(head.archiveDigest).toBe(headReceipt.archiveDigest);
+      expect(head.recordCount).toBe(headReceipt.recordsScanned);
+      expect(info.snapshots.filter((s) => s.status === "published").length).toBe(1);
+    });
+
+    if (caps.importsAnyFile) {
+      it("an import walks the phases in order and publishes a new HEAD", async () => {
+        const c = await makeCore({ seed: 7 });
+        const before = (await c.vault.info()).head;
+        let notified: string | null = null;
+        c.ingest.onImported((r) => (notified = r.importId));
+        let changed = 0;
+        c.vault.onChange(() => changed++);
+        const h = c.ingest.importArchive({ kind: "file", file: new Blob(["a new export"]), name: "export.zip" });
+        const seen: ImportProgress[] = [];
+        h.onProgress((p) => seen.push(p));
+        const r = await h.done;
+        expect(check(r, RECEIPT_SHAPE)).toEqual([]);
+        expect(r.outcome).toBe("published");
+        expect(r.previous).toBe(before);
+        const phases = seen.map((p) => p.phase).filter((p, i, a) => a[i - 1] !== p);
+        expect(phases[0]).toBe("digest");
+        expect(phases[phases.length - 1]).toBe("done");
+        const idx = phases.map((p) => PHASE_ORDER.indexOf(p));
+        expect(idx.every((v, i) => v >= 0 && (i === 0 || v > idx[i - 1]!))).toBe(true);
+        for (let i = 1; i < seen.length; i++) expect(seen[i]!.elapsedMs).toBeGreaterThanOrEqual(seen[i - 1]!.elapsedMs);
+        const info = await c.vault.info();
+        expect(info.head).toBe(r.snapshot);
+        expect(info.head).not.toBe(before);
+        expect(notified).toBe(r.importId);
+        expect(changed).toBeGreaterThan(0);
+        expect((await c.query.days({ from: isoDate(lastDay), to: isoDate(lastDay), columns: ["steps"] })).snapshot).toBe(r.snapshot);
+        // the same file again is identical and does not move HEAD
+        const again = await c.ingest.importArchive({ kind: "file", file: new Blob(["a new export"]), name: "export.zip" }).done;
+        expect(again.outcome).toBe("identical");
+        expect((await c.vault.info()).head).toBe(r.snapshot);
+      });
+
+      it("a cancelled import changes nothing", async () => {
+        const c = await makeCore({ seed: 7 });
+        const before = (await c.vault.info()).head;
+        let notified = 0;
+        c.ingest.onImported(() => notified++);
+        const h = c.ingest.importArchive({ kind: "file", file: new Blob(["another export"]), name: "export.zip" });
+        h.cancel();
+        const r = await h.done;
+        expect(r.outcome).toBe("cancelled");
+        expect(r.snapshot).toBeNull();
+        expect((await c.vault.info()).head).toBe(before);
+        expect(notified).toBe(0);
+      });
+    }
+
+    it("an import staged for review publishes only after every ambiguous change is decided", async () => {
+      const c = await makeCore({ seed: 7 });
+      const staged = (await c.ingest.receipts()).find((r) => r.outcome === "staged_for_review");
+      if (!staged) return;
+      const groups = await c.ingest.changes(staged.importId);
+      const ambiguous = groups.filter((g) => g.ambiguous);
+      expect(ambiguous.length).toBeGreaterThan(0);
+      for (const g of ambiguous) {
+        const page = await c.ingest.changeRecords(staged.importId, g.id);
+        expect(page.rows.length).toBe(Math.min(100, g.count));
+      }
+      const partial = await errorOf(c.ingest.decide(staged.importId, [{ groupId: ambiguous[0]!.id, decision: "accept" }]));
+      expect(ambiguous.length === 1 || partial.code === "invalid_query").toBe(true);
+      const r = await c.ingest.decide(
+        staged.importId,
+        ambiguous.map((g) => ({ groupId: g.id, decision: "accept" as const })),
+      );
+      expect(r.outcome).toBe("published");
+      expect(r.snapshot).toBe(staged.snapshot);
+      const info = await c.vault.info();
+      expect(info.head).toBe(staged.snapshot);
+      expect(info.snapshots.find((s) => s.id === staged.previous)?.status).toBe("superseded");
+      expect((await errorOf(c.ingest.decide(staged.importId, []))).code).toBe("invalid_query");
+    });
+
+    it("settings validate and persist", async () => {
+      const c = await makeCore({ seed: 7 });
+      const s = await c.vault.settings();
+      expect(s.weekStart).toBe(1);
+      expect(s.sleepDateRule).toBe("wake_date");
+      expect(s.baselineDays).toBe(28);
+      expect(s.fullDataMode).toBe(true);
+      expect(s.goals).toEqual(["sleep", "energy_fog", "training"]);
+      const next = await c.vault.updateSettings({ baselineDays: 60 });
+      expect(next.baselineDays).toBe(60);
+      expect((await c.vault.settings()).baselineDays).toBe(60);
+      expect((await errorOf(c.vault.updateSettings({ baselineDays: 45 as 28 }))).code).toBe("invalid_query");
+      expect((await errorOf(c.vault.updateSettings({ displayZone: "Mars/Olympus_Mons" }))).code).toBe("invalid_query");
+    });
+
+    it("backup and restore report progress and finish", async () => {
+      const b = core.vault.backup();
+      const prog: number[] = [];
+      b.onProgress((p) => prog.push(p.bytes));
+      const out = await b.done;
+      expect(out.bytes).toBeGreaterThan(0);
+      expect(out.digest).toMatch(/^[0-9a-f]{64}$/);
+      expect(prog[prog.length - 1]).toBe(out.bytes);
+      const info = await core.vault.restore(out.path).done;
+      expect(info.head).toBe(headId);
+    });
+
+    it("reads several facts at once, in order, and rejects an unknown id", async () => {
+      const facts = (await core.evidence.facts({ week: latestWeek })).slice(0, 4);
+      expect(facts.length).toBeGreaterThan(1);
+      const ids = facts.map((f) => f.id).reverse();
+      expect((await core.evidence.factsByIds(ids)).map((f) => f.id)).toEqual(ids);
+      expect((await errorOf(core.evidence.factsByIds([ids[0]!, "f:no.such:2026-W01"]))).code).toBe("not_found");
+    });
+
+    it("gives each metric's week against your normal, backed by a fact, with a verdict only where the catalogue judges", async () => {
+      const metrics = (await core.query.metrics()).filter((m) => ["hr.resting", "steps", "weight"].includes(m.id));
+      const asked = ["hr.resting", "steps", "sleep.asleep", "hrv.night", "no.such.metric"];
+      const states = await core.evidence.metricStates({ week: latestWeek, metrics: asked });
+      expect(states.map((s) => s.metric)).toEqual(asked);
+      for (const s of states) {
+        expect(s.week).toBe(latestWeek);
+        expect(s.coverage).toBeGreaterThanOrEqual(0);
+        expect(s.coverage).toBeLessThanOrEqual(1);
+        expect(typeof s.label).toBe("string");
+        if (s.factId === null) {
+          expect(s.value).toBeNull();
+          expect(s.verdict).toBeUndefined();
+          continue;
+        }
+        const f = await core.evidence.fact(s.factId);
+        expect(s.value).toBe(f.raw);
+        expect(s.baseline).toBe(f.comparison?.baselineRaw ?? null);
+        if (s.value !== null && s.baseline !== null) expect(s.deviation).toBeCloseTo(s.value - s.baseline, 9);
+        if (s.verdict) expect(f.meaningful).toBe(true);
+      }
+      expect(states.at(-1)!.factId).toBeNull();
+      expect(metrics.find((m) => m.id === "hr.resting")?.better).toBe("lower");
+      expect(metrics.find((m) => m.id === "steps")?.better).toBe("higher");
+      expect(metrics.find((m) => m.id === "weight")?.better).toBeUndefined();
+    });
+
+    it("stores one reaction per briefing card, the latest winning", async () => {
+      const c = await makeCore({ seed: 7 });
+      await c.briefing.react({ week: latestWeek, item: "changed:0", reaction: "useful" });
+      const r = await c.briefing.react({ week: latestWeek, item: "changed:0", reaction: "already_knew", note: "Saw it on my watch" });
+      await c.briefing.react({ week: latestWeek, item: "changed:1", reaction: "snooze", snooze: { metric: "steps", until: "2027-01-01" } });
+      expect(r.at).toBeGreaterThan(0);
+      const list = await c.briefing.reactions(latestWeek);
+      expect(list.map((x) => [x.item, x.reaction])).toEqual([
+        ["changed:0", "already_knew"],
+        ["changed:1", "snooze"],
+      ]);
+      expect((await errorOf(c.briefing.react({ week: latestWeek, item: "changed:2", reaction: "snooze" }))).code).toBe("invalid_query");
+    });
+
+    it("answers a question with numbers that all come from cited facts, and keeps the conversation", async () => {
+      const c = await makeCore({ seed: 7 });
+      const h = c.ask.ask({ question: "How was my resting heart rate this week?" });
+      const deltas: string[] = [];
+      h.onProgress((d) => deltas.push(d.type));
+      const a = await h.done;
+      expect(deltas).toContain("query");
+      expect(deltas.at(-1)).toBe("done");
+      expect(a.queries[0]!.definitions.length).toBeGreaterThan(0);
+      const values: string[] = [];
+      for (const id of citationsIn(a.body)) values.push((await c.evidence.fact(id)).value, (await c.evidence.fact(id)).comparison?.baseline ?? "");
+      for (const n of numbersIn(a.body)) expect(values.some((v) => v.includes(n)), `"${n}" not in a cited fact — ${a.body}`).toBe(true);
+      const follow = await c.ask.ask({ question: "And my sleep?", conversationId: a.conversationId }).done;
+      expect(follow.conversationId).toBe(a.conversationId);
+      expect((await c.ask.conversation(a.conversationId)).map((x) => x.id)).toEqual([a.id, follow.id]);
+      expect((await c.ask.conversations())[0]!.id).toBe(a.conversationId);
+      expect((await errorOf(c.ask.ask({ question: "" }).done)).code).toBe("invalid_query");
+    });
+
+    it("keeps a soreness pin with its log entry and refuses a pin without a region", async () => {
+      const c = await makeCore({ seed: 7 });
+      const at = dayStartUtc(zone, lastDay) + 9 * 3600;
+      const e = await c.logs.add({ kind: "soreness", key: "soreness", value: 4, refersTo: { start: at, end: at }, lane: "app", pin: { region: "forearm.left", point: [0.1, 1.2, 0.05], intensity: 4, type: "ache" } });
+      expect(e.pin).toEqual({ region: "forearm.left", point: [0.1, 1.2, 0.05], intensity: 4, type: "ache" });
+      const bad = await errorOf(c.logs.add({ kind: "soreness", key: "soreness", value: 4, refersTo: { start: at, end: at }, lane: "app", pin: { region: "", intensity: 4, type: "ache" } }));
+      expect(bad.code).toBe("invalid_query");
+    });
+  });
+}

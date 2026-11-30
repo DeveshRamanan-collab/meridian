@@ -1,0 +1,156 @@
+/* Citations in running text, and the evidence drawer's contents (PLAN.md 10.2). */
+
+.cite {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0 0 0 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--text-2);
+  vertical-align: -3px;
+  transition:
+    color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.cite-wrap {
+  white-space: nowrap;
+}
+
+.cite:hover {
+  color: var(--text-1);
+  border-color: var(--focus);
+  background: var(--select);
+  transform: scale(1.15);
+}
+
+.cite:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.cite-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.evidence .drawer-body {
+  display: grid;
+  align-content: start;
+  gap: var(--s-5);
+}
+
+.evidence-claim {
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.evidence-value {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+}
+
+.evidence-number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2) var(--s-3);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.evidence-number .delta {
+  letter-spacing: 0;
+}
+
+.evidence-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--s-1);
+}
+
+.evidence-receipt {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.evidence-sources,
+.evidence-list {
+  display: grid;
+  gap: 4px;
+}
+
+.evidence-sources li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.evidence-sources li > .c-3 {
+  margin-left: auto;
+}
+
+.evidence-sources svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+/* One small column per day; a thinly recorded day is hatched, never just short. */
+.cov-days {
+  display: flex;
+  gap: 6px;
+}
+
+.cov-days li {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+
+.cov-bar {
+  display: flex;
+  align-items: flex-end;
+  width: 14px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 4px;
+  background-color: var(--bg-3);
+}
+
+.cov-bar > span {
+  width: 100%;
+  border-radius: 4px;
+  background: var(--text-2);
+}
+
+.is-thin .cov-bar > span {
+  background: var(--watch);
+}
+
+.reproduce {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  margin-top: var(--s-2);
+}
+
+/* Day-by-day chart between the value and the receipt. */
+.evidence-chart {
+  min-width: 0;
+}
+
+.evidence-chart:empty {
+  display: none;
+}
