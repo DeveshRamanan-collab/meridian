@@ -134,6 +134,20 @@ function upper(edges: Float64Array, t: number): number {
   return lo;
 }
 
+/** Source ranks with `first` (source ids) ahead of everything else, the rest in their saved order. */
+function rankWith(first: string[], saved: number[]): number[] {
+  const order = SOURCES.map((s) => s.idx).sort((a, b) => {
+    const fa = first.indexOf(SOURCES[a]!.id);
+    const fb = first.indexOf(SOURCES[b]!.id);
+    const ka = fa < 0 ? first.length + saved[a]! : fa;
+    const kb = fb < 0 ? first.length + saved[b]! : fb;
+    return ka - kb;
+  });
+  const rank = new Array<number>(SOURCES.length);
+  order.forEach((idx, k) => (rank[idx] = k));
+  return rank;
+}
+
 function mergeFlat(a: number[], b: number[]): number[] {
   const iv: [number, number][] = [];
   for (let i = 0; i + 1 < a.length; i += 2) iv.push([a[i]!, a[i + 1]!]);
@@ -153,6 +167,7 @@ export class DataStore {
   private readonly flatCache = new WeakMap<Unit, Map<string, number[]>>();
   private readonly removalCache = new WeakMap<Unit, Set<number>>();
   private readonly nightCols = new Map<string, Record<string, number>>();
+  private readonly colCache = new Map<string, Float64Array>();
 
   constructor(
     readonly world: World,
@@ -758,8 +773,10 @@ export class DataStore {
     return out;
   }
 
-  resolution(metric: string, day: number, snap: SnapView) {
-    const ctx = this.ctx();
+  /** `priority` replays the day with those sources first (then the saved order), without saving it. */
+  resolution(metric: string, day: number, snap: SnapView, priority?: string[]) {
+    const saved = this.ctx();
+    const ctx = priority && priority.length ? { ...saved, rank: rankWith(priority, saved.rank) } : saved;
     const z = this.zone();
     const a = dayStartUtc(z, day);
     const b = dayStartUtc(z, day + 1);
@@ -886,6 +903,8 @@ export class DataStore {
       max: b.max,
       last: b.last,
       coverage: b.cov,
+      // UTC start of every bin: local days and weeks vary in length with daylight saving
+      starts: edges.slice(0, b.n),
       unit: def.unit,
       maturity: def.maturity,
     };
@@ -908,7 +927,35 @@ export class DataStore {
 
   // ───────────────────────────────────────────────────────── the day table
 
+  /**
+   * Day-table columns for local days d0..d1. A long range (or any range once a column is cached)
+   * is served from whole-history columns cached per snapshot view, settings and log version, so
+   * repeated reads of the full table cost a copy.
+   */
   dayColumns(d0: number, d1: number, ids: string[], snap: SnapView): Record<string, Float64Array> {
+    const w = this.world;
+    const prefix = `${this.ctx().sig}|${snapKey(snap)}|${this.logs.version}|`;
+    const missing = ids.filter((id) => !this.colCache.has(prefix + id));
+    if (missing.length && d1 - d0 + 1 < 60) return this.computeColumns(d0, d1, ids, snap);
+    if (missing.length) {
+      if (this.colCache.size > 4000) this.colCache.clear();
+      const full = this.computeColumns(w.firstDay, w.lastDay, missing, snap);
+      for (const id of missing) this.colCache.set(prefix + id, full[id]!);
+    }
+    const out: Record<string, Float64Array> = {};
+    const n = d1 - d0 + 1;
+    for (const id of ids) {
+      const col = this.colCache.get(prefix + id)!;
+      const o = new Float64Array(n).fill(NaN);
+      const a = Math.max(d0, w.firstDay);
+      const b = Math.min(d1, w.lastDay);
+      if (b >= a) o.set(col.subarray(a - w.firstDay, b - w.firstDay + 1), a - d0);
+      out[id] = o;
+    }
+    return out;
+  }
+
+  private computeColumns(d0: number, d1: number, ids: string[], snap: SnapView): Record<string, Float64Array> {
     const n = d1 - d0 + 1;
     const cols: Record<string, Float64Array> = {};
     for (const id of ids) cols[id] = new Float64Array(n).fill(NaN);

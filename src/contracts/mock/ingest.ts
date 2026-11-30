@@ -107,7 +107,7 @@ export class MockVault {
     const civil = (day: number, minutes: number) => day * 86400 + minutes * 60;
     // the Monday whose imports have all happened by now (normally today's week)
     let base = w.days.monday;
-    if (civil(base, 200) > w.now) base -= 7;
+    if (civil(base, 165) > w.now) base -= 7;
     const h = (label: string, n: number) => hash32(`${w.seed}|${label}`) % n;
     let prev: SnapView | null = null;
     let prevId: string | null = null;
