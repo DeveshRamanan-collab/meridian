@@ -1,0 +1,133 @@
+/**
+ * The application root: the frame, the global keys, and the view for the current route.
+ *
+ * It owns nothing about health data. It reads the vault's state and the list of weeks from
+ * the core so the top bar is right, and hands everything else to the views.
+ */
+import { useEffect, useRef } from "preact/hooks";
+import type { IsoWeek, VaultInfo } from "@/contracts";
+import { installAura, installTooltips } from "@/ui/kit";
+import { core, invalidateResources } from "./core";
+import { bindKeys, installHotkeys, type Binding } from "./hotkeys";
+import { destinationById, destinations, go, route } from "./routes";
+import { backToWeek, canStepForward, isNarrowed, setDisplayZone, setViewSnapshot, setWeek, setWeeks, stepBack, stepForward, stepWeek, week, weeks } from "./selection";
+import { Ask } from "./shell/Ask";
+import { Palette } from "./shell/Palette";
+import { Hud, MoreSheet, Rail, TabBar } from "./shell/Shell";
+import { Shortcuts } from "./shell/Shortcuts";
+import { announce, announcement, askOpen, closeTopOverlay, cycleAppearance, installAppearance, moreOpen, paletteOpen, shortcutsOpen } from "./ui";
+import { views } from "./views";
+import { Soon } from "./views/Soon";
+
+function globalKeys(): Binding[] {
+  const list: Binding[] = destinations
+    .filter((d) => d.key)
+    .map((d) => ({ combo: d.key!, label: d.label, group: "Go to" as const, run: () => go(d.id) }));
+  list.push(
+    { combo: "mod+,", label: "Settings", group: "Go to", run: () => go("prefs") },
+    { combo: "mod+k", label: "Search everything", group: "General", run: () => (paletteOpen.value = !paletteOpen.value) },
+    { combo: ["/", "mod+l"], label: "Ask a question", group: "General", run: () => (askOpen.value = true) },
+    { combo: "?", label: "Show these shortcuts", group: "General", run: () => (shortcutsOpen.value = !shortcutsOpen.value) },
+    { combo: "Escape", label: "Close the panel on top", group: "General", inFields: true, when: () => paletteOpen.value || shortcutsOpen.value || moreOpen.value || askOpen.value, run: () => void closeTopOverlay() },
+    { combo: "[", label: "Previous week", group: "Time", run: () => stepWeek(-1) },
+    { combo: "]", label: "Next week", group: "Time", run: () => stepWeek(1) },
+    { combo: "Backspace", label: "Back one step in the selection", group: "Selection", when: () => isNarrowed.value, run: () => void stepBack() },
+    { combo: "shift+Backspace", label: "Back to the whole week", group: "Selection", when: () => isNarrowed.value, run: backToWeek },
+    { combo: "mod+shift+z", label: "Forward one step in the selection", group: "Selection", when: () => canStepForward.value, run: () => void stepForward() },
+    {
+      combo: "mod+shift+a",
+      label: "Change appearance",
+      group: "View",
+      run: () => {
+        const next = cycleAppearance();
+        announce(next === "system" ? "Appearance follows the system" : next === "night" ? "Night appearance" : "Daylight appearance");
+      },
+    },
+  );
+  return list;
+}
+
+/** Keeps the top bar's facts (zone, snapshot, weeks) in step with the vault. */
+function useVaultState(): void {
+  const c = core.value;
+  useEffect(() => {
+    if (!c) return;
+    let alive = true;
+    const apply = async (info: VaultInfo) => {
+      if (!alive) return;
+      if (info.head) setViewSnapshot(info.head);
+      const list = await c.briefing.weeks().catch((): IsoWeek[] => []);
+      if (!alive) return;
+      setWeeks(list);
+      // Open on the newest week that has data, unless the user already moved.
+      const latest = list[list.length - 1];
+      if (latest && !list.includes(week.peek())) setWeek(latest);
+    };
+    c.vault
+      .settings()
+      .then((s) => alive && setDisplayZone(s.displayZone))
+      .catch(() => {});
+    c.vault.info().then(apply, () => {});
+    const stop = c.vault.onChange((info) => {
+      invalidateResources();
+      void apply(info);
+    });
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [c]);
+}
+
+export function App() {
+  const current = route.value;
+  const mainRef = useRef<HTMLElement>(null);
+  const first = useRef(true);
+
+  useEffect(() => {
+    const stops = [installAppearance(), installHotkeys(), installAura(), installTooltips(), bindKeys(globalKeys())];
+    return () => stops.forEach((stop) => stop());
+  }, []);
+  useVaultState();
+
+  // A new destination: tell screen readers, move focus to the view, start at the top.
+  useEffect(() => {
+    const d = destinationById.get(current);
+    document.title = d ? `${d.label} · Meridian` : "Meridian";
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    moreOpen.value = false;
+    announce(d?.label ?? "");
+    window.scrollTo(0, 0);
+    mainRef.current?.focus({ preventScroll: true });
+  }, [current]);
+
+  // The week list drives the stepper; touching the signal here keeps App subscribed.
+  void weeks.value;
+  const View = views[current];
+  return (
+    <>
+      <div class="app-ambient" aria-hidden="true" />
+      <div class="app" data-route={current}>
+        <a class="visually-hidden" href="#main" onClick={(e) => (e.preventDefault(), mainRef.current?.focus())}>
+          Skip to the content
+        </a>
+        <Rail />
+        <Hud />
+        <main id="main" ref={mainRef} class="view" tabIndex={-1} key={current}>
+          {View ? <View /> : <Soon route={current} />}
+        </main>
+        <TabBar />
+        <MoreSheet />
+      </div>
+      <Ask />
+      <Palette />
+      <Shortcuts />
+      <div class="visually-hidden" role="status" aria-live="polite">
+        {announcement.value}
+      </div>
+    </>
+  );
+}

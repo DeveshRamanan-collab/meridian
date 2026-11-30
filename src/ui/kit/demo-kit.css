@@ -1,0 +1,54 @@
+/* Layout for the kit reference page only. */
+
+.kit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+}
+
+.kit-numbers {
+  gap: var(--s-8);
+  align-items: flex-end;
+}
+
+.kit-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--s-4);
+  align-items: start;
+}
+
+.kit-panels .panel {
+  display: grid;
+  gap: var(--s-2);
+  align-content: start;
+}
+
+.kit-fields {
+  margin-top: var(--s-2);
+}
+
+.kit-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.kit-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: var(--s-3) var(--s-2);
+}
+
+.kit-icons li {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--text-1);
+}
+
+.kit-appicon canvas {
+  display: block;
+}

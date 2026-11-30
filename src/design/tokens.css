@@ -39,6 +39,8 @@
   --ambient-a: rgba(139, 123, 255, 0.10);
   --ambient-b: rgba(62, 230, 224, 0.06);
   --shadow-float: 0 18px 40px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --aura: rgba(150, 170, 255, 0.10);
+  --aura-edge: rgba(205, 218, 255, 0.55);
   --font-ui: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --font-display: system-ui, -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
@@ -118,6 +120,8 @@
     --ambient-a: rgba(91, 72, 224, 0.07);
     --ambient-b: rgba(10, 158, 154, 0.05);
     --shadow-float: 0 18px 40px rgba(24, 32, 64, 0.18), 0 2px 6px rgba(24, 32, 64, 0.10);
+    --aura: rgba(91, 72, 224, 0.07);
+    --aura-edge: rgba(61, 82, 213, 0.50);
   }
 }
 
@@ -160,6 +164,8 @@
   --ambient-a: rgba(91, 72, 224, 0.07);
   --ambient-b: rgba(10, 158, 154, 0.05);
   --shadow-float: 0 18px 40px rgba(24, 32, 64, 0.18), 0 2px 6px rgba(24, 32, 64, 0.10);
+  --aura: rgba(91, 72, 224, 0.07);
+  --aura-edge: rgba(61, 82, 213, 0.50);
 }
 
 @media (prefers-contrast: more) {
