@@ -1,6 +1,7 @@
 export { catalogue, isKnownType, knownMetricFor, metricById, metricFor, type MetricDef } from "./catalog";
 export { resolveCumulative, replayRange, type MinuteSeries } from "./cumulative";
 export { buildDayTable } from "./days";
+export { thinCoverageDays, THIN_HOURS } from "./thin";
 export { DEFAULT_DERIVE_SETTINGS, DERIVE_VERSION, deriveFromScan, deriveFromTables, deriveSnapshot, metricInfo, type Derived, type DerivedMetric, type DeriveSettings } from "./derive";
 export { resolveDiscrete } from "./discrete";
 export { buildLevels, sliceLevel, type Level } from "./pyramid";

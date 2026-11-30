@@ -51,6 +51,13 @@ export interface ImportOptions {
   /** Milliseconds clock for durations. Default `performance.now`. */
   clock?: () => number;
   isKnownType?: (type: string) => boolean;
+  /**
+   * Runs once the new snapshot's objects are in place and before HEAD moves (PLAN.md 16.5 step
+   * 8): the core derives the snapshot and works out its facts here, reporting each step, so a
+   * snapshot is published only once it can be shown. It may fill the receipt (thin days). A throw
+   * or a cancel fails the import and leaves HEAD where it was.
+   */
+  prepare?: (p: { snapshot: SnapshotId; receipt: ImportReceipt; step: (phase: "derive" | "facts", message?: string) => void; check: () => void }) => Promise<void>;
 }
 
 /** What a staged (ambiguous) import keeps so the user can decide later, even after a restart. */
@@ -348,6 +355,21 @@ export async function importArchive(vault: Vault, opts: ImportOptions): Promise<
       await vault.writeStagingJson(importId, "review.json", review);
       return await finish(r);
     }
+    if (opts.prepare) {
+      await vault.place(manifest, writer.packs, importId);
+      try {
+        const step = (p: "derive" | "facts", message?: string) => {
+          check();
+          phase = p;
+          progress(message);
+        };
+        await opts.prepare({ snapshot: id, receipt: r, step, check });
+        check();
+      } catch (e) {
+        await vault.unplace(manifest, writer.packs, importId);
+        throw e;
+      }
+    }
     phase = "publish";
     progress("Publishing the new snapshot");
     await vault.publish(manifest, writer.packs, importId);
@@ -378,6 +400,7 @@ export async function decideStaged(
   vault: Vault,
   importId: string,
   decisions: { groupId: string; decision: "accept" | "keep_previous" }[],
+  o: Pick<ImportOptions, "prepare"> = {},
 ): Promise<ImportReceipt> {
   const review = await vault.readStagingJson<ReviewState>(importId, "review.json");
   if (review === null) throw Object.assign(new Error(`No staged import ${importId}`), { code: "not_found" });
@@ -490,7 +513,6 @@ export async function decideStaged(
   const used = new Set(Object.values(manifest.buckets).map((b) => b.pack));
   const packs = review.packs.filter((p) => used.has(p));
   recount(manifest);
-  await vault.publish(manifest, packs, importId);
   const kept = groups.filter((g) => g.decision === "keep_previous").length;
   const receipt: ImportReceipt = {
     ...review.receipt,
@@ -499,6 +521,17 @@ export async function decideStaged(
     changes: groups,
     headline: `${review.receipt.headline.replace(/ It waits for your review\.$/, "")} Published after review${kept ? `, keeping ${kept} ${kept === 1 ? "group" : "groups"} as before` : ""}.`,
   };
+  if (o.prepare) {
+    // derived before publishing, as an import is; a failure leaves the import staged for review
+    await vault.place(manifest, packs, importId);
+    try {
+      await o.prepare({ snapshot: manifest.id, receipt, step: () => undefined, check: () => undefined });
+    } catch (e) {
+      await vault.unplace(manifest, packs, importId);
+      throw e;
+    }
+  }
+  await vault.publish(manifest, packs, importId);
   await vault.appendReceipt(receipt);
   return receipt;
 }

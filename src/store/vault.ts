@@ -128,6 +128,20 @@ export class Vault {
    * HEAD. Each step is safe to interrupt.
    */
   async publish(manifest: SnapshotManifest, packs: string[], importId: string): Promise<void> {
+    await this.place(manifest, packs, importId);
+    const published: SnapshotManifest = { ...manifest, status: "published" };
+    await writeAtomic(this.fs, `snapshots/${manifest.id}.json`, JSON.stringify(published));
+    this.manifests.set(manifest.id, published);
+    await writeAtomic(this.fs, "HEAD", manifest.id);
+    if (await this.fs.exists(`staging/${importId}`)) await this.fs.remove(`staging/${importId}`);
+  }
+
+  /**
+   * The first half of `publish`: moves a staged import's packs into place and makes its manifest
+   * readable in this session only (not listed, not HEAD), so the snapshot can be derived before
+   * it is published. `unplace` undoes it; `publish` finishes it.
+   */
+  async place(manifest: SnapshotManifest, packs: string[], importId: string): Promise<void> {
     assertSafeId(manifest.id);
     assertSafeId(importId);
     for (const p of packs) {
@@ -135,11 +149,21 @@ export class Vault {
       const from = `staging/${importId}/packs/${p}.pack`;
       if (await this.fs.exists(from)) await this.fs.rename(from, `${PACK_DIR}/${p}.pack`);
     }
-    const published: SnapshotManifest = { ...manifest, status: "published" };
-    await writeAtomic(this.fs, `snapshots/${manifest.id}.json`, JSON.stringify(published));
-    this.manifests.set(manifest.id, published);
-    await writeAtomic(this.fs, "HEAD", manifest.id);
-    if (await this.fs.exists(`staging/${importId}`)) await this.fs.remove(`staging/${importId}`);
+    if (!this.manifests.has(manifest.id)) this.manifests.set(manifest.id, { ...manifest, status: "published" });
+  }
+
+  /** Takes a placed, unpublished snapshot back: its packs return to staging (to be discarded with it). */
+  async unplace(manifest: SnapshotManifest, packs: string[], importId: string): Promise<void> {
+    assertSafeId(manifest.id);
+    assertSafeId(importId);
+    if (await this.fs.exists(`snapshots/${manifest.id}.json`)) return;
+    this.manifests.delete(manifest.id);
+    for (const p of packs) {
+      assertSafeId(p);
+      this.packCache.delete(p);
+      const at = `${PACK_DIR}/${p}.pack`;
+      if (await this.fs.exists(at)) await this.fs.rename(at, `staging/${importId}/packs/${p}.pack`);
+    }
   }
 
   async writeStagingJson(importId: string, name: string, value: unknown): Promise<void> {

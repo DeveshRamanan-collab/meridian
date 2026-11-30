@@ -30,7 +30,8 @@ import type {
   VaultInfo,
 } from "../../contracts/types";
 import type { EngineClient } from "../../contracts/clients";
-import { deriveSnapshot, metricInfo, type Derived, type DeriveSettings } from "../../derive/derive";
+import { DERIVE_VERSION, deriveSnapshot, metricInfo, type Derived, type DeriveSettings } from "../../derive/derive";
+import { thinCoverageDays } from "../../derive/thin";
 import { loadMetricDetail, readDerivedCache, writeDerivedCache } from "../../derive/cache";
 import { bandQueryProblem, bandsTotals, baselineBand, wideStart } from "../../derive/band";
 import { compareSides, PREVIEW_COLUMNS, type PreviewSide } from "../../derive/preview";
@@ -284,6 +285,28 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
     };
   };
 
+  /**
+   * The import's derive and facts steps, before its snapshot is published (NOTES S26): the new
+   * snapshot is derived (and its cache written), the receipt gets its thin days (D15), and the
+   * newest week's facts are worked out, so the Week screen opens on it at once.
+   */
+  const prepareImport: NonNullable<Parameters<typeof runImport>[1]["prepare"]> = async ({ snapshot, receipt, step, check }) => {
+    const changed = receipt.affectedDays;
+    step("derive", changed ? `Rebuilding your days from the new export (${changed.count.toLocaleString("en-AU")} changed)` : "Rebuilding your days from the new export");
+    const d = await derived(snapshot);
+    check();
+    if (changed) {
+      const m = await vault.manifest(snapshot);
+      receipt.thinCoverageDays = thinCoverageDays(d.days, { from: changed.from, to: changed.to, exportDay: d.clock.day(m.exportDate) });
+      const n = receipt.thinCoverageDays.length;
+      if (n) receipt.headline = `${receipt.headline.replace(/\.$/, "")}; the watch recorded much less than usual on ${n === 1 ? "one day" : `${n.toLocaleString("en-AU")} days`}.`;
+    }
+    step("facts", "Working out the newest week's facts");
+    const ev = await evidence(snapshot);
+    const week = ev.weeks()[0];
+    if (week) ev.weekFacts(week);
+  };
+
   const afterPublish = async (r: ImportReceipt) => {
     if (r.outcome !== "published") return;
     viewSnapshot = null;
@@ -394,15 +417,14 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
               return cancelled();
             },
           };
-          const r = await runImport(vault, { source, name, importedAt: now(), zone: settings.displayZone, onProgress: emit, signal });
-          if (r.outcome === "published" && r.snapshot) await derived(r.snapshot).catch(() => undefined);
+          const r = await runImport(vault, { source, name, importedAt: now(), zone: settings.displayZone, onProgress: emit, signal, versions: { derive: DERIVE_VERSION }, prepare: prepareImport });
           await afterPublish(r);
           return r;
         }),
       decide: (importId, decisions) =>
         guard(async () => {
           if (typeof importId !== "string" || !Array.isArray(decisions)) throw coreError("invalid_query", "decide needs an import id and a list of decisions.");
-          const r = await decideStaged(vault, importId, decisions);
+          const r = await decideStaged(vault, importId, decisions, { prepare: prepareImport });
           await afterPublish(r);
           return r;
         }),
