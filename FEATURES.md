@@ -38,7 +38,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 | A2 | Planned | Anatomical layers: silhouette to cardiovascular, respiratory, musculoskeletal or sensory, keeping the selected week | F6 | | Tier 2 meshes from Z-Anatomy (CC BY-SA 4.0), meshopt-compressed supporting files, layer slider | F0 test 6; fallback to smaller inline meshes | Switching layers keeps `Selection` unchanged (state diff is empty) |
 | A3 | Planned | Body-specific history: pin soreness to a location, revisit to see notes, sessions and time to next symptom-free entry | F2 | Log | Surface pins (region plus barycentric coordinate) in the log store; region history panel | A workout label cannot identify which muscle hurt; the UI says so | Forearm soreness scenario (10.9, example 1) |
 | A4 | Planned | Whole-body time scrubber: week by week, systems changed against baseline; insufficient coverage has a distinct texture | F2 | XML | Per-region weekly deviation from facts; hatch shader for low coverage | | A fixture week with no sleep data shows the head region hatched, not neutral |
-| A5 | Planned | Linked chart selections: drag across Tuesday evening and every panel focuses there, with a breadcrumb back | F2 | | Shared selection store (section 9) | | Brush on heart; map, workout, sleep and journal panels update; `⌫` restores the full week |
+| A5 | In progress | Linked chart selections: drag across Tuesday evening and every panel focuses there, with a breadcrumb back | F2 | | Shared selection store (section 9) | | Brush on heart; map, workout, sleep and journal panels update; `⌫` restores the full week |
 | A6 | Planned | Day replay: workouts, walks, meals and sleep on one clock, animating only measured intervals, skipping to changes or gaps | F2 | XML, Log | Timeline replay mode with a clock face; `J`/`K` jump | | Replay skips a planted 3-hour gap and stops at a planted change |
 | A7 | Planned | Zoom from years to samples, showing the aggregation and keeping short peaks | F2 | XML | Pyramids, min/max envelopes, LTTB (17.3) | | A planted 2-minute heart-rate spike is visible at every zoom level |
 | A8 | Planned | Event-aligned timelines: stack gym evenings around workout end or mornings around waking | F2 | XML | `Selection.alignment`; query worker re-indexes series around anchors; median and spread | | Two sessions ending at 19:00 and 21:00 overlay at t = 0 |
@@ -204,11 +204,11 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 
 | ID | State | Feature | F | How it is built | Test |
 |---|---|---|---|---|---|
-| M1 | Planned | The Portal import visualisation | F1 | WebGL2 particles (12.6); reduced-motion progress bar | 120 fps during import on the demo export |
+| M1 | Built | The Portal import visualisation | F1 | WebGL2 particles (12.6); reduced-motion progress bar | 120 fps during import on the demo export |
 | M2 | Planned | Menu bar item | F1 | `tray` with headline numbers and quick actions (14) | Re-created after every reload |
 | M3 | Planned | Auto-import, Dock badge and Sunday reminder | F1 | Polling, `notification`, `dock.setBadge` (14) | AirDrop to Downloads produces a notification within 60 s |
 | M4 | Planned | Time needle, range lens and linked scrubbing | F2 | Section 12.3 and 12.4 | Frame budget held while scrubbing ten years |
-| M5 | Planned | Command palette with natural-language parsing | F2 | Section 13 | "sleep vs HRV last 90 days" renders editable chips |
+| M5 | In progress | Command palette with natural-language parsing | F2 | Section 13 | "sleep vs HRV last 90 days" renders editable chips |
 | M6 | Planned | Explain this chart (chart vision) | F2 | Canvas PNG to `sample` with images (24.2) | Explanation cites only the chart's data |
 | M7 | Planned | Ask with full-data tools | F2 | Section 24.4 | Answers cite tool results; validator passes |
 | M8 | Planned | Transparency Ledger | F2 | Section 24.14 | Every call logged with its full payload |

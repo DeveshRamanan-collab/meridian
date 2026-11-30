@@ -250,3 +250,66 @@ on the root element is Meridian's own override of the system setting.
 and 400x860, reports console errors and sideways scrolling, and can measure frame rate.
 Headless Chromium has WebGL2 through SwiftShader, so 3D views can be checked in the cloud;
 frame rates measured there are a floor, not what a Mac shows.
+
+**U7. Display formatting lives in `src/ui/format`, and it only formats.** Numbers arrive
+from the core already computed; the interface turns them into text: `formatValue(v, unit)`
+picks the unit label and precision, durations read "7 h 12 min", clock times are 12-hour
+("12:52 am"), weeks read "Week 48 · 23–29 Nov", deltas carry an arrow ("↓ 2 bpm"). Dates
+are formatted in the display zone from Settings (default `Australia/Sydney`), never the
+browser's zone. No view calls `toFixed` or `Intl` directly.
+
+**U8. The component kit is `src/ui/kit`, imported as one module.** Buttons, chips, key caps,
+segmented control, switch, panel, drawer, skeletons, the rolling number, maturity badges, 60
+icons, tooltips (`data-tip`, `data-keys`) and the pointer light. Two tokens were added for
+the pointer light: `--aura` (the soft glow under the glass) and `--aura-edge` (the edge
+that brightens on panels with class `lit` near the pointer). Only the primary button leans
+towards the pointer (PLAN.md 12.2).
+
+**U9. The route is the URL hash, and Settings is `#prefs`.** `src/app/routes.ts` holds the
+ten destinations. The artifact host reserves `#settings`, `#sidebar`, `#customize`,
+`#upgrade`, `#downloads` and `#comment-…` for itself, so Settings cannot use its own name.
+Everything finer than the destination (selection, zoom, scroll) is state, not URL.
+
+**U10. One selection store, shaped as breadcrumbs.** `src/app/selection.ts` implements
+PLAN.md 9: the first crumb is always the whole week, `propose` adds a crumb, `refine`
+replaces the current one (for drags, so a brush does not leave a crumb per frame),
+`setFocus` moves the time needle without a crumb, and Backspace, Shift Backspace and
+Command Shift Z walk the path. Changing week resets to that week. Week boundaries are
+computed in the display zone, so a week with a daylight-saving change is 167 or 169 hours.
+
+**U11. Views read the core through `useResource(key, load)`.** `src/app/core.ts` caches
+reads by key (400 entries, least recently used dropped), reports `slow` after 120 ms so a
+skeleton only appears when a read is actually slow, keeps the previous value on screen while
+a new key loads, and is emptied when the vault publishes a change. Views never import core
+modules; they call the contract on `core.value`.
+
+**U12. Keyboard shortcuts are a registry, and the `?` overlay reads it.**
+`src/app/hotkeys.ts`: combinations are written `mod+k`, `shift+Backspace`, `?`, `plus`,
+`Space`; single keys do not fire in text fields; a view's bindings (added with `useHotkeys`)
+beat the shell's. The overlay lists the live registry, so it cannot promise a key that does
+nothing. Mac menu accelerators and global hotkeys are the platform layer's and are not here.
+
+**U13. The rail shows icons only, with the name and key in a tooltip.** At 56 px it leaves
+the width to the data; the top bar names the destination. Below 720 px the rail becomes a
+bottom bar with the five main destinations and a "More" sheet for the rest, and the top bar
+drops the title and, while a selection is narrowed, the snapshot chips.
+
+**U14. Unbuilt destinations and Ask say so.** A destination without a screen shows a "Not
+built yet" card with its purpose from PLAN.md 7 and no sample numbers. Ask opens, takes a
+question and states that answering is not connected, because the `ai/ask` contract is not
+agreed yet. Previews run on `tests/ui/stub-core.ts` (invented values, a handful of calls)
+until the full mock core is merged; the top bar shows a "Demo data" chip whenever the core
+reports `mode: "mock"`.
+
+**G1. The Portal is one WebGL2 point field with a DOM readout beside it.** (30 Nov 2026.)
+`src/ui/portal`: up to 20,000 points fall into rings, one ring per metric family, sized by
+the family's share of the records read so far (`familyCounts` from `ImportProgress`). One
+point stands for a stated number of records ("Each point is about 65 records"), so the
+picture is a count, never decoration. All numbers on screen (percent, megabytes, records per
+family, throughput, time remaining) are plain text next to the canvas and come from the
+progress events; `logic.ts` only smooths the reading rate and tallies the receipt for
+display. With reduced motion or without WebGL2 the canvas is replaced by a progress arc and
+a bar, and nothing else changes. The same component draws every state of an import: idle,
+dragging over, importing, waiting for review, published, identical, failed and cancelled.
+`PortalPill` is the small top-bar form for an import running in the background and
+`ReceiptSummary` is the tile block the Week screen reuses.

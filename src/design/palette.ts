@@ -54,6 +54,9 @@ export interface Palette {
   ambientA: string; // two very soft glows behind everything
   ambientB: string;
   shadowFloat: string;
+  // The cursor aura (PLAN.md 12.2): a soft light that follows the pointer, and the edge it lights on panels.
+  aura: string;
+  auraEdge: string;
 }
 
 export const night: Palette = {
@@ -94,6 +97,8 @@ export const night: Palette = {
   ambientA: "rgba(139, 123, 255, 0.10)",
   ambientB: "rgba(62, 230, 224, 0.06)",
   shadowFloat: "0 18px 40px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35)",
+  aura: "rgba(150, 170, 255, 0.10)",
+  auraEdge: "rgba(205, 218, 255, 0.55)",
 };
 
 export const daylight: Palette = {
@@ -134,6 +139,8 @@ export const daylight: Palette = {
   ambientA: "rgba(91, 72, 224, 0.07)",
   ambientB: "rgba(10, 158, 154, 0.05)",
   shadowFloat: "0 18px 40px rgba(24, 32, 64, 0.18), 0 2px 6px rgba(24, 32, 64, 0.10)",
+  aura: "rgba(91, 72, 224, 0.07)",
+  auraEdge: "rgba(61, 82, 213, 0.50)",
 };
 
 /** Changes applied on top of a theme when the system asks for more contrast. */
