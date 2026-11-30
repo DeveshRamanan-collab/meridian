@@ -182,6 +182,7 @@ export function buildDayTable(inp: DayInputs): DayTable {
 
   workoutColumns(inp, cols, rowOf, cursor);
   sleepColumns(inp, cols, rowOf);
+  zeroEventCounts(inp, cols, nDays);
 
   // Coverage is a measurement: a day inside the range with nothing recorded has coverage 0.
   for (const info of cols.info) {
@@ -193,6 +194,32 @@ export function buildDayTable(inp: DayInputs): DayTable {
   const dates: string[] = [];
   for (let r = 0; r < nDays; r++) dates.push(isoDate(inp.firstDay + r));
   return { snapshot: inp.snapshot, dates, columns: cols.columns, info: cols.info };
+}
+
+/**
+ * Event counts are 0, not "no data", on a day your devices were recording (D10): a day with
+ * heart-rate or activity samples and no workout had no workout. Heart notifications need the
+ * watch, so they count from heart-rate coverage alone. Days with nothing recorded stay NaN.
+ */
+function zeroEventCounts(inp: DayInputs, cols: Columns, nDays: number): void {
+  const heart = cols.columns["cov.heart"];
+  const activity = cols.columns["cov.activity"];
+  const on = (c: Float64Array | undefined, r: number) => c !== undefined && c[r]! > 0;
+  const ids: { id: string; heartOnly: boolean }[] = ["workout.count", "workout.min", "workout.kcal"].map((id) => ({ id, heartOnly: false }));
+  for (const m of inp.metrics.values()) {
+    const d = m.def;
+    if ((d.kind === "category" || d.kind === "interval") && d.id !== "sleep" && d.id !== "stand.hours") {
+      ids.push({ id: d.id, heartOnly: d.family === "heart" });
+    }
+  }
+  for (const { id, heartOnly } of ids) {
+    const col = cols.columns[id];
+    if (!col) continue;
+    for (let r = 0; r < nDays; r++) {
+      if (col[r]! === col[r]!) continue;
+      if (on(heart, r) || (!heartOnly && on(activity, r))) col[r] = 0;
+    }
+  }
 }
 
 /** Share of the day's local hours that have at least one sample. */

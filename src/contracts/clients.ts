@@ -73,6 +73,7 @@ export interface IngestController {
   changes(importId: string): Promise<ChangeGroup[]>;
   /** Exact records behind one change group, paged. */
   changeRecords(importId: string, groupId: string, cursor?: string): Promise<{ rows: Record<string, unknown>[]; nextCursor: string | null }>;
+  /** Every import's receipt, newest first. */
   receipts(): Promise<ImportReceipt[]>;
   /** Fires when an import finishes anywhere (auto-import, Shortcut inbox, manual). */
   onImported(cb: (r: ImportReceipt) => void): Unsubscribe;
@@ -151,6 +152,7 @@ export interface BriefingClient {
   /** Fable's version, streamed; items arrive already validated. */
   fable(week: IsoWeek, opts?: { effort?: "medium" | "high" }): Handle<Briefing, BriefingDelta>;
   saved(week: IsoWeek): Promise<Briefing | null>;
+  /** Weeks that have a briefing, newest first. */
   weeks(): Promise<IsoWeek[]>;
   /** Stores your reaction to a card; a later reaction to the same card replaces it. */
   react(r: Omit<BriefingReaction, "at">): Promise<BriefingReaction>;

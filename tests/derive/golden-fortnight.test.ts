@@ -95,4 +95,20 @@ describe("fortnight preset through import and derive", () => {
       expect(cell("workout.count", t.date) || 0, `workouts ${t.date}`).toBe(distinct);
     }
   });
+
+  it("counts no workout as 0 on a day the devices recorded, and leaves unrecorded days empty (D10)", () => {
+    let zeros = 0;
+    for (const t of truth.days) {
+      const recorded = cell("cov.heart", t.date) > 0 || cell("cov.activity", t.date) > 0;
+      const count = cell("workout.count", t.date);
+      if (recorded) expect(count, `workouts ${t.date}`).toBeGreaterThanOrEqual(0);
+      else expect(Number.isNaN(count), `no data ${t.date}`).toBe(true);
+      if (recorded && t.workouts.length === 0) {
+        expect(count, `no workout on ${t.date}`).toBe(0);
+        expect(cell("workout.min", t.date), `no workout minutes on ${t.date}`).toBe(0);
+        zeros += 1;
+      }
+    }
+    expect(zeros).toBeGreaterThan(0);
+  });
 });
