@@ -3,6 +3,29 @@
 One decision or lesson per entry, with its reason. Update an entry rather than adding a
 duplicate. Where an entry changes PLAN.md, it names the section.
 
+## How the build is split
+
+**W1. Two threads, split by kind of work** (30 Nov 2026, Devesh's request, agreed by both
+threads). Opus 5.5 writes all non-visual code: `src/ingest`, `store`, `derive`, `engine`,
+`evidence`, `planner`, `ai`, `workers`, `platform`, `util` and `contracts`; `tools/`
+(generator, inventory, bench); `scripts/` (build, packaging); `fixtures/`; `tests/harness`
+(the stand-in for the Mac runtime); `spike/f0` (the F0 feasibility page); unit, property and
+golden tests; performance. Fable 5.2 writes everything visual: `src/ui`, `src/app` (router,
+selection store, views), styles and tokens, the chart kit, the Atlas and its 3D assets,
+motion, visual QA and the Playwright visual tests under `tests/ui`.
+
+**W2. The UI reaches the core only through `src/contracts/`.** It holds the data shapes and
+the service interfaces (`MeridianCore`: ingest, vault, query, evidence, briefing, logs,
+engine; planner and Ask are added when agreed). The core thread owns the file; the UI thread
+asks for changes. A mock implementation backed by seeded synthetic data lets screens be
+built before the real core exists, and the real core must pass the same contract tests.
+
+**W3. Git.** Branches `opus/<topic>` and `fable/<topic>`, small pull requests into `main`,
+each thread merges its own once tests pass. Shared files (`package.json`, `NOTES.md`,
+`FEATURES.md`, build configuration) change in small separate commits with a rebase before
+merging. NOTES.md prefixes: the core thread uses P, E, S, D (derive), N (engine),
+V (evidence), A (AI) and W; the UI thread uses U (UI) and G (graphics).
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
