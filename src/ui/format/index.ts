@@ -191,6 +191,12 @@ export function formatDay(date: IsoDate, opts: { year?: boolean; weekday?: boole
   return `${head}${c.day} ${MONTHS[c.month - 1]}${opts.year ? ` ${c.year}` : ""}`;
 }
 
+/** The weekday of a local date: "M", "Mon" or "Monday". */
+export function formatWeekday(date: IsoDate, style: "narrow" | "short" | "long" = "short"): string {
+  const wd = weekdayIndex(parseIsoDate(date));
+  return style === "long" ? WEEKDAYS_LONG[wd]! : style === "narrow" ? WEEKDAYS[wd]!.slice(0, 1) : WEEKDAYS[wd]!;
+}
+
 /** An instant as "Tue 24 Nov, 6:05 pm" in the display zone. */
 export function formatInstant(t: UtcSeconds, zone = DEFAULT_ZONE, opts: { date?: boolean; seconds?: boolean } = {}): string {
   const l = utcToLocal(zone, t);

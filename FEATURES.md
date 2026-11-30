@@ -139,7 +139,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 
 | ID | State | Feature | F | Needs | How it is built | Limits | Test |
 |---|---|---|---|---|---|---|---|
-| A71 | Planned | Weekly change briefing: the few changes that matter; every sentence opens chart, denominator, dates, comparison and source | F1 (deterministic), F2 (Fable) | XML | Facts, insight scoring, templates, then Fable with validation (24.3) | | AI evaluation (28.4); thin-coverage week says so |
+| A71 | In progress | Weekly change briefing: the few changes that matter; every sentence opens chart, denominator, dates, comparison and source | F1 (deterministic), F2 (Fable) | XML | Facts, insight scoring, templates, then Fable with validation (24.3) | | AI evaluation (28.4); thin-coverage week says so |
 | A72 | Planned | What changed the average: mix versus within-group, with numbers | F5 | XML | Kitagawa–Oaxaca (19.7) | | Contributions sum to the total change exactly |
 | A73 | Planned | New, replicated and retired insights across imports | F5 | | Lifecycle (20.3) | | Planted transient pattern retires; planted stable one replicates |
 | A74 | Planned | Question-to-chart workbench: plain English, editable definitions, then the chart | F2 (basic), F5 (full) | | Offline grammar, then Fable to MQ (17.6, 24.2) | | "late gym days vs next morning" shows its definitions before running |
@@ -160,9 +160,9 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 | A84 | In progress | Snapshot time machine: the app as of an earlier export; late additions, corrections and disappearances | F1 (data), F5 (full UI) | | Manifests over immutable objects (17.1) | | Opening the previous snapshot reproduces its facts byte for byte |
 | A85 | Planned | Personal baseline sensitivity: 28 to 90 days, weekdays only, same season | F2 | | 19.1 | | Band and verdict change together in the drawer |
 | A86 | Planned | Recording-bias diagnostic | F5 (basic in F2) | XML, Log | 19.15 | | Planted bad-day-only ratings flagged |
-| A87 | Planned | Per-claim evidence receipt | F1 | | 20.5 | | Every displayed number has a receipt; "Reproduce" matches |
+| A87 | In progress | Per-claim evidence receipt | F1 | | 20.5 | | Every displayed number has a receipt; "Reproduce" matches |
 | A88 | Planned | Forecast calibration report | F4 | | 19.9 | | Coverage of 80% intervals reported against nominal |
-| A89 | Planned | Evidence maturity labels everywhere | F1 | | 11.5 and the validator (20.4) | | Every chart mark and card carries one of seven kinds |
+| A89 | In progress | Evidence maturity labels everywhere | F1 | | 11.5 and the validator (20.4) | | Every chart mark and card carries one of seven kinds |
 | A90 | Planned | Reproducible analysis bookmarks | F5 | | 20.6 | | Bookmark reopens identically after two later imports |
 
 ### 29.11 Use the app as an interactive workspace (A91–A100)

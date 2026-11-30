@@ -4,5 +4,8 @@
  */
 import type { ComponentType } from "preact";
 import type { RouteId } from "../routes";
+import { Week } from "./week/Week";
 
-export const views: Partial<Record<RouteId, ComponentType>> = {};
+export const views: Partial<Record<RouteId, ComponentType>> = {
+  week: Week,
+};
