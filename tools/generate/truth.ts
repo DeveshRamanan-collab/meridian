@@ -264,6 +264,7 @@ export interface MalformedPlanted {
 interface Cand {
   typeKey: string;
   start: number;
+  end: number;
   n: number;
   planted: number;
 }
@@ -282,10 +283,10 @@ export class Reconciler {
     readonly cur: SnapInfo,
   ) {}
 
-  private cand(m: Map<string, Cand>, key: string, typeKey: string, start: number, planted: boolean): void {
+  private cand(m: Map<string, Cand>, key: string, typeKey: string, start: number, end: number, planted: boolean): void {
     let c = m.get(key);
     if (!c) {
-      c = { typeKey, start, n: 0, planted: 0 };
+      c = { typeKey, start, end, n: 0, planted: 0 };
       m.set(key, c);
     }
     c.n++;
@@ -300,23 +301,23 @@ export class Reconciler {
       if (dim && this.prev.units[dim] !== this.cur.units[dim]) bump(this.unitChanged, tk);
       else if (nameS !== nameP) bump(this.renamed, tk);
       else this.unchangedN.n++;
-    } else if (inS) this.cand(this.add, `${tk}|${nameS}|${r.start}|${r.end}`, tk, r.start, (r.flag & F_LATE) !== 0);
-    else this.cand(this.rem, `${tk}|${nameP}|${r.start}|${r.end}`, tk, r.start, false);
+    } else if (inS) this.cand(this.add, `${tk}|${nameS}|${r.start}|${r.end}`, tk, r.start, r.end, (r.flag & F_LATE) !== 0);
+    else this.cand(this.rem, `${tk}|${nameP}|${r.start}|${r.end}`, tk, r.start, r.end, false);
   }
 
   /**
    * A top-level element. `canonS`/`canonP` are its canonical text in each export (dates in UTC,
    * device address removed), or null when it is not in that export.
    */
-  element(typeKey: string, key: string, start: number, canonS: string | null, canonP: string | null, unitDependent: boolean, renamedSrc: boolean, routeChanged: boolean): void {
+  element(typeKey: string, key: string, start: number, end: number, canonS: string | null, canonP: string | null, unitDependent: boolean, renamedSrc: boolean, routeChanged: boolean): void {
     if (canonS !== null && canonP !== null) {
       if (routeChanged) this.routePathChanged++;
       if (canonS === canonP) this.unchangedN.n++;
       else if (unitDependent) bump(this.unitChanged, typeKey);
       else if (renamedSrc) bump(this.renamed, typeKey);
       else bump(this.revisedInBoth, typeKey);
-    } else if (canonS !== null) this.cand(this.add, key, typeKey, start, false);
-    else if (canonP !== null) this.cand(this.rem, key, typeKey, start, false);
+    } else if (canonS !== null) this.cand(this.add, key, typeKey, start, end, false);
+    else if (canonP !== null) this.cand(this.rem, key, typeKey, start, end, false);
   }
 
   finish(): Reconciliation {
@@ -337,7 +338,9 @@ export class Reconciler {
     }
     for (const a of this.add.values()) {
       if (!a.n) continue;
-      if (a.start >= this.prev.T) bump(added, a.typeKey, a.n);
+      // NOTES.md S17: new when it ended at or after the previous export (a night in progress at
+      // export time could not have been in it), late when it ended before.
+      if (a.end >= this.prev.T) bump(added, a.typeKey, a.n);
       else {
         bump(late, a.typeKey, a.n);
         planted += a.planted;

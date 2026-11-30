@@ -4,7 +4,7 @@ import { decideStaged, discardStaged, importArchive, type ImportOptions } from "
 import { MemoryFs, type VaultFs } from "@/store/fs";
 import { Vault } from "@/store/vault";
 import { makeZip } from "../helpers/zip";
-import { ENERGY, exportXml, HR, MASS, type RecSpec, SLEEP, STEPS, utc, WATCH, week, PHONE } from "../helpers/export";
+import { ENERGY, exportXml, HR, MASS, type RecSpec, SLEEP, STEPS, utc, WATCH, week, PHONE, type WorkoutSpec } from "../helpers/export";
 import type { ImportProgress } from "@/contracts/types";
 
 const enc = new TextEncoder();
@@ -198,6 +198,74 @@ describe("a weekly import", () => {
     expect(r.outcome).toBe("published");
     expect(r.changes.map((g) => [g.cls, g.count])).toEqual([["unit_change", 40]]);
     expect(r.changes[0]!.summary).toMatch(/changed unit from kcal to kJ: 40 records rewritten/);
+  });
+
+  it("reports workouts and activity rings whose energy unit changed as unit changes, and ignores route files renamed by the clock", async () => {
+    const fs = new MemoryFs();
+    const vault = await Vault.open(fs);
+    const t0 = utc("2026-01-05T07:00:00Z");
+    const kcal = (kj: number) => +(kj / 4.184).toFixed(3);
+    // six workouts, then the same six in kcal; the first one's energy was also revised
+    const workouts = (unit: "kJ" | "kcal", clock: string, revised = false) =>
+      Array.from({ length: 6 }, (_, k): WorkoutSpec => {
+        const kj = 1000 + 37.5 * k + (revised && k === 0 ? 300 : 0);
+        return {
+          activity: k % 2 ? "Running" : "Cycling",
+          start: t0 + k * 86400,
+          end: t0 + k * 86400 + 1800,
+          children: [
+            `<WorkoutStatistics type="HKQuantityTypeIdentifierActiveEnergyBurned" sum="${unit === "kJ" ? kj : kcal(kj)}" unit="${unit}"/>`,
+            `<WorkoutStatistics type="HKQuantityTypeIdentifierDistanceCycling" sum="12.5" unit="km"/>`,
+            `<WorkoutRoute sourceName="${WATCH}"><FileReference path="/workout-routes/route_2026-01-${5 + k}_${clock}.gpx"/></WorkoutRoute>`,
+          ],
+        };
+      });
+    // rings for three days; the last day's exercise minutes also grew (a late sync)
+    const rings = (unit: "kJ" | "kcal", lateSync = false) =>
+      [10, 11, 12].map((day) => {
+        const kj = 1500 + day;
+        const v = (x: number) => (unit === "kJ" ? x : kcal(x));
+        return `<ActivitySummary dateComponents="2026-01-${day}" activeEnergyBurned="${v(kj)}" activeEnergyBurnedGoal="${unit === "kJ" ? 2092 : 500}" activeEnergyBurnedUnit="${unit}" appleExerciseTime="${lateSync && day === 12 ? 45 : 30}" appleExerciseTimeGoal="30" appleStandHours="10" appleStandHoursGoal="12"/>`;
+      });
+    const first = exportXml({ exportDate: utc("2026-02-01T09:00:00Z"), offsetSec: 10 * 3600, records: [], workouts: workouts("kJ", "6.30pm"), elements: rings("kJ") });
+    await run(vault, zipOf(first), "2026-02-01T10:00:00Z");
+    // a summer export: every date is written an hour later, so every route file has a new name
+    const second = exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), offsetSec: 11 * 3600, records: [], workouts: workouts("kcal", "7.30pm", true), elements: rings("kcal", true) });
+    const r = await run(vault, zipOf(second), "2026-02-08T10:00:00Z");
+    expect(r.outcome).toBe("published");
+    expect(r.changes.map((g) => [g.cls, g.type, g.count])).toEqual([
+      ["revision", "ActivitySummary", 1],
+      ["revision", "HKWorkoutActivityTypeCycling", 1],
+      ["unit_change", "HKWorkoutActivityTypeRunning", 3],
+      ["unit_change", "ActivitySummary", 2],
+      ["unit_change", "HKWorkoutActivityTypeCycling", 2],
+    ]);
+    expect(r.changes.map((g) => g.summary)).toEqual([
+      "1 activity summary record was revised (12 Jan 2026)",
+      `1 cycling workout record from “${WATCH}” was revised (5 Jan 2026)`,
+      "Running workout changed unit from kJ to kcal: 3 records rewritten, nothing else changed",
+      "Activity summary changed unit from kJ to kcal: 2 records rewritten, nothing else changed",
+      "Cycling workout changed unit from kJ to kcal: 2 records rewritten, nothing else changed",
+    ]);
+    // the same export on a winter clock again: only the route file names change, and that is no change
+    const third = exportXml({ exportDate: utc("2026-02-15T09:00:00Z"), offsetSec: 10 * 3600, records: [], workouts: workouts("kcal", "6.30pm", true), elements: rings("kcal", true) });
+    const r3 = await run(vault, zipOf(third), "2026-02-15T10:00:00Z");
+    expect(r3.outcome).toBe("published");
+    expect(r3.changes).toEqual([]);
+  });
+
+  it("keeps an older route file name listed after the export's clock renamed it", async () => {
+    const fs = new MemoryFs();
+    const vault = await Vault.open(fs);
+    const w: WorkoutSpec = { activity: "Running", start: utc("2026-01-05T07:00:00Z"), end: utc("2026-01-05T07:30:00Z"), children: [] };
+    const route = (clock: string) => ({ ...w, children: [`<WorkoutRoute sourceName="${WATCH}"><FileReference path="/workout-routes/route_2026-01-05_${clock}.gpx"/></WorkoutRoute>`] });
+    const gpx = (clock: string) => [{ name: `workout-routes/route_2026-01-05_${clock}.gpx`, text: "<gpx/>" }];
+    await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-01T09:00:00Z"), offsetSec: 10 * 3600, records: [], workouts: [route("5.30pm")] }), gpx("5.30pm")), "2026-02-01T10:00:00Z");
+    const r = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: [], workouts: [route("6.30pm")] }), gpx("6.30pm")), "2026-02-08T10:00:00Z");
+    expect(r.changes).toEqual([]);
+    const m = (await vault.headManifest())!;
+    expect(Object.keys(m.attachments).sort()).toEqual(["workout-routes/route_2026-01-05_5.30pm.gpx", "workout-routes/route_2026-01-05_6.30pm.gpx"]);
+    expect(m.attachments["workout-routes/route_2026-01-05_5.30pm.gpx"]!.digest).toBe(m.attachments["workout-routes/route_2026-01-05_6.30pm.gpx"]!.digest);
   });
 
   it("reports a renamed device as one rename", async () => {

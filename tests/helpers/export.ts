@@ -74,6 +74,8 @@ export interface ExportSpec {
   offsetSec?: number;
   records: RecSpec[];
   workouts?: WorkoutSpec[];
+  /** Other top-level elements as raw XML lines (ActivitySummary, Correlation). */
+  elements?: string[];
   /** Leave off `</HealthData>`. */
   truncate?: boolean;
   /** Device memory address for this export (it varies between exports, NOTES.md E2). */
@@ -92,6 +94,7 @@ export function exportXml(spec: ExportSpec): string {
   let body = "";
   for (const r of spec.records) body += recordXml(r, off, spec.address);
   for (const w of spec.workouts ?? []) body += workoutXml(w, off);
+  for (const e of spec.elements ?? []) body += ` ${e}\n`;
   const text =
     PROLOG +
     `<HealthData locale="en_AU">\n <ExportDate value="${formatAppleDate(spec.exportDate, off)}"/>\n` +

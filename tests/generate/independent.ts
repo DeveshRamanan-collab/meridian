@@ -25,6 +25,9 @@ interface Item {
   identity: string;
   source: string;
   start: number;
+  end: number;
+  /** An element (canonical text as identity), not a record. */
+  element: boolean;
   units: string;
   paths: string;
   /** Identity with the source name taken out, for rename detection. */
@@ -45,6 +48,8 @@ function items(x: CheckResult): Item[] {
       identity: recordIdentity(r),
       source: r.source,
       start: r.start,
+      end: r.end,
+      element: false,
       units: r.unit,
       paths: "",
       sourceless: recordIdentity({ ...r, source: "" }),
@@ -60,6 +65,8 @@ function items(x: CheckResult): Item[] {
       identity: e.canonical,
       source: e.source,
       start,
+      end: e.tag === "ActivitySummary" ? start : e.end,
+      element: true,
       units: e.units.join(","),
       paths: e.paths.join(","),
       sourceless: e.canonical.split(`sourceName=${JSON.stringify(e.source)}`).join("sourceName=?"),
@@ -82,7 +89,37 @@ function sydneyMidnight(date: string): number {
   return NaN;
 }
 
-/** What changed from export `P` to export `S`, classified as NOTES.md S13 describes. */
+/** Base-unit factors for the units the generator can switch between. */
+const FACTOR: Record<string, number> = { kJ: 1, kcal: 4.184, km: 1000, mi: 1609.344, kg: 1, lb: 0.45359237, mL: 1, fl_oz_us: 29.5735295625 };
+
+/**
+ * Whether two canonical texts differ only by a unit change: the same attributes in the same
+ * order, unit attributes switched between known units, and every other difference a number
+ * converted by one of those switches (to six significant digits, or to a whole number).
+ */
+function onlyUnitsChanged(a: string, b: string): boolean {
+  const re = / ([\w:.-]+)=("(?:[^"\\]|\\.)*")/g;
+  const xa = [...a.matchAll(re)].map((m) => [m[1]!, JSON.parse(m[2]!) as string] as const);
+  const xb = [...b.matchAll(re)].map((m) => [m[1]!, JSON.parse(m[2]!) as string] as const);
+  if (xa.length !== xb.length || a.replace(re, "") !== b.replace(re, "")) return false;
+  const ratios: number[] = [];
+  const numbers: [number, number, string][] = [];
+  for (let i = 0; i < xa.length; i++) {
+    const [ka, va] = xa[i]!;
+    const [kb, vb] = xb[i]!;
+    if (ka !== kb) return false;
+    if (va === vb) continue;
+    if (ka === "unit" || ka.endsWith("Unit")) {
+      if (!(va in FACTOR) || !(vb in FACTOR)) return false;
+      ratios.push(FACTOR[va]! / FACTOR[vb]!);
+    } else if (Number.isFinite(Number(va)) && Number.isFinite(Number(vb))) numbers.push([Number(va), Number(vb), vb]);
+    else return false;
+  }
+  if (!ratios.length) return false;
+  return numbers.every(([x, y, text]) => ratios.some((r) => Math.abs(y - x * r) <= Math.max(1e-4 * Math.abs(x * r), text.includes(".") ? 0 : 0.5)));
+}
+
+/** What changed from export `P` to export `S`, classified as NOTES.md S13 and S17 describe. */
 export function diffExports(P: CheckResult, S: CheckResult): Diff {
   const d: Diff = { added: {}, late: {}, revised: {}, removed: {}, unitChanged: {}, renamed: {}, unchanged: 0, routePathChanged: 0 };
   const p = items(P);
@@ -145,13 +182,14 @@ export function diffExports(P: CheckResult, S: CheckResult): Diff {
       paired.add(x);
       paired.add(r);
       if (x.paths !== r.paths) d.routePathChanged++;
-      if (x.units !== r.units) bump(d.unitChanged, r.typeKey);
+      if (x.units !== r.units && (!r.element || onlyUnitsChanged(r.identity, x.identity))) bump(d.unitChanged, r.typeKey);
       else bump(d.revised, r.typeKey);
     }
   }
   for (const x of added) {
     if (paired.has(x)) continue;
-    bump(x.start >= P.exportDate ? d.added : d.late, x.typeKey);
+    // new when it ended at or after the previous export; late when it ended before (S17)
+    bump(x.end >= P.exportDate ? d.added : d.late, x.typeKey);
   }
   for (const r of removed) if (!paired.has(r)) bump(d.removed, r.typeKey);
   return d;

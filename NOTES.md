@@ -284,6 +284,14 @@ different source, for every record of that source" and reports one rename, not a
 revisions. The `creation date:` inside the device text belongs to the device entry and is
 stable; only the `0x…` address varies.
 
+**E10. A route file is named after the workout's end on the export's clock**
+(`route_2026-08-07_6.58pm.gpx`), so like the offset (E1) its name changes when daylight saving
+starts or ends, and every workout with a route would look revised twice a year. Identity reads
+any `path` under `/workout-routes/` as the same text: the workout already says which route it is.
+The stored workout keeps the name from the export that first stored it, so each snapshot's
+manifest keeps HEAD's route names beside the new export's (the files are stored once, by digest),
+and that older name still opens its file. (1 Dec 2026; found with S28.)
+
 ## Ingest and store
 
 **S1. Buckets are keyed by (element kind, type, UTC month of the start instant),** not local
@@ -489,6 +497,27 @@ synthetic patterns export one run of each of the 15 methods takes 49 KB (0.7 to 
 the file stays near 3 MB at most. It is in `stores/`, so a backup carries it, and a restore reads
 the restored vault's results instead of the ones from before. A result that cannot be written
 still answers; its receipt then lasts the session.
+
+**S28. Workouts and activity rings can be unit changes too.** (1 Dec 2026, found writing the F1
+acceptance tests.) After a kJ to kcal switch the synthetic two-exports week 9 receipt reported
+56 activity summaries as late additions plus 56 undated possible removals, and every workout as
+a revision. Two causes. Stored elements were dated by a second, simpler parser that knew neither
+`dateComponents` nor `receivedDate`, so an activity summary read back from the vault had no date
+and never paired with the same day in the new export; the importer now dates them with the
+scanner's own function. And only records were checked for a unit change. A paired element is now
+a unit-change candidate when the tree has the same shape, at least one unit attribute (`unit`, or
+a name ending in `Unit`) switched between two units of one quantity (`src/derive/units.ts`), and
+every other changed attribute is a number measured in that unit (`unit` covers its node;
+`activeEnergyBurnedUnit` covers `activeEnergyBurned` and `activeEnergyBurnedGoal`) equal to the old
+number converted, within the rounding of both texts plus 0.001 % (a day's total is a sum of
+rounded values in each unit). Anything else, such as a ring whose exercise minutes a late sync
+raised in the same export, is a revision, which is what the receipt's "nothing else changed"
+requires. As for records (S19), the group is one unit change only if the old unit appears nowhere
+in the new export's elements of that type. Workout types now read "running workout" in receipts,
+and a group with no source (activity summaries) leaves out "from". The generator's answer key
+now follows S17 for new against late, and counts an element as a unit change only when nothing
+else changed; its independent second implementation in `tests/generate/independent.ts` does the
+same. Receipts match the answer key class by class and type by type on seeds 1, 2, 3, 5 and 8.
 
 ## Derive
 

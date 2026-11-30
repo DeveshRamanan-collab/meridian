@@ -1369,7 +1369,12 @@ export function decodeEntities(text: string): string {
   });
 }
 
-function makeGenericElement(node: XmlNode): GenericElement {
+/**
+ * A top-level element with its subtype, start (UTC seconds; an ActivitySummary's calendar day
+ * as UTC midnight) and month. The importer dates stored elements the same way, so an element
+ * read back from the vault pairs with the same element in a new export.
+ */
+export function makeGenericElement(node: XmlNode): GenericElement {
   const tag = node[0];
   const subtype = attr(node, "type") ?? attr(node, "workoutActivityType") ?? "";
   let start = NaN;

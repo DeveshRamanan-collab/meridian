@@ -418,7 +418,7 @@ export class SnapshotRender {
       const nameP = el.src ? this.world.nameAt(el.src, pT!) : "";
       const unitDep = el.dims.some((d) => this.units[d] !== this.prevUnits[d]);
       const routeChanged = el.routeAt !== 0 && routeFileName(el.routeAt, this.offset) !== routeFileName(el.routeAt, this.prevOffset);
-      this.recon.element(el.typeKey, `${el.typeKey}|${inS ? nameS : nameP}|${el.start}|${el.end}`, el.start, canonS, canonP, unitDep, nameS !== nameP, routeChanged);
+      this.recon.element(el.typeKey, `${el.typeKey}|${inS ? nameS : nameP}|${el.start}|${el.end}`, el.start, el.end, canonS, canonP, unitDep, nameS !== nameP, routeChanged);
     }
     if (inS) group.push(el);
   }
@@ -460,7 +460,15 @@ export class SnapshotRender {
         const pv = this.tbPrev!.resolvedOf(d);
         const prevHas = pv !== null && d <= this.world.homeDayOf(this.prevT!);
         const canonP = prevHas ? this.elText(this.activitySummary(d, pv, this.prevUnits), 0, "P", true) : null;
-        this.recon.element("ActivitySummary", key, this.world.homeStart(d), canonS, canonP, this.units.energy !== this.prevUnits.energy, false, false);
+        // A unit change only when the day's totals are otherwise the same; a day whose totals a
+        // late sync also changed is a revision.
+        const kJ = (x: number, u: Units) => x / convert("energy", u, 1);
+        const sameTotals =
+          pv !== null &&
+          Math.round(pv.exerciseMinutes) === shown.exerciseMinutes &&
+          pv.standHours === shown.standHours &&
+          Math.abs(kJ(pv.activeEnergy, this.prevUnits) - kJ(v.activeEnergy, this.units)) <= 1e-4 * Math.max(1, kJ(v.activeEnergy, this.units));
+        this.recon.element("ActivitySummary", key, this.world.homeStart(d), this.world.homeStart(d), canonS, canonP, this.units.energy !== this.prevUnits.energy && sameTotals, false, false);
       }
     }
   }
