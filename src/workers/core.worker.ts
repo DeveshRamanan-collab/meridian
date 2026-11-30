@@ -1,7 +1,8 @@
 /**
  * The core worker: opens the vault and serves a `MeridianCore` to the page (PLAN.md 15.2).
  * The page sends one `init` message. `store: "port"` carries a `MessagePort` on which the page
- * serves the vault's file system (src/workers/fsrpc.ts), and `samplePort` one on which it serves
+ * serves the vault's file system (src/workers/fsrpc.ts), `backupsPort` one for the folder backups
+ * are written to and restored from, and `samplePort` one on which it serves
  * Claude (src/workers/samplerpc.ts); `store: "memory"` keeps the vault in
  * memory for this session; `store: "demo"` serves the demo vault (the mock core's synthetic
  * person), so even the demo's statistics run off the page's thread. After that every message
@@ -29,6 +30,8 @@ export interface CoreWorkerInit {
   path?: string;
   /** Where the page serves its Claude (src/workers/samplerpc.ts); absent: no Claude. */
   samplePort?: MessagePort;
+  /** Where the page serves the backups folder, like `fsPort`; absent: backups stay in memory. */
+  backupsPort?: MessagePort;
 }
 
 const scope = self as unknown as Port & { postMessage(m: unknown): void };
@@ -44,6 +47,7 @@ async function open(m: CoreWorkerInit): Promise<MeridianCore> {
     persistent: m.persistent ?? onDisk,
     encrypted: m.encrypted,
     path: m.path,
+    ...(onDisk && m.backupsPort ? { backups: new PortFs(m.backupsPort) } : {}),
     ...(m.samplePort ? { sample: portSampler(m.samplePort).sampler } : {}),
   });
 }

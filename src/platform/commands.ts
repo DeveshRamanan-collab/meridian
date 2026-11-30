@@ -1,0 +1,91 @@
+/**
+ * The Mac's own tools, run as fixed programs with argument lists (PLAN.md 14, 25): never a shell
+ * string, never a program chosen from data. Each tool is named by its absolute path in `/usr/bin`,
+ * so nothing on the person's PATH can stand in for it. Secrets (the Keychain's, a disk image's
+ * passphrase) go on standard input only, never in arguments, where `ps` would show them. At most
+ * four commands run at once; more wait their turn.
+ */
+import { errorCode, type Desktop } from "./desktop";
+
+export const TOOLS = {
+  fdesetup: "/usr/bin/fdesetup",
+  hdiutil: "/usr/bin/hdiutil",
+  security: "/usr/bin/security",
+  shasum: "/usr/bin/shasum",
+  unzip: "/usr/bin/unzip",
+  ditto: "/usr/bin/ditto",
+} as const;
+
+export type Tool = keyof typeof TOOLS;
+
+export interface CommandResult {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+export interface RunOptions {
+  /** Written to standard input, then closed. */
+  input?: string;
+  /** Default 60 s; then the command is killed and the run rejects `ETIMEDOUT`. */
+  timeoutMs?: number;
+}
+
+export const MAX_RUNNING = 4;
+
+export class Commands {
+  private running = 0;
+  private readonly queue: (() => void)[] = [];
+
+  constructor(private readonly desktop: Pick<Desktop, "childProcess">) {}
+
+  /** Runs `tool` with `args`. Resolves with its exit code and output; rejects only when it cannot run. */
+  async run(tool: Tool, args: readonly string[], o: RunOptions = {}): Promise<CommandResult> {
+    const program = TOOLS[tool];
+    if (!program) throw new Error(`EINVAL: ${String(tool)} is not one of Meridian's tools`);
+    for (const a of args) if (typeof a !== "string" || a.includes("\0")) throw new Error("EINVAL: command arguments are plain strings");
+    if (this.running >= MAX_RUNNING) await new Promise<void>((go) => this.queue.push(go));
+    this.running++;
+    try {
+      return await this.spawn(program, [...args], o);
+    } finally {
+      this.running--;
+      this.queue.shift()?.();
+    }
+  }
+
+  private spawn(program: string, args: string[], o: RunOptions): Promise<CommandResult> {
+    return new Promise((resolve, reject) => {
+      const child = this.desktop.childProcess.spawn(program, args);
+      let stdout = "";
+      let stderr = "";
+      let done = false;
+      const finish = (f: () => void) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        f();
+      };
+      const timer = setTimeout(
+        () =>
+          finish(() => {
+            void child.kill("SIGKILL").catch(() => undefined);
+            reject(new Error(`ETIMEDOUT: ${program} took longer than ${o.timeoutMs ?? 60_000} ms`));
+          }),
+        o.timeoutMs ?? 60_000,
+      );
+      child.stdout.on("data", (c) => (stdout += c));
+      child.stderr.on("data", (c) => (stderr += c));
+      child.on("error", (e: Error) => finish(() => reject(e)));
+      child.on("close", (code: number | null) => finish(() => resolve({ code, stdout, stderr })));
+      const feed = async () => {
+        if (o.input !== undefined) await child.stdin.write(o.input);
+        await child.stdin.end();
+      };
+      feed().catch((e: unknown) => {
+        // A program that exits without reading its input is not an error of ours.
+        if (errorCode(e) !== "ESRCH" && errorCode(e) !== "EPIPE") finish(() => reject(e));
+      });
+    });
+  }
+}

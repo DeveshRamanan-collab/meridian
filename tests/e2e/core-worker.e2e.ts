@@ -47,6 +47,7 @@ interface PageRun {
   vaultFiles: number;
   maxGapMs: number;
   reopened: { head: string | null; columns: Record<string, (number | null)[]> };
+  backup: { path: string; files: string[]; restoredHead: string | null };
   demo: { mode: string; snapshots: number };
   stoppedCall: { code: string } | null;
 }
@@ -89,12 +90,17 @@ describe("the real core in a browser worker", () => {
         const table = await core.query.days({ from, to, columns });
         const vaultFiles = (await fs.list("")).length;
 
-        // A fresh worker opens the same vault from the page's side.
-        const again = await t.createCore({ fs, zone });
+        // A fresh worker opens the same vault from the page's side, with a backups folder there too.
+        const backups = new t.MemoryFs();
+        const again = await t.createCore({ fs, zone, backups });
         const info2 = await again.vault.info();
         const table2 = await again.query.days({ from, to, columns });
+        const written = await again.vault.backup().done;
+        const backupFiles = await backups.list(written.path);
+        const restoredInto = await t.createCore({ fs: new t.MemoryFs(), zone, backups });
+        const restored = await restoredInto.vault.restore(written.path).done;
 
-        // The first core was stopped when the second started: its calls reject at once.
+        // The first cores were stopped when the next started: their calls reject at once.
         let stoppedCall: { code: string } | null = null;
         try {
           await core.vault.info();
@@ -118,6 +124,7 @@ describe("the real core in a browser worker", () => {
           vaultFiles,
           maxGapMs,
           reopened: { head: info2.head, columns: plain(table2.columns) },
+          backup: { path: written.path, files: backupFiles, restoredHead: restored.head },
           demo: { mode: demo.mode, snapshots: demoInfo.snapshots.length },
           stoppedCall,
         };
@@ -159,6 +166,12 @@ describe("the real core in a browser worker", () => {
   it("reopens the vault on the page's side in a fresh worker", () => {
     expect(run.reopened.head).toBe(run.head);
     expect(run.reopened.columns).toEqual(run.columns);
+  });
+
+  it("writes a backup to the page's backups folder and restores it into an empty vault", () => {
+    expect(run.backup.path).toMatch(/^meridian-\d{8}-\d{6}$/);
+    expect(run.backup.files).toEqual(["backup.json", "files"]);
+    expect(run.backup.restoredHead).toBe(run.head);
   });
 
   it("rejects calls on a stopped core instead of leaving them waiting", () => {

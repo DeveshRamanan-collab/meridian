@@ -147,6 +147,52 @@ publish under any content type. Binary data such as the Atlas meshes therefore s
 the fallback. F0 test 6 measures both on the Mac. The runtime stand-in refuses unserved types
 the same way, so a test cannot pass on a file the host would refuse.
 
+**P6. The vault folder is the core's file interface over `desktop.fs`.** (1 Dec 2026, PLAN 14,
+17.1.) `src/platform/vaultfs.ts` `DesktopVaultFs` implements `VaultFs` rooted at one folder and
+behaves as `MemoryFs` does (missing files read as null, missing folders list as empty, parent
+folders are made on write, `remove` only under `staging/` and `derived/`); a test runs the same
+script on both and compares. Paths may not climb out of the root, and Finder's `.DS_Store` and
+`._name` files are left out of listings so they never reach a backup. `MacPlatform.openVault()`
+(`src/platform/mac.ts`) returns what `createCore()` takes: the vault at
+`~/Library/Application Support/Meridian/vault/v2`, a backups folder beside it, the path and what
+protects it (`filevault`, `volume`, `no` or `unknown`). The page serves both folders to the
+core's worker over two ports; the core never touches `desktop`. It is offered only in the
+installed app on a Mac with full access allowed; elsewhere the vault stays in memory.
+
+**P7. The Mac's tools run as fixed programs with argument lists.** (1 Dec 2026, PLAN 14, 25.)
+`src/platform/commands.ts` runs only `fdesetup`, `hdiutil`, `security`, `shasum`, `unzip` and
+`ditto`, each by its absolute path in `/usr/bin` (nothing on the PATH can stand in), through
+`childProcess.spawn` with an argument array, never a shell string. Arguments containing a NUL are
+refused, at most four commands run at once, and each has a timeout after which it is killed.
+Secrets go on standard input only: the Keychain's through `security -i`, disk images'
+passphrases through `hdiutil -stdinpass`. Tests record every command and check that no secret
+appears in any argument.
+
+**P8. Secrets live in the Keychain under the service "Meridian".** (1 Dec 2026, PLAN 14, 24.10.)
+Three names: `vault-passphrase`, `backup-passphrase` and `api-key`. Passphrases Meridian makes are
+32 random bytes in base64url (43 characters). A secret must be printable without spaces, quotes or
+backslashes, so it reads back exactly as written; every write is read back and compared.
+
+**P9. A backup leaves the core as a folder and the Mac as an encrypted image.** (1 Dec 2026, PLAN
+14, B12; continues S21.) `core.vault.backup()` writes `<name>/` into the backups folder.
+`MacPlatform.sealBackup(result, destination)` makes an AES-256 compressed image of it
+(`hdiutil create -encryption AES-256 -stdinpass -srcfolder`) in the folder the person chose, never
+over an existing file, mounts the image read-only, checks that its `backup.json` has the digest
+the core reported, and only then removes the unencrypted folder: Meridian's own temporary copy,
+not a file of the person's. To restore, `openBackupImage(image)` mounts it read-only inside the
+backups folder and returns the name to pass to `core.vault.restore()`, which checks every file
+before writing. The backups' passphrase is in this Mac's Keychain; on another Mac the person types
+it, so Settings must show it once (`backupPassphrase()`) for the person to keep. When the vault is
+in the encrypted volume, the backups folder is inside the volume too.
+
+**P10. Without FileVault, the vault can live in an encrypted volume.** (1 Dec 2026, PLAN 14,
+B13.) `fdesetup status` says whether FileVault is on ("unknown" when it cannot be read).
+`MacPlatform.createVolume()` makes an AES-256 APFS sparse bundle that grows up to 200 GB
+(`~/Library/Application Support/Meridian/Vault.sparsebundle`), keeps its passphrase in the
+Keychain, and mounts it at `.../Meridian/Volume` hidden from Finder's sidebar; `openVault()`
+mounts it again at each launch. It does not move an existing vault into the volume: onboarding
+offers it before the first import.
+
 ## Apple Health export (calibrated on a real export, HealthKit Export Version 17)
 
 **E1. The offset on every date is the phone's offset at export time, not the record's.**
