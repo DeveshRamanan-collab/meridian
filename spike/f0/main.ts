@@ -424,16 +424,16 @@ async function boot(): Promise<void> {
     const row = rowOf("9");
     row.extra.hidden = false;
     if (!dictation) {
-      row.extra.textContent = "Dictation: not offered in this window.";
+      row.extra.textContent = "Dictation test. Not offered in this window.";
       writer.set("9d", { title: "Dictation", status: "skipped", summary: "Not offered in this window.", data: { dictationResolved: false } });
       void writer.save().then(refreshReport);
       return;
     }
     dictationButton.disabled = true;
-    row.extra.textContent = "Dictation: listening for five seconds. Say a short sentence.";
+    row.extra.textContent = "Dictation test. Listening for five seconds: say a short sentence.";
     // probeDictation calls dictation.start() synchronously, inside this click.
     void probeDictation(dictation).then(async (result) => {
-      row.extra.textContent = `Dictation: ${result.summary}`;
+      row.extra.textContent = `Dictation test. ${result.summary}`;
       writer.set("9d", { title: "Dictation", ...result });
       await writer.save();
       refreshReport();

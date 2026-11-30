@@ -377,8 +377,8 @@ export const sqlite: TestDef = {
     return {
       status: all.every(Boolean) ? "passed" : "failed",
       summary:
-        `sqlite3 ${versionText ?? "?"}; -json ${jsonWorks ? "works" : "fails"}; -readonly -safe query ${readonlySafeQuery ? "works" : "fails"}; ` +
-        `-safe ${safeBlocksShell ? "blocks" : "allows"} .shell; -readonly ${readonlyBlocksWrite ? "blocks" : "allows"} a write; ` +
+        `sqlite3 ${versionText ?? "?"}. JSON output ${jsonWorks ? "works" : "fails"}; a query in read-only safe mode ${readonlySafeQuery ? "works" : "fails"}; ` +
+        `safe mode ${safeBlocksShell ? "blocks" : "allows"} .shell; read-only mode ${readonlyBlocksWrite ? "blocks" : "allows"} a write; ` +
         `200,000-row import ${importedRows === 200_000 ? `in ${seconds(imported.ms)}` : `failed (${outcome(imported)})`}.`,
       data: {
         version: versionText,

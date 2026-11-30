@@ -85,7 +85,7 @@ export function probeDictation(dictation: typeof Claude.dictation, listenMs = 50
       status: startError ? "failed" : "passed",
       summary: startError
         ? `dictation.start() failed (${startError.code}).`
-        : `Listened ${seconds(listenMs)}: ${count(partials, "partial update", "partial updates")}, ` +
+        : `Listened for ${seconds(listenMs)} and heard ${count(partials, "partial update", "partial updates")} and ` +
           `${count(finals, "final phrase", "final phrases")} (${count(finalChars, "character", "characters")}).`,
       data,
       ms: round(now() - t0, 0),
