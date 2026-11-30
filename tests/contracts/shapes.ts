@@ -195,6 +195,7 @@ export const RAW_SHAPE: Spec = {
   source: { typed: "Uint16Array" },
   sources: { array: "string" },
   kept: { typed: "Uint8Array" },
+  share: { typed: "Float64Array" },
   nextCursor: { nullable: "string" },
 };
 

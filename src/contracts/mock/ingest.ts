@@ -13,6 +13,7 @@ import { METRIC_BY_ID, RAW_METRICS, SOURCES, VERSIONS } from "./catalog";
 import type { DataStore, SnapView } from "./data";
 import { coreError, createHandle, delay, groupThousands, hex8, isoInstant, shortDate } from "./util";
 import type { World } from "./world";
+import { applySettingsPatch, defaultSettings } from "../../store/settings";
 
 /** About this many bytes of zipped export per record (Apple's exports compress to roughly this). */
 const BYTES_PER_RECORD = 38;
@@ -53,18 +54,7 @@ interface Counts {
   byMetric: Map<string, Float64Array>;
 }
 
-export const DEFAULT_SETTINGS = (zone: string): Settings => ({
-  displayZone: zone,
-  weekStart: 1,
-  sleepDateRule: "wake_date",
-  napWindow: { earliestMin: 540, latestMin: 1200, maxHours: 3 },
-  units: { weight: "kg", distance: "km", "temp.wrist": "°C", water: "mL", "energy.active": "kcal" },
-  sourcePriority: SOURCES.map((s) => s.id),
-  baselineDays: 28,
-  fullDataMode: true,
-  goals: ["sleep", "energy_fog", "training"],
-  reducedMotion: "system",
-});
+export const DEFAULT_SETTINGS = (zone: string): Settings => defaultSettings(zone, SOURCES.map((s) => s.id));
 
 function digestOf(text: string): string {
   let out = "";
@@ -687,62 +677,7 @@ export class MockVault {
   // ───────────────────────────────────────────────────────── settings, backup, restore
 
   updateSettings(patch: Partial<Settings>): Settings {
-    if (!patch || typeof patch !== "object") throw coreError("invalid_query", "Settings patch must be an object.");
-    const next: Settings = structuredClone(this.settings);
-    const bad = (msg: string) => coreError("invalid_query", msg);
-    for (const [k, v] of Object.entries(patch)) {
-      switch (k) {
-        case "displayZone":
-          if (typeof v !== "string" || !validZone(v)) throw bad(`Unknown time zone ${String(v)}.`);
-          next.displayZone = v;
-          break;
-        case "weekStart":
-          if (v !== 1 && v !== 7) throw bad("weekStart must be 1 (Monday) or 7 (Sunday).");
-          next.weekStart = v;
-          break;
-        case "sleepDateRule":
-          if (v !== "wake_date" && v !== "start_date") throw bad("sleepDateRule must be wake_date or start_date.");
-          next.sleepDateRule = v;
-          break;
-        case "napWindow": {
-          const n = v as Settings["napWindow"];
-          if (!n || !(n.earliestMin >= 0 && n.latestMin <= 1440 && n.earliestMin < n.latestMin && n.maxHours > 0 && n.maxHours <= 12)) throw bad("napWindow needs 0 ≤ earliestMin < latestMin ≤ 1440 and 0 < maxHours ≤ 12.");
-          next.napWindow = { earliestMin: n.earliestMin, latestMin: n.latestMin, maxHours: n.maxHours };
-          break;
-        }
-        case "units":
-          if (!v || typeof v !== "object") throw bad("units must be an object of metric id to unit.");
-          next.units = { ...(v as Record<string, string>) };
-          break;
-        case "sourcePriority": {
-          const ids = v as string[];
-          if (!Array.isArray(ids) || ids.some((id) => !SOURCES.some((s) => s.id === id)) || new Set(ids).size !== ids.length) throw bad("sourcePriority must list known source ids once each.");
-          next.sourcePriority = [...ids, ...SOURCES.map((s) => s.id).filter((id) => !ids.includes(id))];
-          break;
-        }
-        case "baselineDays":
-          if (v !== 28 && v !== 60 && v !== 90) throw bad("baselineDays must be 28, 60 or 90.");
-          next.baselineDays = v;
-          break;
-        case "fullDataMode":
-          if (typeof v !== "boolean") throw bad("fullDataMode must be true or false.");
-          next.fullDataMode = v;
-          break;
-        case "goals": {
-          const g = v as Settings["goals"];
-          const ok = ["sleep", "energy_fog", "training"];
-          if (!Array.isArray(g) || g.some((x) => !ok.includes(x)) || new Set(g).size !== g.length) throw bad("goals must be a list drawn from sleep, energy_fog and training.");
-          next.goals = [...g];
-          break;
-        }
-        case "reducedMotion":
-          if (v !== "system" && v !== "on" && v !== "off") throw bad("reducedMotion must be system, on or off.");
-          next.reducedMotion = v;
-          break;
-        default:
-          throw bad(`Unknown setting ${k}.`);
-      }
-    }
+    const next = applySettingsPatch(this.settings, patch, SOURCES.map((s) => s.id));
     this.settings = next;
     this.emitChange();
     return structuredClone(next);
@@ -782,14 +717,6 @@ function round1(x: number): number {
   return Math.round(x * 10) / 10;
 }
 
-function validZone(z: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: z });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function decisionWords(d: "accept" | "keep_previous" | undefined, what: string): string {
   return d === "accept" ? `accepted ${what}` : `kept your earlier version of ${what}`;

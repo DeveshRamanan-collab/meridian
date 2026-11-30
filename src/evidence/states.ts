@@ -1,14 +1,20 @@
 /**
- * The mock's metric states (Body screen) and Ask answers, built only from its own week facts so
- * every number shown can be traced to a citable fact, as in the real core.
+ * Metric states (Body screen) and offline Ask answers, built only from a week's facts so every
+ * number shown can be traced to a citable fact. Shared by the real core and the mock through
+ * `StatesSource`.
  */
 
-import { betterDirection } from "../../derive/catalog";
-import { isoDate } from "../../util/tz";
-import type { AskAnswer, AskDefinition, AskDelta, AskRequest, Fact, IsoWeek, MetricId, MetricState } from "../types";
-import { COLUMN_BY_ID, METRIC_BY_ID } from "./catalog";
-import type { SnapView } from "./data";
-import type { Evidence } from "./facts";
+import { betterDirection } from "../derive/catalog";
+import { isoDate } from "../util/tz";
+import type { AskAnswer, AskDefinition, AskDelta, AskRequest, Fact, IsoWeek, MetricId, MetricState } from "../contracts/types";
+
+/** What states and answers read: the real `Evidence` and the mock's evidence both provide it. */
+export interface StatesSource {
+  weekFacts(week: IsoWeek): { facts: Fact[] };
+  weekMonday(week: IsoWeek): number;
+  /** A metric's or day column's plain name. */
+  labelOf(metric: MetricId): string;
+}
 
 /** The week fact that compares a metric or day column with your normal, if the week has one. */
 function weekFactFor(facts: Fact[], metric: MetricId): Fact | undefined {
@@ -18,10 +24,9 @@ function weekFactFor(facts: Fact[], metric: MetricId): Fact | undefined {
   );
 }
 
-const labelOf = (metric: MetricId) => COLUMN_BY_ID.get(metric)?.label ?? METRIC_BY_ID.get(metric)?.label ?? metric;
-
-export function metricStates(ev: Evidence, week: IsoWeek, metrics: MetricId[], snap: SnapView): MetricState[] {
-  const facts = ev.weekFacts(week, snap).facts;
+export function metricStates(ev: StatesSource, week: IsoWeek, metrics: MetricId[]): MetricState[] {
+  const facts = ev.weekFacts(week).facts;
+  const labelOf = (m: MetricId) => ev.labelOf(m);
   return metrics.map((metric) => {
     const f = weekFactFor(facts, metric);
     if (!f || !f.comparison) {
@@ -75,9 +80,13 @@ export interface AskPlan {
   deltas: AskDelta[];
 }
 
-/** A deterministic answer from the latest week's facts, in the shape Fable's answers take. */
-export function planAnswer(ev: Evidence, q: AskRequest, week: IsoWeek, snap: SnapView, ids: { answer: string; conversation: string }, now: number): AskPlan {
-  const facts = ev.weekFacts(week, snap).facts;
+/**
+ * A deterministic answer from a week's facts, in the shape Fable's answers take. `model` names
+ * who wrote it (absent when offline); `baselineDays` is the "your normal" window.
+ */
+export function planAnswer(ev: StatesSource, q: AskRequest, week: IsoWeek, ids: { answer: string; conversation: string }, now: number, o: { model: string; baselineDays: number }): AskPlan {
+  const facts = ev.weekFacts(week).facts;
+  const labelOf = (m: MetricId) => ev.labelOf(m);
   const asked = WORDS.filter(([re]) => re.test(q.question)).map(([, m]) => m);
   const metrics = asked.length ? [...new Set(asked)] : facts.filter((f) => f.meaningful && f.comparison).slice(0, 2).map((f) => f.metric!).filter(Boolean);
   const monday = ev.weekMonday(week);
@@ -85,7 +94,7 @@ export function planAnswer(ev: Evidence, q: AskRequest, week: IsoWeek, snap: Sna
     ? q.definitions
     : [
         { term: "this week", meaning: `${isoDate(monday)} to ${isoDate(monday + 6)}` },
-        { term: "your normal", meaning: "the median of the 28 days before the week" },
+        { term: "your normal", meaning: `the median of the ${o.baselineDays} days before the week` },
       ];
   const sentences: string[] = [];
   const cited: string[] = [];
@@ -99,7 +108,7 @@ export function planAnswer(ev: Evidence, q: AskRequest, week: IsoWeek, snap: Sna
     const where = f.meaningful ? (f.direction === "up" ? "higher than" : "lower than") : "about the same as";
     sentences.push(`${f.label} was ${f.value} this week [${f.id}], ${where} your normal of ${f.comparison.baseline}.`);
     cited.push(f.id);
-    charts.push({ metric: m, from: isoDate(monday - 28), to: isoDate(monday + 6), overlay: "baseline", step: f.comparison.per });
+    charts.push({ metric: m, from: isoDate(monday - o.baselineDays), to: isoDate(monday + 6), overlay: "baseline", step: f.comparison.per });
   }
   if (!sentences.length) sentences.push("Nothing changed enough this week to stand out from your normal.");
   const plain = metrics.length ? `Compare this week's ${metrics.map((m) => labelOf(m).toLowerCase()).join(" and ")} with your normal` : "List this week's meaningful changes";
@@ -109,7 +118,7 @@ export function planAnswer(ev: Evidence, q: AskRequest, week: IsoWeek, snap: Sna
     conversationId: ids.conversation,
     question: q.question,
     mode: q.mode ?? "fable",
-    model: q.mode === "offline" ? undefined : "mock",
+    model: q.mode === "offline" ? undefined : o.model,
     body,
     ids: cited,
     queries: [{ plain, definitions }],

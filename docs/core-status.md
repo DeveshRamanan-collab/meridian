@@ -1,57 +1,54 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 30 Nov 2026, 05:58 UTC, when the first Opus thread handed over to a fresh
-Opus thread (the old session had a plugin hook loaded that asked for approval on every
-commit and push). Update this file at each checkpoint; decisions go in NOTES.md.
+Checkpoint written 1 Dec 2026 (about 3:30 AM Sydney) by the Opus thread. Rewrite this file at
+each checkpoint; decisions go in NOTES.md.
 
-## On main
+## What works on main
 
-- PR #1 (from the Fable thread): scanner, record identity, zip reader, SHA-256, CRC-32,
-  time zones (`src/util/tz.ts`), hashing (`src/util/hash.ts`), vendored runtime types
-  (`src/platform/contract/*.d.ts`), `tools/bench.ts`. 61 tests.
-- PR #2: `src/contracts/` (types.ts and clients.ts: `MeridianCore` with ingest, vault,
-  query, evidence, briefing, logs, engine), `src/util/random.ts` (seeded RNG),
-  `src/util/num.ts` (NaN-aware median, quantile, MAD, ranks, normal CDF and inverse),
-  NOTES.md W1 to W3 (the split). 66 tests pass, typecheck clean.
-- This branch (`opus/build`): `scripts/build.mjs` (single-file fragment build with `?worker`,
-  `?raw`, `?base64` imports; verified in Chromium: a Blob-URL worker echoes a string
-  containing `</script>`), `scripts/serve.mjs` (watch, rebuild, serve wrapped page on
-  http://127.0.0.1:5178/), `src/workers/spawn.ts`, `src/env.d.ts`.
+- **Import and store** (`src/ingest`, `src/store`): zip reader, byte scanner, record identity,
+  columnar bucket objects in pack files, snapshot manifests, reconciliation against HEAD with
+  change groups, staging for review and atomic publish (NOTES S1 to S19).
+- **Derive** (`src/derive`): sources and priority, minute-level resolution of cumulative types,
+  sleep sessions, workouts, travel-aware days, pyramids, the day table, the two-tier derived
+  cache, and every query in the contract's shapes (NOTES D1 to D10).
+- **Evidence** (`src/evidence`): weekly and daily facts with receipts and `reproduce`, the
+  shared fact table, the deterministic weekly briefing, metric states, offline Ask answers, and
+  the validator for text (NOTES V1 to V5).
+- **The real core** (`src/workers/core/meridian.ts`, `openMeridian`): the whole `MeridianCore`
+  in process, plus backup and restore as verified folders. It passes the contract suite on the
+  synthetic `patterns` export except the engine test, which is pending (NOTES S20 to S22).
+- **The mock core** (`src/contracts/mock`), which the interface uses for previews, now shares
+  the briefing, metric states, settings and log validation with the real core.
+- **Generator** (`tools/generate`): seeded synthetic exports, presets from `tiny` to `decade`.
+- **F0 feasibility page** (`spike/f0`), published privately; Devesh runs it on his Mac.
 
-## Not on main
+## In progress
 
-- `fable/handover-wip` (remote branch): `tools/generate/` (world.ts, emit.ts, no CLI, no
-  tests) and `tests/harness/` (desktop/sample/tts/dictation/downloads stand-in, no tests).
-  Typechecks, never run, unreviewed. Each has a HANDOVER.md with its full brief, which is
-  the spec. Cherry-pick commit f953d3b onto a new branch to continue.
+- **Statistics engine** (`src/engine/stats`, branch `opus/engine-methods`, worktree
+  `/home/user/wt/engine`): a helper is building the 15 engine methods with tests on the
+  `patterns` and `null` presets. When it lands: review, merge, pass it to `openMeridian` as
+  `engine`, and drop the pending entry in `tests/contracts/real.test.ts`.
 
 ## Next, in priority order
 
-1. **Mock core** `createMockMeridian()` in `src/contracts/mock/` (the Fable thread is
-   waiting on it to build screens). Must implement every `MeridianCore` member with seeded,
-   realistic, internally consistent synthetic data (about 80 weeks, Sydney DST correct via
-   `src/util/tz.ts`, planted patterns), plus contract tests. Then tell the Fable thread.
-2. **F0 feasibility page** (`spike/f0/`, spec in tests/harness/HANDOVER.md piece B and
-   PLAN.md section 3) and finishing `tests/harness/` (piece A). Devesh runs F0 on his Mac.
-3. **Generator**: finish `tools/generate` (CLI, tests that scan back to ground truth).
-4. **Store, reconciliation, import pipeline** per NOTES.md S11 to S15, then F1 acceptance
-   tests 1 to 10 and 12.
-5. **Derive**: source resolution, sleep sessions, pyramids, day table (PLAN.md 16.7, 17.3,
-   17.4); calibrate on the real export outside the repo.
-6. Parallel pure modules (were briefed to helpers, none produced code before the usage
-   limit stopped them): `src/engine/stats/` (baselines, Theil–Sen and Hamed–Rao
-   Mann–Kendall, BOCPD change points, anomalies, Spearman and lag scan, BH FDR, weekly
-   summaries), `src/engine/match/` + `resample.ts` + `decompose.ts` + `robustness.ts`
-   (matched days, look-alikes, analogues, Oaxaca, multiverse), `src/ai/` + `src/evidence/`
-   (display rounding, briefing contract parser, validator per PLAN 20.4, deterministic
-   briefing, prompt builder, ledger), `src/planner/` (scenario model, exact arithmetic,
-   usual week, minimum-change DP and beam search, frontier, plan versus actual, F3 tests).
-   Give each helper its own worktree and file set; helpers commit locally, the lead pushes.
+1. Wire the engine into the real core (above).
+2. Run the real core in the engine worker and let the app choose it over the mock when a vault
+   exists (`src/app/core.ts` belongs to the interface thread: agree the switch with it).
+3. The import's derive and facts phases inside the importer, so progress shows them in order.
+4. The Fable lane: prompt builder, briefing contract parser, the validator on its output, the
+   Transparency Ledger, then Fable's briefing and Ask answers (PLAN.md 24).
+5. Platform layer (`src/platform`): vault folder via `desktop.fs`, backups wrapped with
+   `hdiutil`, auto-import from Downloads, Keychain.
+6. F1 acceptance tests (PLAN.md 30): run each against the real core; 11 needs Devesh's ten
+   daily step totals.
+7. Known gaps: real sleep coverage has no thin-night detection; receipts read from the derive
+   cache lack source counts (V3).
 
 ## Environment lessons
 
-- The usage window was used up in about 25 minutes by five parallel helpers. Prefer two or
-  three helpers at a time. When the limit hits, schedule a one-shot resume for the reset
-  (Devesh asked for that) and carry on.
-- `gh pr create` fails (no GraphQL); use `gh api repos/DeveshRamanan-collab/meridian/pulls`.
-  Review cannot be requested from the PR author (Devesh's account), so only assign.
+- Three or more parallel helpers use up the five-hour usage window quickly; keep to one or two.
+- `gh pr create` fails (no GraphQL); use `gh api repos/DeveshRamanan-collab/meridian/pulls` and
+  merge with `gh api -X PUT …/pulls/<n>/merge`. Assign PRs to Devesh; review cannot be requested
+  from the PR author.
+- Push with `git -c push.negotiate=true push`; never force-push; merge `origin/main` into a branch
+  that falls behind.
