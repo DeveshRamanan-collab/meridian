@@ -275,3 +275,16 @@ question and states that answering is not connected, because the `ai/ask` contra
 agreed yet. Previews run on `tests/ui/stub-core.ts` (invented values, a handful of calls)
 until the full mock core is merged; the top bar shows a "Demo data" chip whenever the core
 reports `mode: "mock"`.
+
+**G1. The Portal is one WebGL2 point field with a DOM readout beside it.** (30 Nov 2026.)
+`src/ui/portal`: up to 20,000 points fall into rings, one ring per metric family, sized by
+the family's share of the records read so far (`familyCounts` from `ImportProgress`). One
+point stands for a stated number of records ("Each point is about 65 records"), so the
+picture is a count, never decoration. All numbers on screen (percent, megabytes, records per
+family, throughput, time remaining) are plain text next to the canvas and come from the
+progress events; `logic.ts` only smooths the reading rate and tallies the receipt for
+display. With reduced motion or without WebGL2 the canvas is replaced by a progress arc and
+a bar, and nothing else changes. The same component draws every state of an import: idle,
+dragging over, importing, waiting for review, published, identical, failed and cancelled.
+`PortalPill` is the small top-bar form for an import running in the background and
+`ReceiptSummary` is the tile block the Week screen reuses.

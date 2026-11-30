@@ -204,7 +204,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 
 | ID | State | Feature | F | How it is built | Test |
 |---|---|---|---|---|---|
-| M1 | Planned | The Portal import visualisation | F1 | WebGL2 particles (12.6); reduced-motion progress bar | 120 fps during import on the demo export |
+| M1 | Built | The Portal import visualisation | F1 | WebGL2 particles (12.6); reduced-motion progress bar | 120 fps during import on the demo export |
 | M2 | Planned | Menu bar item | F1 | `tray` with headline numbers and quick actions (14) | Re-created after every reload |
 | M3 | Planned | Auto-import, Dock badge and Sunday reminder | F1 | Polling, `notification`, `dock.setBadge` (14) | AirDrop to Downloads produces a notification within 60 s |
 | M4 | Planned | Time needle, range lens and linked scrubbing | F2 | Section 12.3 and 12.4 | Frame budget held while scrubbing ten years |

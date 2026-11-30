@@ -6,7 +6,7 @@
  *
  * All values are invented. Delete this file when the previews use the real mock.
  */
-import type { CoreError, IsoWeek, MeridianCore, MetricInfo, Settings, SnapshotInfo, VaultInfo } from "@/contracts";
+import type { Briefing, CoreError, EvidenceReceipt, Fact, ImportReceipt, IsoWeek, MeridianCore, MetricInfo, ReceiptId, Settings, SnapshotInfo, VaultInfo } from "@/contracts";
 
 const NOW = Date.UTC(2026, 10, 30, 3, 12) / 1000;
 const DAY = 86400;
@@ -68,7 +68,163 @@ export function createStubCore(opts: { empty?: boolean; weeks?: number } = {}): 
         metric("resp.rate", "Respiratory rate", "breathing", "count/min"),
       ];
 
+  const head = info.head ?? "s_none";
+  const versions = { importer: "stub", derive: "stub", method: "stub", formula: "stub" };
+  const fact = (id: string, label: string, value: string, raw: number, unit: Fact["unit"], kind: Fact["kind"], more: Partial<Fact> = {}): Fact => ({
+    id,
+    label,
+    value,
+    raw,
+    unit,
+    kind,
+    n: { nights: 7, of: 7 },
+    coverage: 0.94,
+    sources: ["Watch (invented)"],
+    exclusions: [],
+    snapshot: head,
+    versions,
+    receipt: "r:" + id.slice(2),
+    scope: { week: "2026-W48" },
+    ...more,
+  });
+  const facts: Fact[] = [
+    fact("f:sleep.onset.week.median", "Median sleep onset", "12:52 am", 3120, "s", "device_estimate", {
+      metric: "sleep.onset",
+      meaningful: true,
+      direction: "up",
+      n: { nights: 5, of: 7 },
+      coverage: 0.71,
+      comparison: { baseline: "12:14 am", baselineRaw: 840, window: "previous 28 days", rule: "median of nightly onsets", delta: "38 min later", z: 1.9 },
+      exclusions: ["2 nights without sleep stages"],
+    }),
+    fact("f:hr.resting.week.mean", "Resting heart rate", "56 bpm", 56, "count/min", "device_estimate", {
+      metric: "hr.resting",
+      meaningful: true,
+      direction: "down",
+      comparison: { baseline: "58 bpm", baselineRaw: 58, window: "previous 28 days", rule: "mean of daily values", delta: "2 bpm lower", z: -1.4 },
+    }),
+    fact("f:steps.week.mean", "Steps per day", "9,480", 9480, "count", "device_estimate", {
+      metric: "steps",
+      meaningful: false,
+      direction: "flat",
+      comparison: { baseline: "9,310", baselineRaw: 9310, window: "previous 28 days", rule: "mean of daily totals", delta: "170 more" },
+    }),
+    fact("f:assoc.late-workout.onset", "Sleep onset after late workouts", "24 min later", 1440, "s", "association", {
+      metric: "sleep.onset",
+      n: { nights: 31, of: 214 },
+      coverage: 0.88,
+      comparison: { baseline: "other evenings", baselineRaw: 0, window: "last 12 months", rule: "matched on weekday and bedtime caffeine", delta: "24 min later" },
+    }),
+    fact("f:sleep.asleep.2026-11-25", "Time asleep on Wed 25 Nov", "7 h 41 min", 27660, "s", "device_estimate", { metric: "sleep.asleep", scope: { date: "2026-11-25" }, n: { nights: 1 } }),
+    fact("f:plan.sleep.opportunity", "Planned sleep opportunity", "7 h 30 min", 27000, "s", "exact_arithmetic", { n: {}, coverage: null, sources: ["Your saved plan"] }),
+    fact("f:sleep.asleep.week.mean", "Time asleep per night", "6 h 58 min", 25080, "s", "device_estimate", { metric: "sleep.asleep", n: { nights: 5, of: 7 }, coverage: 0.71 }),
+  ];
+  const factById = new Map(facts.map((f) => [f.id, f]));
+  const receiptFor = (id: ReceiptId): EvidenceReceipt => {
+    const f = factById.get("f:" + id.slice(2));
+    const days = ["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"];
+    const cov = [0.98, 0.96, 1, 0.12, 0.94, 0.08, 0.97];
+    return {
+      id,
+      factId: f?.id,
+      title: f?.label ?? "Evidence",
+      formulaWords: f?.comparison ? `${f.comparison.rule}, compared with the ${f.comparison.window}` : "The value as recorded",
+      formulaSymbols: f?.comparison ? "median(onsetᵢ), i ∈ nights of the week" : undefined,
+      sources: [
+        { label: "Watch (invented)", records: 412 },
+        { label: "Phone (invented)", records: 38 },
+      ],
+      recordCount: 450,
+      distinctDays: f?.n.nights ?? f?.n.days ?? 7,
+      coverageByDay: days.map((date, i) => ({ date, coverage: cov[i]! })),
+      exclusions: (f?.exclusions ?? []).map((reason) => ({ reason, count: 2 })),
+      snapshot: head,
+      versions,
+      query: { metric: f?.metric, week: "2026-W48" },
+    };
+  };
+  const briefing: Briefing = {
+    week: "2026-W48",
+    snapshot: head,
+    origin: "deterministic",
+    headline: "Sleep shifted later, training held steady, and two nights were thinly recorded.",
+    coverageNote: "Your watch recorded sleep stages on 5 of 7 nights, so sleep comparisons this week are less certain.",
+    changed: [
+      {
+        title: "You fell asleep later",
+        body: "Your median sleep onset was 12:52 am [f:sleep.onset.week.median], which is 38 min later than your usual 12:14 am over the previous 28 days. Five of seven nights were recorded.",
+        ids: ["f:sleep.onset.week.median"],
+        maturity: "device_estimate",
+        contraryExample: { date: "2026-11-25", body: "On Wednesday you were asleep earlier and slept 7 h 41 min [f:sleep.asleep.2026-11-25].", ids: ["f:sleep.asleep.2026-11-25"] },
+        chart: { metric: "sleep.onset", from: "2026-10-26", to: "2026-11-29", overlay: "baseline" },
+        confidence: "medium",
+      },
+      {
+        title: "Resting heart rate eased down",
+        body: "Resting heart rate averaged 56 bpm [f:hr.resting.week.mean], 2 bpm lower than the previous 28 days. All seven days were recorded.",
+        ids: ["f:hr.resting.week.mean"],
+        maturity: "device_estimate",
+        chart: { metric: "hr.resting", from: "2026-10-26", to: "2026-11-29", overlay: "baseline" },
+        confidence: "high",
+      },
+      {
+        title: "Late workouts are linked with later sleep",
+        body: "On evenings with a workout ending after 8 pm, sleep onset was linked with being 24 min later [f:assoc.late-workout.onset] than on matched evenings without one. This is an association across 31 evenings, not a test.",
+        ids: ["f:assoc.late-workout.onset"],
+        maturity: "association",
+        confidence: "low",
+      },
+    ],
+    heldUp: [
+      { insightId: "i:steps-stable", status: "supported", body: "Your steps stayed in their usual range again: 9,480 a day [f:steps.week.mean].", ids: ["f:steps.week.mean"] },
+      { insightId: "i:late-workout", status: "replicated", body: "The late-workout pattern showed up for a third month running [f:assoc.late-workout.onset].", ids: ["f:assoc.late-workout.onset"] },
+      { insightId: "i:weekend-lie-in", status: "weakened", body: "Weekend sleep was no longer than weekday sleep this week, which weakens the lie-in pattern.", ids: [] },
+    ],
+    planVsActual: { body: "You planned a sleep opportunity of 7 h 30 min [f:plan.sleep.opportunity] a night and were asleep for 6 h 58 min [f:sleep.asleep.week.mean] on the nights that were recorded.", ids: ["f:plan.sleep.opportunity", "f:sleep.asleep.week.mean"] },
+    measureNext: [
+      { question: "Does caffeine after 2 pm move your sleep onset?", smallestInput: "Log your last coffee each day for two weeks", why: "Late caffeine is the main thing that could explain the later nights and it is not recorded yet.", ids: [] },
+      { question: "Were Thursday and Saturday really short nights?", smallestInput: "Wear the watch to bed on those nights", why: "Two nights had no sleep stages, so the week's sleep figures rest on five nights.", ids: [] },
+    ],
+    experimentSuggestion: { question: "Does finishing workouts before 7 pm bring sleep onset earlier?", conditions: ["Workout ends before 7 pm", "Workout ends after 8 pm"], outcome: "Sleep onset time", durationDays: 28 },
+    questionsForYou: ["Was anything different about Thursday night?", "Did you travel or change time zone this week?"],
+    removed: [],
+    createdAt: NOW - 3600,
+  };
+  const receipt: ImportReceipt = {
+    importId: "imp_stub_2",
+    snapshot: head,
+    previous: snaps[0]?.id ?? null,
+    outcome: "published",
+    refusalReasons: [],
+    archiveDigest: "0".repeat(64),
+    archiveName: "export.zip",
+    exportDate: NOW - 2 * 3600 - 600,
+    durationMs: 9400,
+    mbPerSecond: 182,
+    recordsScanned: 1_212_870,
+    malformedSkipped: 0,
+    changes: [
+      { id: "g1", cls: "new", type: "HKQuantityTypeIdentifierHeartRate", metric: "hr", count: 8112, range: { start: NOW - 7 * DAY, end: NOW }, sources: ["Watch (invented)"], summary: "8,112 new heart rate readings", ambiguous: false },
+      { id: "g2", cls: "new", type: "HKCategoryTypeIdentifierSleepAnalysis", metric: "sleep.asleep", count: 214, range: { start: NOW - 7 * DAY, end: NOW }, sources: ["Watch (invented)"], summary: "214 new sleep intervals", ambiguous: false },
+      { id: "g3", cls: "late_addition", type: "HKQuantityTypeIdentifierStepCount", metric: "steps", count: 37, range: { start: NOW - 12 * DAY, end: NOW - 9 * DAY }, sources: ["Phone (invented)"], summary: "37 step records arrived late for 18 to 21 Nov", ambiguous: false },
+      { id: "g4", cls: "revision", type: "HKCategoryTypeIdentifierSleepAnalysis", metric: "sleep.asleep", count: 14, range: { start: NOW - 18 * DAY, end: NOW - 17 * DAY }, sources: ["Watch (invented)"], summary: "14 sleep intervals on 12 Nov were revised", ambiguous: false },
+    ],
+    newSources: [],
+    thinCoverageDays: ["2026-11-26", "2026-11-28"],
+    affectedDays: { from: "2026-11-12", to: "2026-11-29", count: 11 },
+    versions,
+    headline: "8,559 new records, 37 late additions and 14 revisions. Eleven days were recalculated.",
+  };
+  const reject = (what: string) => Promise.reject({ code: "not_found", message: `Nothing is recorded for ${what}` } satisfies CoreError);
+
   const implemented: Record<string, Record<string, unknown>> = {
+    ingest: { receipts: async () => (opts.empty ? [] : [receipt]), onImported: () => () => {} },
+    evidence: {
+      facts: async (q: { week?: IsoWeek }) => (q.week && q.week !== "2026-W48" ? [] : facts),
+      fact: async (id: string) => factById.get(id) ?? reject(id),
+      receipt: async (id: string) => (opts.empty ? reject(id) : receiptFor(id)),
+      reproduce: async (id: string) => ({ receipt: id, identical: true, before: "12:52 am", after: "12:52 am" }),
+    },
     vault: {
       info: async () => info,
       settings: async () => settings,
@@ -76,7 +232,25 @@ export function createStubCore(opts: { empty?: boolean; weeks?: number } = {}): 
       setViewSnapshot: async () => {},
       onChange: () => () => {},
     },
-    briefing: { weeks: async () => weeks },
+    briefing: {
+      weeks: async () => weeks,
+      saved: async () => null,
+      deterministic: async (week: IsoWeek): Promise<Briefing> =>
+        week === "2026-W48"
+          ? briefing
+          : {
+              ...briefing,
+              week,
+              headline: "Nothing moved beyond your usual week-to-week range. Your most stable signal was resting heart rate.",
+              coverageNote: null,
+              changed: [],
+              heldUp: [],
+              planVsActual: null,
+              measureNext: [],
+              experimentSuggestion: null,
+              questionsForYou: [],
+            },
+    },
     query: { metrics: async () => metrics },
   };
 
