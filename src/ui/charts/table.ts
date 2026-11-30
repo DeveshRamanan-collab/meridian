@@ -80,6 +80,9 @@ export function tableFromLayers(layers: Layer[], opts: TableOptions = {}): Table
         if (colRange >= 0) put(t, title, colRange, Number.isFinite(v) ? `${fmt(s.min[i]!, s.unit)}${NDASH}${fmt(s.max[i]!, s.unit)}` : "");
         put(t, title, colCount, formatInt(s.count[i]!));
       }
+    } else if (layer.kind === "rule") {
+      const col = columns.push({ label: capital(layerLabel(layer)) }) - 1;
+      constants.push({ col, text: fmt(layer.value) });
     } else if (layer.kind === "band") {
       const col = columns.push({ label: capital(layerLabel(layer)) }) - 1;
       if (typeof layer.lo === "number" && typeof layer.hi === "number") {
@@ -121,6 +124,8 @@ export function tableFromLayers(layers: Layer[], opts: TableOptions = {}): Table
         if (!shown(ev.start, Math.max(ev.end, ev.start + 1))) continue;
         spans.push({ kind: "Event", when: ev.end > ev.start ? formatRange(ev, zone) : formatInstant(ev.start, zone), label: ev.label });
       }
+    } else if (layer.kind === "span") {
+      if (shown(layer.range.start, layer.range.end)) spans.push({ kind: layerLabel(layer), when: formatRange(layer.range, zone), label: "" });
     } else {
       for (const sp of layer.spans) if (shown(sp.start, sp.end)) spans.push({ kind: NO_DATA, when: formatRange(sp, zone), label: "" });
     }

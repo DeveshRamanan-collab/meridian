@@ -65,6 +65,11 @@ export interface DerivedMetric {
   /** 5-minute, hour, day and week levels. */
   levels: Level[];
   skipped: SkipCounts;
+  /**
+   * Set on a metric read from the derived cache whose samples, resolution and 5-minute and
+   * hour levels are not loaded yet (src/derive/cache.ts `loadMetricDetail`).
+   */
+  partial?: { dir: string; index: number; n: number };
 }
 
 export interface Derived {

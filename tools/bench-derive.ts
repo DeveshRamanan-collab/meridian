@@ -70,3 +70,20 @@ q.push(time("sleep sessions 90 d", () => sleepSessions(d, { from: firstDate, to:
 q.push(time("night", () => night(d, lastDate)));
 q.push(time("workouts 90 d", () => workouts(d, { range: { start, end } })));
 console.log("queries: " + q.join(", "));
+
+// The derived cache: what a cold start reads instead of deriving.
+const { readDerivedCache, writeDerivedCache, loadMetricDetail } = await import("../src/derive/cache");
+const cacheFs = new MemoryFs();
+let a = performance.now();
+const w = await writeDerivedCache(cacheFs, d);
+const writeMs = performance.now() - a;
+a = performance.now();
+const c = await readDerivedCache(cacheFs, d.snapshot, d.settings);
+const openMs = performance.now() - a;
+const coreBytes = (await cacheFs.readFile(`${(await import("../src/derive/cache")).cacheDir(d.snapshot, d.settings)}/core.bin`))!.length;
+a = performance.now();
+await loadMetricDetail(cacheFs, c!, ["hr", "steps", "energy.active"]);
+const detailMs = performance.now() - a;
+console.log(
+  `cache: ${w.files} files, ${(w.bytes / 1e6).toFixed(1)} MB written in ${writeMs.toFixed(0)} ms; core file ${(coreBytes / 1e6).toFixed(1)} MB opens in ${openMs.toFixed(0)} ms; detail of 3 large metrics loads in ${detailMs.toFixed(0)} ms`,
+);
