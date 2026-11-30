@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import type { MetricInfo, SourceInfo } from "@/contracts";
+import { createMockMeridian } from "@/contracts/mock";
+import { EVIDENCE_TABS, busiest, byPriority, cellAt, coverageFrom, daysOf, groupByFamily, isEvidenceTab, matchMetric, ordinal, overlapping, promote, shade, snapshotWords, tabFromHash, viewable } from "@/app/views/evidence/evidence-rules";
+
+const metric = (over: Partial<MetricInfo>): MetricInfo => ({ id: "hr", label: "Heart rate", family: "heart", kind: "discrete", unit: "count/min", displayUnits: ["bpm"], maturity: "recorded_event", appleTypes: ["HKQuantityTypeIdentifierHeartRate"], first: 0, last: 1, sources: ["a"], coverage90: 1, resolutions: [60], ...over });
+const source = (id: string, priority: number, label = id): SourceInfo => ({ id, label, category: "other", name: label, priority, first: 0, last: 1, recordCount: 1 });
+
+describe("Evidence: sections and the address", () => {
+  it("has six sections and reads the open one from the address", () => {
+    expect(EVIDENCE_TABS.map((t) => t.id)).toEqual(["inventory", "coverage", "sources", "duplicates", "snapshots", "imports"]);
+    expect(tabFromHash("#evidence/coverage")).toBe("coverage");
+    expect(tabFromHash("#evidence/coverage?x=1")).toBe("coverage");
+    expect(tabFromHash("#evidence")).toBeNull();
+    expect(tabFromHash("#evidence/nonsense")).toBeNull();
+    expect(isEvidenceTab("imports")).toBe(true);
+    expect(isEvidenceTab(undefined)).toBe(false);
+  });
+});
+
+describe("Evidence: the inventory", () => {
+  const list = [metric({}), metric({ id: "steps", label: "Steps", family: "activity", unit: "count", appleTypes: ["HKQuantityTypeIdentifierStepCount"] }), metric({ id: "sleep.asleep", label: "Time asleep", family: "sleep", unit: "min", appleTypes: ["HKCategoryTypeIdentifierSleepAnalysis"] })];
+
+  it("finds a metric by name, family, id or Apple's record type, with every word required", () => {
+    const find = (q: string) => list.filter((m) => matchMetric(m, q)).map((m) => m.id);
+    expect(find("")).toEqual(["hr", "steps", "sleep.asleep"]);
+    expect(find("heart")).toEqual(["hr"]);
+    expect(find("STEPCOUNT")).toEqual(["steps"]);
+    expect(find("sleep")).toEqual(["sleep.asleep"]);
+    expect(find("time asleep")).toEqual(["sleep.asleep"]);
+    expect(find("heart steps")).toEqual([]);
+    expect(find("activity")).toEqual(["steps"]);
+  });
+
+  it("groups by family in a fixed order and keeps the core's order inside a family", () => {
+    const groups = groupByFamily([...list, metric({ id: "hr.resting", label: "Resting heart rate" })]);
+    expect(groups.map((g) => g.label)).toEqual(["Activity", "Heart", "Sleep"]);
+    expect(groups[1]!.metrics.map((m) => m.id)).toEqual(["hr", "hr.resting"]);
+    expect(groupByFamily([])).toEqual([]);
+  });
+});
+
+describe("Evidence: the coverage map", () => {
+  it("lists the map's days and ends a span on the day asked for", () => {
+    expect(daysOf({ from: "2026-12-30", days: 4 })).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
+    expect(coverageFrom("2026-11-29", 28)).toBe("2026-11-02");
+    expect(coverageFrom("2026-11-29", 1)).toBe("2026-11-29");
+  });
+
+  it("reads one hour of one day and treats anything outside the map as empty", () => {
+    const hours = new Uint16Array(48);
+    hours[24 + 7] = 5;
+    expect(cellAt(hours, 1, 7)).toBe(5);
+    expect(cellAt(hours, 0, 7)).toBe(0);
+    expect(cellAt(hours, 2, 0)).toBe(0);
+    expect(cellAt(hours, -1, 0)).toBe(0);
+    expect(cellAt(hours, 0, 24)).toBe(0);
+    expect(busiest(hours)).toBe(5);
+    expect(busiest(new Uint16Array(24))).toBe(0);
+  });
+
+  it("shades an empty hour at exactly nothing, and any sample clearly more than nothing", () => {
+    expect(shade(0, 300)).toBe(0);
+    expect(shade(5, 0)).toBe(0);
+    expect(shade(1, 300)).toBeGreaterThan(0.25);
+    expect(shade(300, 300)).toBe(1);
+    expect(shade(12, 300)).toBeGreaterThan(shade(5, 300));
+    expect(shade(900, 300)).toBe(1);
+  });
+});
+
+describe("Evidence: sources, duplicates and snapshots", () => {
+  it("orders sources by who wins and replays a day with another source first", () => {
+    const sources = [source("phone", 1), source("watch", 0), source("scale", 2)];
+    expect(byPriority(sources).map((s) => s.id)).toEqual(["watch", "phone", "scale"]);
+    expect(promote(["watch", "phone", "scale"], "phone")).toEqual(["phone", "watch", "scale"]);
+    expect(promote(["watch", "phone"], "watch")).toEqual(["watch", "phone"]);
+    expect(ordinal(0)).toBe("first");
+    expect(ordinal(9)).toBe("number 10");
+  });
+
+  it("offers the duplicates replay only for metrics with more than one source", () => {
+    expect(overlapping([metric({}), metric({ id: "steps", sources: ["a", "b"] })]).map((m) => m.id)).toEqual(["steps"]);
+  });
+
+  it("lets you step into snapshots that were published at some point, and no others", () => {
+    expect(viewable({ status: "published" })).toBe(true);
+    expect(viewable({ status: "superseded" })).toBe(true);
+    expect(viewable({ status: "ambiguous" })).toBe(false);
+    expect(viewable({ status: "incomplete" })).toBe(false);
+    for (const k of Object.keys(snapshotWords)) expect(snapshotWords[k as keyof typeof snapshotWords].label.length).toBeGreaterThan(0);
+  });
+});
+
+describe("Evidence: against the mock core", () => {
+  it("gets a coverage map whose per-source hours fit the same grid, and a replay that changes the total", async () => {
+    const core = createMockMeridian({ latencyMs: 0, timeScale: 0 });
+    const metrics = await core.query.metrics();
+    const sources = await core.query.sources();
+    const steps = overlapping(metrics).find((m) => m.id === "steps")!;
+    const map = await core.query.coverage({ metric: steps.id, from: coverageFrom("2026-11-29", 28), to: "2026-11-29", bySource: true });
+    expect(map.days).toBe(28);
+    expect(map.hours.length).toBe(28 * 24);
+    expect(daysOf(map).at(-1)).toBe("2026-11-29");
+    for (const id of steps.sources) expect(map.bySource?.[id]?.length).toBe(28 * 24);
+
+    const order = byPriority(sources).map((s) => s.id);
+    const second = byPriority(sources.filter((s) => steps.sources.includes(s.id)))[1]!.id;
+    const saved = await core.query.resolution({ metric: steps.id, date: "2026-11-25" });
+    const replay = await core.query.resolution({ metric: steps.id, date: "2026-11-25", priority: promote(order, second) });
+    expect(saved.rule.length).toBeGreaterThan(0);
+    expect(replay.resolvedTotal).not.toBe(saved.resolvedTotal);
+    // The replay did not change what is saved.
+    expect((await core.query.resolution({ metric: steps.id, date: "2026-11-25" })).resolvedTotal).toBe(saved.resolvedTotal);
+  });
+});
