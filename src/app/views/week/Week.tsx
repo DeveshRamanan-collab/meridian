@@ -25,6 +25,7 @@ import { go } from "../../routes";
 import { displayZone, propose, viewSnapshot, week, weekRange } from "../../selection";
 import { useMetricName, useTones } from "../../tones";
 import { openEvidence } from "../../ui";
+import { openEvidenceSection } from "../evidence/state";
 import { Reactions } from "./Reactions";
 import { latestByItem } from "./reaction-rules";
 import "./week.css";
@@ -396,7 +397,7 @@ export function Week() {
           <div class="week-coverage">
             <span class="week-coverage-hatch hatch" aria-hidden="true" />
             <p class="t-13 c-2">{b.coverageNote}</p>
-            <Button size="sm" variant="ghost" iconRight="arrowRight" onClick={() => go("evidence")}>
+            <Button size="sm" variant="ghost" iconRight="arrowRight" onClick={() => openEvidenceSection("coverage", "sleep.asleep")}>
               See coverage
             </Button>
           </div>
