@@ -26,6 +26,9 @@ each thread merges its own once tests pass. Shared files (`package.json`, `NOTES
 merging. NOTES.md prefixes: the core thread uses P, E, S, D (derive), N (engine),
 V (evidence), A (AI) and W; the UI thread uses U (UI) and G (graphics).
 
+**W4. Status lives in `docs/core-status.md`,** not here: what is on main, open branches and
+the next steps for the core thread, rewritten at each checkpoint.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
