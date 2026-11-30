@@ -757,3 +757,29 @@ weekly chart asks `evidence.metricStates` once for all its weeks. Ask answers ch
 week when their chart says `step: "week"`. One consequence was fixed: the difference on a
 Week card ("↓ −3") is now plain text, because a family colour there (movement is green)
 could be read as a verdict the engine did not give.
+
+**U28. Settings and the first-run setup share one set of controls.** (1 Dec 2026.)
+- *Saved as changed.* Each control calls `vault.updateSettings` at once and the screen says
+  what was saved; a refused change is put back with the core's reason. The change shows
+  immediately through one shared pending overlay that only applies on top of the settings it
+  was made against, so it falls away when the core's answer arrives and Settings and the
+  setup layer can never disagree. A change to time zone, week start, sleep-date rule,
+  baseline window or source order drops every cached read, so all screens recompute.
+- *First run is a layer, not a route.* Six steps (welcome, vault, time, goals, Claude, first
+  export) over the empty app, opened once for a vault with no import. Nothing is required:
+  every step has a working default, Skip and Escape close it, and Settings › About runs it
+  again. That it was seen is remembered on the device (`meridian.onboarded`), not in the
+  vault, because it is about this window; without storage it is offered again.
+- *Demo data has no contract call.* The entry point sets `demoVault` (in
+  `onboarding-state.ts`) to a function that loads one; the preview swaps in the mock core.
+  While it is unset the setup does not offer demo data. Looking at demo data first does not
+  count as having finished setup.
+- *A vault in memory is not "unencrypted".* The protection row says nothing is on disk to
+  protect, and calls the data demo data only when the core is the mock.
+- *Two fixes found on the way.* The vault's motion setting now wins over what the window
+  last remembered, and a settings change no longer moves the view from an earlier snapshot
+  back to the latest (only a newly published snapshot does).
+- *Not built, and why.* Units (formatters and the core's fact strings do not read
+  `settings.units` yet); a preview before applying the sleep-date rule (no call for it);
+  goals in your own words (`Settings.goals` is a fixed list); the nap window; the Pro lane
+  key, creating an encrypted volume, backups and restore (platform layer).

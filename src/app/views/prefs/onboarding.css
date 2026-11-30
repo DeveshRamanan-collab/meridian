@@ -1,0 +1,360 @@
+/* First run: a layer over the empty app. Steps on the left, one step's panel on the right. */
+
+.ob-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  display: grid;
+  align-items: center;
+  overflow-y: auto;
+  padding: var(--s-10) var(--s-5);
+  background:
+    radial-gradient(80% 60% at 18% 0%, color-mix(in srgb, var(--brand-a) 12%, transparent), transparent 70%),
+    radial-gradient(70% 60% at 100% 100%, color-mix(in srgb, var(--brand-b) 14%, transparent), transparent 70%),
+    color-mix(in srgb, var(--bg-0) 94%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  backdrop-filter: blur(28px) saturate(1.2);
+  animation: ob-fade var(--dur-3) var(--ease-out);
+}
+
+@keyframes ob-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.ob-close {
+  position: fixed;
+  top: var(--s-4);
+  right: var(--s-4);
+  z-index: 2;
+}
+
+.ob {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-8);
+  width: min(920px, 100%);
+  margin: 0 auto;
+}
+
+/* ─────────────────────────────────────────────── steps */
+
+.ob-side {
+  display: grid;
+  gap: var(--s-6);
+  padding-top: var(--s-6);
+}
+
+.ob-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding-left: var(--s-2);
+}
+
+.ob-steps {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ob-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-1);
+  color: var(--text-3);
+  text-align: left;
+  transition:
+    color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out);
+}
+
+.ob-step:hover {
+  background: var(--bg-3);
+  color: var(--text-1);
+}
+
+.ob-step:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ob-step-n {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ob-step.is-done {
+  color: var(--text-2);
+}
+
+.ob-step.is-on {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+/* The current step is the filled circle; a seen step carries a tick. */
+.ob-step.is-on .ob-step-n {
+  background: var(--text-1);
+  box-shadow: none;
+  color: var(--text-on-bright);
+}
+
+/* ─────────────────────────────────────────────── the panel */
+
+/* One height for every step, so the Back and Continue buttons do not move as the steps change. */
+.ob-panel {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  gap: var(--s-5);
+  min-width: 0;
+  min-height: 600px;
+  padding: var(--s-8);
+  border-radius: var(--r-3);
+  animation: ob-in var(--dur-3) var(--ease-out);
+}
+
+@keyframes ob-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.ob-head {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.ob-mark {
+  margin-bottom: var(--s-3);
+}
+
+.ob-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.6vw, 32px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.ob-panel-welcome .ob-title {
+  max-width: 22ch;
+  font-size: clamp(30px, 4vw, 44px);
+}
+
+.ob-title:focus {
+  outline: none;
+}
+
+.ob-lede {
+  margin: 0;
+  max-width: 58ch;
+  font-size: var(--fs-15);
+  text-wrap: pretty;
+}
+
+.ob-body {
+  min-width: 0;
+}
+
+/* The shared Settings rows, with the first rule dropped so the panel does not open on a line. */
+.ob-rows > .pf-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.ob-aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.ob-points,
+.ob-how {
+  display: grid;
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ob-points {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4) var(--s-6);
+}
+
+.ob-point,
+.ob-how > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-3);
+}
+
+.ob-point > div,
+.ob-how > li > div {
+  display: grid;
+  gap: 2px;
+}
+
+.ob-point p,
+.ob-how p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.ob-point-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-2);
+  background: var(--bg-3);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-1);
+}
+
+.ob-how-n {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bg-3);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ob-status {
+  min-height: 1.4em;
+  margin: 0;
+}
+
+.ob-status.is-problem {
+  color: var(--worse);
+}
+
+.ob-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+
+.ob-foot-gap {
+  flex: 1;
+}
+
+/* ─────────────────────────────────────────────── narrow */
+
+@media (max-width: 819.98px) {
+  .ob-layer {
+    align-items: start;
+    padding: var(--s-6) var(--s-4) var(--s-8);
+  }
+
+  .ob {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-4);
+  }
+
+  .ob-side {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--s-4);
+    padding: 0 44px 0 0;
+  }
+
+  .ob-brand {
+    padding-left: 0;
+  }
+
+  /* The steps become a row of numbered circles; each button keeps its full name for screen readers. */
+  .ob-steps {
+    display: flex;
+    justify-content: flex-end;
+    gap: 2px;
+  }
+
+  .ob-step {
+    grid-template-columns: auto;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .ob-step-name {
+    display: none;
+  }
+
+  .ob-panel {
+    min-height: 0;
+    padding: var(--s-5);
+  }
+
+  .ob-points {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 519.98px) {
+  .ob-brand > span {
+    display: none;
+  }
+
+  /* When the buttons do not fit on one line, the main one goes on top at full width. */
+  .ob-foot {
+    flex-wrap: wrap-reverse;
+  }
+
+  .ob-foot .btn {
+    flex: 1 1 auto;
+  }
+
+  .ob-foot-gap {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .ob-layer,
+  :root:not([data-motion="full"]) .ob-panel {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] .ob-layer,
+:root[data-motion="reduced"] .ob-panel {
+  animation: none;
+}
