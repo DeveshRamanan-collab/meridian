@@ -17,7 +17,8 @@ the Claude desktop app. Mac checks are run by the user; the app writes a self-te
 
 **P3. The publish skeleton wraps the page.** The published file must not contain
 `<!doctype>`, `<html>`, `<head>` or `<body>`; it starts with `<title>` and `<style>`.
-`scripts/package-artifact.mjs` turns Vite's output into that shape. `window.print()` does
+`scripts/build.mjs` (esbuild; workers are bundled to strings and started from Blob URLs)
+writes the page in that shape. `window.print()` does
 nothing in a viewer frame; printing goes through `desktop.window.print()` only.
 
 ## Apple Health export (calibrated on a real export, HealthKit Export Version 17)
@@ -34,13 +35,17 @@ otherwise a winter export would look like a revision of every record.
 that differs between records and between exports. Identity and the device dictionary use
 the device string with that address removed.
 
-**E3. Records nest.** A `<Record>` can appear inside `<Workout>` (effort scores) and inside
-`<Correlation>`. The scanner emits these as ordinary records with a parent reference.
+**E3. Records nest, and the nested ones are duplicates.** A `<Record>` can appear inside
+`<Workout>` (effort scores) and inside `<Correlation>`. Every nested record in the real
+export also appears at the top level (365 nested, the same two types 384 times at top level),
+and Apple's DTD says the same of correlation children. Decision: a nested record stays inside
+its parent's tree and is never emitted as a record, so nothing is counted twice.
 
-**E4. HRV beat times are locale clock strings** (`7:46:38.87 pm`), written in the real local
-zone, so they can sit an hour away from the record's own `+1100` date. Identity uses the
-beat count and the bpm sequence, never the time strings. Beats are stored as offsets from
-the first beat.
+**E4. HRV beat times are locale clock strings** (`7:46:38.87 pm` or `11:46:38.87 pm`; a
+24-hour locale would write `19:46:38,87`), written in the real local zone, so they can sit an
+hour away from the record's own `+1100` date. Identity uses the beat count and the bpm
+sequence, never the time strings. Each beat keeps its clock time as centiseconds since local
+midnight, or -1 if the text is in a form the scanner does not know.
 
 **E5. File order is not chronological,** within a type or overall. Nothing may assume order.
 
@@ -52,6 +57,18 @@ unit" as a unit change, not as revisions.
 **E7. New elements in version 17:** `WorkoutZoneGroup`/`WorkoutZone`,
 `WorkoutStrengthTraining`/`StrengthExercise`/`StrengthSet`/`StrengthMetric`/`Rest`,
 `VisionPrescription`, `Audiogram`/`SensitivityPoint`. Unknown elements are kept generically.
+
+**E8. The zip uses data descriptors.** All 40 entries of the real `export.zip` are deflated
+with general-purpose flag bit 3 set, so local file headers carry no sizes. A streaming
+unzipper that trusts local headers cannot find where an entry ends. Decision: read the
+central directory at the end of the archive (with ZIP64 support) and inflate each entry from
+its recorded offset and compressed size.
+
+**E9. `sourceName` is the device's current name,** so renaming a phone or watch rewrites the
+source on every record it ever wrote. The reconciler detects "same type, times and value,
+different source, for every record of that source" and reports one rename, not a million
+revisions. The `creation date:` inside the device text belongs to the device entry and is
+stable; only the `0x…` address varies.
 
 ## Ingest and store
 
@@ -67,7 +84,77 @@ and is named by its bucket digest (count plus a 128-bit multiset sum). PLAN.md 1
 dictionaries in the manifest, which would make the same bucket encode differently in
 different imports and defeat sharing between snapshots.
 
-**S4. One pass, columnar, in memory.** The scanner appends every record to per-bucket
-typed-array builders while it hashes. At about 30 bytes a record this is 35 MB for a
-1.15-million-record export. A spill-to-staging path for archives above roughly 20 million
+**S4. One pass, columnar, in memory.** The scanner appends every record, in file order, to
+one struct-of-arrays table (`RecordTable`) with a bucket-id column, and accumulates each
+bucket's count and identity sums as it goes. Measured on the real export: 90 bytes a record
+of column capacity (196 MB for 1.15 million records after doubling), 365 MB/s in Node on the
+4-core cloud container. A spill-to-staging path for archives above roughly 10 million
 records is deferred to F8, when the multi-year benchmark decides whether it is needed.
+
+**S5. The scanner copies each chunk into its own buffer and ends it with sentinel bytes**
+(`"`, `'`, `<`, `>`, `=`, space, newline), so the hot loops test one byte per step with no
+bounds check and check for "ran past the end" once, after the loop. An element cut by a chunk
+boundary is re-parsed from its start when more bytes arrive, so nothing is committed (rows,
+beats, counters) until the whole element has parsed. Two bugs came from breaking that rule:
+nested-element counts were once incremented during the parse, and an empty input once
+scanned a buffer with no sentinel.
+
+**S6. Repeated attribute text is interned by hashing its bytes in place** (two 32-bit hashes
+plus the length, no byte comparison, no string decode after the first sighting). The device
+attribute is hashed with the memory address skipped. A deliberate collision would need a
+crafted file and could only mislabel text inside that same file, so it crosses no boundary.
+
+**S7. Numbers take a fast path only where it is exact.** A value with at most 15 significant
+digits and at most 22 fractional digits is `mantissa / 10^k`, which IEEE division rounds
+to the same double as `Number(text)`. Anything else goes through `Number()`. A value that is
+not a number is kept as text; `value=""` is distinct from a missing value.
+
+**S8. Damaged input is skipped and counted, never fatal.** An element that cannot be parsed
+is recorded (byte offset, reason, first 160 bytes) and the scanner resumes at the next thing
+that looks like the start of a top-level element. A single element larger than 32 MB is
+treated as damage. Input that ends before `</HealthData>` yields an incomplete snapshot.
+
+**S9. Parts of a record this version does not know are kept, not dropped.** An unknown
+attribute or child element is stored with the record as a small parsed tree and takes part
+in identity through its canonical text (attributes sorted, dates reduced to UTC, device
+address removed), so a later version can read what an earlier one imported.
+
+**S10. The zip is read through its central directory, entry by entry** (`src/ingest/zip.ts`),
+over a `ByteSource` that returns any byte range (a `Blob`, a file descriptor, or bytes in
+memory). Compressed data is fed to fflate's streaming `Inflate` 32 KB at a time, so output
+arrives in pieces of about 1 MB for real export XML, and an entry that inflates past its
+declared size is stopped. Every entry's CRC-32 is checked. Measured on the real 32 MB
+archive in Node: inflate, checksum and scan of the 579 MB `export.xml` took 3.7 seconds.
+
+### Proposed, not built yet (handed to the core-code thread on 30 Nov 2026; revise freely)
+
+**S11. Pack files rather than one file per bucket object.** `desktop.fs` has no range reads
+and every call is a message to the main process, so 700 small objects would mean 700 reads.
+Proposal: immutable pack files of about 4 to 8 MB, named by snapshot and sequence, filled
+newest month first; the manifest maps each bucket key to `{digest, pack, offset, length,
+count}`. An unchanged bucket keeps pointing at its old pack, so a weekly import writes one
+small pack. Publishing stays: write packs under `staging/<id>/`, rename them into place,
+write `snapshots/<id>.json`, write `HEAD.tmp`, rename to `HEAD`.
+
+**S12. Object layout.** One deflated object per bucket, self-contained (S3): a small JSON
+header with the bucket's own string list, metadata sets and unknown parts, then columns in a
+canonical row order (start, end, identity). Each column picks the smallest exact encoding:
+constant, integer deltas, Float32 when every value survives the round trip, a value
+dictionary when few distinct values occur, else Float64. Identity hashes are not stored (S2).
+Non-record elements are bucketed by (tag, UTC month) and stored as JSON trees.
+
+**S13. Classifying changes in a changed bucket.** Decode the stored bucket, recompute
+identities, take the multiset difference, then pair removed with added rows by (type,
+source, start, end). Before reporting pairs as revisions, look for one uniform cause across
+a whole source or type: every pair differing only in source name is one rename (E9); every
+pair differing only in unit and value is one unit change (E6). What is left: added rows
+starting at or after the previous export date are new, earlier ones are late additions,
+unpaired removals are possible removals.
+
+**S14. The manifest keeps birth year and sex, not the date of birth,** and nothing from
+`<Me>` leaves the device. Each record keeps the UTC offset its start date was written with
+in a `tz` column, outside identity (E1), in case it later helps detect travel.
+
+**S15. A vault file-system adapter** (`readFile`, `writeFile`, `rename`, `list`, `exists`,
+`remove` limited to the vault's own staging files) with memory, Node, desktop and OPFS
+implementations keeps the store testable under Node and usable in a browser (PLAN.md 17.7).

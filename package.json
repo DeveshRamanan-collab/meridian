@@ -13,7 +13,8 @@
     "inventory": "tsx tools/inventory.ts",
     "bench": "tsx tools/bench.ts",
     "f0": "node spike/f0/build.mjs",
-    "serve": "node scripts/serve.mjs"
+    "serve": "node scripts/serve.mjs",
+    "e2e": "vitest run --config vitest.e2e.config.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
