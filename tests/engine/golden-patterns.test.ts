@@ -1,6 +1,6 @@
 /**
  * Golden tests on the "patterns" preset: the engine must find what the generator planted.
- * The world is rendered at density 0.3 (see preset-frame.ts and NOTES.md N7); the planted
+ * The preset is rendered as it is, at its own density (NOTES.md N7); the planted
  * values are read from the preset itself, not repeated here.
  */
 import { beforeAll, describe, expect, it } from "vitest";
@@ -19,7 +19,7 @@ let frame: DayFrame;
 let from: string;
 
 beforeAll(async () => {
-  ({ frame } = await presetFrame("patterns", { density: 0.3 }));
+  ({ frame } = await presetFrame("patterns"));
   from = isoDate(frame.firstDay);
 }, 120_000);
 
