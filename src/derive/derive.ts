@@ -311,5 +311,6 @@ export function metricInfo(d: Derived, id: MetricId): MetricInfo | null {
     resolutions: m.def.kind === "cumulative" ? [60, 300, 3600, 86400, 604800] : [300, 3600, 86400, 604800],
   };
   if (m.def.accuracyNote) info.accuracyNote = m.def.accuracyNote;
+  if (m.def.better) info.better = m.def.better;
   return info;
 }

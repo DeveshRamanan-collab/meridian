@@ -399,5 +399,82 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       const info = await core.vault.restore(out.path).done;
       expect(info.head).toBe(headId);
     });
+
+    it("reads several facts at once, in order, and rejects an unknown id", async () => {
+      const facts = (await core.evidence.facts({ week: latestWeek })).slice(0, 4);
+      expect(facts.length).toBeGreaterThan(1);
+      const ids = facts.map((f) => f.id).reverse();
+      expect((await core.evidence.factsByIds(ids)).map((f) => f.id)).toEqual(ids);
+      expect((await errorOf(core.evidence.factsByIds([ids[0]!, "f:no.such:2026-W01"]))).code).toBe("not_found");
+    });
+
+    it("gives each metric's week against your normal, backed by a fact, with a verdict only where the catalogue judges", async () => {
+      const metrics = (await core.query.metrics()).filter((m) => ["hr.resting", "steps", "weight"].includes(m.id));
+      const asked = ["hr.resting", "steps", "sleep.asleep", "hrv.night", "no.such.metric"];
+      const states = await core.evidence.metricStates({ week: latestWeek, metrics: asked });
+      expect(states.map((s) => s.metric)).toEqual(asked);
+      for (const s of states) {
+        expect(s.week).toBe(latestWeek);
+        expect(s.coverage).toBeGreaterThanOrEqual(0);
+        expect(s.coverage).toBeLessThanOrEqual(1);
+        expect(typeof s.label).toBe("string");
+        if (s.factId === null) {
+          expect(s.value).toBeNull();
+          expect(s.verdict).toBeUndefined();
+          continue;
+        }
+        const f = await core.evidence.fact(s.factId);
+        expect(s.value).toBe(f.raw);
+        expect(s.baseline).toBe(f.comparison?.baselineRaw ?? null);
+        if (s.value !== null && s.baseline !== null) expect(s.deviation).toBeCloseTo(s.value - s.baseline, 9);
+        if (s.verdict) expect(f.meaningful).toBe(true);
+      }
+      expect(states.at(-1)!.factId).toBeNull();
+      expect(metrics.find((m) => m.id === "hr.resting")?.better).toBe("lower");
+      expect(metrics.find((m) => m.id === "steps")?.better).toBe("higher");
+      expect(metrics.find((m) => m.id === "weight")?.better).toBeUndefined();
+    });
+
+    it("stores one reaction per briefing card, the latest winning", async () => {
+      const c = await makeCore({ seed: 7 });
+      await c.briefing.react({ week: latestWeek, item: "changed:0", reaction: "useful" });
+      const r = await c.briefing.react({ week: latestWeek, item: "changed:0", reaction: "already_knew", note: "Saw it on my watch" });
+      await c.briefing.react({ week: latestWeek, item: "changed:1", reaction: "snooze", snooze: { metric: "steps", until: "2027-01-01" } });
+      expect(r.at).toBeGreaterThan(0);
+      const list = await c.briefing.reactions(latestWeek);
+      expect(list.map((x) => [x.item, x.reaction])).toEqual([
+        ["changed:0", "already_knew"],
+        ["changed:1", "snooze"],
+      ]);
+      expect((await errorOf(c.briefing.react({ week: latestWeek, item: "changed:2", reaction: "snooze" }))).code).toBe("invalid_query");
+    });
+
+    it("answers a question with numbers that all come from cited facts, and keeps the conversation", async () => {
+      const c = await makeCore({ seed: 7 });
+      const h = c.ask.ask({ question: "How was my resting heart rate this week?" });
+      const deltas: string[] = [];
+      h.onProgress((d) => deltas.push(d.type));
+      const a = await h.done;
+      expect(deltas).toContain("query");
+      expect(deltas.at(-1)).toBe("done");
+      expect(a.queries[0]!.definitions.length).toBeGreaterThan(0);
+      const values: string[] = [];
+      for (const id of citationsIn(a.body)) values.push((await c.evidence.fact(id)).value, (await c.evidence.fact(id)).comparison?.baseline ?? "");
+      for (const n of numbersIn(a.body)) expect(values.some((v) => v.includes(n)), `"${n}" not in a cited fact — ${a.body}`).toBe(true);
+      const follow = await c.ask.ask({ question: "And my sleep?", conversationId: a.conversationId }).done;
+      expect(follow.conversationId).toBe(a.conversationId);
+      expect((await c.ask.conversation(a.conversationId)).map((x) => x.id)).toEqual([a.id, follow.id]);
+      expect((await c.ask.conversations())[0]!.id).toBe(a.conversationId);
+      expect((await errorOf(c.ask.ask({ question: "" }).done)).code).toBe("invalid_query");
+    });
+
+    it("keeps a soreness pin with its log entry and refuses a pin without a region", async () => {
+      const c = await makeCore({ seed: 7 });
+      const at = dayStartUtc(zone, lastDay) + 9 * 3600;
+      const e = await c.logs.add({ kind: "soreness", key: "soreness", value: 4, refersTo: { start: at, end: at }, lane: "app", pin: { region: "forearm.left", point: [0.1, 1.2, 0.05], intensity: 4, type: "ache" } });
+      expect(e.pin).toEqual({ region: "forearm.left", point: [0.1, 1.2, 0.05], intensity: 4, type: "ache" });
+      const bad = await errorOf(c.logs.add({ kind: "soreness", key: "soreness", value: 4, refersTo: { start: at, end: at }, lane: "app", pin: { region: "", intensity: 4, type: "ache" } }));
+      expect(bad.code).toBe("invalid_query");
+    });
   });
 }

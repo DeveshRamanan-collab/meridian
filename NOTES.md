@@ -16,7 +16,7 @@ motion, visual QA and the Playwright visual tests under `tests/ui`.
 
 **W2. The UI reaches the core only through `src/contracts/`.** It holds the data shapes and
 the service interfaces (`MeridianCore`: ingest, vault, query, evidence, briefing, logs,
-engine; planner and Ask are added when agreed). The core thread owns the file; the UI thread
+engine and ask; the planner is added when agreed). The core thread owns the file; the UI thread
 asks for changes. A mock implementation backed by seeded synthetic data lets screens be
 built before the real core exists, and the real core must pass the same contract tests.
 
@@ -28,6 +28,19 @@ V (evidence), A (AI) and W; the UI thread uses U (UI) and G (graphics).
 
 **W4. Status lives in `docs/core-status.md`,** not here: what is on main, open branches and
 the next steps for the core thread, rewritten at each checkpoint.
+
+**W5. Contract additions for the interface, agreed with the UI thread** (30 Nov 2026). The mock
+core (`src/contracts/mock`) is on main, and `tests/contracts/suite.ts` is the contract test
+suite the real core must also pass. Added for the Week and Body screens and Ask:
+`evidence.factsByIds` (several facts in one call, in order); `evidence.metricStates` (each
+metric's week against your normal: value, baseline, signed deviation, standardised deviation,
+coverage, a plain label and the backing fact); an optional `better: "higher" | "lower"` on
+metrics from one table in `src/derive/catalog.ts`, so the verdict "better" or "worse" comes from
+the core, never the interface, and is left out where the catalogue makes no judgement (weight,
+temperature, breathing rate, sleep timing); `briefing.react` and `reactions` (one reaction per
+card, the latest wins); `ask` (a streamed, validated answer with its queries and definitions
+in plain English, A74, and conversations); and soreness pins on log entries (region, optional
+surface point, intensity 0 to 10, type). The planner joins `MeridianCore` when agreed.
 
 ## Platform
 

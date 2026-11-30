@@ -10,8 +10,12 @@
  *  - The UI never computes statistics; if a view needs a number, ask for it here.
  */
 import type {
+  AskAnswer,
+  AskDelta,
+  AskRequest,
   Briefing,
   BriefingDelta,
+  BriefingReaction,
   CoverageMap,
   DayEvent,
   DayEventKind,
@@ -26,6 +30,7 @@ import type {
   LogEntry,
   MetricId,
   MetricInfo,
+  MetricState,
   NightDetail,
   RawPoints,
   ReceiptId,
@@ -130,6 +135,10 @@ export interface QueryClient {
 export interface EvidenceClient {
   facts(q: { week?: IsoWeek; date?: IsoDate; metric?: MetricId; snapshot?: SnapshotId }): Promise<Fact[]>;
   fact(id: FactId, snapshot?: SnapshotId): Promise<Fact>;
+  /** Several facts at once, in the order asked; rejects with not_found if any id is unknown. */
+  factsByIds(ids: FactId[], snapshot?: SnapshotId): Promise<Fact[]>;
+  /** Each metric's week against your normal, in the order asked (Body screen, A1). */
+  metricStates(q: { week: IsoWeek; metrics: MetricId[]; snapshot?: SnapshotId }): Promise<MetricState[]>;
   receipt(id: ReceiptId, snapshot?: SnapshotId): Promise<EvidenceReceipt>;
   reproduce(id: ReceiptId): Promise<ReproduceResult>;
 }
@@ -143,6 +152,18 @@ export interface BriefingClient {
   fable(week: IsoWeek, opts?: { effort?: "medium" | "high" }): Handle<Briefing, BriefingDelta>;
   saved(week: IsoWeek): Promise<Briefing | null>;
   weeks(): Promise<IsoWeek[]>;
+  /** Stores your reaction to a card; a later reaction to the same card replaces it. */
+  react(r: Omit<BriefingReaction, "at">): Promise<BriefingReaction>;
+  reactions(week: IsoWeek): Promise<BriefingReaction[]>;
+}
+
+// ───────────────────────────────────────────────────────────── ask
+
+export interface AskClient {
+  /** Streams one answer; the handle resolves with the finished, validated answer. */
+  ask(q: AskRequest): Handle<AskAnswer, AskDelta>;
+  conversations(): Promise<{ id: string; title: string; updatedAt: number }[]>;
+  conversation(id: string): Promise<AskAnswer[]>;
 }
 
 // ───────────────────────────────────────────────────────────── logs
@@ -197,5 +218,6 @@ export interface MeridianCore {
   briefing: BriefingClient;
   logs: LogService;
   engine: EngineClient;
-  // planner (F3) and ai/ask (F2) are added here when their contracts are agreed.
+  ask: AskClient;
+  // The planner (F3) is added here when its contract is agreed.
 }

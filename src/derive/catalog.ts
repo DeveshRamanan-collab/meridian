@@ -38,6 +38,8 @@ export interface MetricDef {
   daily: DailyReduce;
   anchor: DayAnchor;
   accuracyNote?: string;
+  /** Which direction counts as better than your normal; absent when the catalogue makes no judgement. */
+  better?: "higher" | "lower";
 }
 
 const Q = "HKQuantityTypeIdentifier";
@@ -139,10 +141,56 @@ const ROWS: Row[] = [
   ["handwashing", "Handwashing", "other", "category", "count", ["times"], "recorded_event", C + "HandwashingEvent", "sum"],
 ];
 
+/**
+ * Which direction is better than your normal, for metrics and day-table columns where the
+ * judgement is uncontroversial (PLAN.md 11: a region glows in its family colour when better and
+ * amber when worse). Left out where it depends on the person or context: weight, body fat,
+ * temperature, breathing rate, sleep timing, heart rate during the day.
+ */
+const BETTER: Record<string, "higher" | "lower"> = {
+  steps: "higher",
+  distance: "higher",
+  "energy.active": "higher",
+  "exercise.min": "higher",
+  "stand.min": "higher",
+  "stand.hours": "higher",
+  "daylight.min": "higher",
+  flights: "higher",
+  "mindful.min": "higher",
+  "hr.resting": "lower",
+  "hr.walking": "lower",
+  "hr.recovery": "higher",
+  "hrv.sdnn": "higher",
+  "hrv.night": "higher",
+  "hr.sleep": "lower",
+  vo2max: "higher",
+  spo2: "higher",
+  "spo2.night": "higher",
+  "walk.speed": "higher",
+  "walk.steadiness": "higher",
+  "walk.asymmetry": "lower",
+  "walk.double_support": "lower",
+  "audio.env": "lower",
+  "audio.headphone": "lower",
+  "sleep.asleep": "higher",
+  "sleep.efficiency": "higher",
+  "sleep.waso": "lower",
+  "sleep.awakenings": "lower",
+  "cov.heart": "higher",
+  "cov.sleep": "higher",
+};
+
+/** The better direction for a metric or day-table column, or undefined when there is no judgement. */
+export function betterDirection(id: string): "higher" | "lower" | undefined {
+  return BETTER[id];
+}
+
 function fromRow(r: Row): MetricDef {
   const [id, label, family, kind, unit, displayUnits, maturity, apple, daily, anchor, note] = r;
   const def: MetricDef = { id, label, family, kind, unit, displayUnits, maturity, appleTypes: [apple], daily, anchor: anchor ?? "mid" };
   if (note) def.accuracyNote = note;
+  const better = BETTER[id];
+  if (better) def.better = better;
   return def;
 }
 
