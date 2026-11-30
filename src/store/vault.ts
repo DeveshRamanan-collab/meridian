@@ -1,0 +1,241 @@
+/**
+ * The vault: published snapshots, their bucket objects, staging and the import journal
+ * (PLAN.md 16.5 steps 8 and 17.1; NOTES.md S11).
+ *
+ * Layout under the vault root:
+ *
+ *   vault.json                     schema and creation time
+ *   HEAD                           the published snapshot id
+ *   snapshots/<id>.json            manifests
+ *   objects/packs/<name>.pack      immutable pack files: bucket objects back to back
+ *   attachments/<ab>/<digest>.<ext>
+ *   staging/<importId>/            packs and review state of an import not yet published
+ *   journal/imports.jsonl          one receipt per line
+ *
+ * Objects are grouped into packs of a few megabytes because the Mac file API reads whole files
+ * and every call crosses a process boundary (S11). Publishing is ordered so a crash at any
+ * point leaves the previous snapshot intact: packs are renamed into place, the manifest is
+ * written, then `HEAD` is replaced through `HEAD.tmp`.
+ */
+
+import type { ImportReceipt, SnapshotId } from "../contracts/types";
+import { decodeElementBucket, decodeRecordBucket, type DecodedElementBucket, type DecodedRecordBucket } from "./codec";
+import { readJson, readText, type VaultFs, writeAtomic } from "./fs";
+import { assertSafeId, type BucketRef, MANIFEST_SCHEMA, type SnapshotManifest } from "./manifest";
+
+export const VAULT_SCHEMA = 2;
+const PACK_DIR = "objects/packs";
+const encoder = new TextEncoder();
+
+export interface VaultOptions {
+  /** Target size of a pack file. Default 4 MiB. */
+  packBytes?: number;
+  /** Pack files kept in memory after a read. Default 6. */
+  cachePacks?: number;
+}
+
+export class Vault {
+  private readonly manifests = new Map<SnapshotId, SnapshotManifest>();
+  private readonly packCache = new Map<string, Uint8Array>();
+  readonly packBytes: number;
+  private readonly cachePacks: number;
+
+  private constructor(readonly fs: VaultFs, opts: VaultOptions) {
+    this.packBytes = opts.packBytes ?? 4 << 20;
+    this.cachePacks = opts.cachePacks ?? 6;
+  }
+
+  /** Opens the vault at the root of `fs`, creating an empty one if there is none. */
+  static async open(fs: VaultFs, opts: VaultOptions = {}): Promise<Vault> {
+    const meta = await readJson<{ schema: number }>(fs, "vault.json");
+    if (meta === null) {
+      await writeAtomic(fs, "vault.json", JSON.stringify({ schema: VAULT_SCHEMA, manifestSchema: MANIFEST_SCHEMA }));
+    } else if (meta.schema > VAULT_SCHEMA) {
+      throw new Error(`This vault was written by a newer version of Meridian (schema ${meta.schema}).`);
+    }
+    return new Vault(fs, opts);
+  }
+
+  async head(): Promise<SnapshotId | null> {
+    const text = await readText(this.fs, "HEAD");
+    return text === null || text.trim() === "" ? null : text.trim();
+  }
+
+  async manifest(id: SnapshotId): Promise<SnapshotManifest> {
+    const cached = this.manifests.get(id);
+    if (cached) return cached;
+    assertSafeId(id);
+    const m = await readJson<SnapshotManifest>(this.fs, `snapshots/${id}.json`);
+    if (m === null) throw Object.assign(new Error(`No snapshot ${id}`), { code: "not_found" });
+    this.manifests.set(id, m);
+    return m;
+  }
+
+  async headManifest(): Promise<SnapshotManifest | null> {
+    const id = await this.head();
+    return id === null ? null : this.manifest(id);
+  }
+
+  /** Every manifest in the vault, oldest import first. */
+  async snapshots(): Promise<SnapshotManifest[]> {
+    const names = await this.fs.list("snapshots");
+    const out: SnapshotManifest[] = [];
+    for (const n of names) {
+      if (!n.endsWith(".json")) continue;
+      out.push(await this.manifest(n.slice(0, -5)));
+    }
+    return out.sort((a, b) => a.importedAt - b.importedAt || (a.id < b.id ? -1 : 1));
+  }
+
+  // ─────────────────────────────────────────────────────────── objects
+
+  async readObject(ref: BucketRef, stagingDir?: string): Promise<Uint8Array> {
+    let pack = this.packCache.get(ref.pack);
+    if (pack === undefined) {
+      assertSafeId(ref.pack);
+      let bytes = await this.fs.readFile(`${PACK_DIR}/${ref.pack}.pack`);
+      if (bytes === null && stagingDir !== undefined) bytes = await this.fs.readFile(`${stagingDir}/packs/${ref.pack}.pack`);
+      if (bytes === null) throw new Error(`Missing pack file ${ref.pack}`);
+      pack = bytes;
+      this.packCache.set(ref.pack, pack);
+      if (this.packCache.size > this.cachePacks) this.packCache.delete(this.packCache.keys().next().value!);
+    }
+    if (ref.offset + ref.length > pack.length) throw new Error(`Pack ${ref.pack} is shorter than its manifest says`);
+    return pack.subarray(ref.offset, ref.offset + ref.length);
+  }
+
+  async readRecordBucket(ref: BucketRef, stagingDir?: string): Promise<DecodedRecordBucket> {
+    const decoded = decodeRecordBucket(await this.readObject(ref, stagingDir));
+    if (decoded.header.digest !== ref.digest) throw new Error("A bucket object does not match its manifest.");
+    return decoded;
+  }
+
+  async readElementBucket(ref: BucketRef, stagingDir?: string): Promise<DecodedElementBucket> {
+    return decodeElementBucket(await this.readObject(ref, stagingDir));
+  }
+
+  /** Starts writing packs for one import under `staging/<importId>/packs/`. */
+  packWriter(importId: string, prefix = importId): PackWriter {
+    assertSafeId(importId);
+    assertSafeId(prefix);
+    return new PackWriter(this.fs, `staging/${importId}/packs`, prefix, this.packBytes);
+  }
+
+  // ─────────────────────────────────────────────────────────── publishing
+
+  /**
+   * Publishes a staged snapshot: moves its packs into place, writes the manifest, then moves
+   * HEAD. Each step is safe to interrupt.
+   */
+  async publish(manifest: SnapshotManifest, packs: string[], importId: string): Promise<void> {
+    assertSafeId(manifest.id);
+    assertSafeId(importId);
+    for (const p of packs) {
+      assertSafeId(p);
+      const from = `staging/${importId}/packs/${p}.pack`;
+      if (await this.fs.exists(from)) await this.fs.rename(from, `${PACK_DIR}/${p}.pack`);
+    }
+    const published: SnapshotManifest = { ...manifest, status: "published" };
+    await writeAtomic(this.fs, `snapshots/${manifest.id}.json`, JSON.stringify(published));
+    this.manifests.set(manifest.id, published);
+    await writeAtomic(this.fs, "HEAD", manifest.id);
+    if (await this.fs.exists(`staging/${importId}`)) await this.fs.remove(`staging/${importId}`);
+  }
+
+  async writeStagingJson(importId: string, name: string, value: unknown): Promise<void> {
+    assertSafeId(importId);
+    await writeAtomic(this.fs, `staging/${importId}/${name}`, JSON.stringify(value));
+  }
+
+  async readStagingJson<T>(importId: string, name: string): Promise<T | null> {
+    assertSafeId(importId);
+    return readJson<T>(this.fs, `staging/${importId}/${name}`);
+  }
+
+  async discardStaging(importId: string): Promise<void> {
+    assertSafeId(importId);
+    if (await this.fs.exists(`staging/${importId}`)) await this.fs.remove(`staging/${importId}`);
+  }
+
+  async stagedImports(): Promise<string[]> {
+    return (await this.fs.list("staging")).filter((n) => n.startsWith("i_"));
+  }
+
+  // ─────────────────────────────────────────────────────────── attachments and journal
+
+  /** Stores an attachment by content digest; returns its vault path. Existing files are kept. */
+  async putAttachment(digest: string, ext: string, data: Uint8Array): Promise<string> {
+    if (!/^[0-9a-f]{64}$/.test(digest) || !/^[a-z0-9]{1,8}$/.test(ext)) throw new Error("Bad attachment name");
+    const path = `attachments/${digest.slice(0, 2)}/${digest}.${ext}`;
+    if (!(await this.fs.exists(path))) await writeAtomic(this.fs, path, data);
+    return path;
+  }
+
+  async appendReceipt(receipt: ImportReceipt): Promise<void> {
+    await this.fs.appendFile("journal/imports.jsonl", encoder.encode(JSON.stringify(receipt) + "\n"));
+  }
+
+  /** Every receipt, oldest first. A later line for the same import replaces an earlier one. */
+  async receipts(): Promise<ImportReceipt[]> {
+    const text = await readText(this.fs, "journal/imports.jsonl");
+    if (text === null) return [];
+    const byId = new Map<string, ImportReceipt>();
+    for (const line of text.split("\n")) {
+      if (line.trim() === "") continue;
+      try {
+        const r = JSON.parse(line) as ImportReceipt;
+        byId.delete(r.importId);
+        byId.set(r.importId, r);
+      } catch {
+        // A line cut by a crash mid-append is skipped; the import it described never published.
+      }
+    }
+    return [...byId.values()];
+  }
+}
+
+/** Collects bucket objects into pack files of about `target` bytes. */
+export class PackWriter {
+  private parts: Uint8Array[] = [];
+  private size = 0;
+  private seq = 0;
+  readonly packs: string[] = [];
+  bytesWritten = 0;
+
+  constructor(
+    private readonly fs: VaultFs,
+    private readonly dir: string,
+    private readonly prefix: string,
+    private readonly target: number,
+  ) {}
+
+  private current(): string {
+    return `${this.prefix}_${String(this.seq).padStart(4, "0")}`;
+  }
+
+  /** Adds one object and returns where it will live. */
+  async add(object: Uint8Array): Promise<{ pack: string; offset: number; length: number }> {
+    if (this.size > 0 && this.size + object.length > this.target) await this.flush();
+    const where = { pack: this.current(), offset: this.size, length: object.length };
+    this.parts.push(object);
+    this.size += object.length;
+    return where;
+  }
+
+  async flush(): Promise<void> {
+    if (this.size === 0) return;
+    const out = new Uint8Array(this.size);
+    let at = 0;
+    for (const p of this.parts) {
+      out.set(p, at);
+      at += p.length;
+    }
+    const name = this.current();
+    await this.fs.writeFile(`${this.dir}/${name}.pack`, out);
+    this.packs.push(name);
+    this.bytesWritten += out.length;
+    this.parts = [];
+    this.size = 0;
+    this.seq++;
+  }
+}

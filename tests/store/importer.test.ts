@@ -1,0 +1,271 @@
+import { describe, expect, it } from "vitest";
+import { memorySource } from "@/ingest/zip";
+import { decideStaged, discardStaged, importArchive, type ImportOptions } from "@/store/importer";
+import { MemoryFs, type VaultFs } from "@/store/fs";
+import { Vault } from "@/store/vault";
+import { makeZip } from "../helpers/zip";
+import { ENERGY, exportXml, HR, MASS, type RecSpec, SLEEP, STEPS, utc, WATCH, week, PHONE } from "../helpers/export";
+import type { ImportProgress } from "@/contracts/types";
+
+const enc = new TextEncoder();
+
+function zipOf(xml: string, extra: { name: string; text: string }[] = []): Uint8Array {
+  return makeZip(
+    [
+      { name: "apple_health_export/export.xml", data: enc.encode(xml) },
+      ...extra.map((e) => ({ name: `apple_health_export/${e.name}`, data: enc.encode(e.text) })),
+    ],
+    { dataDescriptors: true },
+  );
+}
+
+async function run(vault: Vault, bytes: Uint8Array, at: string, extra: Partial<ImportOptions> = {}) {
+  return importArchive(vault, { source: memorySource(bytes), name: "export.zip", importedAt: utc(at), ...extra });
+}
+
+// Two months of history, exported on 1 Feb 2026, then a week later.
+const history = week("2025-12-01T00:00:00Z", 62, 12);
+const first = exportXml({ exportDate: utc("2026-02-01T00:00:00Z"), records: history, address: "aaa111" });
+const newWeek = week("2026-02-01T00:00:00Z", 7, 12);
+
+describe("first import", () => {
+  it("publishes a snapshot with every record and moves HEAD", async () => {
+    const fs = new MemoryFs();
+    const vault = await Vault.open(fs);
+    const phases: string[] = [];
+    const r = await run(vault, zipOf(first, [{ name: "workout-routes/route_2026-01-03_6.30am.gpx", text: "<gpx/>" }]), "2026-02-01T10:00:00Z", {
+      onProgress: (p: ImportProgress) => {
+        if (phases[phases.length - 1] !== p.phase) phases.push(p.phase);
+      },
+    });
+    expect(r.outcome).toBe("published");
+    expect(r.recordsScanned).toBe(history.length);
+    expect(r.changes.map((g) => g.cls)).toEqual(["new", "new", "new"]);
+    expect(r.changes.reduce((s, g) => s + g.count, 0)).toBe(history.length);
+    expect(await vault.head()).toBe(r.snapshot);
+    const m = await vault.manifest(r.snapshot!);
+    expect(m.recordCount).toBe(history.length);
+    expect(m.person).toEqual({ birthYear: 1990, sex: null });
+    expect(Object.keys(m.attachments)).toEqual(["workout-routes/route_2026-01-03_6.30am.gpx"]);
+    expect(phases).toEqual(["digest", "unzip", "scan", "attachments", "diff", "stage", "publish", "done"]);
+    expect(await fs.list("staging")).toEqual([]);
+    expect((await vault.receipts()).map((x) => x.outcome)).toEqual(["published"]);
+  });
+
+  it("notices an identical archive from its digest", async () => {
+    const vault = await Vault.open(new MemoryFs());
+    const bytes = zipOf(first);
+    const a = await run(vault, bytes, "2026-02-01T10:00:00Z");
+    const b = await run(vault, bytes, "2026-02-02T10:00:00Z");
+    expect(b.outcome).toBe("identical");
+    expect(b.snapshot).toBe(a.snapshot);
+    expect(b.headline).toMatch(/identical/);
+  });
+
+  it("reads a bare export.xml as well as a zip", async () => {
+    const vault = await Vault.open(new MemoryFs());
+    const r = await run(vault, enc.encode(first), "2026-02-01T10:00:00Z");
+    expect(r.outcome).toBe("published");
+    expect(r.recordsScanned).toBe(history.length);
+  });
+});
+
+describe("a weekly import", () => {
+  async function seeded() {
+    const fs = new MemoryFs();
+    const vault = await Vault.open(fs, { packBytes: 64 << 10 });
+    const r0 = await run(vault, zipOf(first), "2026-02-01T10:00:00Z");
+    return { fs, vault, r0 };
+  }
+
+  it("reports new records and late additions, and reuses unchanged buckets", async () => {
+    const { fs, vault, r0 } = await seeded();
+    const late: RecSpec = { type: HR, unit: "count/min", start: utc("2025-12-10T03:00:00Z"), value: 77, creation: utc("2026-02-05T00:00:00Z") };
+    // The device address changes between exports (NOTES.md E2) and must not look like a change.
+    const xml = exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: [...history, ...newWeek, late], address: "bbb222" });
+    const before = fs.calls.bytesWritten;
+    const r = await run(vault, zipOf(xml), "2026-02-08T10:00:00Z");
+    expect(r.outcome).toBe("published");
+    expect(r.previous).toBe(r0.snapshot);
+    const byCls = Object.fromEntries(r.changes.map((g) => [`${g.cls}:${g.type}`, g.count]));
+    expect(byCls).toEqual({
+      [`new:${HR}`]: 7 * 12,
+      [`new:${STEPS}`]: 7 * 6,
+      [`new:${SLEEP}`]: 7,
+      [`late_addition:${HR}`]: 1,
+    });
+    const m0 = await vault.manifest(r0.snapshot!);
+    const m1 = await vault.manifest(r.snapshot!);
+    // December buckets did not change except heart rate (the late record), so they are shared.
+    expect(m1.buckets[`R|${STEPS}|2025-12`]).toEqual(m0.buckets[`R|${STEPS}|2025-12`]);
+    expect(m1.buckets[`R|${HR}|2025-12`]!.digest).not.toBe(m0.buckets[`R|${HR}|2025-12`]!.digest);
+    expect(m1.recordCount).toBe(history.length + newWeek.length + 1);
+    expect(fs.calls.bytesWritten - before).toBeLessThan(40_000);
+    expect(r.affectedDays?.count).toBeGreaterThan(7);
+  });
+
+  it("classifies a revised night as a revision and publishes it", async () => {
+    const { vault } = await seeded();
+    const revised = history.map((x) => (x.type === SLEEP && x.start === utc("2026-01-19T21:00:00Z") ? { ...x, value: "HKCategoryValueSleepAnalysisAsleepDeep" } : x));
+    const r = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: [...revised, ...newWeek] })), "2026-02-08T10:00:00Z");
+    expect(r.outcome).toBe("published");
+    const rev = r.changes.find((g) => g.cls === "revision")!;
+    expect(rev.count).toBe(1);
+    expect(rev.type).toBe(SLEEP);
+    expect(rev.summary).toMatch(/sleep record from “Alex’s Example Watch” was revised \(20 Jan 2026\)/);
+    expect(rev.ambiguous).toBe(false);
+  });
+
+  it("stages a snapshot with possible removals for review, then publishes the decision", async () => {
+    const { vault, r0 } = await seeded();
+    const removedDay = utc("2026-01-05T00:00:00Z");
+    const without = history.filter((x) => !(x.type === STEPS && x.start >= removedDay && x.start < removedDay + 86400));
+    const xml = exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: [...without, ...newWeek] });
+    const staged = await run(vault, zipOf(xml), "2026-02-08T10:00:00Z");
+    expect(staged.outcome).toBe("staged_for_review");
+    expect(staged.snapshot).toBeNull();
+    expect(await vault.head()).toBe(r0.snapshot);
+    const removal = staged.changes.find((g) => g.cls === "possible_removal")!;
+    expect(removal.count).toBe(6);
+    expect(removal.ambiguous).toBe(true);
+    expect(removal.summary).toBe("Possible removal: 6 step records from “Alex’s Example Phone” (5 Jan 2026)");
+
+    const published = await decideStaged(vault, staged.importId, [{ groupId: removal.id, decision: "keep_previous" }]);
+    expect(published.outcome).toBe("published");
+    expect(await vault.head()).toBe(published.snapshot);
+    const m = await vault.manifest(published.snapshot!);
+    // Keeping the previous version restores the six step records.
+    expect(m.recordCount).toBe(history.length + newWeek.length);
+    expect(m.buckets[`R|${STEPS}|2026-01`]!.digest).toBe((await vault.manifest(r0.snapshot!)).buckets[`R|${STEPS}|2026-01`]!.digest);
+    expect(m.decisions).toEqual([{ groupId: removal.id, decision: "keep_previous" }]);
+  });
+
+  it("accepting a removal publishes the export as it is", async () => {
+    const { vault } = await seeded();
+    const without = history.filter((x) => !(x.type === STEPS && x.start < utc("2025-12-02T00:00:00Z")));
+    const staged = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: without })), "2026-02-08T10:00:00Z");
+    expect(staged.outcome).toBe("staged_for_review");
+    const g = staged.changes.find((x) => x.ambiguous)!;
+    const published = await decideStaged(vault, staged.importId, [{ groupId: g.id, decision: "accept" }]);
+    expect((await vault.manifest(published.snapshot!)).recordCount).toBe(without.length);
+  });
+
+  it("can discard a staged import", async () => {
+    const { fs, vault, r0 } = await seeded();
+    const staged = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: history.slice(10) })), "2026-02-08T10:00:00Z");
+    expect(staged.outcome).toBe("staged_for_review");
+    await discardStaged(vault, staged.importId);
+    expect(await fs.list("staging")).toEqual([]);
+    expect(await vault.head()).toBe(r0.snapshot);
+  });
+
+  it("reports a unit preference change as one group, not as revisions", async () => {
+    const fs = new MemoryFs();
+    const vault = await Vault.open(fs);
+    const kcal = Array.from({ length: 40 }, (_, k): RecSpec => ({ type: ENERGY, unit: "kcal", source: WATCH, start: utc("2026-01-01T00:00:00Z") + k * 3600, end: utc("2026-01-01T00:00:00Z") + k * 3600 + 600, value: 10 + k }));
+    const kj = kcal.map((x) => ({ ...x, unit: "kJ", value: +(Number(x.value) * 4.184).toFixed(3) }));
+    await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-01T09:00:00Z"), records: kcal })), "2026-02-01T10:00:00Z");
+    const r = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: kj })), "2026-02-08T10:00:00Z");
+    expect(r.outcome).toBe("published");
+    expect(r.changes.map((g) => [g.cls, g.count])).toEqual([["unit_change", 40]]);
+    expect(r.changes[0]!.summary).toMatch(/changed unit from kcal to kJ: 40 records rewritten/);
+  });
+
+  it("reports a renamed device as one rename", async () => {
+    const { vault } = await seeded();
+    const renamed = history.map((x) => ((x.source ?? WATCH) === PHONE ? { ...x, source: "Alex’s New Phone Name" } : x));
+    const r = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: renamed })), "2026-02-08T10:00:00Z");
+    expect(r.outcome).toBe("published");
+    const g = r.changes.find((x) => x.cls === "source_rename")!;
+    expect(g.count).toBe(62 * 6);
+    expect(g.summary).toBe("“Alex’s Example Phone” was renamed “Alex’s New Phone Name”: 372 records now carry the new name, nothing else changed");
+    expect(r.changes.filter((x) => x.cls !== "source_rename")).toEqual([]);
+  });
+});
+
+describe("refusals and failures", () => {
+  it("refuses a truncated export and leaves HEAD alone", async () => {
+    const vault = await Vault.open(new MemoryFs());
+    const r0 = await run(vault, zipOf(first), "2026-02-01T10:00:00Z");
+    const xml = exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: [...history, ...newWeek], truncate: true });
+    const r = await run(vault, zipOf(xml.slice(0, xml.length - 200)), "2026-02-08T10:00:00Z");
+    expect(r.outcome).toBe("refused_incomplete");
+    expect(r.refusalReasons[0]).toMatch(/stops part-way/);
+    expect(await vault.head()).toBe(r0.snapshot);
+  });
+
+  it("refuses an export older than HEAD", async () => {
+    const vault = await Vault.open(new MemoryFs());
+    await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: [...history, ...newWeek] })), "2026-02-08T10:00:00Z");
+    const r = await run(vault, zipOf(first), "2026-02-09T10:00:00Z");
+    expect(r.outcome).toBe("refused_incomplete");
+    expect(r.refusalReasons[0]).toMatch(/older than the one you already have/);
+  });
+
+  it("refuses when a large type vanished entirely", async () => {
+    const vault = await Vault.open(new MemoryFs());
+    const many = week("2025-12-01T00:00:00Z", 62, 24);
+    await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-01T09:00:00Z"), records: many })), "2026-02-01T10:00:00Z");
+    const r = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: many.filter((x) => x.type !== HR) })), "2026-02-08T10:00:00Z");
+    expect(r.outcome).toBe("refused_incomplete");
+    expect(r.refusalReasons.join(" ")).toMatch(/All 1,488 records of one type/);
+  });
+
+  it("refuses a damaged zip", async () => {
+    const vault = await Vault.open(new MemoryFs());
+    const bytes = zipOf(first);
+    bytes[200] = bytes[200]! ^ 0xff;
+    bytes[201] = bytes[201]! ^ 0xff;
+    const r = await run(vault, bytes, "2026-02-01T10:00:00Z");
+    expect(r.outcome).toBe("refused_incomplete");
+    expect(r.refusalReasons[0]).toMatch(/damaged/);
+    expect(await vault.head()).toBeNull();
+  });
+
+  it("cancels cleanly", async () => {
+    const fs = new MemoryFs();
+    const vault = await Vault.open(fs);
+    const signal = { aborted: false };
+    const r = await run(vault, zipOf(first), "2026-02-01T10:00:00Z", {
+      signal,
+      onProgress: (p) => {
+        if (p.phase === "scan") signal.aborted = true;
+      },
+    });
+    expect(r.outcome).toBe("cancelled");
+    expect(await vault.head()).toBeNull();
+    expect(await fs.list("staging")).toEqual([]);
+  });
+
+  it("keeps the previous snapshot when the machine stops part-way through publishing", async () => {
+    const mem = new MemoryFs();
+    const vault0 = await Vault.open(mem);
+    const r0 = await run(vault0, zipOf(first), "2026-02-01T10:00:00Z");
+    // Fail the rename that would move HEAD: everything before it has happened.
+    const failing: VaultFs = Object.create(mem);
+    failing.rename = async (from: string, to: string) => {
+      if (to === "HEAD") throw new Error("EIO: power lost");
+      return mem.rename(from, to);
+    };
+    const vault = await Vault.open(failing);
+    const r = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-08T09:00:00Z"), records: [...history, ...newWeek] })), "2026-02-08T10:00:00Z");
+    expect(r.outcome).toBe("failed");
+    const reopened = await Vault.open(mem);
+    expect(await reopened.head()).toBe(r0.snapshot);
+    expect((await reopened.headManifest())!.recordCount).toBe(history.length);
+  });
+});
+
+describe("bucket keys", () => {
+  it("puts body mass in its own buckets by UTC month", async () => {
+    const vault = await Vault.open(new MemoryFs());
+    // 31 Dec 23:30 in Sydney is still December in UTC... and 1 Jan 09:00 Sydney is 31 Dec UTC.
+    const recs: RecSpec[] = [
+      { type: MASS, unit: "kg", source: "Scale app", device: null, start: utc("2025-12-31T22:00:00Z"), value: 70.1 },
+      { type: MASS, unit: "kg", source: "Scale app", device: null, start: utc("2026-01-01T01:00:00Z"), value: 70.3 },
+    ];
+    const r = await run(vault, zipOf(exportXml({ exportDate: utc("2026-02-01T09:00:00Z"), records: recs })), "2026-02-01T10:00:00Z");
+    const m = await vault.manifest(r.snapshot!);
+    expect(Object.keys(m.buckets).sort()).toEqual([`R|${MASS}|2025-12`, `R|${MASS}|2026-01`]);
+  });
+});
