@@ -1,44 +1,22 @@
 /**
- * The real evidence system on a synthetic export: import → derive → day frame with the log →
- * facts and receipts. The `patterns` preset (220 days) plants a resting heart rate step, alcohol
- * lowering next-night HRV and fog after short nights, so the facts have something to find.
+ * The real evidence system on a synthetic export (./fixture.ts): facts and receipts from the
+ * derived day table and the log.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { DEFAULT_DERIVE_SETTINGS, deriveSnapshot, type Derived } from "@/derive/derive";
-import { sourceIdFor } from "@/derive/sources";
-import { Evidence } from "@/evidence/facts";
+import type { Derived } from "@/derive/derive";
+import type { Evidence } from "@/evidence/facts";
 import { evidenceInputFromDerived, type FromDerivedOptions } from "@/evidence/fromDerived";
 import { format, WEEK_FACTS } from "@/evidence/defs";
-import { MemoryFs } from "@/store/fs";
-import { importArchive, IMPORTER_VERSION } from "@/store/importer";
-import { Vault } from "@/store/vault";
-import { HOME_ZONE } from "../../tools/generate/types";
-import { generate } from "../../tools/generate/index";
 import { numbersIn } from "../contracts/suite";
-
-const { bytes, truth } = generate("patterns", 0, { format: "zip" });
+import { loadPatterns, type PatternsWorld } from "./fixture";
 
 let derived: Derived;
 let options: FromDerivedOptions;
 let ev: Evidence;
+let truth: PatternsWorld["truth"];
 
 beforeAll(async () => {
-  const vault = await Vault.open(new MemoryFs());
-  const receipt = await importArchive(vault, {
-    source: { size: bytes.length, read: async (o: number, l: number) => bytes.subarray(o, Math.min(bytes.length, o + l)) },
-    name: "export.zip",
-    importedAt: 1_800_000_000,
-  });
-  derived = await deriveSnapshot(vault, receipt.snapshot!, { ...DEFAULT_DERIVE_SETTINGS, sourcePriority: truth.sourcePriority.map((n) => sourceIdFor(n)) });
-  options = {
-    snapshot: receipt.snapshot!,
-    zone: HOME_ZONE,
-    end: truth.snapshot.exportDate,
-    importerVersion: IMPORTER_VERSION,
-    baselineDays: 60,
-    logs: truth.logs.map((l) => ({ at: l.time, kind: l.kind, key: l.name, value: l.value })),
-  };
-  ev = new Evidence(evidenceInputFromDerived(derived, options));
+  ({ derived, options, ev, truth } = await loadPatterns());
 }, 120_000);
 
 describe("evidence on the real day table", () => {

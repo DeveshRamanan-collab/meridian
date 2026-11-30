@@ -1,258 +1,41 @@
 /**
- * Weekly briefings built from the week's facts with templates. Every number in an item body is
- * a cited fact's display string, so the validator of PLAN.md 20.4 passes by construction.
- * The "Fable" variant rewords the same items, streams them, and reports one removed sentence.
+ * The mock's weekly briefings: the shared builder in src/evidence/briefing.ts, read through the
+ * mock's evidence, plus one insight only the mock can know (the planted resting heart rate
+ * chapter). The "fable" variant rewords the same items and reports one removed sentence.
  */
-import type { Briefing, BriefingItem, Fact, IsoWeek } from "../types";
-import { isoDate, weekdayOf } from "../../util/tz";
+import type { Briefing, IsoWeek } from "../types";
+import { buildBriefing as build, FABLE_MODEL, type BriefingSource, type HeldUp } from "../../evidence/briefing";
 import type { SnapView } from "./data";
-import { SHORT_NIGHT_MIN, type Evidence, type FactSet } from "./facts";
-import { countWord, monthName, weekdayName } from "./util";
+import type { Evidence } from "./facts";
 
-export const FABLE_MODEL = "claude-fable-5-2";
+export { FABLE_MODEL };
 
-const B_WORDS: Record<number, string> = { 28: "four weeks", 60: "two months", 90: "three months" };
-
-function cite(id: string): string {
-  return `[${id}]`;
-}
-
-function cap(s: string): string {
-  return s ? s[0]!.toUpperCase() + s.slice(1) : s;
-}
-
-interface Built {
-  briefing: Briefing;
-  /** Facts used, for the "status" delta of the streamed version. */
-  factCount: number;
-}
-
-export function buildBriefing(ev: Evidence, week: IsoWeek, snap: SnapView, baselineDays: number, createdAt: number, variant: "deterministic" | "fable"): Built {
-  const set = ev.weekFacts(week, snap);
-  const f = (id: string): Fact | undefined => set.byId.get(`f:${id}:${week}`);
-  const monday = ev.weekMonday(week);
-  const bWords = B_WORDS[baselineDays] ?? `${countWord(Math.round(baselineDays / 7))} weeks`;
-  const fable = variant === "fable";
-
-  // sleep coverage
-  const cov = f("cov.sleep.week");
-  const recorded = cov?.raw ?? 7;
-  const notWell = 7 - recorded;
-  const sleepReliable = recorded >= 4;
-
-  // changes: meaningful week facts on headline columns, strongest first
-  const candidates: { col: string; fact: Fact; z: number }[] = [];
-  for (const col of ev.headlineColumns()) {
-    const def = ev.weekDef(col)!;
-    const main = f(`${col}.${def.total ? "week.total" : "week.median"}`);
-    if (!main || !main.meaningful) continue;
-    if (def.nightly && !sleepReliable) continue;
-    candidates.push({ col, fact: main, z: Math.abs(main.comparison?.z ?? 0) || 1 });
-  }
-  candidates.sort((a, b) => b.z - a.z);
-  const chosen = candidates.slice(0, 3);
-
-  const changed: BriefingItem[] = chosen.map(({ col, fact }) => {
-    const def = ev.weekDef(col)!;
-    const base = f(`${col}.week.baseline`);
-    const delta = f(`${col}.week.delta`);
-    const phrase = fact.direction === "up" ? def.up : def.down;
-    const ids = [fact.id];
-    const u = def.unitWord;
-    let body: string;
-    if (def.total) {
-      body = fable
-        ? `You logged ${fact.value} ${def.label.toLowerCase()} ${cite(fact.id)}, ${delta ? `${delta.value} ${cite(delta.id)} ` : ""}against a usual ${base?.value ?? ""} ${base ? cite(base.id) : ""}.`
-        : `You recorded ${fact.value} ${def.label.toLowerCase()} this week ${cite(fact.id)}, against your usual ${base?.value ?? ""} ${base ? cite(base.id) : ""} over the previous ${bWords}.`;
-    } else if (fable) {
-      body = `Your ${def.label.toLowerCase()} came in at ${fact.value}${u} ${cite(fact.id)}${delta ? `, ${delta.value} ${cite(delta.id)}` : ""} from your usual ${base?.value ?? ""}${base ? u : ""} ${base ? cite(base.id) : ""}.`;
-    } else {
-      body = `${def.label} had a weekly median of ${fact.value}${u} ${cite(fact.id)} against your usual ${base?.value ?? ""}${base ? u : ""} ${base ? cite(base.id) : ""} over the previous ${bWords}${delta ? `, a change of ${delta.value} ${cite(delta.id)}` : ""}.`;
-    }
-    if (base) ids.push(base.id);
-    if (delta) ids.push(delta.id);
-    if (def.nightly && cov) {
-      body += ` Based on ${cov.value} nights ${cite(cov.id)}.`;
-      ids.push(cov.id);
-    }
-    let maturity = fact.kind;
-    let contraryExample: BriefingItem["contraryExample"];
-    if (col === "log.fog" || col === "sleep.asleep") {
-      const thr = f("assoc.short_sleep.threshold");
-      const s = f("assoc.short_sleep.fog.short");
-      const o = f("assoc.short_sleep.fog.other");
-      if (thr && s && o) {
-        body += fable
-          ? ` Over the last four months, fog has been linked with short nights: ${s.value} ${cite(s.id)} after nights under ${thr.value} ${cite(thr.id)}, ${o.value} ${cite(o.id)} otherwise.`
-          : ` Afternoon fog has been linked with short nights: over the last four months the median fog after nights under ${thr.value} ${cite(thr.id)} was ${s.value} ${cite(s.id)}, against ${o.value} ${cite(o.id)} after other nights.`;
-        ids.push(thr.id, s.id, o.id);
-        maturity = "association";
-        contraryExample = shortNightCounterexample(ev, set, week, snap, monday);
-      }
-    } else if (col === "sleep.onset") {
-      contraryExample = extremeNight(set, monday, "sleep.onset", fact.direction === "up" ? "min" : "max", (v, d) => `On ${weekdayName(weekdayOf(d))} you fell asleep at ${v.value} ${cite(v.id)}, close to your usual time.`);
-    }
-    const n = fact.n.nights ?? fact.n.days ?? 7;
-    const z = Math.abs(fact.comparison?.z ?? 0);
-    const item: BriefingItem = {
-      title: fable ? cap(phrase.replace(/^you /, "You ")) : cap(phrase),
-      body: body.replace(/\s+/g, " ").replace(/ \./g, ".").trim(),
-      ids: [...new Set(ids)],
-      maturity,
-      chart: { metric: col, from: isoDate(monday - baselineDays), to: isoDate(monday + 6), overlay: "baseline", step: fact.comparison?.per ?? "day" },
-      confidence: n >= 6 && z >= 2 ? "high" : n >= 4 ? "medium" : "low",
-    };
-    if (contraryExample) item.contraryExample = contraryExample;
-    return item;
-  });
-
-  // held up: insights from earlier weeks
-  const heldUp: Briefing["heldUp"] = [];
-  {
-    const thr = f("assoc.short_sleep.threshold");
-    const s = f("assoc.short_sleep.fog.short");
-    const o = f("assoc.short_sleep.fog.other");
-    const d = f("assoc.short_sleep.fog");
-    if (thr && s && o && d) {
-      heldUp.push({
-        insightId: "ins:short-sleep-fog",
-        status: (d.raw ?? 0) >= 1 ? "supported" : "weakened",
-        body: `Afternoons after nights under ${thr.value} ${cite(thr.id)} had a median fog of ${s.value} ${cite(s.id)}, against ${o.value} ${cite(o.id)} after other nights, over the last four months.`,
-        ids: [thr.id, s.id, o.id],
-      });
-    }
-    const rhr = f("hr.resting.week.median");
-    const rhrBase = f("hr.resting.week.baseline");
-    if (rhr && rhrBase && monday >= ev.data.world.days.rhrChange + 14) {
-      heldUp.push({
-        insightId: "ins:rhr-chapter",
-        status: rhr.direction === "up" ? "weakened" : "replicated",
-        body: `Resting heart rate held at ${rhr.value} bpm ${cite(rhr.id)}, in line with your usual ${rhrBase.value} bpm ${cite(rhrBase.id)} since the lower chapter began.`,
-        ids: [rhr.id, rhrBase.id],
-      });
-    }
-    const a = f("assoc.alcohol.hrv.after");
-    const ao = f("assoc.alcohol.hrv.other");
-    const ad = f("assoc.alcohol.hrv");
-    if (a && ao && ad) {
-      heldUp.push({
-        insightId: "ins:alcohol-hrv",
-        status: (ad.raw ?? 0) <= -4 ? "supported" : "weakened",
-        body: `Nights after evenings with alcohol had a median overnight HRV of ${a.value} ms ${cite(a.id)}, against ${ao.value} ms ${cite(ao.id)} after other evenings, over the last four months.`,
-        ids: [a.id, ao.id],
-      });
-    }
-  }
-
-  // plan versus actual
-  const plan = f("plan.workouts.week");
-  const done = f("workout.count.week.total");
-  const planVsActual = plan && done ? { body: `You planned ${plan.value} sessions ${cite(plan.id)} and recorded ${done.value} ${cite(done.id)}.`, ids: [plan.id, done.id] } : null;
-
-  // measure next
-  const measureNext: Briefing["measureNext"] = [];
-  const fogCov = f("cov.log.fog.week");
-  if (fogCov && (fogCov.raw ?? 7) < 7) {
-    measureNext.push({ question: "Is afternoon fog tied to how long you sleep or to when you go to bed?", smallestInput: "Rate fog every afternoon next week, weekends included", why: `Fog was rated on ${fogCov.value} days ${cite(fogCov.id)}, and missing days blur the link with short nights.`, ids: [fogCov.id] });
-  } else {
-    const on = f("sleep.onset.week.median");
-    measureNext.push({ question: "Does an earlier bedtime lower afternoon fog?", smallestInput: "Note your lights-out time on the next six nights", why: on ? `Bedtime is the easiest part of sleep to change, and this week's onset was ${on.value} ${cite(on.id)}.` : "Bedtime is the easiest part of sleep to change.", ids: on ? [on.id] : [] });
-  }
-  if (cov && notWell > 0) {
-    measureNext.push({ question: "Were the thinly recorded nights a charging problem?", smallestInput: "Charge the watch before dinner instead of at bedtime", why: `Sleep was recorded well on ${cov.value} nights ${cite(cov.id)}.`, ids: [cov.id] });
-  }
-
-  // coverage note and headline (no digits in either; counts are words)
-  let coverageNote: string | null = null;
-  if (!sleepReliable) coverageNote = `Your watch recorded sleep well on ${countWord(recorded)} of seven nights, so sleep comparisons this week are not reliable.`;
-  else if (notWell > 0) coverageNote = `${cap(countWord(notWell))} ${notWell === 1 ? "night was" : "nights were"} thinly recorded and ${notWell === 1 ? "is" : "are"} left out of the sleep figures.`;
-
-  const phrases = chosen.map(({ col, fact }) => {
-    const def = ev.weekDef(col)!;
-    return fact.direction === "up" ? def.up : def.down;
-  });
-  if (notWell > 0) phrases.push(`${countWord(notWell)} ${notWell === 1 ? "night was" : "nights were"} thinly recorded`);
-  let headline: string;
-  if (!chosen.length) {
-    const stable = mostStable(ev, set, week);
-    headline = `Nothing moved beyond your usual week-to-week range. Your most stable signal was ${stable}.`;
-    if (notWell > 0) headline = `Nothing moved beyond your usual week-to-week range, and ${phrases[phrases.length - 1]}.`;
-  } else {
-    const joined = phrases.length === 1 ? phrases[0]! : `${phrases.slice(0, -1).join(", ")} and ${phrases[phrases.length - 1]}`;
-    headline = fable ? `${cap(joined)}.` : `Your week: ${joined}.`;
-  }
-
-  const questionsForYou: string[] = [];
-  if (chosen.some((c) => c.col === "sleep.onset" && c.fact.direction === "up")) questionsForYou.push("Was the run of late nights planned, for example a deadline or travel?");
-  if (notWell > 0) questionsForYou.push("Was the watch charging overnight on the thinly recorded nights?");
-  if (!questionsForYou.length) questionsForYou.push("Was anything unusual this week that the data would not show?");
-
-  const briefing: Briefing = {
-    week,
-    snapshot: snap.id,
-    origin: variant,
-    headline,
-    coverageNote,
-    changed,
-    heldUp,
-    planVsActual,
-    measureNext,
-    experimentSuggestion: { question: "Does lights out before midnight lower next-day fog?", conditions: ["Lights out before midnight", "Usual bedtime"], outcome: "log.fog", durationDays: 14 },
-    questionsForYou,
-    removed: fable ? [{ text: "The late nights caused the afternoon fog.", reason: "Causal wording for an association: the evidence supports “linked with”, not “caused”." }] : [],
-    createdAt,
-  };
-  if (fable) {
-    briefing.model = FABLE_MODEL;
-    briefing.ledgerId = `ledger:${week}:${snap.id}`;
-  }
-  return { briefing, factCount: set.facts.length };
-}
-
-/** A short, well-recorded night followed by low fog: the strongest contrary example. */
-function shortNightCounterexample(ev: Evidence, set: FactSet, week: IsoWeek, snap: SnapView, monday: number): BriefingItem["contraryExample"] {
-  const other = set.byId.get(`f:assoc.short_sleep.fog.other:${week}`);
-  const limit = other?.raw ?? 3;
-  let best: { day: number; cov: number } | null = null;
+export function buildBriefing(ev: Evidence, week: IsoWeek, snap: SnapView, baselineDays: number, createdAt: number, variant: "deterministic" | "fable"): { briefing: Briefing; factCount: number } {
   const t = ev.fullTable(snap);
-  for (let d = monday + 6; d >= Math.max(t.d0, monday + 6 - 119); d--) {
-    const k = d - t.d0;
-    const sl = t.cols["sleep.asleep"]![k]!;
-    const fog = t.cols["log.fog"]![k]!;
-    const cv = t.cols["cov.sleep"]![k]!;
-    if (!(sl < SHORT_NIGHT_MIN) || !(cv >= 0.6) || !(fog <= limit - 1)) continue;
-    if (!best || cv > best.cov + 0.02) best = { day: d, cov: cv };
-  }
-  if (!best) return undefined;
-  const ds = ev.dayFacts(best.day, snap);
-  const a = ds.byId.get(`f:sleep.asleep.day:${isoDate(best.day)}`);
-  const fog = ds.byId.get(`f:log.fog.day:${isoDate(best.day)}`);
-  if (!a || !fog) return undefined;
-  const month = monthName(+isoDate(best.day).slice(5, 7));
-  return {
-    date: isoDate(best.day),
-    body: `On a ${weekdayName(weekdayOf(best.day))} in ${month}, a night of ${a.value} asleep ${cite(a.id)} was followed by an afternoon fog of only ${fog.value} ${cite(fog.id)}.`,
-    ids: [a.id, fog.id],
+  const src: BriefingSource = {
+    weekFacts: (w) => ev.weekFacts(w, snap),
+    dayFacts: (d) => ev.dayFacts(d, snap),
+    weekMonday: (w) => ev.weekMonday(w),
+    dayValue: (column, day) => (day >= t.d0 && day <= t.d1 ? (t.cols[column]?.[day - t.d0] ?? NaN) : NaN),
+    firstDay: t.d0,
   };
-}
-
-function extremeNight(set: FactSet, monday: number, column: string, which: "min" | "max", text: (f: Fact, day: number) => string): BriefingItem["contraryExample"] {
-  let best: { f: Fact; day: number } | null = null;
-  for (let d = monday; d < monday + 7; d++) {
-    const fct = set.byId.get(`f:${column}.day:${isoDate(d)}`);
-    if (!fct || fct.raw === null || fct.exclusions.length) continue;
-    if (!best || (which === "min" ? fct.raw < best.f.raw! : fct.raw > best.f.raw!)) best = { f: fct, day: d };
-  }
-  if (!best) return undefined;
-  return { date: isoDate(best.day), body: text(best.f, best.day), ids: [best.f.id] };
-}
-
-function mostStable(ev: Evidence, set: FactSet, week: IsoWeek): string {
-  let best: { label: string; z: number } | null = null;
-  for (const col of ["hr.resting", "sleep.onset", "steps", "hrv.night"]) {
-    const fct = set.byId.get(`f:${col}.week.median:${week}`);
-    const z = Math.abs(fct?.comparison?.z ?? Infinity);
-    if (fct && (!best || z < best.z)) best = { label: ev.weekDef(col)!.label.toLowerCase(), z };
-  }
-  return best?.label ?? "resting heart rate";
+  return build(src, week, {
+    snapshot: snap.id,
+    baselineDays,
+    createdAt,
+    variant,
+    extraHeldUp: (f, monday): HeldUp[] => {
+      const rhr = f("hr.resting.week.median");
+      const rhrBase = f("hr.resting.week.baseline");
+      if (!rhr || !rhrBase || monday < ev.data.world.days.rhrChange + 14) return [];
+      return [
+        {
+          insightId: "ins:rhr-chapter",
+          status: rhr.direction === "up" ? "weakened" : "replicated",
+          body: `Resting heart rate held at ${rhr.value} bpm [${rhr.id}], in line with your usual ${rhrBase.value} bpm [${rhrBase.id}] since the lower chapter began.`,
+          ids: [rhr.id, rhrBase.id],
+        },
+      ];
+    },
+  });
 }
