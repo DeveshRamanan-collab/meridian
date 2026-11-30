@@ -374,7 +374,7 @@ export function Week() {
               </>
             }
           >
-            Meridian has no week it can summarise from what has been imported so far. {briefing.error.message} Everything that was imported is on the Timeline and in Evidence.
+            A weekly briefing needs one complete week with three weeks of data before it, and what has been imported so far does not have that. {briefing.error.message} Everything that was imported is on the Timeline and in Evidence.
           </EmptyState>
         </div>
       );

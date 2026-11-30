@@ -16,7 +16,7 @@ import { core, invalidateResources, useResource } from "../../core";
 import { importView, openImport } from "../../import/state";
 import { announce } from "../../ui";
 import { hasDemo, offersDemo, openDemoVault } from "../../vaults";
-import { ClaudeControl, GoalCards, Row, TimeControls, useSettings } from "./Prefs";
+import { ClaudeControl, GoalCards, GoalsText, Row, TimeControls, useSettings } from "./Prefs";
 import { closeOnboarding, goToStep, onboardingOpen, onboardingStep } from "./onboarding-state";
 import { ONBOARDING_STEPS, placeWords, protectionWords, stepFrom, stepWords } from "./prefs-rules";
 import "./onboarding.css";
@@ -185,7 +185,10 @@ function Layer() {
                 <TimeControls settings={settings} save={save} />
               </div>
             ) : step === "goals" ? (
-              <GoalCards settings={settings} save={save} />
+              <div class="ob-goals">
+                <GoalCards settings={settings} save={save} />
+                <GoalsText settings={settings} save={save} />
+              </div>
             ) : step === "claude" ? (
               <div class="ob-rows">
                 <ClaudeControl settings={settings} save={save} />
