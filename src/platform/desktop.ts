@@ -66,3 +66,55 @@ export async function setBadge(desktop: Desktop | null, text: string): Promise<b
   if (!desktop?.app?.dock) return false;
   return desktop.app.dock.setBadge(text.slice(0, 24)).catch(() => false);
 }
+
+export type InstallState = "available" | "installed" | "unavailable";
+
+/**
+ * Whether this page can offer to install Meridian as a Mac app (PLAN.md 14, "Install"). Outside
+ * the installed window `claude.use("desktop")` has only `install`: "available" means show
+ * "Install Meridian for Mac"; "installed" means this computer has it; anything else reads
+ * "unavailable" (say it is installed from the Claude desktop app).
+ */
+export async function installState(desktop: Desktop | null): Promise<InstallState> {
+  if (!desktop?.install) return "unavailable";
+  return desktop.install.state().catch(() => "unavailable" as const);
+}
+
+/** Asks Claude to install Meridian. Call it straight from the person's click; it waits for their answer. */
+export async function requestInstall(desktop: Desktop | null): Promise<"installed" | "cancelled" | "unavailable" | "failed"> {
+  if (!desktop?.install) return "unavailable";
+  return desktop.install.request().catch(() => "failed" as const);
+}
+
+/**
+ * The window's options (PLAN.md 14, "Window"). They must be exactly the same on every load:
+ * options that differ from the window's rebuild it and reload the page.
+ */
+export const WINDOW_OPTIONS: Readonly<ClaudeDesktop.WindowOptions> = Object.freeze({
+  titleBarStyle: "hiddenInset",
+  trafficLightPosition: Object.freeze({ x: 18, y: 18 }),
+  dragHeight: 44,
+  vibrancy: "under-window",
+  visualEffectState: "followWindow",
+  width: 1440,
+  height: 900,
+  minWidth: 1100,
+  minHeight: 720,
+  backgroundColor: "#05070D",
+});
+
+/**
+ * Sets the window's options; call it once on every load. `applied` is "now", or "next_open" when
+ * they were only saved for the next time the app opens (during the install): then ask once to
+ * quit and reopen. `reloading` means the window is being rebuilt and the page will load again.
+ * "unavailable" outside the installed window, or when the call failed.
+ */
+export async function applyWindowOptions(desktop: Desktop | null): Promise<{ applied: "now" | "next_open" | "unavailable"; reloading: boolean }> {
+  if (!desktop?.window) return { applied: "unavailable", reloading: false };
+  try {
+    const r = await desktop.window.setOptions({ ...WINDOW_OPTIONS, trafficLightPosition: { x: 18, y: 18 } });
+    return { applied: r.applied, reloading: r.reloading };
+  } catch {
+    return { applied: "unavailable", reloading: false };
+  }
+}
