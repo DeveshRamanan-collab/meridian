@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 1 Dec 2026 (about 3:30 AM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 1 Dec 2026 (about 8 AM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -9,40 +9,33 @@ each checkpoint; decisions go in NOTES.md.
   columnar bucket objects in pack files, snapshot manifests, reconciliation against HEAD with
   change groups, staging for review and atomic publish (NOTES S1 to S19).
 - **Derive** (`src/derive`): sources and priority, minute-level resolution of cumulative types,
-  sleep sessions, workouts, travel-aware days, pyramids, the day table, the two-tier derived
-  cache, and every query in the contract's shapes (NOTES D1 to D10).
+  sleep sessions, workouts, travel-aware days (the export ends a trip, D12), pyramids with
+  coverage against the usual (D11), the day table, the two-tier derived cache (a cached
+  snapshot lists metrics in full, S25), the baseline band (D13) and every query in the
+  contract's shapes.
 - **Evidence** (`src/evidence`): weekly and daily facts with receipts and `reproduce`, the
   shared fact table, the deterministic weekly briefing, metric states, offline Ask answers, and
   the validator for text (NOTES V1 to V5).
-- **The real core** (`src/workers/core/meridian.ts`, `openMeridian`): the whole `MeridianCore`
-  in process, plus backup and restore as verified folders. It passes the contract suite on the
-  synthetic `patterns` export except the engine test, which is pending (NOTES S20 to S22).
-- **The mock core** (`src/contracts/mock`), which the interface uses for previews, now shares
-  the briefing, metric states, settings and log validation with the real core.
-- **Generator** (`tools/generate`): seeded synthetic exports, presets from `tiny` to `decade`.
-- **F0 feasibility page** (`spike/f0`), published privately; Devesh runs it on his Mac.
-
-## In progress
-
-- **Statistics engine** (`src/engine/stats`, branch `opus/engine-methods`, worktree
-  `/home/user/wt/engine`): a helper is building the 15 engine methods with tests on the
-  `patterns` and `null` presets. When it lands: review, merge, pass it to `openMeridian` as
-  `engine`, and drop the pending entry in `tests/contracts/real.test.ts`.
+- **Statistics engine** (`src/engine`): 15 methods, citable results (S24).
+- **Claude, lane R** (`src/ai`): prompt builder, Fable's briefing and Ask with tools, the
+  validator on every reply, the Transparency Ledger, and the `sample` bridge from the page into
+  the core's worker (NOTES A1 to A5, W11).
+- **The real core** runs in a worker (`createCore()` in `src/workers/start.ts`) and passes the
+  whole contract suite; the mock shares its briefing, states, settings, preview and band code.
+- **Generator** (`tools/generate`) and the **F0 feasibility page** (`spike/f0`, Devesh runs it).
 
 ## Next, in priority order
 
-1. Wire the engine into the real core (above).
-2. Run the real core in the engine worker and let the app choose it over the mock when a vault
-   exists (`src/app/core.ts` belongs to the interface thread: agree the switch with it).
-3. The import's derive and facts phases inside the importer, so progress shows them in order.
-4. The Fable lane: prompt builder, briefing contract parser, the validator on its output, the
-   Transparency Ledger, then Fable's briefing and Ask answers (PLAN.md 24).
-5. Platform layer (`src/platform`): vault folder via `desktop.fs`, backups wrapped with
-   `hdiutil`, auto-import from Downloads, Keychain.
-6. F1 acceptance tests (PLAN.md 30): run each against the real core; 11 needs Devesh's ten
-   daily step totals.
-7. Known gaps: real sleep coverage has no thin-night detection; receipts read from the derive
-   cache lack source counts (V3).
+1. Platform layer (`src/platform`): the vault folder through `desktop.fs`, backups wrapped with
+   `hdiutil`, auto-import from Downloads, Keychain, FileVault check; then tell the interface
+   thread which options to pass `createCore` (fs, path, encrypted).
+2. The import's derive and facts phases inside the importer, so progress shows them in order.
+3. Per-day source counts kept in the derived cache, so receipts read after a restart name their
+   sources (V3); engine results kept with the ledger so their receipts survive a restart.
+4. Thin-night detection for sleep coverage; generator daylight density fix (N7) and golden
+   tests at preset density.
+5. F1 acceptance tests (PLAN.md 30) against the real core; 11 needs Devesh's ten daily step
+   totals. AI evaluation set (PLAN 28.4).
 
 ## Environment lessons
 
