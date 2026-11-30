@@ -1,0 +1,197 @@
+/**
+ * The service interfaces the UI calls. Each one is implemented by the core behind a worker
+ * (real) and by `createMockMeridian()` (synthetic, for building screens before the core lands).
+ *
+ * Rules for both sides
+ *  - Every call is async and may reject with a `CoreError`-shaped error.
+ *  - Calls that read data take a snapshot (or default to HEAD) and return results stamped with
+ *    the snapshot they were computed on, so the time machine (A84) and caching work.
+ *  - Long operations return a handle with progress subscription and cancel.
+ *  - The UI never computes statistics; if a view needs a number, ask for it here.
+ */
+import type {
+  Briefing,
+  BriefingDelta,
+  CoverageMap,
+  DayEvent,
+  DayEventKind,
+  DayTable,
+  EvidenceReceipt,
+  Fact,
+  FactId,
+  ImportProgress,
+  ImportReceipt,
+  IsoDate,
+  IsoWeek,
+  LogEntry,
+  MetricId,
+  MetricInfo,
+  NightDetail,
+  RawPoints,
+  ReceiptId,
+  ReproduceResult,
+  SeriesSlice,
+  Settings,
+  SleepSession,
+  SnapshotId,
+  SourceInfo,
+  TimeRange,
+  VaultInfo,
+  WorkoutDetail,
+  WorkoutSummary,
+  ChangeGroup,
+} from "./types";
+
+export type Unsubscribe = () => void;
+
+export interface Handle<T, P> {
+  readonly id: string;
+  readonly done: Promise<T>;
+  onProgress(cb: (p: P) => void): Unsubscribe;
+  cancel(): void;
+}
+
+// ───────────────────────────────────────────────────────────── ingest
+
+export type ImportInput =
+  | { kind: "file"; file: File | Blob; name: string } // Lane A: dropped or picked file (zip or export.xml)
+  | { kind: "path"; path: string }; // Lane B: a file Meridian found on disk (desktop only)
+
+export interface IngestController {
+  /** Start an import. Resolves with the receipt; never moves HEAD unless the receipt says "published". */
+  importArchive(input: ImportInput): Handle<ImportReceipt, ImportProgress>;
+  /** For a snapshot staged as ambiguous: record decisions, then publish. */
+  decide(importId: string, decisions: { groupId: string; decision: "accept" | "keep_previous" }[]): Promise<ImportReceipt>;
+  discardStaged(importId: string): Promise<void>;
+  /** Change groups of a staged or published import, for the review screen and drill-downs. */
+  changes(importId: string): Promise<ChangeGroup[]>;
+  /** Exact records behind one change group, paged. */
+  changeRecords(importId: string, groupId: string, cursor?: string): Promise<{ rows: Record<string, unknown>[]; nextCursor: string | null }>;
+  receipts(): Promise<ImportReceipt[]>;
+  /** Fires when an import finishes anywhere (auto-import, Shortcut inbox, manual). */
+  onImported(cb: (r: ImportReceipt) => void): Unsubscribe;
+}
+
+// ───────────────────────────────────────────────────────────── vault
+
+export interface VaultService {
+  info(): Promise<VaultInfo>;
+  /** Point reads at an older snapshot (time machine) without changing HEAD. */
+  setViewSnapshot(id: SnapshotId | null): Promise<void>;
+  backup(destination?: string): Handle<{ path: string; bytes: number; digest: string }, { bytes: number; total: number }>;
+  restore(source: string): Handle<VaultInfo, { bytes: number; total: number }>;
+  settings(): Promise<Settings>;
+  updateSettings(patch: Partial<Settings>): Promise<Settings>;
+  onChange(cb: (info: VaultInfo) => void): Unsubscribe;
+}
+
+// ───────────────────────────────────────────────────────────── queries
+
+export interface SeriesQuery {
+  metric: MetricId;
+  range: { start: number; end: number };
+  /** Desired number of bins across the range (usually the pixel width); the core picks the level. */
+  targetBins?: number;
+  /** Or an explicit level in seconds per bin. */
+  step?: 60 | 300 | 3600 | 86400 | 604800;
+  snapshot?: SnapshotId;
+  align?: { kind: "sinceWake" | "sinceWorkoutEnd" | "sinceEvent"; eventKind?: DayEventKind };
+}
+
+export interface QueryClient {
+  metrics(snapshot?: SnapshotId): Promise<MetricInfo[]>;
+  sources(snapshot?: SnapshotId): Promise<SourceInfo[]>;
+  series(q: SeriesQuery): Promise<SeriesSlice>;
+  /** Several series in one round trip (a panel's whole query set). */
+  seriesBatch(qs: SeriesQuery[]): Promise<SeriesSlice[]>;
+  raw(q: { metric: MetricId; range: TimeRange; resolved?: boolean; cursor?: string; snapshot?: SnapshotId }): Promise<RawPoints>;
+  days(q: { from: IsoDate; to: IsoDate; columns?: string[]; snapshot?: SnapshotId }): Promise<DayTable>;
+  events(q: { range: TimeRange; kinds?: DayEventKind[]; snapshot?: SnapshotId }): Promise<DayEvent[]>;
+  sleepSessions(q: { from: IsoDate; to: IsoDate; includeNaps?: boolean; snapshot?: SnapshotId }): Promise<SleepSession[]>;
+  night(date: IsoDate, snapshot?: SnapshotId): Promise<NightDetail>;
+  workouts(q: { range: TimeRange; snapshot?: SnapshotId }): Promise<WorkoutSummary[]>;
+  workout(id: string, snapshot?: SnapshotId): Promise<WorkoutDetail>;
+  coverage(q: { metric: MetricId; from: IsoDate; to: IsoDate; bySource?: boolean; snapshot?: SnapshotId }): Promise<CoverageMap>;
+  /** Duplicate-resolution inspector (A83): which sources were present and which won, per bin. */
+  resolution(q: { metric: MetricId; date: IsoDate; snapshot?: SnapshotId }): Promise<{
+    bins: { start: number; present: string[]; winner: string | null; value: number }[];
+    totalsBySource: Record<string, number>;
+    resolvedTotal: number;
+    rule: string;
+  }>;
+}
+
+// ───────────────────────────────────────────────────────────── evidence
+
+export interface EvidenceClient {
+  facts(q: { week?: IsoWeek; date?: IsoDate; metric?: MetricId; snapshot?: SnapshotId }): Promise<Fact[]>;
+  fact(id: FactId, snapshot?: SnapshotId): Promise<Fact>;
+  receipt(id: ReceiptId, snapshot?: SnapshotId): Promise<EvidenceReceipt>;
+  reproduce(id: ReceiptId): Promise<ReproduceResult>;
+}
+
+// ───────────────────────────────────────────────────────────── briefing
+
+export interface BriefingClient {
+  /** Built from facts with templates; always available, offline, instant. */
+  deterministic(week: IsoWeek, snapshot?: SnapshotId): Promise<Briefing>;
+  /** Fable's version, streamed; items arrive already validated. */
+  fable(week: IsoWeek, opts?: { effort?: "medium" | "high" }): Handle<Briefing, BriefingDelta>;
+  saved(week: IsoWeek): Promise<Briefing | null>;
+  weeks(): Promise<IsoWeek[]>;
+}
+
+// ───────────────────────────────────────────────────────────── logs
+
+export interface LogService {
+  list(q: { range: TimeRange; kinds?: LogEntry["kind"][] }): Promise<LogEntry[]>;
+  add(e: Omit<LogEntry, "id" | "version" | "recordedAt"> & { recordedAt?: number }): Promise<LogEntry>;
+  edit(id: string, patch: Partial<Omit<LogEntry, "id" | "version">>): Promise<LogEntry>;
+  history(id: string): Promise<LogEntry[]>;
+}
+
+// ───────────────────────────────────────────────────────────── engine (generic method calls)
+
+export type EngineMethod =
+  | "matched_days"
+  | "analogues"
+  | "lag_scan"
+  | "changepoints"
+  | "decompose_change"
+  | "within_between"
+  | "robustness"
+  | "counterexamples"
+  | "response_curve"
+  | "pattern_search"
+  | "cohort_count"
+  | "backtest"
+  | "baseline"
+  | "trend"
+  | "lookalikes";
+
+export interface EngineResult<T = unknown> {
+  id: ReceiptId; // tool-result id, citable as [r:…]
+  method: EngineMethod;
+  snapshot: SnapshotId;
+  version: string;
+  result: T;
+  summary: string; // one plain sentence
+}
+
+export interface EngineClient {
+  run<T = unknown>(method: EngineMethod, params: Record<string, unknown>, opts?: { snapshot?: SnapshotId }): Handle<EngineResult<T>, { step: string }>;
+}
+
+// ───────────────────────────────────────────────────────────── the whole core
+
+export interface MeridianCore {
+  readonly mode: "real" | "mock";
+  ingest: IngestController;
+  vault: VaultService;
+  query: QueryClient;
+  evidence: EvidenceClient;
+  briefing: BriefingClient;
+  logs: LogService;
+  engine: EngineClient;
+  // planner (F3) and ai/ask (F2) are added here when their contracts are agreed.
+}
