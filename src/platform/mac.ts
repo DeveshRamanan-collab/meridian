@@ -10,15 +10,19 @@
  *     Vault.sparsebundle     the AES-256 volume, when FileVault is off and the person chose it
  *     Volume/                where that volume is mounted; then vault/ and backups/ live inside
  *
+ * It also finds Health exports that arrive in Downloads (src/platform/downloads.ts).
+ *
  * A backup leaves the Mac only as an AES-256 image whose passphrase is in the Keychain; the
  * unencrypted folder the core wrote is Meridian's own copy and is removed once the image has been
  * opened and checked against the backup's digest. Nothing of the person's is ever deleted here.
  */
+import type { ImportInput } from "../contracts/clients";
 import type { VaultInfo } from "../contracts/types";
 import type { VaultFs } from "../store/fs";
 import { sha256Hex } from "../util/sha256";
 import { Commands } from "./commands";
 import { accessState, openDesktop, type Desktop } from "./desktop";
+import { EXPORT_NAME, fileDigest, findExports, readExport, watchExports, type FoundExport, type WatchOptions } from "./downloads";
 import { fileVaultState, type FileVaultState } from "./filevault";
 import { attach, createBackupImage, createVolume, detach } from "./hdiutil";
 import { Keychain } from "./keychain";
@@ -164,6 +168,45 @@ export class MacPlatform {
         await this.desktop.fs.rmdir(mountPoint).catch(() => undefined);
       },
     };
+  }
+
+  /** The Downloads folder, where AirDrop puts the iPhone's Health export. */
+  get downloads(): string {
+    return `${this.home}/Downloads`;
+  }
+
+  /** Health exports in Downloads modified after `since` (UTC seconds), newest first. */
+  findExports(since = 0): Promise<FoundExport[]> {
+    return findExports(this.desktop.fs, this.downloads, since);
+  }
+
+  /** Looks in Downloads once a minute and reports each new export once it has arrived (PLAN.md 14, M3). */
+  watchExports(since: () => number, onFound: (f: FoundExport) => void, o: Partial<Omit<WatchOptions, "folder" | "since">> = {}) {
+    return watchExports(this.desktop.fs, { ...o, folder: this.downloads, since }, onFound);
+  }
+
+  /** The export's bytes for `core.ingest.importArchive`; rejects `EFBIG` over the read cap (then `revealInFinder` and ask for a drop). */
+  readExport(found: FoundExport): Promise<ImportInput> {
+    return readExport(this.desktop.fs, found);
+  }
+
+  /** The export's SHA-256 from `shasum`, to spot an export already imported before reading it. */
+  exportDigest(found: FoundExport): Promise<string> {
+    return fileDigest(this.commands, this.absolute(found.path));
+  }
+
+  revealInFinder(path: string): Promise<void> {
+    return this.desktop.shell.showItemInFolder(this.absolute(path));
+  }
+
+  /**
+   * Moves an imported export to the Trash, where the person can get it back. Only for an export
+   * Meridian found in Downloads and imported, and only when the person turned this on.
+   */
+  async trashExport(found: FoundExport): Promise<void> {
+    const path = this.absolute(found.path);
+    if (path !== `${this.downloads}/${found.name}` || !EXPORT_NAME.test(found.name)) throw new Error(`EINVAL: ${found.path} is not an export in Downloads`);
+    await this.desktop.shell.trashItem(path);
   }
 
   /** The backups' passphrase, to show the person once so a backup can be opened on another Mac. */

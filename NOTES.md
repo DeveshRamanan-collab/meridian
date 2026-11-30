@@ -193,6 +193,18 @@ Keychain, and mounts it at `.../Meridian/Volume` hidden from Finder's sidebar; `
 mounts it again at each launch. It does not move an existing vault into the volume: onboarding
 offers it before the first import.
 
+**P11. Auto-import looks in Downloads once a minute and reports an export once it has arrived.**
+(1 Dec 2026, PLAN 14, M3.) `src/platform/downloads.ts` lists `~/Downloads` for files named like
+`export.zip`, `export 2.zip` or `Export (1).zip` (any other name, folder or hidden file is
+ignored; names are used only inside that folder) modified after the last import. A file is
+reported once, after its size has held for 5 seconds; a file still arriving is looked at again
+then rather than a minute later, so AirDrop to report stays under a minute. The import starts
+only when the person confirms. `exportDigest` runs `shasum -a 256` on the file, so an export
+already imported can be recognised without reading it into the page; `readExport` reads it for
+`importArchive` and rejects `EFBIG` over the read cap (then `revealInFinder` and a drop).
+`trashExport` moves only an export in Downloads to the Trash, and only when the person turned
+that on.
+
 ## Apple Health export (calibrated on a real export, HealthKit Export Version 17)
 
 **E1. The offset on every date is the phone's offset at export time, not the record's.**
