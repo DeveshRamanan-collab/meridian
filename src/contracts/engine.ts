@@ -1,0 +1,316 @@
+/**
+ * Typed results (and accepted parameters) for every `EngineMethod`.
+ *
+ * `EngineClient.run<T>(method, params)` is generic; callers that know the method can write
+ * `run<EngineResultMap["changepoints"]>("changepoints", { metric: "hr.resting" })` and get a
+ * typed `result`. Shapes are plain JSON (no typed arrays), so they can be stored as tool results
+ * and quoted by Claude as `[r:…]`. Every interval is a 95% interval unless `level` says otherwise.
+ * Sample sizes are distinct days or nights, never raw sample counts (PLAN.md 19).
+ */
+import type { CanonicalUnit, IsoDate, Maturity } from "./types";
+
+/** An estimate with an interval. */
+export interface Interval {
+  estimate: number;
+  low: number;
+  high: number;
+  level: number; // 0.95
+}
+
+/** Optional analysis window shared by most methods; defaults to the last 180 days of the snapshot. */
+export interface WindowParams {
+  from?: IsoDate;
+  to?: IsoDate;
+}
+
+// ───────────────────────────────────────────────────────────── matched days (A41)
+
+export interface MatchedDaysParams extends WindowParams {
+  /** "alcohol" (tag the evening before), "short_sleep" (night under the threshold), or a day-table column. */
+  exposure?: string;
+  /** Day-table column of the outcome, e.g. "hrv.night" or "log.fog". */
+  outcome?: string;
+  /** Covariates matched on (day-table columns or "weekday"). */
+  matchOn?: string[];
+}
+
+export interface MatchedDaysResult {
+  exposure: string;
+  exposureRule: string; // "alcohol tag on the evening before"
+  outcome: string;
+  unit: CanonicalUnit;
+  treatedDays: number;
+  controlDays: number;
+  pairs: { treated: IsoDate; control: IsoDate; distance: number; outcomeTreated: number; outcomeControl: number }[];
+  balance: { covariate: string; treatedMean: number; controlMean: number; smdBefore: number; smdAfter: number }[];
+  /** Mean of (treated − control) over pairs, with a bootstrap interval by week blocks. */
+  effect: Interval & { unit: CanonicalUnit };
+  maturity: Extract<Maturity, "association">;
+}
+
+// ───────────────────────────────────────────────────────────── analogues (A53) and look-alikes (A47)
+
+export interface AnaloguesParams extends WindowParams {
+  target?: IsoDate; // default: the last complete day
+  features?: string[]; // day-table columns
+  k?: number;
+}
+
+export interface AnaloguesResult {
+  target: IsoDate;
+  features: string[];
+  analogues: { date: IsoDate; distance: number; features: Record<string, number | null>; next: Record<string, number | null> }[];
+  /** What followed the analogues, summarised per outcome column (median of the next day). */
+  outlook: { column: string; median: number | null; low: number | null; high: number | null }[];
+}
+
+export interface LookalikesParams extends WindowParams {
+  kind?: "night" | "day" | "workout";
+  id?: string; // a date for night/day, a workout id for workouts
+  k?: number;
+}
+
+export interface LookalikesResult {
+  target: { kind: "night" | "day" | "workout"; id: string };
+  features: string[];
+  matches: { id: string; date: IsoDate; similarity: number; features: Record<string, number | null> }[];
+}
+
+// ───────────────────────────────────────────────────────────── lags and associations (A10, A42)
+
+export interface LagScanParams extends WindowParams {
+  x?: string; // driver column, default "sleep.asleep"
+  y?: string; // outcome column, default "log.fog"
+  maxLag?: number; // days, default 7
+}
+
+export interface LagScanResult {
+  x: string;
+  y: string;
+  /** rho is Spearman's correlation of x on day d with y on day d + lag; q is Benjamini–Hochberg. */
+  lags: { lag: number; rho: number; p: number; q: number; n: number }[];
+  best: { lag: number; rho: number; q: number } | null;
+  maturity: Extract<Maturity, "association">;
+}
+
+export interface WithinBetweenParams extends WindowParams {
+  x?: string;
+  y?: string;
+}
+
+export interface WithinBetweenResult {
+  x: string;
+  y: string;
+  /** Slope of y on x using deviations from each week's own mean. */
+  within: Interval;
+  /** Slope of the weekly means of y on the weekly means of x. */
+  between: Interval;
+  days: number;
+  weeks: number;
+  maturity: Extract<Maturity, "association">;
+}
+
+export interface ResponseCurveParams extends WindowParams {
+  x?: string;
+  y?: string;
+  bins?: number;
+}
+
+export interface ResponseCurveResult {
+  x: string;
+  y: string;
+  points: { x: number; y: number; low: number; high: number; n: number }[];
+  shape: "monotone_up" | "monotone_down" | "threshold" | "u_shaped" | "flat";
+  maturity: Extract<Maturity, "association">;
+}
+
+// ───────────────────────────────────────────────────────────── change (A43, A32, A45)
+
+export interface ChangepointsParams extends WindowParams {
+  metric?: string; // day-table column, default "hr.resting"
+  maxChanges?: number;
+}
+
+export interface ChangepointsResult {
+  metric: string;
+  unit: CanonicalUnit;
+  method: string; // "binary segmentation on robust daily values"
+  changepoints: { date: IsoDate; probability: number; before: number; after: number; delta: number }[];
+  segments: { from: IsoDate; to: IsoDate; median: number; days: number }[];
+}
+
+export interface DecomposeChangeParams {
+  metric?: string; // default "sleep.asleep"
+  /** Two windows to compare; default: the last complete week against the 28 days before it. */
+  before?: { from: IsoDate; to: IsoDate };
+  after?: { from: IsoDate; to: IsoDate };
+}
+
+export interface DecomposeChangeResult {
+  metric: string;
+  unit: CanonicalUnit;
+  before: { from: IsoDate; to: IsoDate; value: number; days: number };
+  after: { from: IsoDate; to: IsoDate; value: number; days: number };
+  total: number;
+  /** Contributions sum to `total` minus `residual`. */
+  parts: { factor: string; label: string; contribution: number; share: number }[];
+  residual: number;
+  maturity: Extract<Maturity, "exact_arithmetic" | "calculated">;
+}
+
+// ───────────────────────────────────────────────────────────── scrutiny (A48, A49, A50)
+
+export interface RobustnessParams extends WindowParams {
+  claim?: "short_sleep_fog" | "alcohol_hrv";
+}
+
+export interface RobustnessResult {
+  claim: string;
+  specifications: { choices: Record<string, string>; estimate: number; low: number; high: number; agrees: boolean; n: number }[];
+  agreeShare: number; // 0..1
+  verdict: "robust" | "fragile" | "reversed";
+}
+
+export interface CounterexamplesParams extends WindowParams {
+  claim?: "short_sleep_fog" | "alcohol_hrv";
+  k?: number;
+}
+
+export interface CounterexamplesResult {
+  claim: string;
+  examples: { date: IsoDate; coverage: number; values: Record<string, number | null>; why: string }[];
+  /** How many qualifying days went the other way, out of all qualifying days. */
+  against: number;
+  of: number;
+}
+
+// ───────────────────────────────────────────────────────────── search and cohorts (A9, A94)
+
+export interface PatternSearchParams extends WindowParams {
+  metric?: string; // day-table column, default "sleep.onset"
+  /** The query window whose shape is searched for; default: the last complete week. */
+  query?: { from: IsoDate; to: IsoDate };
+  k?: number;
+}
+
+export interface PatternSearchResult {
+  metric: string;
+  query: { from: IsoDate; to: IsoDate; values: (number | null)[] };
+  matches: { from: IsoDate; to: IsoDate; distance: number; values: (number | null)[] }[];
+}
+
+export interface CohortFilter {
+  column: string;
+  op: "<" | "<=" | ">" | ">=" | "==" | "!=" | "present" | "missing";
+  value?: number;
+}
+
+export interface CohortCountParams extends WindowParams {
+  where?: CohortFilter[];
+  weekdays?: number[]; // Monday = 0
+}
+
+export interface CohortCountResult {
+  where: CohortFilter[];
+  days: number;
+  ofDays: number;
+  dates: IsoDate[];
+  byWeekday: number[]; // Monday = 0 … Sunday = 6
+}
+
+// ───────────────────────────────────────────────────────────── forecasts and normals (A20, A57, A85, 19.2)
+
+export interface BacktestParams extends WindowParams {
+  target?: string; // default "sleep.onset"
+  horizonDays?: number;
+  folds?: number;
+}
+
+export interface BacktestResult {
+  target: string;
+  unit: CanonicalUnit;
+  model: string;
+  baselineModel: string;
+  horizonDays: number;
+  folds: number;
+  mae: number;
+  baselineMae: number;
+  skill: number; // 1 − mae / baselineMae
+  coverage80: number; // share of actuals inside the 80% band
+  points: { date: IsoDate; predicted: number; low: number; high: number; actual: number | null }[];
+  maturity: Extract<Maturity, "forecast">;
+}
+
+export interface BaselineParams {
+  metric?: string; // default "hr.resting"
+  to?: IsoDate; // last day of the window, default: the last complete day
+  days?: 28 | 60 | 90;
+}
+
+export interface BaselineResult {
+  metric: string;
+  unit: CanonicalUnit;
+  window: { from: IsoDate; to: IsoDate };
+  days: number; // distinct days with a value
+  median: number;
+  spread: number; // 1.4826 × MAD
+  low: number; // median − spread
+  high: number; // median + spread
+  threshold: number; // meaningful-change threshold in the metric's unit
+  rule: string;
+}
+
+export interface TrendParams extends WindowParams {
+  metric?: string; // default "weight"
+}
+
+export interface TrendResult {
+  metric: string;
+  unit: CanonicalUnit;
+  from: IsoDate;
+  to: IsoDate;
+  days: number;
+  /** Theil–Sen slope per week with a rank-based interval. */
+  slopePerWeek: Interval;
+  mannKendall: { tau: number; p: number };
+  method: string;
+}
+
+// ───────────────────────────────────────────────────────────── the map
+
+export interface EngineResultMap {
+  matched_days: MatchedDaysResult;
+  analogues: AnaloguesResult;
+  lag_scan: LagScanResult;
+  changepoints: ChangepointsResult;
+  decompose_change: DecomposeChangeResult;
+  within_between: WithinBetweenResult;
+  robustness: RobustnessResult;
+  counterexamples: CounterexamplesResult;
+  response_curve: ResponseCurveResult;
+  pattern_search: PatternSearchResult;
+  cohort_count: CohortCountResult;
+  backtest: BacktestResult;
+  baseline: BaselineResult;
+  trend: TrendResult;
+  lookalikes: LookalikesResult;
+}
+
+export interface EngineParamsMap {
+  matched_days: MatchedDaysParams;
+  analogues: AnaloguesParams;
+  lag_scan: LagScanParams;
+  changepoints: ChangepointsParams;
+  decompose_change: DecomposeChangeParams;
+  within_between: WithinBetweenParams;
+  robustness: RobustnessParams;
+  counterexamples: CounterexamplesParams;
+  response_curve: ResponseCurveParams;
+  pattern_search: PatternSearchParams;
+  cohort_count: CohortCountParams;
+  backtest: BacktestParams;
+  baseline: BaselineParams;
+  trend: TrendParams;
+  lookalikes: LookalikesParams;
+}
+
