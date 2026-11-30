@@ -267,9 +267,12 @@ export interface CumulativeTruth {
 }
 
 export interface SleepTruth {
-  /** UTC seconds. */
+  /** UTC seconds: start of the first and end of the last interval of any stage. */
   bed: number;
   wake: number;
+  /** UTC seconds: start of the first and end of the last asleep interval (core, deep, REM, unspecified). */
+  onset: number | null;
+  finalWake: number | null;
   source: string;
   timeZone: string;
   intervals: number;
@@ -328,12 +331,21 @@ export interface DayTruth {
   sleep: SleepTruth | null;
   naps: NapTruth[];
   workouts: WorkoutTruth[];
+  /**
+   * The day's RestingHeartRate and WalkingHeartRateAverage records. Each is written once for the
+   * person's day: its end falls on this date in this day's `zone` (during a trip, not always in
+   * Sydney). None are written on a day with a flight.
+   */
   restingHeartRate: number | null;
   walkingHeartRate: number | null;
-  /** Median of the HRV SDNN records that start inside the main sleep session. */
+  /** Median of the night's HRV SDNN records that start between `sleep.onset` and `sleep.finalWake` (NOTES.md D7). */
   hrvNightMedian: number | null;
+  /** How many records that median is taken over. */
   hrvNightCount: number;
-  /** Mean of the respiratory-rate records inside the main sleep session. */
+  /**
+   * Median (not mean) of the night's respiratory-rate records that start between `sleep.onset`
+   * and `sleep.finalWake` (NOTES.md D7), like `hrvNightMedian`.
+   */
   respiratoryRateNight: number | null;
   /** Sum of TimeInDaylight records starting on this day, minutes. */
   daylightMinutes: number;

@@ -56,6 +56,14 @@ function sorted(m: Record<string, number>): Record<string, number> {
   return out;
 }
 
+const localDateFormats = new Map<string, Intl.DateTimeFormat>();
+/** The civil date of an instant on a zone's clock, by the platform's own time zone data. */
+function localDate(zone: string, t: number): string {
+  let f = localDateFormats.get(zone);
+  if (!f) localDateFormats.set(zone, (f = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" })));
+  return f.format(new Date(t * 1000));
+}
+
 function close(a: number, b: number, rel = 1e-9): boolean {
   return Math.abs(a - b) <= rel * Math.max(1, Math.abs(a), Math.abs(b));
 }
@@ -279,13 +287,9 @@ describe("ground truth matches the bytes", () => {
     }
   });
 
-  it("day truth agrees with the records: sleep, HRV, resting heart rate, body mass", () => {
+  it("day truth agrees with the records: sleep, HRV, body mass", () => {
     const { check, g } = get("two-exports", 1);
     for (const day of g.truth.days) {
-      if (day.restingHeartRate !== null) {
-        const r = check.records.filter((x) => x.type === "HKQuantityTypeIdentifierRestingHeartRate" && sydneyDate(x.start) === day.date);
-        expect(r.map((x) => +x.value)).toEqual([day.restingHeartRate]);
-      }
       if (day.sleep && day.sleep.source.includes("Watch")) {
         const iv = check.records.filter((x) => x.type === "HKCategoryTypeIdentifierSleepAnalysis" && x.source === day.sleep!.source && x.start >= day.sleep!.bed && x.end <= day.sleep!.wake);
         const secs = iv.reduce((a, x) => a + (x.end - x.start), 0);
@@ -297,6 +301,82 @@ describe("ground truth matches the bytes", () => {
     }
     const nights = g.truth.days.filter((d) => d.hrvNightMedian !== null);
     expect(nights.length).toBeGreaterThan(50);
+  });
+});
+
+describe("once-a-day records and night medians", () => {
+  const DAILY: [string, "restingHeartRate" | "walkingHeartRate"][] = [
+    ["HKQuantityTypeIdentifierRestingHeartRate", "restingHeartRate"],
+    ["HKQuantityTypeIdentifierWalkingHeartRateAverage", "walkingHeartRate"],
+  ];
+  // Trips to Auckland (fortnight) and Tokyo (dst), and two months at home (two-exports).
+  it.each([
+    ["fortnight", 0],
+    ["dst", 1],
+    ["two-exports", 2],
+  ] as const)("%s %i: every once-a-day record ends on its truth date in that day's zone", (name, i) => {
+    const { check, g } = get(name, i);
+    const byDate = new Map(g.truth.days.map((d) => [d.date, d]));
+    const zones = [...new Set(g.truth.days.map((d) => d.zone))];
+    for (const [type, field] of DAILY) {
+      const records = check.records.filter((r) => r.type === type);
+      const seen = new Set<string>();
+      for (const r of records) {
+        // The days whose own clock shows the record's end on that day's date.
+        const owners = zones.map((z) => localDate(z, r.end)).filter((date, k) => byDate.get(date)?.zone === zones[k]);
+        expect(owners, `${type} ending ${r.end}`).toHaveLength(1);
+        const day = byDate.get(owners[0]!)!;
+        expect(day[field], `${field} on ${day.date}`).toBe(+r.value);
+        expect(seen.has(day.date), `two ${type} records on ${day.date}`).toBe(false);
+        seen.add(day.date);
+      }
+      // And no truth day claims a value that no record carries.
+      expect(g.truth.days.filter((d) => d[field] !== null).map((d) => d.date).sort()).toEqual([...seen].sort());
+    }
+    if (name === "fortnight") {
+      // The trip to Auckland runs from 28 March to 1 April; both flight days have no summaries.
+      const rhr = Object.fromEntries(g.truth.days.map((d) => [d.date, d.restingHeartRate]));
+      expect(rhr["2026-03-28"]).toBeNull();
+      expect(rhr["2026-04-01"]).toBeNull();
+      expect(byDate.get("2026-03-29")!.zone).toBe("Pacific/Auckland");
+      expect(rhr["2026-03-29"]).not.toBeNull();
+    }
+  });
+
+  it.each([
+    ["fortnight", 0],
+    ["two-exports", 1],
+  ] as const)("%s %i: night HRV and respiratory rate are medians of samples between sleep onset and final wake", (name, i) => {
+    const { check, g } = get(name, i);
+    const med = (v: number[]): number | null => {
+      if (!v.length) return null;
+      const s = [...v].sort((a, b) => a - b);
+      const n = s.length;
+      return n % 2 ? s[(n - 1) / 2]! : (s[n / 2 - 1]! + s[n / 2]!) / 2;
+    };
+    const asleep = new Set(["HKCategoryValueSleepAnalysisAsleepCore", "HKCategoryValueSleepAnalysisAsleepDeep", "HKCategoryValueSleepAnalysisAsleepREM", "HKCategoryValueSleepAnalysisAsleepUnspecified"]);
+    const ofType = (type: string): typeof check.records => check.records.filter((r) => r.type === type);
+    const sleepRecords = ofType("HKCategoryTypeIdentifierSleepAnalysis");
+    const hrvRecords = ofType("HKQuantityTypeIdentifierHeartRateVariabilitySDNN");
+    const respRecords = ofType("HKQuantityTypeIdentifierRespiratoryRate");
+    let nights = 0;
+    for (const day of g.truth.days) {
+      const sl = day.sleep;
+      if (!sl || !sl.source.includes("Watch")) continue;
+      // Onset and final wake from the stage records themselves.
+      const stages = sleepRecords.filter((r) => r.source === sl.source && r.start >= sl.bed && r.end <= sl.wake && asleep.has(r.value));
+      const onset = Math.min(...stages.map((r) => r.start));
+      const wake = Math.max(...stages.map((r) => r.end));
+      expect([sl.onset, sl.finalWake]).toEqual([onset, wake]);
+      const inside = (records: typeof check.records): number[] => records.filter((r) => r.start >= onset && r.start <= wake).map((r) => +r.value);
+      const hrv = inside(hrvRecords);
+      const resp = inside(respRecords);
+      expect(day.hrvNightMedian, `HRV on ${day.date}`).toBe(med(hrv));
+      expect(day.hrvNightCount).toBe(hrv.length);
+      expect(day.respiratoryRateNight, `respiratory rate on ${day.date}`).toBe(med(resp));
+      if (resp.length) nights++;
+    }
+    expect(nights).toBeGreaterThan(10);
   });
 });
 
