@@ -7,9 +7,10 @@
  */
 import type { MeridianCore, SeriesQuery } from "../clients";
 import type { AiCall, AskAnswer, AskDelta, Briefing, BriefingDelta, BriefingReaction, BriefingReactionKind, DayEventKind, DayTable, IsoWeek, MetricInfo, SeriesSlice, Settings, SettingsPreview, SourceInfo } from "../types";
+import { bandQueryProblem, bandsTotals, baselineBand, wideStart } from "../../derive/band";
 import { compareSides, PREVIEW_COLUMNS, type PreviewSide } from "../../derive/preview";
 import { applySettingsPatch, deriveSettingsOf, rederives } from "../../store/settings";
-import { dayStartUtc, isoDate, localDayOf } from "../../util/tz";
+import { dayStartUtc, isoDate, localDayOf, offsetAt } from "../../util/tz";
 import { buildBriefing } from "./briefing";
 import { COLUMN_BY_ID, METRIC_BY_ID, METRICS, RAW_METRICS, SOURCES, resolutionsOf } from "./catalog";
 import { DataStore, type SnapView } from "./data";
@@ -244,7 +245,10 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
           if (!base.rederives) return range;
           const dates: string[] = [];
           for (let d = d0; d <= d1; d++) dates.push(isoDate(d));
-          const side = (): PreviewSide => ({ dates, columns: data.dayColumns(d0, d1, columns, snap), sessions: data.sessions(d0, d1, snap).map((r) => r.session) });
+          const side = (): PreviewSide => {
+            const zone = data.zone();
+            return { dates, columns: data.dayColumns(d0, d1, columns, snap), sessions: data.sessions(d0, d1, snap).map((r) => r.session), offsetMinutes: (at) => offsetAt(zone, at) / 60 };
+          };
           const before = side();
           previewing = next;
           let after: PreviewSide;
@@ -262,6 +266,18 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
       metrics: (snapshot) => ask(() => metricInfos(view(snapshot))),
       sources: (snapshot) => ask(() => sourceInfos(view(snapshot))),
       series: (q) => ask(() => seriesOf(q)),
+      baselineBand: (q) =>
+        ask(() => {
+          if (!q || typeof q !== "object") throw coreError("invalid_query", "A baseline band query is an object.");
+          const problem = bandQueryProblem(q.step, q.baselineDays);
+          if (problem) throw coreError("invalid_query", problem);
+          const def = metricOf(q.metric);
+          const range = rangeOf(q.range);
+          const days = q.baselineDays ?? vault.settings.baselineDays;
+          const asked = seriesOf({ metric: def.id, range, step: q.step, snapshot: q.snapshot });
+          const wide = seriesOf({ metric: def.id, range: { start: wideStart(range.start, q.step, days), end: range.end }, step: q.step, snapshot: q.snapshot });
+          return baselineBand(asked, wide, { total: bandsTotals(def.kind), baselineDays: days });
+        }),
       seriesBatch: (qs) =>
         ask(() => {
           if (!Array.isArray(qs)) throw coreError("invalid_query", "seriesBatch takes a list of queries.");

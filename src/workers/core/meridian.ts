@@ -32,6 +32,7 @@ import type {
 import type { EngineClient } from "../../contracts/clients";
 import { deriveSnapshot, metricInfo, type Derived, type DeriveSettings } from "../../derive/derive";
 import { loadMetricDetail, readDerivedCache, writeDerivedCache } from "../../derive/cache";
+import { bandQueryProblem, bandsTotals, baselineBand, wideStart } from "../../derive/band";
 import { compareSides, PREVIEW_COLUMNS, type PreviewSide } from "../../derive/preview";
 import * as Q from "../../derive/query";
 import { buildBriefing, FABLE_MODEL } from "../../evidence/briefing";
@@ -48,7 +49,7 @@ import { Vault } from "../../store/vault";
 import { coreError, isCoreError } from "../../util/errors";
 import { parseDateOrThrow } from "../../util/format";
 import { createHandle } from "../../util/handle";
-import { isoDate } from "../../util/tz";
+import { isoDate, offsetAt } from "../../util/tz";
 import { backupVault, restoreVault } from "./backup";
 import { ENGINE_RECEIPT_PREFIX, realEngine, type EngineReceipts } from "./engine";
 import { weekSections, weekWords } from "./payload";
@@ -502,7 +503,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
               out.set(t.columns[c]!, first - d0);
               cols[c] = out;
             }
-            return { dates, columns: cols, sessions: Q.sleepSessions(d, { from, to, includeNaps: true }) };
+            return { dates, columns: cols, sessions: Q.sleepSessions(d, { from, to, includeNaps: true }), offsetMinutes: (at) => offsetAt(d.clock.zoneAt(at), at) / 60 };
           };
           const cmp = compareSides(side(nowD), side(nextD), { columns, firstWeekday: deriveSettingsOf(next).firstWeekday });
           return { ...base, from, to, ...cmp };
@@ -514,6 +515,18 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
       metrics: (snapshot) => guard(async () => metricInfos(await snapshotFor(snapshot))),
       sources: (snapshot) => guard(async () => (await derived(await snapshotFor(snapshot))).sources.infos()),
       series: (q) => guard(() => seriesOf(q)),
+      baselineBand: (q) =>
+        guard(async () => {
+          if (!q || typeof q !== "object") throw coreError("invalid_query", "A baseline band query is an object.");
+          const problem = bandQueryProblem(q.step, q.baselineDays);
+          if (problem) throw coreError("invalid_query", problem);
+          const range = rangeOf(q.range);
+          const days = q.baselineDays ?? settings.baselineDays;
+          const asked = await seriesOf({ metric: q.metric, range, step: q.step, snapshot: q.snapshot });
+          const wide = await seriesOf({ metric: q.metric, range: { start: wideStart(range.start, q.step, days), end: range.end }, step: q.step, snapshot: asked.snapshot });
+          const total = bandsTotals((await derived(asked.snapshot)).metrics.get(asked.metric)!.def.kind);
+          return baselineBand(asked, wide, { total, baselineDays: days });
+        }),
       seriesBatch: (qs) =>
         guard(async () => {
           if (!Array.isArray(qs)) throw coreError("invalid_query", "seriesBatch takes a list of queries.");

@@ -94,6 +94,20 @@ one in full (`AiCall`: payload, raw reply, tool calls) and `core.ai.forget(id)` 
 reject `not_found` for an unknown id. The mock reports Claude as available (option `claude`) and
 records a row for each simulated call. `Briefing.ledgerId` names the briefing's row.
 
+**W12. "Your normal" behind a lane is the core's, as `query.baselineBand`** (1 Dec 2026, PLAN
+10.4, 19.1). `query.baselineBand({metric, range, step, baselineDays?, snapshot?})` returns the
+same bins as `query.series` at that step (`starts`), with `center`, `low` and `high` per bin
+(NaN where there is not enough history yet), the window in days and a sentence saying how it was
+worked out. Day and week steps only: finer steps reject `invalid_query`, since a daily normal
+stretched across hours would hide the daily rhythm. `baselineDays` (7 to 365) overrides Settings
+for one call, so the drawer can show the band at other lengths (A85). The method is D13.
+
+**W13. Settings preview rows carry the clock they are dated by** (1 Dec 2026, raised by the UI
+thread, U31). Each `SettingsPreview.sessions` row has `startOffsetMinutes` and `endOffsetMinutes`:
+the local offset from UTC at the session's start and end in the zone its night is dated in
+(the settings that would apply; today's when the session exists today only). With the display
+zone in UTC and a night recorded in Sydney, the example now reads in Sydney's clock.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
@@ -353,6 +367,15 @@ its slowest run on ten years of days takes about half a second and holds the wor
 time, which a worker of its own would avoid later. The contract suite's engine test now runs on
 the real core, with the synthetic person's log entered through `logs.add` as the app would.
 
+**S25. A snapshot opened from the derived cache lists its metrics in full.** (1 Dec 2026.) The
+cache's core file loads each metric with its day and week levels only (`partial`); the samples
+come later, on demand. `query.metrics` read each metric's first and last sample and its sources
+from the samples, so after a restart (or once the snapshot left the in-memory cache) every metric
+reported no first or last sample and no sources. Each metric's span (first, last, source indices)
+is now written in the core file (`CACHE_FORMAT` 2, so older caches are rebuilt), and a cached
+snapshot lists every metric exactly as a fresh derive does. Found by the baseline band's contract
+test, which reads `first` after earlier tests have reopened the vault.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
@@ -467,6 +490,18 @@ live), the last day stretched to the home zone's midnight: with display zone UTC
 Sydney, the last day bin was 34 hours long. The export's date carries the phone's offset at
 export time (E1). When that offset equals the last run's offset at that instant and differs from
 the home zone's, the last run now continues to the end of the data. Unknown offset: as before.
+
+**D13. The baseline band: median and robust spread of the bins before.** (1 Dec 2026, PLAN
+19.1.) For each day bin, the window is the `baselineDays` days before it; for each week bin, the
+whole weeks that fit in `baselineDays` (rounded up: 60 days is 9 weeks). The bin itself is never
+in its own window. The centre is the median of the window's bins with data, and the band is one
+robust spread either side: 1.4826 times the median absolute deviation, which equals the standard
+deviation for normally distributed values and is not pulled by one odd day. A bin's value is
+what its lane draws: a total for steps, energy, sleep and stand hours (the kinds drawn as bars),
+the mean of its samples otherwise. A band needs at least a third of the window's bins with data
+(at least 3), so it starts once there is enough history instead of swinging on two days. Both
+cores compute it with `src/derive/band.ts` from two series slices, so the mock and the real core
+agree by construction.
 
 ## Evidence
 

@@ -69,7 +69,23 @@ export interface DerivedMetric {
    * Set on a metric read from the derived cache whose samples, resolution and 5-minute and
    * hour levels are not loaded yet (src/derive/cache.ts `loadMetricDetail`).
    */
-  partial?: { dir: string; index: number; n: number };
+  partial?: { dir: string; index: number; n: number } & MetricSpan;
+}
+
+/** When a metric's samples begin and end, and which sources recorded it (indices). */
+export interface MetricSpan {
+  first: number | null;
+  last: number | null;
+  src: number[];
+}
+
+/** The span of a metric, from its samples, or from the cache's summary when they are not loaded. */
+export function metricSpan(m: DerivedMetric): MetricSpan {
+  if (m.partial) return { first: m.partial.first, last: m.partial.last, src: m.partial.src };
+  const s = m.samples;
+  let last = -Infinity;
+  for (let i = 0; i < s.n; i++) last = Math.max(last, s.t1[i]!);
+  return { first: s.n ? s.t0[0]! : null, last: s.n ? last : null, src: [...new Set(s.src.subarray(0, s.n))] };
 }
 
 export interface Derived {
@@ -289,15 +305,13 @@ function keptPoints(s: Samples, kept: Uint8Array): { t: Float64Array; v: Float64
 export function metricInfo(d: Derived, id: MetricId): MetricInfo | null {
   const m = d.metrics.get(id);
   if (!m) return null;
-  const s = m.samples;
-  const srcs = [...new Set(s.src)].map((i) => d.sources.byIndex(i)).sort((a, b) => a.priority - b.priority);
+  const span = metricSpan(m);
+  const srcs = span.src.map((i) => d.sources.byIndex(i)).sort((a, b) => a.priority - b.priority);
   // Share of the last 90 days of the snapshot with any sample of this metric.
   const day = m.levels[2]!;
   const end = d.days.dates.length ? parseIsoDate(d.days.dates[d.days.dates.length - 1]!) : NaN;
   let covered = 0;
   for (let i = 0; i < day.n; i++) if (day.key[i]! > end - 90 && day.key[i]! <= end && day.count[i]! > 0) covered++;
-  let last = -Infinity;
-  for (let i = 0; i < s.n; i++) last = Math.max(last, s.t1[i]!);
   const info: MetricInfo = {
     id,
     label: m.def.label,
@@ -307,8 +321,8 @@ export function metricInfo(d: Derived, id: MetricId): MetricInfo | null {
     displayUnits: m.def.displayUnits,
     maturity: m.def.maturity,
     appleTypes: m.def.appleTypes,
-    first: s.n ? s.t0[0]! : null,
-    last: s.n ? last : null,
+    first: span.first,
+    last: span.last,
     sources: srcs.map((e) => e.id),
     coverage90: Math.min(1, covered / 90),
     resolutions: m.def.kind === "cumulative" ? [60, 300, 3600, 86400, 604800] : [300, 3600, 86400, 604800],

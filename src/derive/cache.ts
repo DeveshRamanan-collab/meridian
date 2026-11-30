@@ -24,14 +24,14 @@ import { writeAtomic } from "../store/fs";
 import { hashString32 } from "../util/hash";
 import { DayClock, type ZoneSegment } from "./clock";
 import type { MinuteSeries } from "./cumulative";
-import { DERIVE_VERSION, type Derived, type DerivedMetric, type DeriveSettings } from "./derive";
+import { DERIVE_VERSION, metricSpan, type Derived, type DerivedMetric, type DeriveSettings, type MetricSpan } from "./derive";
 import type { Level } from "./pyramid";
 import type { Samples, SkipCounts } from "./samples";
 import type { Session } from "./sleep";
 import { SourceRegistry, type SourceEntry } from "./sources";
 import type { Workout } from "./workouts";
 
-export const CACHE_FORMAT = 1;
+export const CACHE_FORMAT = 2;
 const MAGIC = [0x4d, 0x44, 0x56, 0x31]; // "MDV1"
 
 // ───────────────────────────────────────────────────────────── bundles
@@ -184,6 +184,8 @@ interface CoreMetricMeta {
   def: Samples["def"];
   skipped: SkipCounts;
   n: number;
+  /** When the samples begin and end and who recorded them, so the registry needs no detail. */
+  span: MetricSpan;
   levels: { step: number; n: number }[];
 }
 
@@ -264,6 +266,7 @@ export async function writeDerivedCache(fs: VaultFs, d: Derived): Promise<{ file
       def: m.def,
       skipped: m.skipped,
       n: m.samples.n,
+      span: metricSpan(m),
       levels: [putLevel(arrays, `m${k}.L2`, m.levels[2]!), putLevel(arrays, `m${k}.L3`, m.levels[3]!)],
     })),
     timings: d.timings,
@@ -308,7 +311,7 @@ export async function readDerivedCache(fs: VaultFs, snapshot: SnapshotId, settin
       minutes: null,
       levels: [emptyLevel(300), emptyLevel(3600), getLevel(arrays, `m${k}.L2`, cm.levels[0]!), getLevel(arrays, `m${k}.L3`, cm.levels[1]!)],
       skipped: cm.skipped,
-      partial: { dir, index: k, n: cm.n },
+      partial: { dir, index: k, n: cm.n, ...cm.span },
     });
   });
   return {
