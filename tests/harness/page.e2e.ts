@@ -44,6 +44,12 @@ describe("publishing skeleton", () => {
     expect(inspectFragment("<p>no title</p>").warnings[0]).toMatch(/No <title>/);
   });
 
+  it("refuses a supporting file of a type the host does not serve, as publishing does", async () => {
+    await expect(
+      openArtifact({ pagePath: fixture.pagePath, files: { ...fixture.files, "mesh.bin": fixture.pagePath }, browser, capabilities: {} }),
+    ).rejects.toThrow(/does not serve "mesh.bin"/);
+  });
+
   it("serves the page inside the skeleton, with supporting files beside it", async () => {
     const artifact = await openArtifact({ pagePath: fixture.pagePath, files: fixture.files, browser, capabilities: {} });
     try {
