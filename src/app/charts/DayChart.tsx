@@ -11,7 +11,7 @@ import { createChartLink, TimeChart, type ColorKey, type Layer } from "@/ui/char
 import { Skeleton } from "@/ui/kit";
 import { core, useResource } from "../core";
 import { displayZone, viewSnapshot } from "../selection";
-import { daySeries, daysRange } from "./day-series";
+import { daySeries, daysRange, isDailyCount } from "./day-series";
 
 export interface DayChartProps {
   metric: MetricId;
@@ -47,14 +47,17 @@ export function DayChart(props: DayChartProps) {
   const series = useMemo(() => (table.data ? daySeries(table.data, metric, zone) : null), [table.data, metric, zone]);
   const column = table.data?.info.find((c) => c.id === metric);
   const focus = props.focus;
+  const bars = isDailyCount(column);
   const layers = useMemo<Layer[]>(() => {
     if (!series) return [];
     const out: Layer[] = [];
     if (focus) out.push({ kind: "span", range: daysRange(focus.from, focus.to, zone), label: focus.label });
     if (props.usual != null && Number.isFinite(props.usual) && (!props.usualUnit || props.usualUnit === series.unit)) out.push({ kind: "rule", value: props.usual, color: props.color, label: props.usualLabel ?? "your usual" });
-    out.push({ kind: "line", series, color: props.color, label: column?.label ?? props.label, countNoun: "day" });
+    // A count of recorded events is a bar per day; everything else is a line through the days.
+    if (bars) out.push({ kind: "bars", series, value: "last", color: props.color, label: column?.label ?? props.label, countNoun: "day" });
+    else out.push({ kind: "line", series, color: props.color, label: column?.label ?? props.label, countNoun: "day" });
     return out;
-  }, [series, focus?.from, focus?.to, focus?.label, props.usual, props.usualUnit, props.usualLabel, props.color, props.label, column?.label, zone]);
+  }, [series, bars, focus?.from, focus?.to, focus?.label, props.usual, props.usualUnit, props.usualLabel, props.color, props.label, column?.label, zone]);
 
   const height = props.height ?? 132;
   if (series && props.onlyUnit && props.onlyUnit !== series.unit) return null;
@@ -77,7 +80,9 @@ export function DayChart(props: DayChartProps) {
       layers={layers}
       height={height}
       gutter={props.gutter ?? 40}
-      note="one value per day"
+      note={bars ? "one bar per day" : "one value per day"}
+      // A day without a bar already says nothing was recorded; hatching it too would shout.
+      hatchGaps={!bars}
       ground={props.ground}
       ariaLabel={props.ariaLabel}
       onPointClick={props.onPointClick ? () => props.onPointClick!() : undefined}

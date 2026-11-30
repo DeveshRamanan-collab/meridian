@@ -451,6 +451,23 @@ plus the 28 days before it. Sleep clock columns are minutes from the midnight be
 wake date and can pass 1440; `formatClock` wraps them for display. The metric colour hook
 moved to `src/app/tones.ts` because the drawer needs it too.
 
+**U19. The Body screen colours regions from the week's facts, and never says better or
+worse on its own.** (30 Nov 2026.) `src/app/views/body`: each region lists the metrics whose
+ids match its hints ("hr" covers "hr.resting", not "hrv.sdnn"), and is coloured by the one
+furthest from usual this week. `region-state.ts` reads that off facts: the standardised
+deviation is `fact.comparison.z`, and the only display rule is the colour scale, where
+three standard deviations is full strength. The contract cannot yet say which direction is
+good for a metric, so `RegionValue.verdict` stays empty, the Atlas uses the family colour at
+a strength that follows the size of the difference, and the words are "above" or "below
+your usual". The Atlas was changed to match: it colours a region amber only when it is
+handed the verdict "worse" (before, any negative number meant worse). The adapter's
+`MetricState` has the fields of the batch call the core plans (`evidence.metricStates`), so
+switching is a few lines. Clicking a region sets `Selection.region`; moving between regions
+replaces the breadcrumb step instead of stacking one per body part. The panel shows each
+metric's week value, the change as the core worded it, and a small line of daily values
+from the day table. A region with no metrics lists what could be measured there. Soreness
+pins are left out until the log contract can hold a point on the body.
+
 **G1. The Portal is one WebGL2 point field with a DOM readout beside it.** (30 Nov 2026.)
 `src/ui/portal`: up to 20,000 points fall into rings, one ring per metric family, sized by
 the family's share of the records read so far (`familyCounts` from `ImportProgress`). One
@@ -505,3 +522,42 @@ The wheel zooms the body, and at either end of the zoom range it is left to the 
 Measured in headless Chromium with software WebGL: 46 frames a second at rest and 21 while
 rotating; a real GPU has not been measured yet. three.js adds about 1 MB to the page.
 Not exercised yet: a browser without WebGL2, pinch, and dropping a pin by click.
+
+**U20. Import is a layer over the app, not a destination, and review happens inside it.**
+(30 Nov 2026.) `src/app/import`: `⌘O`, the palette, the empty Week screen, or a file dragged
+anywhere over the window open one full-window layer holding the Portal. One import runs at
+a time; a second file is ignored while one is being read. Closing the layer never stops an
+import: it leaves a pill in the top bar with the step, the percent and Cancel. The receipt
+and the review of a staged import are the same view in the same layer (PLAN.md 16.6), so
+"Read the receipt" and "Review" never navigate away from what the user was doing. In a
+review the differences that need an answer are listed first, each with Accept or Keep
+previous and nothing preselected (the kit's segmented control now shows no thumb when its
+value is not one of its options); Publish stays disabled until every one has an answer, and
+Discard asks once more. Every count and sentence comes from the receipt; record tables
+render cells as text only. A file whose name is not `.zip` or `.xml` is turned away before
+the core is called, with its own wording and no "Try again". Not built yet: "Import latest
+from Downloads" (`⌘I`), which needs the platform layer, and the list of past receipts, which
+belongs to the Evidence screen.
+
+**U21. Previews run on the shared mock core; three things it showed were fixed.** (30 Nov
+2026.) `src/app/demo.tsx` now boots `createMockMeridian()` and `tests/ui/stub-core.ts` is
+deleted (this replaces the arrangement described in U14). The mock answers like the real
+core, which exposed three assumptions: (1) `briefing.weeks()` promises no order, so the app
+opens on the greatest week label, not the last element; (2) a comparison window arrives as
+two dates ("2026-10-26..2026-11-22") and is now written as "26 Oct to 22 Nov"; (3) a fact
+can be a weekly total (workouts this week) while the day table holds daily values, so the
+"your usual" rule is not drawn for such a fact, and a day column that counts recorded
+events is drawn as one bar per day with no hatching for days without an event. Whether a
+fact is a weekly total is read from its id (`….week.total:…`) for now; a field on the fact
+has been asked of the core thread and should replace that test when it exists.
+
+**U22. The Body screen reads `evidence.metricStates`.** (30 Nov 2026.) The adapter that
+picked a fact per metric out of `evidence.facts` is gone; it once showed a coverage count
+("7 of 7") as a heart-rate value. The screen now asks the core for the state of every
+metric some region shows, in one call per week, and `region-state.ts` only chooses which
+state colours a region (the one furthest from normal) and maps it to the colour scale.
+Values and differences are formatted from the state's numbers in the metric's unit; the
+sentence beside a region is the core's `label`. The amber "worse" colour and the good or
+watch tone on a difference appear only when the state carries a verdict (U19 still holds).
+The line above the body now says what hatching means.
+

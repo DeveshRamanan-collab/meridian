@@ -1,0 +1,246 @@
+/* The import layer covers the app; the receipt view scrolls inside it. */
+
+.import-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--bg-0) 92%, transparent);
+  backdrop-filter: blur(24px) saturate(1.2);
+  animation: import-in var(--dur-3) var(--ease-out);
+}
+
+.import-layer:focus {
+  outline: none;
+}
+
+@keyframes import-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.import-close {
+  position: fixed;
+  top: var(--s-4);
+  right: var(--s-4);
+  z-index: 2;
+}
+
+.import-portal {
+  min-height: 100dvh;
+}
+
+/* The Portal's own Cancel sits in its first row; leave room beside it for the close button. */
+.import-portal .portal-head {
+  padding-right: 52px;
+}
+
+.import-receipt {
+  width: min(920px, 100%);
+  margin: 0 auto;
+  padding: var(--s-10) var(--s-5) var(--s-16);
+}
+
+/* ─────────────────────────────────────────────── receipt */
+
+.rc {
+  display: grid;
+  gap: var(--s-6);
+}
+
+.rc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding-right: var(--s-10);
+}
+
+.rc-lede {
+  max-width: 60ch;
+  text-wrap: pretty;
+}
+
+.rc-refused {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-5);
+  border-radius: var(--r-3);
+}
+
+.rc-refused ul {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.rc-refused li {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+}
+
+.rc-refused li > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--worse);
+}
+
+.rc-section {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.rc-class {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.rc-class h4 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin: var(--s-2) 0 0;
+}
+
+.rc-groups {
+  display: grid;
+  border-radius: var(--r-2);
+}
+
+.rc-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-top: 1px solid var(--line);
+}
+
+.rc-group:first-child {
+  border-top: 0;
+}
+
+/* A difference that waits for a decision is marked on its leading edge, not by colour alone:
+   it also carries the Accept and Keep previous control. */
+.rc-group.is-ambiguous {
+  box-shadow: inset 2px 0 0 var(--watch);
+}
+
+.rc-group-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rc-group-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-3);
+}
+
+.rc-group-meta > .mono {
+  overflow-wrap: anywhere;
+}
+
+.rc-group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+.rc-records {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.rc-table-wrap {
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+}
+
+.rc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-table th,
+.rc-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.rc-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-2);
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.rc-table td.num {
+  text-align: right;
+}
+
+.rc-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.rc-more {
+  color: var(--text-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rc-foot {
+  position: sticky;
+  bottom: var(--s-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-3);
+}
+
+.rc-foot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+@media (max-width: 719.98px) {
+  .import-receipt {
+    padding: var(--s-10) var(--s-4) var(--s-16);
+  }
+
+  .rc-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rc-group-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .import-layer {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] .import-layer {
+  animation: none;
+}

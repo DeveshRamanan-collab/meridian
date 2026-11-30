@@ -163,7 +163,9 @@ export interface SegmentedProps<T extends string> {
 }
 
 export function Segmented<T extends string>(props: SegmentedProps<T>) {
-  const index = Math.max(0, props.options.findIndex((o) => o.value === props.value));
+  // A value that is not one of the options means nothing is chosen yet: no thumb, and the first option takes the tab stop.
+  const found = props.options.findIndex((o) => o.value === props.value);
+  const index = Math.max(0, found);
   const onKey = (e: KeyboardEvent) => {
     const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!d) return;
@@ -175,7 +177,7 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
   };
   return (
     <div
-      class={cx("segmented", props.size === "sm" && "segmented-sm", props.class)}
+      class={cx("segmented", props.size === "sm" && "segmented-sm", found < 0 && "segmented-unset", props.class)}
       role="radiogroup"
       aria-label={props.label}
       style={{ "--n": props.options.length, "--i": index } as JSX.CSSProperties}
@@ -188,7 +190,7 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
           type="button"
           role="radio"
           aria-checked={o.value === props.value}
-          tabIndex={o.value === props.value ? 0 : -1}
+          tabIndex={o.value === props.value || (found < 0 && o === props.options[0]) ? 0 : -1}
           data-tip={o.tip}
           onClick={() => props.onChange(o.value)}
         >

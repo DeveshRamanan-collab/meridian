@@ -24,29 +24,29 @@ import "./atlas-demo.css";
 function inventValues(): Record<RegionId, RegionValue> {
   const rng = createRng("atlas-demo");
   const out = {} as Record<RegionId, RegionValue>;
-  const set = (id: RegionId, deviation: number | null, coverage: number, colorKey: FamilyColor, label?: string) => {
-    out[id] = { deviation, coverage, colorKey, label };
+  const set = (id: RegionId, deviation: number | null, coverage: number, colorKey: FamilyColor, label?: string, verdict?: RegionValue["verdict"]) => {
+    out[id] = { deviation, coverage, colorKey, label, verdict };
   };
   for (const r of regions) set(r.id, null, 0, "neutral");
   const steps = 9400 + rng.int(900);
   const stepsUp = 900 + rng.int(500);
   for (const part of ["Thigh", "Shin", "Calf", "Foot", "Ankle"]) {
     for (const side of ["left", "right"]) {
-      set(`${side}${part}` as RegionId, 0.55 + rng.next() * 0.3, 0.9, "move", `${steps.toLocaleString("en-GB")} steps a day, ${stepsUp.toLocaleString("en-GB")} above your normal`);
+      set(`${side}${part}` as RegionId, 0.55 + rng.next() * 0.3, 0.9, "move", `${steps.toLocaleString("en-GB")} steps a day, ${stepsUp.toLocaleString("en-GB")} above your normal`, "better");
     }
   }
-  set("rightKnee", 0.5, 0.9, "move", "walking steady, about your normal");
-  set("leftKnee", -0.7, 0.85, "body", "step length 4 cm shorter on this side");
-  set("leftHip", -0.3, 0.32, "body", "double support 1.4 points above your normal");
+  set("rightKnee", 0.04, 0.9, "move", "walking steady, about your normal");
+  set("leftKnee", -0.7, 0.85, "body", "step length 4 cm shorter on this side", "worse");
+  set("leftHip", 0.3, 0.32, "body", "double support 1.4 points above your normal", "worse");
   set("rightHip", 0.05, 0.8, "body", "walking asymmetry about your normal");
-  set("heart", 0.6, 0.97, "heart", `resting ${50 + rng.int(4)} bpm, 2 below your normal`);
-  set("lungs", 0.12, 0.9, "breath", "14.2 breaths a minute asleep, about your normal");
-  set("head", -0.5, 0.93, "sleep", "6 h 12 min asleep, 48 min below your normal");
-  set("eyes", 0.4, 0.38, "env", "41 min in daylight, 9 above your normal");
-  set("leftWrist", 0.35, 0.88, "body", "wrist temperature 0.1 °C below your normal");
+  set("heart", -0.6, 0.97, "heart", `resting ${50 + rng.int(4)} bpm, 2 below your normal`, "better");
+  set("lungs", 0.04, 0.9, "breath", "14.2 breaths a minute asleep, about your normal");
+  set("head", -0.5, 0.93, "sleep", "6 h 12 min asleep, 48 min below your normal", "worse");
+  set("eyes", 0.4, 0.38, "env", "41 min in daylight, 9 above your normal", "better");
+  set("leftWrist", -0.35, 0.88, "body", "wrist temperature 0.1 °C below your normal");
   set("abdomen", 0.2, 0.41, "fuel", "meals logged on 3 of 7 days");
-  set("leftShoulder", -0.4, 0.75, "mind", "soreness logged twice this week");
-  set("upperBack", -0.2, 0.7, "mind", "soreness logged once this week");
+  set("leftShoulder", 0.4, 0.75, "mind", "soreness logged twice this week", "worse");
+  set("upperBack", 0.2, 0.7, "mind", "soreness logged once this week", "worse");
   set("chest", 0.02, 0.8, "move", "strength sessions about your normal");
   return out;
 }

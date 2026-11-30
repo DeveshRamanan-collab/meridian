@@ -53,7 +53,7 @@ describe("atlas region table", () => {
 });
 
 describe("atlas value rules", () => {
-  const value = (deviation: number | null, coverage = 1, label?: string): RegionValue => ({ deviation, coverage, colorKey: "heart", label });
+  const value = (deviation: number | null, coverage = 1, label?: string, verdict?: RegionValue["verdict"]): RegionValue => ({ deviation, coverage, colorKey: "heart", label, verdict });
 
   it("treats a missing value or a null deviation as nothing measured, and hatches it", () => {
     for (const v of [undefined, null, value(null)]) {
@@ -73,13 +73,24 @@ describe("atlas value rules", () => {
     expect(coverageNote(value(0.5, 0.3))).toBe("insufficient coverage");
   });
 
-  it("uses the family colour for better, the worse colour for worse and neutral near zero", () => {
+  it("colours a region as worse only when it is handed that verdict", () => {
     expect(washOf(value(0.8))).toMatchObject({ key: "heart", tint: 1, hatched: false });
-    expect(washOf(value(-0.8))).toMatchObject({ key: "worse", tint: 1 });
+    expect(washOf(value(-0.8))).toMatchObject({ key: "heart", tint: 1 });
+    expect(washOf(value(-0.8, 1, undefined, "better"))).toMatchObject({ key: "heart", tint: 1 });
+    expect(washOf(value(0.8, 1, undefined, "worse"))).toMatchObject({ key: "worse", tint: 1 });
+    expect(washOf(value(-0.8, 1, undefined, "worse"))).toMatchObject({ key: "worse", tint: 1 });
     expect(washOf(value(0.01)).tint).toBe(0);
     expect(washOf(value(1)).strength).toBeGreaterThan(washOf(value(0.3)).strength);
     expect(washOf(value(5)).strength).toBe(washOf(value(1)).strength);
     expect([directionGlyph(value(0.5)), directionGlyph(value(-0.5)), directionGlyph(value(0))]).toEqual(["▲", "▼", "●"]);
+  });
+
+  it("says above or below without a verdict, and better or worse only with one", () => {
+    expect(valueText(value(0.5))).toBe("above your normal");
+    expect(valueText(value(-0.5))).toBe("below your normal");
+    expect(valueText(value(-0.5, 1, undefined, "better"))).toBe("better than your normal");
+    expect(valueText(value(0.5, 1, undefined, "worse"))).toBe("worse than your normal");
+    expect(valueText(value(0.02, 1, undefined, "worse"))).toBe("about your normal");
   });
 
   it("writes the hover label the plan gives as its example", () => {

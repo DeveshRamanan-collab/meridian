@@ -13,6 +13,8 @@ import { core, useResource } from "../core";
 import { destinationById, destinations, go, route, type Destination } from "../routes";
 import { canStepWeek, crumbs, displayZone, goToCrumb, stepBack, stepWeek, viewSnapshot, week, weeks, setWeek } from "../selection";
 import { askOpen, moreOpen, paletteOpen } from "../ui";
+import { PortalPill } from "@/ui/portal/Portal";
+import { cancelImport, importOpen, importView, openImport } from "../import/state";
 import "./shell.css";
 
 // ───────────────────────────────────────────────────────────── rail
@@ -285,6 +287,7 @@ export function Hud() {
   const d = destinationById.get(route.value);
   const c = core.value;
   const vault = useResource<VaultInfo>(c ? "vault.info" : null, () => c!.vault.info());
+  const importing = importView.value.state === "importing";
   return (
     <header class="hud surface-glass lit">
       <div class="hud-left">
@@ -292,6 +295,7 @@ export function Hud() {
         <Breadcrumbs />
       </div>
       <div class="hud-right">
+        {importing && !importOpen.value ? <PortalPill progress={importView.value.progress} onCancel={cancelImport} onOpen={openImport} /> : null}
         <WeekStepper />
         <SnapshotIndicator vault={vault.data} />
         <button type="button" class="hud-search" onClick={() => (paletteOpen.value = true)} aria-label="Search and commands" data-tip="Search everything" data-keys="⌘ K">

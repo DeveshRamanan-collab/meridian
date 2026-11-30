@@ -16,12 +16,15 @@ import { Button, Chip, Delta, EmptyState, Icon, MaturityBadge, Panel, RollingNum
 import { ReceiptSummary } from "@/ui/portal/Portal";
 import { isoDate, localDayOf } from "@/util/tz";
 import { DayChart } from "../../charts/DayChart";
+import { isWeeklyTotal } from "../../charts/day-series";
 import { core, invalidateResources, useResource } from "../../core";
 import { Cited, stripCitations, type FactMap } from "../../evidence/Cited";
 import { sampleLabel } from "../../evidence/EvidenceDrawer";
+import { windowWords } from "../../evidence/text";
+import { openImport, openReceipt } from "../../import/state";
 import { go } from "../../routes";
 import { displayZone, propose, viewSnapshot, week, weekRange } from "../../selection";
-import { useTones } from "../../tones";
+import { useMetricName, useTones } from "../../tones";
 import { openEvidence } from "../../ui";
 import "./week.css";
 
@@ -114,7 +117,7 @@ function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: s
             {primary.comparison?.delta && primary.direction ? <Delta direction={primary.direction}>{primary.comparison.delta}</Delta> : null}
             {primary.comparison ? (
               <span class="t-12 c-3">
-                than {primary.comparison.baseline}, {primary.comparison.window}
+                than your usual {primary.comparison.baseline}, {windowWords(primary.comparison.window)}
               </span>
             ) : null}
           </div>
@@ -128,7 +131,7 @@ function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: s
             to={item.chart.to}
             label={primary?.label ?? item.title}
             color={tone ?? "text2"}
-            usual={item.chart.overlay === "baseline" ? primary?.comparison?.baselineRaw : null}
+            usual={item.chart.overlay === "baseline" && !isWeeklyTotal(primary) ? primary?.comparison?.baselineRaw : null}
             usualUnit={primary?.unit}
             focus={{ ...props.days, label: "this week" }}
             height={128}
@@ -219,8 +222,9 @@ function HeldUp(props: { b: Briefing; facts: FactMap }) {
 
 // ───────────────────────────────────────────────────────────── column 3: measure next
 
-function MeasureNext(props: { b: Briefing }) {
+function MeasureNext(props: { b: Briefing; facts: FactMap }) {
   const { b } = props;
+  const nameOf = useMetricName();
   if (b.measureNext.length === 0 && !b.experimentSuggestion) {
     return (
       <EmptyState compact icon="target" title="Nothing is blocked on more data">
@@ -232,12 +236,12 @@ function MeasureNext(props: { b: Briefing }) {
     <>
       {b.measureNext.map((m) => (
         <article class="next surface-glass lit" key={m.question}>
-          <h3 class="t-15 w-600">{m.question}</h3>
+          <h3 class="t-15 w-600">{stripCitations(m.question)}</h3>
           <p class="next-step t-13">
             <Icon name="target" size={16} />
-            <span>{m.smallestInput}</span>
+            <span>{stripCitations(m.smallestInput)}</span>
           </p>
-          <p class="t-12 c-2">{m.why}</p>
+          <Cited text={m.why} facts={props.facts} class="t-12 c-2" />
           <div>
             <Button size="sm" icon="log" onClick={() => go("log")}>
               Open Log
@@ -258,7 +262,7 @@ function MeasureNext(props: { b: Briefing }) {
             ))}
           </ol>
           <p class="t-12 c-2">
-            Measured by {b.experimentSuggestion.outcome.toLowerCase()}, over {b.experimentSuggestion.durationDays} days.
+            Measured by {nameOf(b.experimentSuggestion.outcome).toLowerCase()}, over {b.experimentSuggestion.durationDays} days.
           </p>
           <div>
             <Button size="sm" icon="experiments" onClick={() => go("experiments")}>
@@ -330,7 +334,7 @@ export function Week() {
           icon="import"
           title="No health data yet"
           action={
-            <Button variant="primary" icon="import" onClick={() => go("evidence")}>
+            <Button variant="primary" icon="import" onClick={openImport}>
               Import a Health export
             </Button>
           }
@@ -403,7 +407,7 @@ export function Week() {
           <HeldUp b={b} facts={facts} />
         </Column>
         <Column title="Worth measuring next" count={b.measureNext.length + (b.experimentSuggestion ? 1 : 0)}>
-          <MeasureNext b={b} />
+          <MeasureNext b={b} facts={facts} />
         </Column>
       </div>
 
@@ -413,7 +417,7 @@ export function Week() {
             eyebrow={imported ? `Latest import · ${formatInstant(imported.importedAt, zone)}` : "Latest import"}
             class="week-receipt"
             actions={
-              <Button size="sm" variant="ghost" iconRight="arrowRight" onClick={() => go("evidence")}>
+              <Button size="sm" variant="ghost" iconRight="arrowRight" onClick={() => openReceipt(latest.importId)}>
                 Read the receipt
               </Button>
             }
