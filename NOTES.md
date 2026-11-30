@@ -210,6 +210,69 @@ routinely remove a few records.
 is new (E9). Each is reported only when it explains a whole source or type: the old name, or the
 old unit for that type, appears nowhere in the new export. Otherwise the same pairs are revisions.
 
+## Derive
+
+**D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
+with a `device` attribute but sleep, stand time and resting heart rate without one, so keying by
+device would split one watch into two sources competing with each other. Each source's category
+comes from the device model most of its records name (`model:Watch`, `model:iPhone`), then from
+what it writes (mostly weight: a scale; blood pressure: a cuff), else an app or, for devices
+like fitness machines and headphones, other. Default priority: watch, phone, scale and cuff, app,
+other; ties go to more records; a saved order (`Settings.sourcePriority`) comes first. Source
+ids are `src:` plus eight hex digits of the name, stable across imports.
+
+**D2. Cumulative types resolve in one-minute bins.** A record's value is spread over the minutes
+it spans in proportion to time; in each minute the best source with data wins; each minute keeps
+which sources were present and which won, so the inspector (A83) can replay a total under another
+order (`replayRange`). It runs over windows of 65,536 minutes with one dense lane per source, so
+nothing is sorted and memory is bounded by the window. Discrete types keep every sample and drop
+one only when a better source has a sample within 5 seconds.
+
+**D3. Sleep sessions.** Asleep and awake intervals of one source join when the gap is under 60
+minutes; overlapping sessions from different sources form a cluster that keeps only its best
+source. Sessions under 3 hours starting 9 am to 8 pm are naps, dated by start; others are dated by
+the wake (or start) date, and on each date the one with the most sleep is main, the rest split.
+The real export has almost no in-bed intervals (the watch writes stages and awake), so time in
+bed is the session's span joined with any in-bed intervals, and efficiency is asleep over that.
+A gap of a minute or more after sleep onset counts as an awakening and as wake after sleep
+onset. Clock times are wall-clock minutes from the midnight that starts the evening's day (the
+day before the wake date), so onset 23:00 is 1380 and wake 06:30 is 1830; naps count from their
+own midnight.
+
+**D4. Workouts from different sources merge when they overlap by more than 80% of the shorter
+one.** The richer record stays (statistics, route, heart rate, effort; then source priority)
+and lists the other in `mergedFrom`. Statistics come from `WorkoutStatistics` (or the
+`totalDistance`/`totalEnergyBurned` attributes of older exports) in canonical units.
+
+**D5. Days follow the time zone you were in.** PLAN.md 18 puts every day in the display zone,
+but Health's own daily totals use the zone the phone was in. Checked against the `ActivitySummary`
+elements of a real export (Apple's own daily active energy, exercise minutes and stand hours),
+Sydney-only days matched within 1% on 85%, 88% and 91% of days, and nearly every miss was a day
+abroad. The only per-record evidence of place is `HKTimeZone` metadata (sleep, workouts, a few
+others): HRV beat clock strings follow the export phone's home zone rules (daylight saving
+included), not travel, so they cannot place a trip. Decision: observations form a zone timeline;
+the switch between two zones sits halfway between the last observation of one and the first of
+the next; each local day takes the zone in force at its home-zone noon and starts at its own
+midnight, so a westward travel day is longer than 24 hours and day numbers never go backwards.
+With this, matches rose to 91%, 98% and 96%; the remaining misses sit at the switch days and on
+a day when an app's manually logged workout added energy Apple counts and minute resolution does
+not. `Settings` can turn this off (`followTravel`), and the segments are listed for review (X14).
+
+**D6. Levels are sparse; coverage is minutes with data over the bin's real length.** The
+5-minute, hour, day and week levels store only bins with data (count, sum, sum of squares, min,
+max, last, coverage); `sliceLevel` makes dense arrays for a range. Hour bins align to the home
+zone's hours; day and week bins use the day clock (D5), so a 23-hour daylight-saving day is
+measured against 23 hours. A discrete sample sits at its midpoint, except overnight values (wrist
+temperature) which sit at their end, so a day-long resting-heart-rate record written in another
+zone still lands on its own day.
+
+**D7. Day table conventions.** No data is NaN, never zero; coverage columns are 0 on days with
+nothing recorded. Sleep columns describe the night ending on that date (main plus split; naps in
+their own columns). Overnight heart rate, HRV, respiratory rate and blood oxygen are medians of
+samples between sleep onset and final wake. Measured: derive of the 1.15-million-record export
+from the vault takes 2.8 s (1.2 s reading buckets) and 85 columns over 564 days; the app will
+cache derived results in the vault rather than rebuild them at start.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`

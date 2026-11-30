@@ -24,6 +24,10 @@ export interface WorkoutSpec {
   start: number;
   end: number;
   source?: string;
+  /** Extra metadata entries (HKIndoorWorkout=0 is always written). */
+  meta?: [string, string][];
+  /** Extra child elements as raw XML lines (statistics, events, routes). */
+  children?: string[];
 }
 
 export const WATCH = "Alex’s Example Watch";
@@ -58,6 +62,8 @@ export function workoutXml(w: WorkoutSpec, offsetSec = 11 * 3600): string {
   return (
     ` <Workout workoutActivityType="HKWorkoutActivityType${w.activity}" duration="${dur}" durationUnit="min" sourceName="${esc(w.source ?? WATCH)}" sourceVersion="11.1" creationDate="${formatAppleDate(w.end + 60, offsetSec)}" startDate="${formatAppleDate(w.start, offsetSec)}" endDate="${formatAppleDate(w.end, offsetSec)}">\n` +
     `  <MetadataEntry key="HKIndoorWorkout" value="0"/>\n` +
+    (w.meta ?? []).map(([k, v]) => `  <MetadataEntry key="${esc(k)}" value="${esc(v)}"/>\n`).join("") +
+    (w.children ?? []).map((c) => `  ${c}\n`).join("") +
     ` </Workout>\n`
   );
 }

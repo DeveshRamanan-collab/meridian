@@ -63,6 +63,11 @@ export type CanonicalUnit =
   | "lx"
   | "clock" // minutes since local midnight, may exceed 1440 for after-midnight times
   | "score"
+  | "mL"
+  | "mg"
+  | "W"
+  | "m/s"
+  | "kcal/(kg·h)" // Apple's physical effort, in METs
   | "none";
 
 /** Version stamps carried by every derived table, fact and insight (PLAN.md 16.5 step 10). */
