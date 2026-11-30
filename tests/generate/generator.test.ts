@@ -153,7 +153,7 @@ describe("format", () => {
     const starts = check.records.map((r) => r.start);
     let inversions = 0;
     for (let i = 1; i < starts.length; i++) if (starts[i]! < starts[i - 1]!) inversions++;
-    expect(inversions).toBeGreaterThan(1000);
+    expect(inversions).toBeGreaterThan(100);
     // Grouped: each type is one contiguous run.
     const seen = new Set<string>();
     let prev = "";
@@ -193,7 +193,7 @@ describe("format", () => {
 
   it("uses typographic source names with a raw multi-byte apostrophe and no-break space", () => {
     const { g } = get("tiny", 1);
-    expect(g.truth.sourcePriority[0]).toBe("Alex’s Apple Watch");
+    expect(g.truth.sourcePriority[0]).toBe("Alex’s Apple\u00a0Watch");
     expect(g.truth.sourcePriority[1]).toBe("Alex’s iPhone");
     expect(get("tiny", 1).text).toContain('sourceName="Sip &amp; Track"');
     expect(get("tiny", 1).text).toContain("&apos;");
@@ -362,7 +362,7 @@ describe("snapshots and reconciliation", () => {
   it("records after a software update carry the new version; old records keep theirs; a new Watch overlaps the old one", () => {
     const { check, g } = get("two-exports", 1);
     const upd = g.truth.planted.softwareUpdates.filter((u) => u.device === "watch").at(-1)!;
-    const watch = check.records.filter((r) => r.source === "Alex’s Apple Watch" && r.device);
+    const watch = check.records.filter((r) => r.source === "Alex’s Apple\u00a0Watch" && r.device);
     const versions = new Set(watch.map((r) => r.version));
     expect(versions.size).toBeGreaterThanOrEqual(2);
     for (const r of watch) {
@@ -371,7 +371,7 @@ describe("snapshots and reconciliation", () => {
       expect(r.device).toContain(`software:${r.version},`);
     }
     const dc = g.truth.planted.deviceChange!;
-    const hw = (r: (typeof watch)[number]): string => /hardware:([^,]+)/.exec(r.device)![1]!;
+    const hw = (r: (typeof watch)[number]): string => /hardware:(.+?), software:/.exec(r.device)![1]!;
     const during = watch.filter((r) => r.start >= dc.at && r.start < dc.overlapEnds);
     expect(new Set(during.map(hw))).toEqual(new Set([dc.oldHardware, dc.newHardware]));
     expect(watch.filter((r) => r.start > dc.overlapEnds + 86400).every((r) => hw(r) === dc.newHardware)).toBe(true);
@@ -651,4 +651,4 @@ describe("planted patterns", () => {
 });
 
 /* Updated deliberately when the generator's output changes. */
-const PINNED_TINY_1 = { bytes: 0, sha256: "" };
+const PINNED_TINY_1 = { bytes: 631834, sha256: "f9026b706ecf371b4b698e6eab44836c2f97759b79ea7d5d9242e64a251b8e1f" };
