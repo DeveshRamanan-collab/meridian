@@ -118,3 +118,43 @@ treated as damage. Input that ends before `</HealthData>` yields an incomplete s
 attribute or child element is stored with the record as a small parsed tree and takes part
 in identity through its canonical text (attributes sorted, dates reduced to UTC, device
 address removed), so a later version can read what an earlier one imported.
+
+**S10. The zip is read through its central directory, entry by entry** (`src/ingest/zip.ts`),
+over a `ByteSource` that returns any byte range (a `Blob`, a file descriptor, or bytes in
+memory). Compressed data is fed to fflate's streaming `Inflate` 32 KB at a time, so output
+arrives in pieces of about 1 MB for real export XML, and an entry that inflates past its
+declared size is stopped. Every entry's CRC-32 is checked. Measured on the real 32 MB
+archive in Node: inflate, checksum and scan of the 579 MB `export.xml` took 3.7 seconds.
+
+### Proposed, not built yet (handed to the core-code thread on 30 Nov 2026; revise freely)
+
+**S11. Pack files rather than one file per bucket object.** `desktop.fs` has no range reads
+and every call is a message to the main process, so 700 small objects would mean 700 reads.
+Proposal: immutable pack files of about 4 to 8 MB, named by snapshot and sequence, filled
+newest month first; the manifest maps each bucket key to `{digest, pack, offset, length,
+count}`. An unchanged bucket keeps pointing at its old pack, so a weekly import writes one
+small pack. Publishing stays: write packs under `staging/<id>/`, rename them into place,
+write `snapshots/<id>.json`, write `HEAD.tmp`, rename to `HEAD`.
+
+**S12. Object layout.** One deflated object per bucket, self-contained (S3): a small JSON
+header with the bucket's own string list, metadata sets and unknown parts, then columns in a
+canonical row order (start, end, identity). Each column picks the smallest exact encoding:
+constant, integer deltas, Float32 when every value survives the round trip, a value
+dictionary when few distinct values occur, else Float64. Identity hashes are not stored (S2).
+Non-record elements are bucketed by (tag, UTC month) and stored as JSON trees.
+
+**S13. Classifying changes in a changed bucket.** Decode the stored bucket, recompute
+identities, take the multiset difference, then pair removed with added rows by (type,
+source, start, end). Before reporting pairs as revisions, look for one uniform cause across
+a whole source or type: every pair differing only in source name is one rename (E9); every
+pair differing only in unit and value is one unit change (E6). What is left: added rows
+starting at or after the previous export date are new, earlier ones are late additions,
+unpaired removals are possible removals.
+
+**S14. The manifest keeps birth year and sex, not the date of birth,** and nothing from
+`<Me>` leaves the device. Each record keeps the UTC offset its start date was written with
+in a `tz` column, outside identity (E1), in case it later helps detect travel.
+
+**S15. A vault file-system adapter** (`readFile`, `writeFile`, `rename`, `list`, `exists`,
+`remove` limited to the vault's own staging files) with memory, Node, desktop and OPFS
+implementations keeps the store testable under Node and usable in a browser (PLAN.md 17.7).
