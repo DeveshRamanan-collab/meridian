@@ -695,7 +695,11 @@ what its lane draws: a total for steps, energy, sleep and stand hours (the kinds
 the mean of its samples otherwise. A band needs at least a third of the window's bins with data
 (at least 3), so it starts once there is enough history instead of swinging on two days. Both
 cores compute it with `src/derive/band.ts` from two series slices, so the mock and the real core
-agree by construction.
+agree by construction. (1 Dec 2026, asked by the interface thread.) The low edge stops at zero
+when no value in the window is negative, which is every Health measure: a summed measure with
+mostly idle days can have a spread wider than its median, and a band below zero would pull a
+bar lane's axis under zero for a value that cannot happen. A measure that does go negative keeps
+its full band.
 
 **D14. Each metric's per-day source counts are kept in the derived cache.** (1 Dec 2026, closes
 the gap in V3.) A receipt lists how many records each source contributed over its days. Those
