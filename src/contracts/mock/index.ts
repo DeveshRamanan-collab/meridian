@@ -5,6 +5,8 @@
  *
  * Runs in a browser, a Web Worker or Node: no Node APIs and no DOM beyond reading a `File`.
  */
+import { plannerClient } from "../../planner/client";
+import { MemoryFs } from "../../store/fs";
 import type { MeridianCore, SeriesQuery } from "../clients";
 import type { AiCall, AskAnswer, AskDelta, Briefing, BriefingDelta, BriefingReaction, BriefingReactionKind, DayEventKind, DayTable, IsoWeek, MetricInfo, SeriesSlice, Settings, SettingsPreview, SourceInfo } from "../types";
 import { bandQueryProblem, bandsTotals, baselineBand, wideStart } from "../../derive/band";
@@ -60,6 +62,8 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
   const world = new World({ seed: opts.seed ?? DEFAULT_SEED, now, zone });
   let vault: MockVault;
   const logs = new LogStore(world, () => vault.clock());
+  // scenarios: the mock keeps them in memory, as it does the rest of its vault
+  const planFs = new MemoryFs();
   /** Settings a preview derives under, for the length of one synchronous comparison. */
   let previewing: Settings | null = null;
   /** The demo's Transparency Ledger: one row per simulated Claude call (no request is ever sent). */
@@ -529,6 +533,18 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
     engine: {
       run: (method, params, o) => engine.run(method, params, o),
     },
+
+    planner: (() => {
+      const p = plannerClient({ core: () => core, fs: planFs, now: () => vault.clock() });
+      return {
+        usualWeek: (week, o) => ask(() => p.usualWeek(week, o)),
+        arithmetic: (q) => ask(() => p.arithmetic(q)),
+        scenarios: () => ask(() => p.scenarios()),
+        scenario: (id) => ask(() => p.scenario(id)),
+        save: (s) => ask(() => p.save(s)),
+        archive: (id) => ask(() => p.archive(id)),
+      };
+    })(),
   };
   return core;
 }

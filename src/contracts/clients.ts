@@ -53,6 +53,7 @@ import type {
   WorkoutSummary,
   ChangeGroup,
 } from "./types";
+import type { PlannerClient } from "./planner";
 
 export type Unsubscribe = () => void;
 
@@ -259,5 +260,6 @@ export interface MeridianCore {
   engine: EngineClient;
   ask: AskClient;
   ai: AiClient;
-  // The planner (F3) is added here when its contract is agreed.
+  /** The What if? planner (F3, `contracts/planner.ts`). */
+  planner: PlannerClient;
 }

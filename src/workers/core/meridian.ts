@@ -7,6 +7,7 @@
  * Plain TypeScript with no DOM: everything it touches comes in through `CoreOptions` (a vault
  * file system, a backup folder, a clock), so `src/platform/` decides where those live.
  */
+import { plannerClient } from "../../planner/client";
 import type { MeridianCore, SeriesQuery, Unsubscribe } from "../../contracts/clients";
 import type {
   AskAnswer,
@@ -846,6 +847,18 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
     },
 
     engine,
+
+    planner: (() => {
+      const p = plannerClient({ core: () => core, fs: o.fs, now });
+      return {
+        usualWeek: (week, opts) => guard(() => p.usualWeek(week, opts)),
+        arithmetic: (q) => guard(() => p.arithmetic(q)),
+        scenarios: () => guard(() => p.scenarios()),
+        scenario: (id) => guard(() => p.scenario(id)),
+        save: (s) => guard(() => p.save(s)),
+        archive: (id) => guard(() => p.archive(id)),
+      };
+    })(),
   };
   return core;
 }
