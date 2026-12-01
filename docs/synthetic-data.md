@@ -195,11 +195,14 @@ sync that is still invisible at `week-9`.
 - `logs`: tags and ratings `{ time, kind, name, value }`. These are not Apple data and are
   never in the XML.
 
-**The reference resolution rule** behind `resolved`:
+**The reference resolution rule** behind `resolved`, the Health app's own as checked on a real
+export (NOTES.md D16):
 
-1. Split each record's value over the UTC-aligned one-minute bins it overlaps, in proportion
-   to the seconds of overlap.
-2. In each bin, keep only the highest-priority source with any overlap.
+1. A record counts unless a record from a higher-priority source (the Watch, then the iPhone,
+   then other sources) overlaps it in time; then it is dropped whole. Records that only touch
+   do not overlap, and a record of zero length lasts one second.
+2. Split each counted record's value over the UTC-aligned one-minute bins it overlaps, in
+   proportion to the seconds of overlap.
 3. Sum the bins. A bin belongs to the local day that contains its start.
 
 The test `tests/generate/independent.ts` implements the rule a second way, second by second,
@@ -276,6 +279,10 @@ If you change the generator's output on purpose, update `PINNED_TINY_1` in
   fit there goes into the next free room, or is split over the room left. Before 1 Dec 2026 a
   record that did not fit was dropped, so at the presets' low density about two thirds of the
   minutes were missing and the planted lag-2 link to deep sleep was not in the export (NOTES N7).
+- **The resolution rule changed on 1 Dec 2026.** Until then a lower-priority record counted in
+  the minutes where no better source had data. Devesh's Health app showed that it drops such a
+  record whole (D16), so the rule changed, and with it one `ActivitySummary` in `tiny` export 1
+  (its active energy on 2 Jun 2026) and the pinned hash.
 - **Route file names.** A route's file name is its end time in the export's offset, so it
   changes when the offset changes, as at `week-9` of `two-exports`.
 - **Metadata.** Records carry about 0.48 metadata entries each, against about 0.8 in a real

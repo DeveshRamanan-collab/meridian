@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 1 Dec 2026 (about 1:53 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 1 Dec 2026 (about 2:15 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -10,7 +10,8 @@ each checkpoint; decisions go in NOTES.md.
   change groups, staging for review and atomic publish (NOTES S1 to S19). An import is derived
   and its newest week's facts worked out before it publishes, so progress shows every step and a
   snapshot that cannot be derived is never published (S26); receipts name thin days (D15).
-- **Derive** (`src/derive`): sources and priority, minute-level resolution of cumulative types,
+- **Derive** (`src/derive`): sources and priority, resolution of cumulative types the way Health
+  does it (a phone record overlapping a watch record is dropped whole, D16),
   sleep sessions, workouts, travel-aware days (the export ends a trip, D12), pyramids with
   coverage against the usual (D11), the day table, the two-tier derived cache (a cached
   snapshot lists metrics in full, S25), the baseline band (D13) and every query in the
@@ -46,6 +47,9 @@ each checkpoint; decisions go in NOTES.md.
 - **Generator** (`tools/generate`): writes every planned daylight minute now, so the golden
   tests run on the presets as they are (N7), and its answer key matches receipts class by class
   (S28). The **F0 feasibility page** (`spike/f0`) waits for Devesh to run it.
+- **F0 on Devesh's Mac** (NOTES P14): almost everything passed. Fallbacks taken: the in-page
+  import only (child processes cannot open files in Downloads), and `say` with typed questions
+  (no `tts` or `dictation` in the installed window). The offline launch still needs one run.
 - **F1 acceptance tests** (`tests/acceptance/f1.test.ts`, PLAN.md 30): 1 to 10 and 12 pass on
   the real core; 11 waits for ten daily step totals from Devesh's Health app. A cancel, a crash
   or a failed publish at any import step leaves the vault as it was, and the next open removes
@@ -53,10 +57,12 @@ each checkpoint; decisions go in NOTES.md.
 
 ## Next, in priority order
 
-1. Planner part 3b: the trade-off frontier (A56).
-2. Planner part 4: save for next week (frozen versions) and plan versus actual (A59).
-3. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
-4. F1 test 11 once the ten daily totals arrive; F0 results once Devesh runs the page.
+1. The interface thread's asks: rating labels, the mock's moment entries, the written-later rule,
+   a soreness region history, a global shortcut call and a speak call through `say`.
+2. Planner part 3b: the trade-off frontier (A56).
+3. Planner part 4: save for next week (frozen versions) and plan versus actual (A59).
+4. F1 test 11 once Devesh sends exact daily step totals (asked for 20 to 29 Nov); then decide
+   whether D16 needs a "nearby" margin. The F0 offline launch once he runs it.
 
 ## Environment lessons
 

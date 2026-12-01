@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { metricFor } from "@/derive/catalog";
-import { replayRange, resolveCumulative } from "@/derive/cumulative";
+import { keptRecords, NO_WINNER, replayRange, resolveCumulative } from "@/derive/cumulative";
 import { resolveDiscrete } from "@/derive/discrete";
 import { SampleBuilder, type Samples } from "@/derive/samples";
 import { SourceCollector, sourceIdFor, TypeHint } from "@/derive/sources";
@@ -69,21 +69,84 @@ describe("source registry", () => {
   });
 });
 
-describe("cumulative resolution (one-minute bins)", () => {
+describe("cumulative resolution (whole records, then one-minute bins)", () => {
   // Source 0 is the watch (rank 0), source 1 the phone (rank 1).
   const rank = [0, 1];
 
-  it("keeps the watch where both recorded and the phone where only it recorded", () => {
+  it("drops a phone record whole when a watch record overlaps any part of it, as Health does (D16)", () => {
     const s = samples(STEPS, [
       [T, T + 120, 200, 0], // watch, minutes 0 and 1
-      [T, T + 180, 300, 1], // phone, minutes 0, 1 and 2
+      [T, T + 180, 300, 1], // phone, minutes 0, 1 and 2: overlaps the watch, so none of it counts
+      [T + 600, T + 660, 40, 1], // phone alone in minute 10: counts
+      [T + 660, T + 720, 30, 0], // watch, touching the phone record but not overlapping it
     ]);
     const m = resolveCumulative(s, rank);
-    expect(Array.from(m.minute)).toEqual([0, 1, 2].map((k) => T / 60 + k));
-    expect(Array.from(m.value)).toEqual([100, 100, 100]);
-    expect(Array.from(m.winner)).toEqual([0, 0, 1]);
-    expect(Array.from(m.present)).toEqual([0b11, 0b11, 0b10]);
-    expect(m.dropped).toBeCloseTo(200, 9);
+    expect(Array.from(keptRecords(s, rank))).toEqual([1, 0, 1, 1]);
+    expect(Array.from(m.minute)).toEqual([0, 1, 2, 10, 11].map((k) => T / 60 + k));
+    expect(Array.from(m.value)).toEqual([100, 100, 0, 40, 30]);
+    expect(Array.from(m.winner)).toEqual([0, 0, NO_WINNER, 1, 0]);
+    expect(Array.from(m.present)).toEqual([0b11, 0b11, 0b10, 0b10, 0b01]);
+    expect(m.dropped).toBeCloseTo(300, 9);
+  });
+
+  it("counts both sources in a minute they share without overlapping", () => {
+    const s = samples(STEPS, [
+      [T, T + 30, 10, 0], // watch, first half of the minute
+      [T + 30, T + 60, 6, 1], // phone, second half
+    ]);
+    const m = resolveCumulative(s, rank);
+    expect(Array.from(m.value)).toEqual([16]);
+    expect(Array.from(m.winner)).toEqual([0]);
+  });
+
+  it("treats an instant as one second, and lets the same source overlap itself", () => {
+    const s = samples(STEPS, [
+      [T, T + 11, 22, 1], // phone record covering the watch instant below: dropped
+      [T + 10, T + 10, 5, 0], // a watch instant
+      [T + 11, T + 20, 9, 1], // phone record starting after the instant's second: kept
+      [T + 100, T + 160, 60, 1],
+      [T + 130, T + 190, 60, 1], // the phone overlapping itself: both count
+    ]);
+    expect(Array.from(keptRecords(s, rank))).toEqual([0, 1, 1, 1, 1]);
+  });
+
+  it("drops a record below a dropped one, so the answer never depends on a chain", () => {
+    const s = samples(STEPS, [
+      [T, T + 60, 10, 0], // watch
+      [T + 30, T + 120, 20, 1], // phone, dropped by the watch
+      [T + 90, T + 150, 30, 2], // an app, overlapping only the dropped phone record: dropped too
+    ]);
+    expect(Array.from(keptRecords(s, [0, 1, 2]))).toEqual([1, 0, 0]);
+  });
+
+  it("matches a brute-force check of every pair on random records", () => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    for (let trial = 0; trial < 20; trial++) {
+      const rows: [number, number, number, number][] = [];
+      for (let k = 0; k < 60; k++) {
+        const t0 = T + Math.floor(rnd() * 7200);
+        const len = rnd() < 0.1 ? 0 : Math.floor(rnd() * 900);
+        rows.push([t0, t0 + len, Math.floor(rnd() * 100), Math.floor(rnd() * 3)]);
+      }
+      rows.sort((a, b) => a[0] - b[0]);
+      const s = samples(STEPS, rows);
+      const r = [0, 1, 2];
+      const got = Array.from(keptRecords(s, r));
+      const end = (i: number) => (s.t1[i]! > s.t0[i]! ? s.t1[i]! : s.t0[i]! + 1);
+      const want = Array.from({ length: s.n }, (_, i) => {
+        for (let j = 0; j < s.n; j++) if (r[s.src[j]!]! < r[s.src[i]!]! && s.t0[j]! < end(i) && s.t0[i]! < end(j)) return 0;
+        return 1;
+      });
+      expect(got).toEqual(want);
+      // the minutes add up to the kept records
+      const m = resolveCumulative(s, r);
+      let total = 0;
+      for (const v of m.value) total += v;
+      let keptTotal = 0;
+      for (let i = 0; i < s.n; i++) if (want[i]) keptTotal += s.v[i]!;
+      expect(total).toBeCloseTo(keptTotal, 6);
+    }
   });
 
   it("splits a record over the minutes it spans in proportion to time", () => {
@@ -122,7 +185,7 @@ describe("cumulative resolution (one-minute bins)", () => {
     const watchFirst = replayRange(s, [0, 1], T, T + 900);
     const phoneFirst = replayRange(s, [1, 0], T, T + 900);
     expect(watchFirst.total).toBeCloseTo(1300, 9);
-    expect(phoneFirst.total).toBeCloseTo(1500, 9);
+    expect(phoneFirst.total).toBeCloseTo(1500, 9); // the watch record overlaps a phone record, so it is dropped whole
     expect(phoneFirst.total - watchFirst.total).toBeCloseTo(200, 9);
     expect(watchFirst.bySource.get(0)).toBeCloseTo(1000, 9);
     expect(watchFirst.bySource.get(1)).toBeCloseTo(1500, 9);

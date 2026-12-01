@@ -102,13 +102,27 @@ class Slots {
   }
 }
 
+interface PendingRecord {
+  slot: number;
+  start: number;
+  end: number;
+  value: number;
+}
+
+/** A record's end for overlap: a record of zero length lasts one second. */
+const overlapEnd = (r: { start: number; end: number }) => (r.end > r.start ? r.end : r.start + 1);
+
 class MinuteBins {
-  /** minute -> [value per slot ..., overlap seconds per slot ...] */
+  /** minute -> [value per slot from every record ..., value per slot from counted records ...] */
   private readonly bins = new Map<number, Float64Array>();
+  /** Records not yet decided: a later record might still overlap them. */
+  private pending: PendingRecord[] = [];
+  /** Decided records a pending one might still overlap. */
+  private history: PendingRecord[] = [];
 
   constructor(
     private readonly slots: Slots,
-    private readonly onBin: (minute: number, bin: Float64Array, winner: number) => void,
+    private readonly onBin: (minute: number, all: Float64Array, counted: number) => void,
   ) {}
 
   private bin(m: number): Float64Array {
@@ -121,43 +135,61 @@ class MinuteBins {
   }
 
   add(slot: number, start: number, end: number, value: number): void {
-    if (end <= start) {
-      const b = this.bin(Math.floor(start / 60));
-      b[slot] += value;
-      b[SLOTS + slot] += 1; // a zero-length record still "overlaps" the bin holding it
+    this.pending.push({ slot, start, end, value });
+  }
+
+  private spread(r: PendingRecord, counted: boolean): void {
+    if (r.end <= r.start) {
+      const b = this.bin(Math.floor(r.start / 60));
+      b[r.slot] += r.value;
+      if (counted) b[SLOTS + r.slot] += r.value;
       return;
     }
-    const len = end - start;
-    let m = Math.floor(start / 60);
-    const last = Math.ceil(end / 60) - 1;
+    const len = r.end - r.start;
+    let m = Math.floor(r.start / 60);
+    const last = Math.ceil(r.end / 60) - 1;
     for (; m <= last; m++) {
-      const a = Math.max(start, m * 60);
-      const z = Math.min(end, m * 60 + 60);
-      const ov = z - a;
+      const ov = Math.min(r.end, m * 60 + 60) - Math.max(r.start, m * 60);
       if (ov <= 0) continue;
       const b = this.bin(m);
-      b[slot] += (value * ov) / len;
-      b[SLOTS + slot] += ov;
+      b[r.slot] += (r.value * ov) / len;
+      if (counted) b[SLOTS + r.slot] += (r.value * ov) / len;
     }
   }
 
-  /** Settles every bin that starts before `t` (no later record can reach it). */
+  /**
+   * Decides every record no later record can overlap (later records start at or after `t`'s
+   * minute), then settles every minute that no undecided record reaches.
+   */
   settleBefore(t: number): void {
-    const limit = Math.floor(t / 60);
+    const limit = Number.isFinite(t) ? Math.floor(t / 60) * 60 : Infinity;
+    const ready = this.pending.filter((r) => overlapEnd(r) <= limit);
+    if (ready.length) {
+      const rankOf = new Map(this.slots.order.map((s, i) => [s, i]));
+      const all = [...this.history, ...this.pending];
+      for (const r of ready) {
+        const k = rankOf.get(r.slot)!;
+        const z = overlapEnd(r);
+        const counted = !all.some((o) => rankOf.get(o.slot)! < k && o.start < z && r.start < overlapEnd(o));
+        this.spread(r, counted);
+      }
+      this.pending = this.pending.filter((r) => overlapEnd(r) > limit);
+      this.history.push(...ready);
+    }
+    const hold = this.pending.reduce((h, r) => Math.min(h, Math.floor(r.start / 60)), Infinity);
+    const until = Math.min(hold, Number.isFinite(limit) ? limit / 60 : Infinity);
+    // a decided record can still drop a pending one only if it ends after that one starts
+    const keepFrom = Math.min(...this.pending.map((r) => r.start), limit);
+    this.history = this.history.filter((r) => overlapEnd(r) > keepFrom);
     const done: number[] = [];
-    for (const m of this.bins.keys()) if (m < limit) done.push(m);
+    for (const m of this.bins.keys()) if (m < until) done.push(m);
     done.sort((a, b) => a - b);
     for (const m of done) {
       const b = this.bins.get(m)!;
       this.bins.delete(m);
-      let winner = -1;
-      for (const s of this.slots.order) {
-        if (b[SLOTS + s]! > 0) {
-          winner = s;
-          break;
-        }
-      }
-      this.onBin(m, b, winner);
+      let counted = 0;
+      for (let s = 0; s < SLOTS; s++) counted += b[SLOTS + s]!;
+      this.onBin(m, b, counted);
     }
   }
 }
@@ -409,12 +441,12 @@ export class TruthBuilder {
     for (let d = this.firstDay; d <= this.lastDay; d++) this.days.push(newDay());
     this.bins = CUMULATIVE.map(
       (_, ci) =>
-        new MinuteBins(this.slots[ci]!, (m, b, winner) => {
+        new MinuteBins(this.slots[ci]!, (m, b, counted) => {
           const day = this.dayAcc(localDayOf(HOME_ZONE, m * 60));
           if (!day) return;
           const c = day.cum[ci]!;
           for (let s = 0; s < SLOTS; s++) c.bySlot[s] += b[s]!;
-          if (winner >= 0) c.resolved += b[winner]!;
+          c.resolved += counted;
         }),
     );
   }
