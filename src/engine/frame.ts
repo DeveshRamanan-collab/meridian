@@ -42,8 +42,24 @@ export function frameFromDayTable(t: DayTable): DayFrame {
   };
 }
 
-/** Labels of the ratings the app asks for; any other rating is "<Key> (0–10)". */
-export const RATING_LABELS: Record<string, string> = { fog: "Afternoon fog (0–10)", energy: "Energy (0–10)", mood: "Mood (0–10)" };
+/** Labels of the ratings the Log asks for; any other rating or symptom is "<Key> (0–10)" with hyphens as spaces. */
+export const RATING_LABELS: Record<string, string> = {
+  fog: "Afternoon fog (0–10)",
+  energy: "Energy (0–10)",
+  mood: "Mood (0–10)",
+  focus: "Focus (0–10)",
+  alertness: "Alertness (0–10)",
+  soreness: "Soreness (0–10)",
+  appetite: "Appetite (0–10)",
+  effort: "Effort (0–10)",
+  "sleep-quality": "Sleep quality (0–10)",
+};
+
+/** "sleep-quality" → "Sleep quality": a log key as words. */
+export function logKeyWords(key: string): string {
+  const words = key.replace(/-/g, " ");
+  return words ? `${words[0]!.toUpperCase()}${words.slice(1)}` : words;
+}
 
 /**
  * Adds `log.<key>` columns. Ratings and symptoms are the mean of the day's entries; tags count
@@ -79,7 +95,7 @@ export function addLogColumns(frame: DayFrame, logs: FrameLog[], zone: string): 
     columns[id] = col;
     const key = id.slice(4);
     info[id] = {
-      label: acc.kind === "tag" ? `${key[0]!.toUpperCase()}${key.slice(1).replace(/-/g, " ")} (tag)` : (RATING_LABELS[key] ?? `${key[0]!.toUpperCase()}${key.slice(1)} (0–10)`),
+      label: acc.kind === "tag" ? `${logKeyWords(key)} (tag)` : (RATING_LABELS[key] ?? `${logKeyWords(key)} (0–10)`),
       unit: acc.kind === "tag" ? "count" : "score",
       maturity: "recorded_event",
     };

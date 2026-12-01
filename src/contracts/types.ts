@@ -451,6 +451,12 @@ export interface LogEntry {
    * entry's `value` repeats the intensity so lists and charts can treat it like a rating.
    */
   pin?: SorenessPin;
+  /**
+   * Set on the version that withdrew the entry (`logs.withdraw`). A withdrawn entry leaves lists,
+   * analyses and the day frame; `history` still shows every version, and `logs.restore` brings it
+   * back with a new version.
+   */
+  withdrawn?: true;
 }
 
 export interface SorenessPin {
@@ -460,6 +466,62 @@ export interface SorenessPin {
   /** 0 to 10. */
   intensity: number;
   type: "ache" | "tight" | "sharp" | "stiff" | "tender" | "other";
+}
+
+/**
+ * One body region's soreness over time (PLAN.md 15, A3): its pins grouped into episodes, the
+ * sessions near each episode and how long it took to reach a symptom-free entry.
+ */
+export interface RegionHistory {
+  region: BodyRegionId;
+  /** Oldest first. */
+  episodes: RegionEpisode[];
+  /** Always "A workout label cannot tell which muscle was loaded.": show it beside the sessions. */
+  note: string;
+}
+
+/**
+ * An episode starts at a pin with intensity above 0 and ends at the first later pin of the same
+ * region with intensity 0 (symptom-free). A pin more than `REGION_EPISODE_GAP_DAYS` (7) after
+ * the episode's last pin starts a new episode, and the old one stays unresolved.
+ */
+export interface RegionEpisode {
+  /** `refersTo.start` of the first pin. */
+  start: UtcSeconds;
+  /** `refersTo.end` of the last pin in the episode (the symptom-free one when resolved). */
+  end: UtcSeconds;
+  /** The region's pins in this episode, oldest first, the symptom-free pin included. */
+  entries: LogEntry[];
+  /** Highest intensity in the episode, 1 to 10. */
+  peak: number;
+  /** `refersTo.start` of the symptom-free pin, or null while none has been logged. */
+  resolvedAt: UtcSeconds | null;
+  /** (resolvedAt − start) in days to one decimal, or null while unresolved. */
+  daysToSymptomFree: number | null;
+  /** Sessions that started in the 72 hours before the first pin, or during the episode. */
+  sessions: RegionSession[];
+  /** One plain paragraph saying the above; render with textContent. */
+  text: string;
+}
+
+export interface RegionSession {
+  /** A workout's event id, or a log entry id for a strength or climbing entry. */
+  id: string;
+  source: "workout" | "log";
+  /** The workout's label ("Climbing", "Strength training"), or the log entry's key as words ("Bouldering"). */
+  label: string;
+  /**
+   * What you wrote in the Log about this session (the exercises, the climbs), from a strength or
+   * climbing entry at the same time. Untrusted text: render with textContent.
+   */
+  detail?: string;
+  /** The log entry that `detail` came from, when the session is a workout. */
+  logId?: string;
+  start: UtcSeconds;
+  end: UtcSeconds;
+  minutes: number;
+  /** Hours from the session's start to the episode's first pin; negative when it came after. */
+  hoursBefore: number;
 }
 
 // ───────────────────────────────────────────────────────────── evidence

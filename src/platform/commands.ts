@@ -14,6 +14,7 @@ export const TOOLS = {
   shasum: "/usr/bin/shasum",
   unzip: "/usr/bin/unzip",
   ditto: "/usr/bin/ditto",
+  say: "/usr/bin/say",
 } as const;
 
 export type Tool = keyof typeof TOOLS;
@@ -29,6 +30,8 @@ export interface RunOptions {
   input?: string;
   /** Default 60 s; then the command is killed and the run rejects `ETIMEDOUT`. */
   timeoutMs?: number;
+  /** Aborting kills the command (or keeps it from starting) and the run rejects `ECANCELED`. */
+  signal?: AbortSignal;
 }
 
 export const MAX_RUNNING = 4;
@@ -51,7 +54,12 @@ export class Commands {
     const program = TOOLS[tool];
     if (!program) throw new Error(`EINVAL: ${String(tool)} is not one of Meridian's tools`);
     for (const a of args) if (typeof a !== "string" || a.includes("\0")) throw new Error("EINVAL: command arguments are plain strings");
-    if (this.running >= MAX_RUNNING) await new Promise<void>((go) => this.queue.push(go));
+    const waited = this.running >= MAX_RUNNING;
+    if (waited) await new Promise<void>((go) => this.queue.push(go));
+    if (o.signal?.aborted) {
+      if (waited) this.queue.shift()?.(); // pass the turn on
+      throw cancelled(program);
+    }
     this.running++;
     try {
       return await this.spawn(program, [...args], o);
@@ -71,8 +79,15 @@ export class Commands {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        o.signal?.removeEventListener("abort", onAbort);
         f();
       };
+      const onAbort = () =>
+        finish(() => {
+          void child.kill("SIGKILL").catch(() => undefined);
+          reject(cancelled(program));
+        });
+      o.signal?.addEventListener("abort", onAbort, { once: true });
       const timer = setTimeout(
         () =>
           finish(() => {
@@ -103,4 +118,8 @@ export class Commands {
       });
     });
   }
+}
+
+function cancelled(program: string): Error {
+  return new Error(`ECANCELED: ${program} was stopped`);
 }

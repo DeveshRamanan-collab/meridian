@@ -12,6 +12,7 @@
 import type {
   AiCall,
   BaselineBand,
+  BodyRegionId,
   AiCallSummary,
   AiStatus,
   AskAnswer,
@@ -38,6 +39,7 @@ import type {
   MetricState,
   NightDetail,
   RawPoints,
+  RegionHistory,
   ReceiptId,
   ReproduceResult,
   SeriesSlice,
@@ -209,10 +211,25 @@ export interface AiClient {
 // ───────────────────────────────────────────────────────────── logs
 
 export interface LogService {
+  /**
+   * Current, not withdrawn entries whose `refersTo` overlaps [start, end), plus entries about a
+   * moment (start === end) that falls in [start, end); by `refersTo.start`.
+   */
   list(q: { range: TimeRange; kinds?: LogEntry["kind"][] }): Promise<LogEntry[]>;
-  add(e: Omit<LogEntry, "id" | "version" | "recordedAt"> & { recordedAt?: number }): Promise<LogEntry>;
-  edit(id: string, patch: Partial<Omit<LogEntry, "id" | "version">>): Promise<LogEntry>;
+  add(e: Omit<LogEntry, "id" | "version" | "recordedAt" | "withdrawn"> & { recordedAt?: number }): Promise<LogEntry>;
+  /** `invalid_query` for a withdrawn entry (restore it first) or a patch that sets `withdrawn`. */
+  edit(id: string, patch: Partial<Omit<LogEntry, "id" | "version" | "withdrawn">>): Promise<LogEntry>;
+  /** Every version, oldest first, withdrawals included. */
   history(id: string): Promise<LogEntry[]>;
+  /** Appends a version marked `withdrawn`; the entry leaves lists and analyses. Idempotent. */
+  withdraw(id: string): Promise<LogEntry>;
+  /** Appends a version without the mark; undoes `withdraw`. Idempotent. */
+  restore(id: string): Promise<LogEntry>;
+  /**
+   * A body region's soreness episodes with nearby sessions (A3). `label` is the region's name as
+   * the Atlas shows it, used in each episode's text; without it the text says "this region".
+   */
+  regionHistory(q: { region: BodyRegionId; label?: string; range?: TimeRange; snapshot?: SnapshotId }): Promise<RegionHistory>;
 }
 
 // ───────────────────────────────────────────────────────────── engine (generic method calls)

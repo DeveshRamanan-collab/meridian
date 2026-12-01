@@ -706,6 +706,53 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect(bad.code).toBe("invalid_query");
     });
 
+    it("lists an entry about a moment at a range's first second", async () => {
+      const c = await makeCore({ seed: 7 });
+      const at = dayStartUtc(zone, lastDay) + 10 * 3600 + 17;
+      const e = await c.logs.add({ kind: "rating", key: "energy", value: 7, refersTo: { start: at, end: at }, lane: "app" });
+      expect((await c.logs.list({ range: { start: at, end: at + 60 } })).map((x) => x.id)).toContain(e.id);
+      expect((await c.logs.list({ range: { start: at - 60, end: at } })).map((x) => x.id)).not.toContain(e.id);
+    });
+
+    it("withdraws a log entry, keeps its history and restores it", async () => {
+      const c = await makeCore({ seed: 7 });
+      const at = dayStartUtc(zone, lastDay) + 11 * 3600;
+      const range = { start: at - 60, end: at + 60 };
+      const e = await c.logs.add({ kind: "tag", key: "late-coffee", value: null, refersTo: { start: at, end: at }, lane: "app" });
+      const w = await c.logs.withdraw(e.id);
+      expect(w.withdrawn).toBe(true);
+      expect((await c.logs.list({ range })).map((x) => x.id)).not.toContain(e.id);
+      expect((await errorOf(c.logs.edit(e.id, { note: "too late" }))).code).toBe("invalid_query");
+      const r = await c.logs.restore(e.id);
+      expect(r.version).toBe(3);
+      expect((await c.logs.list({ range })).map((x) => x.id)).toContain(e.id);
+      expect((await c.logs.history(e.id)).map((x) => x.withdrawn === true)).toEqual([false, true, false]);
+      expect((await errorOf(c.logs.withdraw("log:nope"))).code).toBe("not_found");
+    });
+
+    it("gives a soreness region's episodes with the workouts before them", async () => {
+      const c = await makeCore({ seed: 7 });
+      const ws = await c.query.workouts({ range: { start: dayStartUtc(zone, lastDay - 13), end: dayStartUtc(zone, lastDay + 1) } });
+      expect(ws.length).toBeGreaterThan(0);
+      const w = ws[ws.length - 1]!;
+      const t = w.end + 10 * 3600;
+      const add = (at: number, intensity: number) =>
+        c.logs.add({ kind: "soreness", key: "soreness", value: intensity, refersTo: { start: at, end: at }, lane: "app", pin: { region: "forearm.left", intensity, type: "tight" } });
+      await add(t, 5);
+      await add(t + 86400, 6);
+      await add(t + 2 * 86400, 0);
+      const h = await c.logs.regionHistory({ region: "forearm.left", label: "left forearm" });
+      expect(h.note).toBe("A workout label cannot tell which muscle was loaded.");
+      expect(h.episodes).toHaveLength(1);
+      const e = h.episodes[0]!;
+      expect([e.peak, e.daysToSymptomFree, e.resolvedAt]).toEqual([6, 2, t + 2 * 86400]);
+      const s = e.sessions.find((x) => x.id === w.id)!;
+      expect(s.hoursBefore).toBeCloseTo((t - w.start) / 3600, 1);
+      expect(e.text.startsWith("Left forearm: sore from ")).toBe(true);
+      expect((await c.logs.regionHistory({ region: "calf.right" })).episodes).toEqual([]);
+      expect((await errorOf(c.logs.regionHistory({ region: "" }))).code).toBe("invalid_query");
+    });
+
     // ─────────────────────────────────────────────────── the What if? planner (PLAN.md 21)
 
     /** The week after the export's week: the first week a plan is for. */

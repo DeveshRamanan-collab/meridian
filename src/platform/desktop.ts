@@ -61,6 +61,45 @@ export async function requestNotifications(desktop: Desktop | null): Promise<Acc
   return states?.notifications ?? "unavailable";
 }
 
+/**
+ * What registering a global shortcut came to: "registered"; "taken" (another app holds the chord);
+ * "not_allowed" (the shortcuts permission is not granted: ask with `requestShortcuts` from a
+ * click); "invalid" (not a chord macOS allows, such as one without two modifiers); "no_slot" (all
+ * shared desktop slots are in use); "unavailable" (no desktop app here).
+ */
+export type ShortcutResult = "registered" | "taken" | "not_allowed" | "invalid" | "no_slot" | "unavailable";
+
+/**
+ * Registers a chord such as "Alt+Shift+L" (PLAN.md 13: ⌥⇧L opens the quick log, ⌥⇧M brings
+ * Meridian forward). `onFire` runs each time the chord is pressed, in any app. It never asks for
+ * the permission by itself, so it can run at start-up.
+ */
+export async function registerShortcut(desktop: Desktop | null, accelerator: string, onFire: () => void): Promise<ShortcutResult> {
+  if (!desktop?.globalShortcut || !desktop.permissions) return "unavailable";
+  const state = await desktop.permissions.state("shortcuts").catch(() => "unavailable" as const);
+  if (state === "unavailable") return "unavailable";
+  if (state !== "granted") return "not_allowed";
+  return desktop.globalShortcut.register(accelerator, onFire).then(
+    (ok): ShortcutResult => (ok ? "registered" : "taken"),
+    (e: unknown): ShortcutResult => {
+      const code = errorCode(e);
+      return code === "EINVAL" ? "invalid" : code === "EAGAIN" ? "no_slot" : code === "EPERM" ? "not_allowed" : "unavailable";
+    },
+  );
+}
+
+/** Asks to turn on global shortcuts. Call it from the person's click. */
+export async function requestShortcuts(desktop: Desktop | null): Promise<AccessState> {
+  if (!desktop?.permissions) return "unavailable";
+  const states = await desktop.permissions.request(["shortcuts"]).catch(() => null);
+  return states?.shortcuts ?? "unavailable";
+}
+
+/** Gives a chord back (and its shared slot). Needs no permission; quiet if it was not registered. */
+export async function unregisterShortcut(desktop: Desktop | null, accelerator: string): Promise<void> {
+  await desktop?.globalShortcut?.unregister(accelerator).catch(() => undefined);
+}
+
 /** The Dock tile's badge (24 characters at most; "" clears). False where the app is not running from its tile. */
 export async function setBadge(desktop: Desktop | null, text: string): Promise<boolean> {
   if (!desktop?.app?.dock) return false;

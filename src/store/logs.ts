@@ -4,6 +4,7 @@
  * version is kept and `history` can show them all. Untrusted text (a note, a tag name from a
  * Shortcut or a CSV) is stored as given and must be rendered with `textContent`.
  */
+import { logInRange } from "../contracts/log-rules";
 import type { LogEntry, LogKind, SorenessPin, TimeRange } from "../contracts/types";
 import { coreError } from "../util/errors";
 import { readText, type VaultFs } from "./fs";
@@ -31,9 +32,10 @@ export function validateLogEntry(e: Partial<LogEntry>): void {
     if (!PIN_TYPES.includes(p.type)) throw coreError("invalid_query", `Unknown soreness type: ${String(p.type)}`);
     if (p.point !== undefined && !(Array.isArray(p.point) && p.point.length === 3 && p.point.every(Number.isFinite))) throw coreError("invalid_query", "A pin point is three finite numbers.");
   } else if (e.pin !== undefined) throw coreError("invalid_query", "Only soreness entries carry a pin.");
+  if (e.withdrawn !== undefined && e.withdrawn !== true) throw coreError("invalid_query", "withdrawn is either true or absent.");
 }
 
-export type NewLogEntry = Omit<LogEntry, "id" | "version" | "recordedAt"> & { recordedAt?: number };
+export type NewLogEntry = Omit<LogEntry, "id" | "version" | "recordedAt" | "withdrawn"> & { recordedAt?: number };
 
 export class LogStore {
   /** Every version of every entry, oldest first. */
@@ -82,22 +84,20 @@ export class LogStore {
     return vs ? vs[vs.length - 1]! : null;
   }
 
-  /** Current versions of every entry whose `refersTo` overlaps [start, end), by time. */
+  /** Current, not withdrawn versions of the entries `logInRange` keeps for [start, end), by time. */
   list(range: TimeRange, kinds?: LogKind[]): LogEntry[] {
     const out: LogEntry[] = [];
     for (const vs of this.versions.values()) {
       const e = vs[vs.length - 1]!;
-      const overlaps = e.refersTo.end > range.start && e.refersTo.start < range.end;
-      const point = e.refersTo.end === e.refersTo.start && e.refersTo.start >= range.start && e.refersTo.start < range.end;
-      if ((overlaps || point) && (!kinds || kinds.includes(e.kind))) out.push(structuredClone(e));
+      if (!e.withdrawn && logInRange(e, range) && (!kinds || kinds.includes(e.kind))) out.push(structuredClone(e));
     }
     out.sort((a, b) => a.refersTo.start - b.refersTo.start || a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
     return out;
   }
 
-  /** Every current entry, for the day frame. */
+  /** Every current, not withdrawn entry, for the day frame. */
   all(): LogEntry[] {
-    return [...this.versions.values()].map((vs) => vs[vs.length - 1]!);
+    return [...this.versions.values()].map((vs) => vs[vs.length - 1]!).filter((e) => !e.withdrawn);
   }
 
   async add(e: NewLogEntry): Promise<LogEntry> {
@@ -118,11 +118,29 @@ export class LogStore {
     return structuredClone(entry);
   }
 
-  async edit(id: string, patch: Partial<Omit<LogEntry, "id" | "version">>): Promise<LogEntry> {
+  async edit(id: string, patch: Partial<Omit<LogEntry, "id" | "version" | "withdrawn">>): Promise<LogEntry> {
+    const next = editedEntry(this.current(id), id, patch);
+    await this.append(next);
+    return structuredClone(next);
+  }
+
+  /** Appends a version marked withdrawn (no change if it already is). */
+  async withdraw(id: string): Promise<LogEntry> {
     const cur = this.current(id);
     if (!cur) throw coreError("not_found", `No log entry ${id}.`);
-    const next: LogEntry = { ...structuredClone(cur), ...structuredClone(patch), id, version: cur.version + 1 };
-    validateLogEntry(next);
+    if (cur.withdrawn) return structuredClone(cur);
+    const next: LogEntry = { ...structuredClone(cur), version: cur.version + 1, withdrawn: true };
+    await this.append(next);
+    return structuredClone(next);
+  }
+
+  /** Appends a version without the withdrawn mark (no change if the entry is not withdrawn). */
+  async restore(id: string): Promise<LogEntry> {
+    const cur = this.current(id);
+    if (!cur) throw coreError("not_found", `No log entry ${id}.`);
+    if (!cur.withdrawn) return structuredClone(cur);
+    const { withdrawn: _w, ...rest } = structuredClone(cur);
+    const next: LogEntry = { ...rest, version: cur.version + 1 };
     await this.append(next);
     return structuredClone(next);
   }
@@ -132,4 +150,14 @@ export class LogStore {
     if (!vs) throw coreError("not_found", `No log entry ${id}.`);
     return structuredClone(vs);
   }
+}
+
+/** The next version of an entry after an edit; shared by the store and the mock so both refuse the same edits. */
+export function editedEntry(cur: LogEntry | null, id: string, patch: Partial<Omit<LogEntry, "id" | "version" | "withdrawn">>): LogEntry {
+  if (!cur) throw coreError("not_found", `No log entry ${id}.`);
+  if (cur.withdrawn) throw coreError("invalid_query", "This entry was withdrawn; restore it before editing.");
+  if (patch && typeof patch === "object" && "withdrawn" in patch) throw coreError("invalid_query", "Use logs.withdraw or logs.restore to withdraw an entry.");
+  const next: LogEntry = { ...structuredClone(cur), ...structuredClone(patch), id, version: cur.version + 1 };
+  validateLogEntry(next);
+  return next;
 }

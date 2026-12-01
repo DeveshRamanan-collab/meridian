@@ -1,7 +1,7 @@
 /**
  * A stand-in for the installed app's `desktop` capability on a Mac, for tests under Node: its
  * `fs` is a real temporary folder (so the vault really lands on disk), and its child processes
- * are scripted stand-ins for `security`, `fdesetup` and `hdiutil` that keep their state in
+ * are scripted stand-ins for `security`, `fdesetup`, `hdiutil` and `say` that keep their state in
  * memory and in that folder. Every spawn is recorded with its program, arguments and input, so
  * tests can check that no secret ever appears in a command's arguments.
  */
@@ -29,9 +29,23 @@ export interface FakeMac {
   keychain: Map<string, string>;
   /** Most commands that ran at the same time. */
   peak: number;
+  /** What `say` spoke, with its arguments, in order. */
+  spoken: { args: string[]; text: string }[];
+  /** How long the stand-in `say` takes for each line. */
+  sayMs: number;
   programs: Record<string, Program>;
   cleanup(): Promise<void>;
 }
+
+/** What `say -v ?` prints on a Mac (a few lines of it). */
+export const SAY_VOICES = [
+  "Albert              en_US    # Hello! My name is Albert.",
+  "Bad News            en_US    # Hello! My name is Bad News.",
+  "Eddy (English (UK)) en_GB    # Hello! My name is Eddy.",
+  "Paulina             es_MX    # Hola, me llamo Paulina.",
+  "Samantha            en_US    # Hello! My name is Samantha.",
+  "",
+].join("\n");
 
 export async function fakeMac(o: { fileVault?: "On" | "Off" | "garbled"; platform?: string; access?: ClaudeDesktop.PermissionState } = {}): Promise<FakeMac> {
   const home = await nfs.mkdtemp(join(tmpdir(), "meridian-mac-"));
@@ -45,6 +59,15 @@ export async function fakeMac(o: { fileVault?: "On" | "Off" | "garbled"; platfor
   const copyDir = (from: string, to: string) => nfs.cp(from, to, { recursive: true });
 
   const programs: Record<string, Program> = {
+    "/usr/bin/say": async (args, input) => {
+      if (args.length === 2 && args[0] === "-v" && args[1] === "?") return { code: 0, stdout: SAY_VOICES };
+      if (args[args.length - 2] !== "-f" || args[args.length - 1] !== "-") return { code: 1, stderr: "say: expected -f -" };
+      const v = args.indexOf("-v");
+      if (v >= 0 && !SAY_VOICES.split("\n").some((l) => l.startsWith(`${args[v + 1]} `))) return { code: 1, stderr: `Voice \`${args[v + 1]}' not found.` };
+      mac.spoken.push({ args: [...args], text: input });
+      await new Promise((r) => setTimeout(r, mac.sayMs));
+      return { code: 0 };
+    },
     "/usr/bin/security": async (args, input) => {
       if (args[0] === "-i") {
         const m = /^add-generic-password -U -s (\S+) -a (\S+) -w "([^"]*)"\n$/.exec(input);
@@ -123,6 +146,8 @@ export async function fakeMac(o: { fileVault?: "On" | "Off" | "garbled"; platfor
     spawned,
     keychain,
     peak: 0,
+    spoken: [],
+    sayMs: 0,
     programs,
     cleanup: () => nfs.rm(home, { recursive: true, force: true }),
     desktop: {
