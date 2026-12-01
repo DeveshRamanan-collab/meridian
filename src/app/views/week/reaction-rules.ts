@@ -23,20 +23,30 @@ export function snoozeUntil(weekEnd: IsoDate, days = SNOOZE_DAYS): IsoDate {
   return isoDate(parseIsoDate(weekEnd) + days);
 }
 
-/** One reaction per card: the latest one stands. */
+/** What one card's reaction is looked up by: which briefing it was on, and the card. */
+export function reactionKey(item: string, origin: BriefingReaction["origin"] = "deterministic"): string {
+  return `${origin ?? "deterministic"}|${item}`;
+}
+
+/** One reaction per briefing and card: the latest one stands. Keys are `reactionKey`s. */
 export function latestByItem(list: readonly BriefingReaction[]): Map<string, BriefingReaction> {
   const out = new Map<string, BriefingReaction>();
   for (const r of list) {
-    const seen = out.get(r.item);
-    if (!seen || r.at >= seen.at) out.set(r.item, r);
+    const key = reactionKey(r.item, r.origin);
+    const seen = out.get(key);
+    if (!seen || r.at >= seen.at) out.set(key, r);
   }
   return out;
 }
 
 export interface ReactionTarget {
   week: IsoWeek;
-  /** "changed:<index>", "heldUp:<insightId>", "measureNext:<index>" or "headline". */
+  /** "changed:<the card's first evidence id>", "heldUp:<insightId>", "measureNext:<index>" or "headline". */
   item: string;
+  /** Which briefing the card is on. Left out for the computed one, and for an earlier insight, which is the same in both. */
+  origin?: "deterministic" | "fable";
+  /** The card's title as the person sees it, so Claude's memory can say which card. */
+  title?: string;
   /** The metric the card is about, when it has one. Snooze needs it. */
   metric?: MetricId;
   /** The last day of the week, for the end of a snooze. */
@@ -51,6 +61,9 @@ export function reactionsFor(target: Pick<ReactionTarget, "metric">): BriefingRe
 /** The reaction to send, or null when it cannot be sent (a snooze with no metric). */
 export function buildReaction(target: ReactionTarget, reaction: BriefingReactionKind, note?: string): Omit<BriefingReaction, "at"> | null {
   const base: Omit<BriefingReaction, "at"> = { week: target.week, item: target.item, reaction };
+  if (target.origin === "fable") base.origin = "fable";
+  const title = target.title?.trim();
+  if (title) base.title = title.slice(0, 200);
   const text = note?.trim();
   if (text) base.note = text.slice(0, 500);
   if (reaction !== "snooze") return base;

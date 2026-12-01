@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 1 Dec 2026, 02:00 UTC.
+Last updated: 1 Dec 2026, 02:20 UTC.
 
 ## How to resume
 
@@ -65,12 +65,15 @@ Last updated: 1 Dec 2026, 02:00 UTC.
   In the `app` preview `window.demo.write()` asks Claude for the week on screen,
   `window.demo.ledger()` opens the newest record, and `?noclaude` is a window where Claude
   cannot be asked. Tests: `tests/ui/claude-briefing.test.ts`, `tests/ui/ledger.test.ts`.
-- On main from the core thread (pull request 41) and not used by the interface yet: a
-  reaction to a "changed" card is keyed `changed:<the card's first evidence id>` with
-  `origin: "fable"` for Claude's briefing (so the `claude/` prefix can go) and an optional
-  `title`; `Settings.briefAfterImport` (default true: when on and Claude can be asked, the
-  page runs `briefing.fable(week)` after an import publishes); `AskAnswer.ledgerId`, so an
-  answer can open its own record instead of the list.
+- Reactions, the briefing after an import and the record link in Ask (NOTES U37): a card's
+  reaction is kept under `changed:<the card's first evidence id>` with `origin` and `title`
+  (`reactionOf` in `week/fable-rules.ts`, `reactionKey` in `week/reaction-rules.ts`);
+  `import/state.ts` calls `onImportPublished` listeners when an import publishes, and
+  `week/after-import.ts` then asks Claude for the newest week if "Brief each import" is on
+  and Claude can be asked; "What Claude was given" in Ask opens the answer's own record.
+  Tests: `tests/ui/after-import.test.ts`, `tests/ui/reactions.test.ts`, and "Claude's
+  briefing after an import" in `tests/e2e/app-start.e2e.ts` (it needs an export with full
+  weeks: the tiny synthetic one has no week to brief).
 - Exports in Downloads (NOTES U34): `src/app/downloads.ts` watches while the person's own
   vault is open from its folder on the Mac; the card is `import/FoundCard.tsx` with its words
   in `import/found-rules.ts`; the top bar's "New export" button is in `shell/Shell.tsx`; the
@@ -83,6 +86,9 @@ Last updated: 1 Dec 2026, 02:00 UTC.
   "Back up the vault now" start a backup. A restore backs up the vault as it is first. To
   picture a part lower on the Settings page:
   `--eval "(demo.backups('list'), new Promise(r => setTimeout(() => { document.querySelector('.pf-backup-list')?.scrollIntoView({block:'center'}); setTimeout(r, 400); }, 700)))"`.
+  After a failed seal "Discard this copy" removes Meridian's unsealed copy
+  (`discardPendingBackup`, NOTES U37; preview with `demo.backups('failed')` and
+  `demo.backups('discarded')`).
   Tests: `tests/ui/backups.test.ts` and the "backing up and restoring" part of
   `tests/e2e/disk-vault.e2e.ts`. Not built: automatic backup after an import, a pointer to
   restore in the first-run setup, "Reveal Vault in Finder".
@@ -96,14 +102,12 @@ Last updated: 1 Dec 2026, 02:00 UTC.
   the drag strip, and whether the window's material should show through the page.
 - Also on main and not used yet: `query.baselineBand({ metric, range, step, baselineDays?,
   snapshot? })` for the Timeline's baseline band (day and week steps only; `starts` line up
-  with `query.series`); `MacPlatform.discardBackup(name)` (NOTES P13) for giving up on a
-  backup whose sealing failed, which Settings does not offer yet.
+  with `query.series`).
 - The real import's progress now reports stage, derive, facts, publish, done in that order
   and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
   been checked against it yet.
-- Next in order: the three items from pull request 41 above (with "discard this copy" after
-  a failed seal), then the Timeline's baseline band, then Log with soreness pins, then
-  What if?.
+- Next in order: the Timeline's baseline band ("your usual range" behind each lane), then
+  Log with soreness pins, then What if?.
 
 ## Progress, weighted
 

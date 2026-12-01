@@ -27,7 +27,7 @@ import { DiskVault } from "./DiskVault";
 import { MacAppOffer } from "./MacApp";
 import { backupWords } from "./disk-rules";
 import { openOnboarding } from "./onboarding-state";
-import { GOALS, PREFS_SECTIONS, goalWords, motionToSetting, moveInOrder, orderSources, placeWords, protectionWords, recomputes, toggleGoal, zoneChoices, zoneGroups, zoneWords, type PrefsSection } from "./prefs-rules";
+import { GOALS, PREFS_SECTIONS, briefAfterImportWords, goalWords, motionToSetting, moveInOrder, orderSources, placeWords, protectionWords, recomputes, toggleGoal, zoneChoices, zoneGroups, zoneWords, type PrefsSection } from "./prefs-rules";
 import { GOALS_TEXT_MAX, cleanGoalsText, goalsTextRoom, isPreviewed } from "./preview-rules";
 import { askChange, keepAsIs, pendingChange, refreshPreview } from "./preview-state";
 import "./prefs.css";
@@ -312,13 +312,19 @@ export function GoalsControl(props: { settings: Settings; save: Save }) {
 
 export function ClaudeControl(props: { settings: Settings; save: Save }) {
   const on = props.settings.fullDataMode;
+  const c = core.value;
+  const status = useResource<AiStatus>(c ? "ai.status" : null, () => c!.ai.status());
+  const brief = briefAfterImportWords(props.settings.briefAfterImport, status.data ? status.data.claude : null);
   return (
     <>
       <Row title="Let Claude read your records" note={on ? "When you ask a question or ask Claude to write a briefing, Claude can query your health records to answer it." : "Claude receives only the facts a briefing already shows, never the underlying records."}>
         <Switch checked={on} onChange={(v) => void props.save({ fullDataMode: v }, "Full-data mode")} label="Let Claude read your records" />
       </Row>
+      <Row title={brief.title} note={brief.note}>
+        <Switch checked={props.settings.briefAfterImport} onChange={(v) => void props.save({ briefAfterImport: v }, "Briefing after an import")} label={brief.title} />
+      </Row>
       <p class="pf-fineprint t-12 c-3 prose">
-        Nothing is sent until you ask a question or ask Claude to write a briefing. What is sent is kept by Anthropic for up to 30 days and is not used to train models. Every number in an answer is checked against the engine on this Mac before you see it, and the Offline mode in Ask sends nothing at all.
+        {brief.sends} What is sent is kept by Anthropic for up to 30 days and is not used to train models. Every number in an answer is checked against the engine on this Mac before you see it, and the Offline mode in Ask sends nothing at all.
       </p>
     </>
   );

@@ -4,21 +4,26 @@
  * opens from the setup and can be left again; an import asked for while the demo is on
  * screen goes into the person's own vault, through the real core, to a receipt; Settings
  * previews a sleep-date rule on that vault before saving it; and where Claude cannot be
- * asked, nothing of Claude's is offered.
+ * asked, nothing of Claude's is offered. Where Claude can be asked, an import is followed by
+ * Claude's briefing of the newest week, unless "Brief each import" was turned off first.
  *
  *   npm run e2e -- tests/e2e/app-start
  */
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildPage } from "../../scripts/build.mjs";
 import { generate } from "../../tools/generate/index";
 import { openArtifact, type ArtifactHandle } from "../harness";
+import type { SampleCall, SampleReply } from "../harness/types";
 
 let a: ArtifactHandle;
 let dir: string;
 let zipPath: string;
+/** An export with full weeks in it, so there is a week to brief. The tiny one has none. */
+let weeksPath: string;
+let pagePath: string;
 const problems: string[] = [];
 
 const hud = () => a.page.evaluate(() => (document.querySelector(".hud-right") as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? "");
@@ -27,9 +32,13 @@ const untilHud = (text: string) => a.page.waitForFunction((t: string) => (docume
 
 beforeAll(async () => {
   const built = await buildPage({ entry: "src/app/main.tsx", out: "tests/e2e/dist", title: "Meridian", file: "app-start.html", dev: false, manifest: { permissions: [] } });
+  pagePath = built.outFile;
   dir = await mkdtemp(path.join(os.tmpdir(), "meridian-app-start-"));
   zipPath = path.join(dir, "export.zip");
   await writeFile(zipPath, generate("tiny", 0, { format: "zip", seed: 3 }).bytes);
+  weeksPath = path.join(dir, "weeks", "export.zip");
+  await mkdir(path.dirname(weeksPath));
+  await writeFile(weeksPath, generate("patterns", 0, { format: "zip", seed: 5 }).bytes);
   a = await openArtifact({ pagePath: built.outFile, capabilities: {}, viewport: { width: 1280, height: 860 } });
   a.page.on("console", (m: { type(): string; text(): string }) => m.type() === "error" && problems.push(m.text()));
   a.page.on("pageerror", (e: unknown) => problems.push(String(e)));
@@ -136,5 +145,90 @@ describe("the page from its real entry point", () => {
 
   it("logs no errors along the way", () => {
     expect(problems).toEqual([]);
+  });
+});
+
+describe("Claude's briefing after an import", () => {
+  const rounds: SampleCall[] = [];
+  const errors: string[] = [];
+  let h: ArtifactHandle | null = null;
+
+  /** The scripted Claude: a briefing that cites one of the facts it was given, or none when the week has none with a number. */
+  function claude(call: SampleCall): SampleReply {
+    rounds.push(call);
+    const facts = call.prompt.split("## Checked facts (cite these ids)\n")[1]?.split("\n## ")[0] ?? "";
+    const fact = facts
+      .split("\n")
+      .map((l) => /^\[([^\]]+)\] ([^:;]+): ([^;]+)/.exec(l))
+      .find((m) => m && /\d/.test(m[3]!) && !/\d/.test(m[2]!));
+    if (!fact) return { text: JSON.stringify({ headline: "A steady week by the numbers Meridian checked.", changed: [] }) };
+    const sentence = `Your ${fact[2]!.toLowerCase()} was ${fact[3]} [${fact[1]}].`;
+    return { text: JSON.stringify({ headline: sentence, changed: [{ title: "From the facts", body: sentence, ids: [fact[1]], maturity: "calculated", confidence: "high" }] }) };
+  }
+
+  async function open(): Promise<ArtifactHandle> {
+    rounds.length = 0;
+    const page = await openArtifact({ pagePath, capabilities: { sample: {} }, sample: { handler: claude, consent: "granted" }, viewport: { width: 1280, height: 860 } });
+    page.page.on("console", (m: { type(): string; text(): string }) => m.type() === "error" && errors.push(m.text()));
+    page.page.on("pageerror", (e: unknown) => errors.push(String(e)));
+    await page.page.waitForFunction(() => (document.querySelector(".hud-right") as HTMLElement | null)?.innerText.includes("No data yet"), undefined, { timeout: 30_000 });
+    await page.page.waitForSelector(".ob-layer");
+    return (h = page);
+  }
+
+  async function importExport(page: ArtifactHandle): Promise<void> {
+    await page.page.keyboard.press("Control+o");
+    await page.page.waitForSelector('[role="dialog"][aria-label="Import a Health export"]');
+    await page.page.setInputFiles('input[type="file"]', weeksPath);
+    await page.page.waitForFunction(() => /imported|Imported/.test((document.querySelector(".hud-right") as HTMLElement | null)?.innerText ?? ""), undefined, { timeout: 120_000 });
+  }
+
+  const author = (page: ArtifactHandle) => page.page.evaluate(() => (document.querySelector("main") as HTMLElement | null)?.innerText.replace(/\s+/g, " ") ?? "");
+
+  afterEach(async () => {
+    await h?.close();
+    h = null;
+  });
+
+  it("asks Claude for the newest week once the import is published, with nothing pressed, and shows what Claude wrote", async () => {
+    const page = await open();
+    await page.page.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    // The import itself asked: nobody pressed "Ask Claude to write this week".
+    await expect.poll(() => rounds.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(rounds[0]!.prompt).toContain("## Checked facts (cite these ids)");
+    expect(rounds[0]!.options).toMatchObject({ model: "claude-fable-5-2" });
+    await page.page.keyboard.press("Escape");
+    await page.page.evaluate(() => (location.hash = "week"));
+    await page.page.waitForFunction(() => (document.querySelector("main") as HTMLElement | null)?.innerText.includes("Written by Claude, numbers checked"), undefined, { timeout: 60_000 });
+    // One briefing was asked for, and the list of what was sent holds it.
+    const calls = rounds.filter((r) => r.round === 0).length;
+    expect(calls).toBe(1);
+    await page.page.evaluate(() => (location.hash = "evidence/claude"));
+    await page.page.waitForFunction(() => (document.querySelector(".ev-ledger") as HTMLElement | null)?.innerText.includes("1 call"), undefined, { timeout: 30_000 });
+  }, 240_000);
+
+  it("asks nothing after an import when \"Brief each import\" was turned off in the setup", async () => {
+    const page = await open();
+    await page.page.getByRole("button", { name: /^5\. / }).click();
+    const brief = page.page.getByRole("switch", { name: "Brief each import" });
+    expect(await brief.getAttribute("aria-checked")).toBe("true");
+    await brief.click();
+    await page.page.waitForFunction(() => document.querySelector('[role="switch"][aria-label="Brief each import"]')?.getAttribute("aria-checked") === "false");
+    expect(await page.page.evaluate(() => (document.querySelector(".ob-layer") as HTMLElement).innerText.replace(/\s+/g, " "))).toContain("Nothing is sent until you ask a question or ask Claude to write a briefing.");
+    await page.page.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    await page.page.keyboard.press("Escape");
+    await page.page.evaluate(() => (location.hash = "week"));
+    await page.page.waitForFunction(() => (document.querySelector("main") as HTMLElement | null)?.innerText.includes("Computed on this Mac"), undefined, { timeout: 60_000 });
+    // Long enough for a briefing to have been asked for, had one been.
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(rounds).toHaveLength(0);
+    expect(await author(page)).toContain("Ask Claude to write this week");
+    expect(await author(page)).not.toContain("Written by Claude");
+  }, 240_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
   });
 });

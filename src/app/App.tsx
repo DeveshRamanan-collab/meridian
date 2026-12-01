@@ -29,6 +29,7 @@ import { Onboarding } from "./views/prefs/Onboarding";
 import { closeOnboarding, onboardingOpen, openOnboarding, wasOnboarded } from "./views/prefs/onboarding-state";
 import { motionFromSetting, shouldOnboard } from "./views/prefs/prefs-rules";
 import { Soon } from "./views/Soon";
+import { installBriefAfterImport } from "./views/week/after-import";
 
 function globalKeys(): Binding[] {
   const list: Binding[] = destinations
@@ -136,7 +137,7 @@ export function App() {
   const first = useRef(true);
 
   useEffect(() => {
-    const stops = [installAppearance(), installHotkeys(), installAura(), installTooltips(), installWindowDrop(), installMacWindow(), bindKeys(globalKeys())];
+    const stops = [installAppearance(), installHotkeys(), installAura(), installTooltips(), installWindowDrop(), installMacWindow(), installBriefAfterImport(), bindKeys(globalKeys())];
     return () => stops.forEach((stop) => stop());
   }, []);
   // PLAN.md 13 gives the File menu's "Import latest from Downloads" this key; it exists only where Downloads is looked at.

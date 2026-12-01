@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Briefing, BriefingDelta, BriefingItem, CoreError, Handle, IsoWeek, MeridianCore } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
 import { switchCore } from "@/app/core";
-import { authorWords, claudeOffer, draftAfter, emptyDraft, failureWords, outdated, pickBriefing, reactionItem, usable } from "@/app/views/week/fable-rules";
+import { authorWords, claudeOffer, draftAfter, emptyDraft, failureWords, outdated, pickBriefing, reactionOf, usable } from "@/app/views/week/fable-rules";
 import { briefingChoice, fableDraft, fableProblem, fableWritten, isWriting, resetFable, stopWriting, writeWithClaude } from "@/app/views/week/fable-state";
 
 const WEEK = "2026-W48" as IsoWeek;
@@ -127,11 +127,14 @@ describe("which briefing is on screen", () => {
 });
 
 describe("words and keys", () => {
-  it("keeps Claude's cards' reactions apart from the computed cards', and shares a reaction to an earlier insight", () => {
-    expect(reactionItem("computed", "changed:0")).toBe("changed:0");
-    expect(reactionItem("claude", "changed:0")).toBe("claude/changed:0");
-    expect(reactionItem("claude", "heldUp:insight-7")).toBe("heldUp:insight-7");
-    expect(reactionItem("computed", "heldUp:insight-7")).toBe("heldUp:insight-7");
+  it("keeps a card's reaction under the card's own first evidence id and the briefing it was on", () => {
+    const item = { ...card("Shorter sleep"), ids: ["f:sleep.duration:2026-W48", "r:abc"] };
+    expect(reactionOf({ item, from: "computed", index: 2 })).toEqual({ item: "changed:f:sleep.duration:2026-W48", origin: "deterministic" });
+    // The same card moved to another place by a rewritten briefing keeps its reaction; Claude's card keeps its own.
+    expect(reactionOf({ item, from: "computed", index: 0 }).item).toBe("changed:f:sleep.duration:2026-W48");
+    expect(reactionOf({ item, from: "claude", index: 0 })).toEqual({ item: "changed:f:sleep.duration:2026-W48", origin: "fable" });
+    // A card with no evidence id can only be told apart by its place.
+    expect(reactionOf({ item: { ...item, ids: [] }, from: "computed", index: 1 }).item).toBe("changed:1");
   });
 
   it("says who wrote the briefing on screen", async () => {

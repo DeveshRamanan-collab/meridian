@@ -173,7 +173,8 @@ function TurnView(props: { turn: Turn }) {
               variant="ghost"
               iconRight="arrowRight"
               onClick={() => {
-                openLedger();
+                // The record of the call behind this answer; the whole list when the answer names none.
+                openLedger(t.answer?.ledgerId);
                 askOpen.value = false;
               }}
             >
