@@ -311,6 +311,90 @@ describe("the Log on the real core", () => {
   });
 });
 
+describe("soreness pins on the real core", () => {
+  afterEach(closePage);
+
+  it("places a pin on the body, saves it, changes it, and finds it again from the journal", async () => {
+    const page = await open();
+    const p = page.page;
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await p.evaluate(() => (location.hash = "body"));
+    const atlas = p.locator(".body-canvas .atlas");
+    await atlas.waitFor({ timeout: 30_000 });
+    const status = () => p.evaluate(() => (document.querySelector(".body-stage-head [role=status]") as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? "");
+    const rows = (): Promise<string[]> => p.evaluate(() => [...document.querySelectorAll<HTMLElement>(".body-sore-row")].map((r) => r.innerText.replace(/\s+/g, " ").trim()));
+    await expect.poll(status, { timeout: 30_000 }).toMatch(/Nothing is measured yet/);
+
+    // S turns a click into a pin, from the moment the screen shows: its keys do not wait for the 3D body to be built.
+    await p.locator("main").focus();
+    await p.keyboard.press("s");
+    await expect.poll(status).toBe("Click the body where it is sore. 0 soreness pins in the last 14 days.");
+    expect(await p.getByRole("button", { name: "Log soreness", exact: true }).getAttribute("aria-pressed")).toBe("true");
+
+    // A click on the middle of the torso, in the 3D body or on the flat map's front figure.
+    const view = await atlas.getAttribute("data-view");
+    const target = view === "3d" ? p.locator(".atlas-canvas") : p.locator(".atlas-map svg").first();
+    if (view === "3d") await p.getByRole("button", { name: "Turn around" }).waitFor({ timeout: 30_000 });
+    const box = (await target.boundingBox())!;
+    await p.mouse.click(box.x + box.width / 2, box.y + box.height * 0.4);
+    const form = p.locator(".body-pin");
+    await form.waitFor({ timeout: 30_000 });
+    const where = /^New soreness pin: (.+)$/.exec((await form.getAttribute("aria-label")) ?? "")?.[1] ?? "";
+    expect(["Chest", "Abdomen"]).toContain(where);
+    expect(await form.innerText()).toContain("The pin is where you clicked.");
+
+    // The keyboard is on the numbers: 6 picks 6 and does not go to another screen.
+    await expect.poll(() => p.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("radio");
+    await p.keyboard.press("6");
+    expect(await p.evaluate(() => location.hash)).toBe("#body");
+    expect(await form.getByRole("radio", { name: "6", exact: true }).getAttribute("aria-checked")).toBe("true");
+    await form.getByRole("button", { name: /Save pin/ }).click();
+    await expect.poll(() => form.locator(".lg-problem").innerText()).toContain("Choose what it feels like.");
+    await form.getByRole("button", { name: "Tight", exact: true }).click();
+    await form.locator("input[type=text]").fill("After climbing <i>hard</i>");
+    await form.getByRole("button", { name: /Save pin/ }).click();
+
+    // The form closes and the region's panel lists the entry, its words as text.
+    await expect.poll(rows, { timeout: 30_000 }).toHaveLength(1);
+    expect(await form.count()).toBe(0);
+    expect((await rows())[0]).toMatch(/^6 of 10 · tight .*After climbing <i>hard<\/i>/);
+    expect(await p.locator(".body-sore-row i").count()).toBe(0);
+    expect(await p.locator(".body-panel h2").innerText()).toBe(where);
+    await expect.poll(status).toBe("Click the body where it is sore. 1 soreness pin in the last 14 days.");
+
+    // Escape leaves pin mode; the pin stays on the body.
+    await p.locator("main").focus();
+    await p.keyboard.press("Escape");
+    await expect.poll(status).toMatch(/^Nothing is measured yet\. .* 1 soreness pin (this week|in the last 14 days|from this week to today)\.$/);
+    expect(await p.getByRole("button", { name: "Log soreness", exact: true }).getAttribute("aria-pressed")).toBe("false");
+
+    // Changing it adds a version and never a second entry.
+    await p.locator(".body-sore-row").getByRole("button", { name: /^Change this entry: 6 of 10 · tight/ }).click();
+    await form.waitFor({ timeout: 30_000 });
+    expect(await form.getAttribute("aria-label")).toBe(`Change a soreness pin: ${where}`);
+    await form.getByRole("radio", { name: "3", exact: true }).click();
+    await form.getByRole("button", { name: /Save the change/ }).click();
+    await expect.poll(async () => (await rows())[0] ?? "", { timeout: 30_000 }).toMatch(/^3 of 10 · tight .*Changed/);
+    expect(await rows()).toHaveLength(1);
+    await p.locator(".body-sore-row").getByRole("button", { name: "Show the earlier versions" }).click();
+    await expect.poll(() => p.locator(".body-sore-row .lg-history li").count(), { timeout: 30_000 }).toBe(2);
+
+    // The journal lists the pin with its region's name and leads back to it on the body.
+    await p.evaluate(() => (location.hash = "log"));
+    const journal = p.locator(".lg-row", { hasText: `Soreness, ${where.toLowerCase()}` });
+    await journal.waitFor({ timeout: 30_000 });
+    expect((await journal.innerText()).replace(/\s+/g, " ")).toMatch(/3 of 10 · tight/);
+    await journal.getByRole("button", { name: /^Show on the body/ }).click();
+    await expect.poll(() => p.evaluate(() => location.hash)).toBe("#body");
+    await expect.poll(() => p.locator(".body-sore-row[data-on]").count(), { timeout: 30_000 }).toBe(1);
+    expect(await p.locator(".body-panel h2").innerText()).toBe(where);
+  }, 240_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});
+
 describe("the Timeline on the real core", () => {
   afterEach(closePage);
 

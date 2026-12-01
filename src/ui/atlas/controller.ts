@@ -34,7 +34,7 @@ import {
 } from "./orbit";
 import { regionIndex, regions, type RegionId } from "./regions";
 import { createAtlasScene, REGION_SLOTS } from "./scene";
-import { clampLayer, LAYER_MAX, washColor, washOf, type AtlasHandle, type AtlasProps } from "./values";
+import { clampLayer, LAYER_MAX, washColor, washOf, type AtlasHandle, type AtlasPin, type AtlasProps } from "./values";
 
 export interface ControllerHooks {
   /** The component's current props. */
@@ -104,6 +104,7 @@ export function createController(host: HTMLElement, canvas: HTMLCanvasElement, l
   let focus: RegionId | null = null;
   let hoverRegion: RegionId | null = null;
   let hoverPin = -1;
+  let shownPins: readonly AtlasPin[] | undefined;
   let hoverByKey = false;
   let cursor = -1; // keyboard cursor: an index into `regions`
   let yawGoal = 0;
@@ -412,15 +413,16 @@ export function createController(host: HTMLElement, canvas: HTMLCanvasElement, l
   function click(x: number, y: number): void {
     const p = hooks.props();
     const hit = scene.pick(x, y);
+    // A click on a pin is about that pin, in pin mode too: the caller decides what it means there.
+    if (hit.pin >= 0) {
+      const pin = (p.pins ?? [])[hit.pin];
+      if (pin) p.onPinSelect?.(pin.id);
+      return;
+    }
     if (p.pinMode) {
       const ray = scene.ray(x, y);
       const found = raycastBody(ray.origin, ray.direction);
       if (found) p.onPin?.(found.region, found.point);
-      return;
-    }
-    if (hit.pin >= 0) {
-      const pin = (p.pins ?? [])[hit.pin];
-      if (pin) p.onPinSelect?.(pin.id);
       return;
     }
     if (hit.region) cursor = regionIndex[hit.region];
@@ -508,7 +510,11 @@ export function createController(host: HTMLElement, canvas: HTMLCanvasElement, l
       const p = hooks.props();
       syncRegions();
       layerSpring.set(clampLayer(p.layer));
-      scene.setPins(p.pins ?? []);
+      // The pins' buffers are rebuilt only when the caller hands over a different list.
+      if (p.pins !== shownPins) {
+        shownPins = p.pins;
+        scene.setPins(p.pins ?? []);
+      }
       if (p.pinMode) host.dataset.pin = "";
       else delete host.dataset.pin;
       if (p.selected !== null || p.pinMode) stopIdle();

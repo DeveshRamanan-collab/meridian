@@ -12,7 +12,7 @@
  * named keys and together with `mod` or `alt` ("?" already implies Shift).
  */
 import { signal, type ReadonlySignal } from "@preact/signals";
-import { useEffect } from "preact/hooks";
+import { useLayoutEffect } from "preact/hooks";
 
 export interface Binding {
   combo: string | string[];
@@ -91,10 +91,16 @@ export function bindKeys(list: Binding[]): () => void {
   };
 }
 
-/** Binds keys while the calling component is mounted. `deps` re-binds when they change. */
+/**
+ * Binds keys while the calling component is mounted. `deps` re-binds when they change.
+ *
+ * The keys are bound as the screen is put on the page, not a frame later: a screen whose
+ * first frame is slow (the Body builds its 3D model then) would otherwise show itself and
+ * ignore its own keys for a moment.
+ */
 export function useHotkeys(make: () => Binding[], deps: unknown[] = []): void {
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => bindKeys(make()), deps);
+  useLayoutEffect(() => bindKeys(make()), deps);
 }
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);

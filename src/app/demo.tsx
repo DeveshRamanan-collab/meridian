@@ -16,6 +16,9 @@ import { showMacApp, type InstallRun } from "./mac-app";
 import { propose, refine, week } from "./selection";
 import { askOpen, paletteOpen, shortcutsOpen } from "./ui";
 import { openDemoVault, openOwnVault, setVaultStarters } from "./vaults";
+import { raycastBody, regionById } from "@/ui/atlas";
+import type { PinDraft } from "./views/body/soreness-rules";
+import { patchPin, pinChosen, pinMode, placePin, savePin } from "./views/body/soreness-state";
 import { openLedger } from "./views/evidence/state";
 import { chooseForm, logClock, patchDraft, saveDraft } from "./views/log/log-state";
 import { openQuickLog } from "./views/log/QuickLog";
@@ -64,6 +67,21 @@ Object.assign(window, {
       patchDraft(patch);
     },
     logSave: () => saveDraft(),
+    /**
+     * Soreness pins on the Body screen: pin mode, a pin where a ray from the front (or the back) meets the skin at a
+     * height and a sideways offset in metres, filled in; saving it; and picking a saved entry.
+     */
+    soreMode: (on = true) => (pinMode.value = on),
+    sorePin: (x: number, y: number, patch: Partial<Pick<PinDraft, "intensity" | "type" | "note">> = {}, back = false) => {
+      const hit = raycastBody([x, y, back ? -2 : 2], [0, 0, back ? 1 : -1]);
+      if (!hit) return null;
+      placePin(hit.region, hit.point);
+      patchPin(patch);
+      propose({ region: hit.region }, { view: "body", gesture: "click" }, regionById[hit.region].label);
+      return hit.region;
+    },
+    soreSave: () => savePin(),
+    soreChoose: (id: string | null) => (pinChosen.value = id),
     /** Vault switching: the demo vault, back to the vault the preview started with, or a failed start. */
     demoVault: () => openDemoVault(),
     ownVault: () => openOwnVault(),

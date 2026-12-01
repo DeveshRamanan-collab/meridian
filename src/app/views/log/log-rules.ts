@@ -420,7 +420,8 @@ export function entryWords(e: LogEntry, regionName?: (id: string) => string | un
     case "soreness": {
       const where = e.pin ? regionName?.(e.pin.region) : undefined;
       const strength = e.pin ? outOf(e.pin.intensity) : typeof v === "number" ? outOf(v) : "";
-      return { title: where ? `Soreness, ${where.toLowerCase()}` : "Soreness", value: [strength, e.pin?.type].filter(Boolean).join(" · "), prose: false };
+      // At 0 there is no soreness to describe, so the kind of soreness is left out.
+      return { title: where ? `Soreness, ${where.toLowerCase()}` : "Soreness", value: [strength, e.pin && e.pin.intensity > 0 ? e.pin.type : ""].filter(Boolean).join(" · "), prose: false };
     }
   }
 }
