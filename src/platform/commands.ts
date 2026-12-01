@@ -33,6 +33,13 @@ export interface RunOptions {
 
 export const MAX_RUNNING = 4;
 
+/**
+ * How long a refused write to standard input waits for the program's close. A program that
+ * exited without reading its input closes at once; one that never got the input (the write was
+ * refused while it still waits) would otherwise hang until the timeout.
+ */
+export const CLOSE_GRACE_MS = 1_000;
+
 export class Commands {
   private running = 0;
   private readonly queue: (() => void)[] = [];
@@ -78,13 +85,21 @@ export class Commands {
       child.stderr.on("data", (c) => (stderr += c));
       child.on("error", (e: Error) => finish(() => reject(e)));
       child.on("close", (code: number | null) => finish(() => resolve({ code, stdout, stderr })));
+      const fail = (e: unknown) =>
+        finish(() => {
+          void child.kill("SIGKILL").catch(() => undefined);
+          reject(e);
+        });
       const feed = async () => {
         if (o.input !== undefined) await child.stdin.write(o.input);
         await child.stdin.end();
       };
       feed().catch((e: unknown) => {
-        // A program that exits without reading its input is not an error of ours.
-        if (errorCode(e) !== "ESRCH" && errorCode(e) !== "EPIPE") finish(() => reject(e));
+        // A program that exits without reading its input is not an error of ours: its close
+        // follows at once and settles the run. If no close comes, the input never reached a
+        // program that is still waiting for it, so the run fails now rather than at the timeout.
+        if (errorCode(e) === "ESRCH" || errorCode(e) === "EPIPE") setTimeout(() => fail(e), CLOSE_GRACE_MS);
+        else fail(e);
       });
     });
   }

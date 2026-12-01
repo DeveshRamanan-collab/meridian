@@ -162,6 +162,19 @@ export class MacPlatform {
   }
 
   /**
+   * Removes Meridian's unencrypted copy of a backup that will not be sealed (after a failed seal
+   * the copy is kept so "Try again" can seal it). Only a folder the core wrote, holding its
+   * `backup.json`, is removed; a mounted image (`open-...`) never is. Missing is not an error.
+   */
+  async discardBackup(name: string): Promise<void> {
+    if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,120}$/.test(name) || /^open-/.test(name) || name.includes("..")) throw new Error(`EINVAL: not a backup name ("${name}")`);
+    const folder = `${this.backupsRoot}/${name}`;
+    if (!(await this.desktop.fs.exists(folder))) return;
+    if (!(await this.desktop.fs.exists(`${folder}/backup.json`))) throw new Error(`EINVAL: ${name} is not a backup Meridian wrote`);
+    await this.desktop.fs.rm(folder, { recursive: true });
+  }
+
+  /**
    * Mounts a backup image read-only next to the backups, for `core.vault.restore(source)`. The
    * passphrase defaults to this Mac's Keychain; on another Mac the person types it.
    */

@@ -12,7 +12,7 @@
  */
 import * as nfs from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
-import { Commands, MAX_RUNNING } from "@/platform/commands";
+import { CLOSE_GRACE_MS, Commands, MAX_RUNNING } from "@/platform/commands";
 import { applyWindowOptions, errorCode, installState, requestInstall, WINDOW_OPTIONS, type Desktop } from "@/platform/desktop";
 import { fileVaultState, parseFdesetup } from "@/platform/filevault";
 import { mountPointIn } from "@/platform/hdiutil";
@@ -140,6 +140,16 @@ describe("the real core on the Mac's vault folder", () => {
     expect(pass).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(await platform.backupPassphrase()).toBe(pass);
     expect(errorCode(await rejection(platform.sealBackup(b, "~/Backups/Meridian Backups")))).toBe("ENOENT");
+    // a copy that will not be sealed (after a failed seal, say) can be removed; nothing else can
+    const unsealed = await core.vault.backup("meridian-unsealed").done;
+    const backupsDir = `${m.home}/Library/Application Support/Meridian/backups`;
+    expect(await nfs.readdir(backupsDir)).toEqual([unsealed.path]);
+    await nfs.mkdir(`${backupsDir}/meridian-not-a-backup`);
+    for (const bad of ["open-abc", "../vault", "", "meridian-not-a-backup"]) expect(errorCode(await rejection(platform.discardBackup(bad))), bad).toBe("EINVAL");
+    await platform.discardBackup(unsealed.path);
+    await platform.discardBackup(unsealed.path);
+    await nfs.rmdir(`${backupsDir}/meridian-not-a-backup`);
+    expect(await nfs.readdir(backupsDir)).toEqual([]);
 
     // the restore list: Meridian's images in a folder, newest first; nothing else, and nothing for a missing folder
     await nfs.writeFile(`${m.home}/Backups/Meridian Backups/meridian-20200101-000000.dmg`, "older");
@@ -212,6 +222,40 @@ describe("commands", () => {
     expect(m.peak).toBe(MAX_RUNNING);
     m.programs["/usr/bin/ditto"] = () => new Promise(() => undefined);
     expect((await rejection(c.run("ditto", ["-x"], { timeoutMs: 20 }))).message).toMatch(/^ETIMEDOUT/);
+  });
+
+  it("fail soon when standard input is refused, but not when a program exits without reading it", async () => {
+    // A child whose input write is refused; it closes on its own after `closeAfterMs`, or never.
+    const kills: string[] = [];
+    const child = (closeAfterMs: number | null, refusal: string) => {
+      const on: Record<string, ((...a: unknown[]) => void)[]> = {};
+      if (closeAfterMs !== null) setTimeout(() => on.close?.forEach((f) => f(0, null)), closeAfterMs);
+      return {
+        pid: Promise.resolve(7),
+        stdout: { on: () => undefined },
+        stderr: { on: () => undefined },
+        stdin: {
+          write: async () => {
+            throw new Error(refusal);
+          },
+          end: async () => undefined,
+        },
+        on: (ev: string, f: (...a: unknown[]) => void) => void (on[ev] ??= []).push(f),
+        kill: async (signal: string) => void kills.push(signal),
+      };
+    };
+    let next = child(null, "");
+    const c = new Commands({ childProcess: { spawn: () => next } } as unknown as Desktop);
+    const t0 = Date.now();
+    next = child(null, "ESRCH: the child process has already exited");
+    expect((await rejection(c.run("security", ["find-generic-password"], { input: "secret" }))).message).toMatch(/^ESRCH/);
+    expect(Date.now() - t0).toBeLessThan(CLOSE_GRACE_MS + 2_000);
+    expect(kills).toEqual(["SIGKILL"]);
+    next = child(20, "EPIPE: broken pipe");
+    expect(await c.run("security", ["find-generic-password"], { input: "secret" })).toEqual({ code: 0, stdout: "", stderr: "" });
+    next = child(null, "EACCES: not allowed");
+    expect((await rejection(c.run("security", ["x"], { input: "secret" }))).message).toMatch(/^EACCES/);
+    expect(kills).toEqual(["SIGKILL", "SIGKILL"]);
   });
 });
 

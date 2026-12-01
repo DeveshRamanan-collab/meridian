@@ -235,6 +235,20 @@ install offer outside the installed window, and `applyWindowOptions`, which pass
 fixed `WINDOW_OPTIONS` on every load and says whether they applied now, on next open (ask once
 to quit and reopen), or not at all.
 
+**P13. A refused input write fails the command soon; an unsealed backup copy can be removed.**
+(1 Dec 2026, found by the interface thread, NOTES U35.) `Commands.run` ignored a refused write to
+standard input (`ESRCH`, `EPIPE`) because a program that exits without reading its input is not
+an error. But when the write was refused while the program was still waiting for it (the
+stand-in Mac's stale process ids after a page reload showed this), the run waited for its whole
+timeout. Now a refused write waits `CLOSE_GRACE_MS` (1 s) for the program's close, which settles
+the run as before; with no close the program is killed and the run rejects with the write's
+error. Any other write error kills the program too, rather than leaving it waiting.
+`discardBackup(name)` removes Meridian's unencrypted copy of a backup that will not be sealed
+(after a failed seal the interface keeps it for "Try again"). It removes only a folder holding the
+`backup.json` the core wrote, never a mounted image (`open-...`), and a missing copy is not an
+error. The interface thread's stand-in Mac changes in the same round (hdiutil `-srcfolder`
+without `-size`, read-only mounts not copied back, per-load process ids) were reviewed and kept.
+
 ## Apple Health export (calibrated on a real export, HealthKit Export Version 17)
 
 **E1. The offset on every date is the phone's offset at export time, not the record's.**
