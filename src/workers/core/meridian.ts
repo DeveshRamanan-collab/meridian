@@ -859,6 +859,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
         archive: (id) => guard(() => p.archive(id)),
         history: (q) => guard(() => p.history(q)),
         forecast: (q) => guard(() => p.forecast(q)),
+        minimumChange: (q) => guard(() => p.minimumChange(q)),
+        substitute: (q) => guard(() => p.substitute(q)),
       };
     })(),
   };
