@@ -82,7 +82,7 @@ describe("the usual week from hand-made history", () => {
 });
 
 describe("the usual week on the real core", () => {
-  it("is drawn from the synthetic person's history, and saving a plan changes no byte of history", async () => {
+  it("is drawn from the synthetic person's history, and planning changes no byte of history", async () => {
     const fs = new MemoryFs();
     const core = await makeReal(3, { fs });
     const info = await core.vault.info();
@@ -102,6 +102,8 @@ describe("the usual week on the real core", () => {
     const before = digest();
     const s = await core.planner.save({ title: "Plan", week, base: "usual", blocks: u.blocks, baseBlocks: u.blocks, constraints: [], priorities: [] });
     await core.planner.arithmetic({ week, blocks: s.blocks, base: s.baseBlocks });
+    await core.planner.history({ week, blocks: s.blocks.slice(1), base: s.baseBlocks });
+    await core.planner.forecast({ week, blocks: s.blocks.slice(1), base: s.baseBlocks });
     await core.planner.save({ ...s, blocks: s.blocks.slice(1) });
     await core.planner.archive(s.id);
     expect(digest()).toEqual(before);

@@ -695,7 +695,11 @@ what its lane draws: a total for steps, energy, sleep and stand hours (the kinds
 the mean of its samples otherwise. A band needs at least a third of the window's bins with data
 (at least 3), so it starts once there is enough history instead of swinging on two days. Both
 cores compute it with `src/derive/band.ts` from two series slices, so the mock and the real core
-agree by construction.
+agree by construction. (1 Dec 2026, asked by the interface thread.) The low edge stops at zero
+when no value in the window is negative, which is every Health measure: a summed measure with
+mostly idle days can have a spread wider than its median, and a band below zero would pull a
+bar lane's axis under zero for a value that cannot happen. A measure that does go negative keeps
+its full band.
 
 **D14. Each metric's per-day source counts are kept in the derived cache.** (1 Dec 2026, closes
 the gap in V3.) A receipt lists how many records each source contributed over its days. Those
@@ -1028,6 +1032,41 @@ scenario in `stores/plans/<id>.json` (ids `plan-` plus 12 hex digits, made by th
 atomically on save. Archiving hides a scenario and keeps its file, because the app deletes
 nothing of yours. A test hashes every vault file before and after saving, editing and archiving
 a plan on the real core: only the plan's own file changes (F3 test 6).
+
+**L5. History compares nights, and "outside your experience" is relative to you.** (1 Dec 2026,
+PLAN.md 21.4, A53, A58.) `src/planner/history.ts` turns each of the week's planned nights into
+five numbers: lights-out (minutes from the evening's midnight), wake time, real minutes in bed,
+the workout minutes of the day before, and when its last workout ended. Recorded nights of the
+last 365 days get the same five from the longest main session and the workouts of the day
+before, read through the contract so both cores share it. Distance is Gower with each feature
+scaled by its 2.5–97.5% range, as the engine's analogues do; the five closest nights are listed
+with what followed them (time asleep, efficiency, overnight HRV, and the fog, energy and mood
+ratings of the wake day). A night is outside your experience when its closest recorded night is
+further than the 95th percentile of every recorded night's distance to its own closest night
+(at least 0.05), or when fewer than 28 nights are recorded, so a very regular sleeper is told
+sooner than an irregular one. A night of sleep taken out of a plan is outside your experience
+too: history cannot say what follows no sleep. Outside nights still list their closest nights
+(they are recorded history) but get no outlook, and the plan lists every outcome as
+unsupported. Classes, meals and study are not compared: history has no record of them.
+
+**L6. A plan's forecast must beat the weekday median, and says whether the plan mattered.**
+(1 Dec 2026, PLAN.md 19.9 and 21.4.) `src/planner/forecast.ts` backtests a ridge regression per
+outcome on the usual value for the weekday and the 28-day median (known when you plan) plus the
+planned lights-out, time in bed and workout minutes, using each past night as if it had been
+planned exactly as it happened. Training rows are built a week ahead (planning next week);
+each of the last eight weeks is forecast from a model refitted on the 180 days before it. The
+gate is the plan's: at least 10% lower mean absolute error than the weekday median of the last
+four comparable weeks, over at least 20 test days in at least four of the eight weeks, with the
+outcome recorded on at least 10 of the last 28 days. Intervals are split-conformal at 80% from
+the eight test weeks' errors, and the eight weeks before them measure how often such intervals
+held. The same model without the plan's features is fitted alongside: when the plan's features
+do not cut its error by 5%, the panel says the difference between plans is not reliable (the
+weekday median baseline is noisy for ratings, so a model can pass the gate by being a better
+usual value without the plan mattering). A failed gate names what to log and for how long when
+data is short, or the two errors when the model simply did no better; fog and energy are asked
+for even when never rated. No estimate is given for a night outside your experience or one
+with no sleep planned. History is read once per snapshot, zone and set of ratings, so a new
+rating reaches both panels without an import.
 
 ## Interface
 

@@ -113,6 +113,20 @@ describe("the baseline band", () => {
     expect(band.words).toContain("9 weeks");
   });
 
+  it("stops at zero for a total whose spread is wider than its median, and not for a measure that goes negative", () => {
+    // mostly idle days with a few big ones: a median of 50 with a spread of 74
+    const counts = [0, 0, 9000, 0, 12000, 0, 0, 300, 8000, 0, 200, 9500, 100, 0, 11000, 400];
+    const wide = slice(counts);
+    const band = baselineBand(tail(wide, 14), wide, { total: true, baselineDays: 14 });
+    expect(band.center[0]).toBeGreaterThan(0);
+    expect(band.center[0]!).toBeLessThan(1.4826 * 50 + 1); // unfloored, the first bin's band would reach below zero
+    expect(Math.min(...[...band.low].filter(Number.isFinite))).toBe(0);
+    expect(band.words).toContain("It stops at zero for a measure that never goes below it.");
+    const signed = slice(counts.map((v, i) => (i === 3 ? -50 : v)));
+    const free = baselineBand(tail(signed, 14), signed, { total: false, baselineDays: 14 });
+    expect(free.low[0]!).toBeLessThan(0);
+  });
+
   it("collapses to a line when the normal never varies, and keeps low ≤ center ≤ high", () => {
     const wide = slice(Array.from({ length: 30 }, () => 62));
     const band = baselineBand(tail(wide, 20), wide, { total: false, baselineDays: 14 });

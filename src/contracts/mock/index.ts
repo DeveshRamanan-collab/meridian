@@ -543,6 +543,8 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         scenario: (id) => ask(() => p.scenario(id)),
         save: (s) => ask(() => p.save(s)),
         archive: (id) => ask(() => p.archive(id)),
+        history: (q) => ask(() => p.history(q)),
+        forecast: (q) => ask(() => p.forecast(q)),
       };
     })(),
   };

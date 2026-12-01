@@ -42,7 +42,8 @@ export function frameFromDayTable(t: DayTable): DayFrame {
   };
 }
 
-const RATING_LABELS: Record<string, string> = { fog: "Afternoon fog (0–10)", energy: "Energy (0–10)", mood: "Mood (0–10)" };
+/** Labels of the ratings the app asks for; any other rating is "<Key> (0–10)". */
+export const RATING_LABELS: Record<string, string> = { fog: "Afternoon fog (0–10)", energy: "Energy (0–10)", mood: "Mood (0–10)" };
 
 /**
  * Adds `log.<key>` columns. Ratings and symptoms are the mean of the day's entries; tags count

@@ -5,7 +5,7 @@
  */
 import type { IsoWeek, PlanMinute, UtcSeconds } from "../contracts";
 import { parseIsoWeek } from "../util/format";
-import { civilFromDays, daysFromCivil, isoDate, localToUtc, weekStartOf } from "../util/tz";
+import { civilFromDays, daysFromCivil, isoDate, localToUtc, offsetAt, weekStartOf } from "../util/tz";
 
 export const PLAN_MINUTE_MIN = -1440;
 export const PLAN_MINUTE_MAX = 11520;
@@ -34,6 +34,12 @@ export function elapsed(zone: string, monday: number, a: PlanMinute, b: PlanMinu
 /** The plan day (0 = Monday, may be −1 or 7) that contains minute `m`. */
 export function dayIndex(m: PlanMinute): number {
   return Math.floor(m / 1440);
+}
+
+/** Wall-clock minutes since local midnight of an instant in `zone`. */
+export function localMinuteOfDay(zone: string, t: UtcSeconds): number {
+  const local = t + offsetAt(zone, t);
+  return Math.floor((((local % 86400) + 86400) % 86400) / 60);
 }
 
 /** The ISO date of plan day `i`. */

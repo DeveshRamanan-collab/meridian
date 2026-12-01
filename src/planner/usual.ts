@@ -11,8 +11,8 @@ import type { IsoDate, IsoWeek, MeridianCore, PlanBlock, SleepSession, SnapshotI
 import { coreError } from "../util/errors";
 import { isoWeekLabel } from "../util/format";
 import { median, quantile } from "../util/num";
-import { isoDate, isoWeekOf, localDayOf, offsetAt, parseIsoDate, weekdayOf, weekStartOf } from "../util/tz";
-import { mondayOf } from "./time";
+import { isoDate, isoWeekOf, localDayOf, parseIsoDate, weekdayOf, weekStartOf } from "../util/tz";
+import { localMinuteOfDay, mondayOf } from "./time";
 
 export const USUAL_WEEKS = 8;
 /** How far back to look for comparable weeks. */
@@ -38,11 +38,6 @@ function spread(v: number[], n: number): Spread {
   const s = [...v].sort((a, b) => a - b);
   return { median: median(s), low: quantile(s, 0.25), high: quantile(s, 0.75), n };
 }
-
-const minuteOfDay = (zone: string, t: number) => {
-  const local = t + offsetAt(zone, t);
-  return Math.floor((((local % 86400) + 86400) % 86400) / 60);
-};
 
 const round15 = (m: number) => Math.round(m / 15) * 15;
 
@@ -86,8 +81,8 @@ export function usualWeek(i: UsualInput): UsualWeek {
       const day = m + w;
       const s = (byWake.get(day) ?? []).sort((a, b) => b.end - b.start - (a.end - a.start))[0];
       if (!s) continue;
-      beds.push((localDayOf(i.zone, s.start) - (day - 1)) * 1440 + minuteOfDay(i.zone, s.start));
-      wakes.push((localDayOf(i.zone, s.end) - day) * 1440 + minuteOfDay(i.zone, s.end));
+      beds.push((localDayOf(i.zone, s.start) - (day - 1)) * 1440 + localMinuteOfDay(i.zone, s.start));
+      wakes.push((localDayOf(i.zone, s.end) - day) * 1440 + localMinuteOfDay(i.zone, s.end));
     }
     nights.push({ wakeWeekday: w, bedtime: beds.length ? spread(beds, beds.length) : null, wake: wakes.length ? spread(wakes, wakes.length) : null });
   }
@@ -97,7 +92,7 @@ export function usualWeek(i: UsualInput): UsualWeek {
   const workouts: UsualWorkout[] = [];
   for (let wd = 0; wd < 7; wd++) {
     const list = i.workouts
-      .map((x) => ({ x, day: localDayOf(i.zone, x.start), start: minuteOfDay(i.zone, x.start) }))
+      .map((x) => ({ x, day: localDayOf(i.zone, x.start), start: localMinuteOfDay(i.zone, x.start) }))
       .filter((o) => inWeeks.has(o.day) && weekdayOf(o.day) === wd)
       .sort((a, b) => a.start - b.start);
     const slots: (typeof list)[] = [];

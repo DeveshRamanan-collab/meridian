@@ -2,7 +2,8 @@
  * "Your normal" as a band behind a series (PLAN.md 10.4, 19.1): for each day or week bin, the
  * median of the bins before it over the baseline window, with one robust spread either side
  * (1.4826 times the median absolute deviation, which equals the standard deviation for normally
- * distributed values). The bin itself is never in its own baseline. A bin whose window holds too
+ * distributed values), floored at zero when no value in the window is negative. The bin itself is
+ * never in its own baseline. A bin whose window holds too
  * few values has no band (NaN), so the band starts once there is enough history.
  *
  * Both cores compute it the same way from two series slices at the same step: the one the chart
@@ -84,7 +85,8 @@ export function baselineBand(asked: SeriesSlice, wide: SeriesSlice, o: BandOptio
     const m = medianOf(prior);
     const spread = 1.4826 * medianOf(prior.map((x) => Math.abs(x - m)));
     center[i] = m;
-    low[i] = m - spread;
+    // a measure whose window never went below zero (every Health measure) cannot have a normal below it
+    low[i] = prior.every((x) => x >= 0) ? Math.max(0, m - spread) : m - spread;
     high[i] = m + spread;
   }
   const unitWord = step === 86400 ? "days" : "weeks";
@@ -100,6 +102,6 @@ export function baselineBand(asked: SeriesSlice, wide: SeriesSlice, o: BandOptio
     low,
     high,
     windowDays: o.baselineDays,
-    words: `Your normal: for each ${step === 86400 ? "day" : "week"}, the median of the ${what} over the ${win} ${unitWord} before it (the ${o.baselineDays}-day baseline in Settings), with a band of one spread either side. The spread is 1.4826 times the median absolute deviation, which matches the standard deviation for normally distributed values. A band needs at least ${need} earlier ${unitWord} with data.`,
+    words: `Your normal: for each ${step === 86400 ? "day" : "week"}, the median of the ${what} over the ${win} ${unitWord} before it (the ${o.baselineDays}-day baseline in Settings), with a band of one spread either side. The spread is 1.4826 times the median absolute deviation, which matches the standard deviation for normally distributed values. It stops at zero for a measure that never goes below it. A band needs at least ${need} earlier ${unitWord} with data.`,
   };
 }
