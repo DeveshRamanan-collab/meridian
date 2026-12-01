@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 1 Dec 2026 (about 9 AM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 1 Dec 2026 (about 1 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -29,15 +29,18 @@ each checkpoint; decisions go in NOTES.md.
   restore list, auto-import from Downloads, notifications, Dock badge, install offer and the
   fixed window options (NOTES P6 to P12). Tested against a stand-in Mac until F0 runs on one.
 - **Generator** (`tools/generate`): writes every planned daylight minute now, so the golden
-  tests run on the presets as they are (N7). The **F0 feasibility page** (`spike/f0`) waits for
-  Devesh to run it.
+  tests run on the presets as they are (N7), and its answer key matches receipts class by class
+  (S28). The **F0 feasibility page** (`spike/f0`) waits for Devesh to run it.
+- **F1 acceptance tests** (`tests/acceptance/f1.test.ts`, PLAN.md 30): 1 to 10 and 12 pass on
+  the real core; 11 waits for ten daily step totals from Devesh's Health app. A cancel, a crash
+  or a failed publish at any import step leaves the vault as it was, and the next open removes
+  what a crash left (S29).
 
 ## Next, in priority order
 
-1. Statistics results kept with the Transparency Ledger so their receipts survive a restart.
-2. F1 acceptance tests (PLAN.md 30) against the real core; test 11 needs Devesh's ten daily step
-   totals. AI evaluation set (PLAN 28.4).
-3. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
+1. AI evaluation set (PLAN 28.4).
+2. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
+3. F1 test 11 once the ten daily totals arrive; F0 results once Devesh runs the page.
 
 ## Environment lessons
 
