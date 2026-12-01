@@ -5,6 +5,7 @@
  * `window.demo` gives the screenshot tool handles for states that need a gesture.
  */
 import { createMockMeridian } from "@/contracts/mock";
+import { DEFAULT_NOW } from "@/contracts/mock/truth";
 import { askQuestion } from "./ask/state";
 import { boot } from "./boot";
 import { core, startProblem } from "./core";
@@ -16,11 +17,17 @@ import { propose, refine, week } from "./selection";
 import { askOpen, paletteOpen, shortcutsOpen } from "./ui";
 import { openDemoVault, openOwnVault, setVaultStarters } from "./vaults";
 import { openLedger } from "./views/evidence/state";
+import { chooseForm, logClock, patchDraft, saveDraft } from "./views/log/log-state";
+import { openQuickLog } from "./views/log/QuickLog";
+import type { Draft, FormId } from "./views/log/log-rules";
 import { openOnboarding } from "./views/prefs/onboarding-state";
 import type { OnboardingStep } from "./views/prefs/prefs-rules";
 import { writeWithClaude } from "./views/week/fable-state";
 
 const host = document.getElementById("app")!;
+// The invented person's data ends at a fixed moment. The Log reads its clock from there, so "today" in a preview is the last day that has data.
+const opened = Date.now();
+logClock.now = () => DEFAULT_NOW + Math.floor((Date.now() - opened) / 1000);
 const empty = new URLSearchParams(location.search).has("empty");
 // `?noclaude` is a window where Claude cannot be asked: the app hides Claude's controls and answers offline.
 const claude = !new URLSearchParams(location.search).has("noclaude");
@@ -50,6 +57,13 @@ Object.assign(window, {
       }, 60);
     },
     shortcuts: () => (shortcutsOpen.value = true),
+    /** The Log: the quick check-in panel, a form of one kind with some answers filled in, and saving it. */
+    quickLog: () => openQuickLog(),
+    logForm: (form: FormId, patch: Partial<Draft> = {}) => {
+      chooseForm(form);
+      patchDraft(patch);
+    },
+    logSave: () => saveDraft(),
     /** Vault switching: the demo vault, back to the vault the preview started with, or a failed start. */
     demoVault: () => openDemoVault(),
     ownVault: () => openOwnVault(),
