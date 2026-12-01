@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 1 Dec 2026 (about 1 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 1 Dec 2026 (about 1:20 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -22,6 +22,14 @@ each checkpoint; decisions go in NOTES.md.
 - **Claude, lane R** (`src/ai`): prompt builder, Fable's briefing and Ask with tools, the
   validator on every reply, the Transparency Ledger, and the `sample` bridge from the page into
   the core's worker (NOTES A1 to A5, W11).
+- **AI evaluation** (PLAN 28.4, NOTES A6): the generator's `ai-eval` preset plants findings in
+  twenty weeks; `src/ai/eval.ts` scores a briefing on six checks and `evalLaneR` runs Fable's
+  lane through the contract, scoring the raw reply and what is shown. The deterministic briefing
+  and a scripted Claude pass all twenty; a live run needs `sample` on Devesh's Mac.
+- **What if? planner, part 1** (`src/planner`, `contracts/planner.ts`, NOTES L1 to L4): the usual
+  week from eight comparable weeks, the exact arithmetic (sleep opportunity, free time, conflicts
+  with buffers, rules) and saved scenarios, on the mock and the real core. F3 tests 1 to 4 and 6
+  pass at the core.
 - **The real core** runs in a worker (`createCore()` in `src/workers/start.ts`) and passes the
   whole contract suite; the mock shares its briefing, states, settings, preview and band code.
 - **Mac platform** (`src/platform`): the vault folder through `desktop.fs`, Keychain secrets,
@@ -38,9 +46,13 @@ each checkpoint; decisions go in NOTES.md.
 
 ## Next, in priority order
 
-1. AI evaluation set (PLAN 28.4).
-2. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
-3. F1 test 11 once the ten daily totals arrive; F0 results once Devesh runs the page.
+1. Planner part 2: history for each changed day (analogues of a planned day, outside-experience
+   score) and gated forecasts that say what to log when the gate fails (F3 test 5).
+2. Planner part 3: minimum-change search (exact over nights for sleep opportunity) and the
+   trade-off frontier; time-budget substitution (A55).
+3. Planner part 4: save for next week (frozen versions) and plan versus actual (A59).
+4. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
+5. F1 test 11 once the ten daily totals arrive; F0 results once Devesh runs the page.
 
 ## Environment lessons
 
@@ -50,3 +62,5 @@ each checkpoint; decisions go in NOTES.md.
   from the PR author.
 - Push with `git -c push.negotiate=true push`; never force-push; merge `origin/main` into a branch
   that falls behind.
+- Before merging a change to the vault, restore or import, run
+  `npm run e2e -- tests/e2e/disk-vault tests/e2e/app-start` (the installed-app path).

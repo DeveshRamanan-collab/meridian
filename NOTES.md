@@ -16,7 +16,7 @@ motion, visual QA and the Playwright visual tests under `tests/ui`.
 
 **W2. The UI reaches the core only through `src/contracts/`.** It holds the data shapes and
 the service interfaces (`MeridianCore`: ingest, vault, query, evidence, briefing, logs,
-engine and ask; the planner is added when agreed). The core thread owns the file; the UI thread
+engine and ask; the planner since 1 Dec 2026, L1). The core thread owns the file; the UI thread
 asks for changes. A mock implementation backed by seeded synthetic data lets screens be
 built before the real core exists, and the real core must pass the same contract tests.
 
@@ -24,7 +24,7 @@ built before the real core exists, and the real core must pass the same contract
 each thread merges its own once tests pass. Shared files (`package.json`, `NOTES.md`,
 `FEATURES.md`, build configuration) change in small separate commits with a rebase before
 merging. NOTES.md prefixes: the core thread uses P, E, S, D (derive), N (engine),
-V (evidence), A (AI) and W; the UI thread uses U (UI) and G (graphics).
+V (evidence), A (AI), L (the What if? planner) and W; the UI thread uses U (UI) and G (graphics).
 
 **W4. Status lives in `docs/core-status.md`,** not here: what is on main, open branches and
 the next steps for the core thread, rewritten at each checkpoint.
@@ -988,6 +988,46 @@ four sentences removed. Running it found that Fable's cards lost their fog chart
 reply reader accepted only derived columns; it now accepts the log columns too. A live R-lane
 run needs a page with `sample` on Devesh's Mac, and the P lane plugs into `runEval` once it
 exists.
+
+## Planner
+
+**L1. A plan is a week of blocks in wall-clock minutes from its Monday.** (1 Dec 2026, PLAN.md
+21.) `src/contracts/planner.ts` holds the shapes; a block's `start` and `end` are minutes from
+00:00 on the plan week's Monday in the plan's zone, from −1440 to 11520, so Monday's night can
+start the Sunday evening before and Sunday's night can end the Monday after. Every duration is
+measured through the zone (`src/planner/time.ts`), so a night across a daylight-saving change
+has its real length (7 or 9 hours for 23:00 to 07:00). A night belongs to the day it ends on,
+the same wake-date rule as the day table, so the week's nights are the seven ending Monday to
+Sunday and the night ending the next Monday counts for next week but still fills Sunday's
+evening. `PlannerClient` grows as parts are built (usual week, arithmetic and scenarios now),
+so the interface never calls a method that does not exist.
+
+**L2. The arithmetic is exact, shared and conflict-first.** `src/planner/arithmetic.ts` is a
+pure function the interface may run on every frame of a drag; the core's
+`planner.arithmetic` runs the same function when the drag ends, and that is what is shown.
+Sleep opportunity is the sum of in-bed blocks by wake date; free time is each day's real
+length minus every block other than "free" and every buffer, counted once where they overlap.
+Two blocks conflict when they overlap ("overlap") or when only a buffer runs into the other
+block or its buffer ("buffer"); "free" blocks never conflict. Conflicts and broken rules come
+first in `lines` and set `blocked`, so a collision with the gym's travel time shows before any
+benefit (F3 test 2). A change in sleep opportunity is written "+3 h 00 min (45 min × 4 nights)"
+when every changed night moved by the same amount, else night by night.
+
+**L3. The usual week: eight comparable weeks by weekday.** `src/planner/usual.ts` walks back
+from the newest complete week before the plan's week (at most 26 weeks) and keeps the first
+eight that have no travel day, no "exam" tag and at least four nights recorded, unless marked
+weeks are asked for; each week passed over is listed with its reason. Bedtime and wake time per
+wake weekday come from the longest main session of that night; spreads are the 25th and 75th
+percentiles. A workout slot is workouts on the same weekday starting within 90 minutes of each
+other, kept when it happened in at least half the weeks (and at least two). The usual week's
+blocks sit at the medians rounded to 15 minutes. It reads history through the contract
+(`usualWeekVia`), so the mock and the real core share it.
+
+**L4. Scenarios are files that are replaced, never deleted.** `src/planner/store.ts` keeps each
+scenario in `stores/plans/<id>.json` (ids `plan-` plus 12 hex digits, made by the core), replaced
+atomically on save. Archiving hides a scenario and keeps its file, because the app deletes
+nothing of yours. A test hashes every vault file before and after saving, editing and archiving
+a plan on the real core: only the plan's own file changes (F3 test 6).
 
 ## Interface
 

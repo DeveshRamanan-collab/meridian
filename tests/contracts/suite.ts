@@ -8,7 +8,7 @@
  */
 import { beforeAll, describe, expect, it as vitestIt } from "vitest";
 import type { Briefing, CoreError, EngineMethod, ImportPhase, ImportProgress, MeridianCore } from "@/contracts";
-import { dayStartUtc, isoDate, localDayOf, transitionsBetween } from "@/util/tz";
+import { dayStartUtc, isoDate, isoWeekOf, localDayOf, transitionsBetween, weekStartOf } from "@/util/tz";
 import { check, ENGINE_SHAPES, FACT_SHAPE, RAW_SHAPE, RECEIPT_SHAPE, SERIES_SHAPE, SESSION_SHAPE } from "./shapes";
 
 export interface SuiteCaps {
@@ -704,6 +704,106 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect(e.pin).toEqual({ region: "forearm.left", point: [0.1, 1.2, 0.05], intensity: 4, type: "ache" });
       const bad = await errorOf(c.logs.add({ kind: "soreness", key: "soreness", value: 4, refersTo: { start: at, end: at }, lane: "app", pin: { region: "", intensity: 4, type: "ache" } }));
       expect(bad.code).toBe("invalid_query");
+    });
+
+    // ─────────────────────────────────────────────────── the What if? planner (PLAN.md 21)
+
+    /** The week after the export's week: the first week a plan is for. */
+    const planWeek = () => {
+      const w = isoWeekOf(weekStartOf(lastDay + 1) + 7);
+      return `${w.isoYear}-W${String(w.week).padStart(2, "0")}`;
+    };
+
+    it("lays the usual week onto next week: seven nights by weekday with their spreads, as blocks", async () => {
+      const week = planWeek();
+      const u = await core.planner.usualWeek(week);
+      expect(u).toMatchObject({ week, snapshot: headId, zone });
+      expect(u.nights.map((n) => n.wakeWeekday)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+      expect(u.fromWeeks.length).toBeGreaterThanOrEqual(1);
+      expect(u.fromWeeks.length).toBeLessThanOrEqual(8);
+      for (const w of u.fromWeeks) expect(w < week).toBe(true);
+      for (const n of u.nights) {
+        if (!n.bedtime || !n.wake) continue;
+        expect(n.bedtime.low).toBeLessThanOrEqual(n.bedtime.median);
+        expect(n.bedtime.median).toBeLessThanOrEqual(n.bedtime.high);
+        expect(n.bedtime.median).toBeGreaterThan(18 * 60);
+        expect(n.bedtime.median).toBeLessThan(28 * 60);
+        expect(n.wake.median).toBeGreaterThan(3 * 60);
+        expect(n.wake.median).toBeLessThan(13 * 60);
+      }
+      expect(u.nights.filter((n) => n.bedtime && n.wake).length).toBeGreaterThanOrEqual(5);
+      const sleep = u.blocks.filter((b) => b.kind === "sleep");
+      expect(sleep.length).toBeGreaterThanOrEqual(5);
+      expect(new Set(u.blocks.map((b) => b.id)).size).toBe(u.blocks.length);
+      for (const b of u.blocks) expect(b).toMatchObject({ source: "usual", locked: false });
+      const a = await core.planner.arithmetic({ week, blocks: u.blocks, base: u.blocks });
+      expect(a.sleepChangeMin).toBe(0);
+      expect(a.nights).toHaveLength(7);
+      expect(a.nights.reduce((s, n) => s + n.inBedMin, 0)).toBe(a.sleepOpportunityMin);
+      expect(a.totals.sleep).toBe(a.sleepOpportunityMin);
+      expect(a.days.reduce((s, d) => s + d.freeMin, 0)).toBe(a.freeMin);
+      expect((await errorOf(core.planner.usualWeek("next week"))).code).toBe("invalid_query");
+    });
+
+    it("adds exactly 3 h 00 min when lights-out moves from 1:00 to 12:15 on four nights with a 9:00 wake", async () => {
+      const week = "2027-W10"; // no daylight-saving change in any zone the suite uses
+      const night = (w: number, bed: number) => ({ id: `n${w}`, kind: "sleep" as const, start: w * 1440 + bed, end: w * 1440 + 540, locked: false, source: "you" as const });
+      const base = [0, 1, 2, 3, 4, 5, 6].map((w) => night(w, 60));
+      const plan = base.map((b, w) => (w >= 1 && w <= 4 ? night(w, 15) : b));
+      const a = await core.planner.arithmetic({ week, blocks: plan, base, zone: "Australia/Sydney" });
+      expect(a.sleepChangeMin).toBe(180);
+      expect(a.nights.map((n) => n.changeMin)).toEqual([0, 45, 45, 45, 45, 0, 0]);
+      expect(a.lines).toContain("Change = +3 h 00 min (45 min × 4 nights).");
+      expect(a.blocked).toBe(false);
+    });
+
+    it("shows a collision with the gym's travel time, and two commitments at once, before any benefit", async () => {
+      const week = "2027-W10";
+      const gym = { id: "gym", kind: "workout" as const, start: 2 * 1440 + 18 * 60, end: 2 * 1440 + 19 * 60, locked: true, bufferBefore: 30, bufferAfter: 30, source: "you" as const, label: "Gym" };
+      const klass = { id: "class", kind: "class" as const, start: 2 * 1440 + 16 * 60, end: 2 * 1440 + 17 * 60 + 45, locked: true, source: "you" as const };
+      const a = await core.planner.arithmetic({ week, blocks: [gym, klass], zone: "Australia/Sydney" });
+      expect(a.blocked).toBe(true);
+      expect(a.conflicts).toEqual([expect.objectContaining({ kind: "buffer", minutes: 15, locked: true })]);
+      expect(a.lines[0]).toBe(a.conflicts[0]!.text);
+      const m1 = { id: "m1", kind: "commitment" as const, start: 3 * 1440 + 600, end: 3 * 1440 + 660, locked: true, source: "you" as const };
+      const m2 = { ...m1, id: "m2", start: 3 * 1440 + 630, end: 3 * 1440 + 690 };
+      const b = await core.planner.arithmetic({ week, blocks: [m1, m2], zone: "Australia/Sydney" });
+      expect(b.conflicts).toEqual([expect.objectContaining({ a: "m1", b: "m2", kind: "overlap", minutes: 30 })]);
+      // a night shift across midnight counts on both days it touches
+      const shift = { id: "s", kind: "shift" as const, start: 1320, end: 1440 + 360, locked: true, source: "you" as const };
+      const c = await core.planner.arithmetic({ week, blocks: [shift], zone: "Australia/Sydney" });
+      expect(c.totals.shift).toBe(480);
+      expect(c.days[0]!.freeMin).toBe(1440 - 120);
+      expect(c.days[1]!.freeMin).toBe(1440 - 360);
+      expect((await errorOf(core.planner.arithmetic({ week, blocks: [{ ...shift, end: shift.start }] }))).code).toBe("invalid_query");
+    });
+
+    it("saves, lists, reads, updates and archives a scenario, and leaves history as it was", async () => {
+      const c = await makeCore({ seed: 7 });
+      const week = planWeek();
+      const before = await c.query.days({ from: isoDate(lastDay - 6), to: isoDate(lastDay), columns: ["steps", "sleep.asleep"] });
+      const infoBefore = await c.vault.info();
+      const u = await c.planner.usualWeek(week);
+      const s = await c.planner.save({ title: "Earlier nights", week, base: "usual", blocks: u.blocks, baseBlocks: u.blocks, constraints: [{ type: "noOverlap" }], priorities: [{ kind: "sleep_opportunity", weight: 1 }] });
+      expect(s.id).toMatch(/^plan-[0-9a-f]{12}$/);
+      expect(s).toMatchObject({ title: "Earlier nights", week, zone, saved: [] });
+      expect(await c.planner.scenarios()).toEqual([{ id: s.id, title: "Earlier nights", week, updatedAt: s.updatedAt, blocks: u.blocks.length }]);
+      expect(await c.planner.scenario(s.id)).toEqual(s);
+      const moved = s.blocks.map((b) => (b.kind === "sleep" ? { ...b, start: b.start - 30, source: "you" as const } : b));
+      const s2 = await c.planner.save({ ...s, blocks: moved });
+      expect(s2).toMatchObject({ id: s.id, createdAt: s.createdAt });
+      expect((await c.planner.scenario(s.id)).blocks).toEqual(moved);
+      expect((await errorOf(c.planner.save({ ...s, week: "soon" }))).code).toBe("invalid_query");
+      expect((await errorOf(c.planner.save({ ...s, blocks: [...s.blocks, s.blocks[0]!] }))).code).toBe("invalid_query");
+      expect((await errorOf(c.planner.save({ ...s, id: "plan-000000000000" }))).code).toBe("not_found");
+      await c.planner.archive(s.id);
+      expect(await c.planner.scenarios()).toEqual([]);
+      expect((await errorOf(c.planner.scenario(s.id))).code).toBe("not_found");
+      expect((await errorOf(c.planner.scenario("../settings"))).code).toBe("not_found");
+      // history is untouched
+      const after = await c.query.days({ from: isoDate(lastDay - 6), to: isoDate(lastDay), columns: ["steps", "sleep.asleep"] });
+      for (const col of ["steps", "sleep.asleep"]) expect(Array.from(after.columns[col]!)).toEqual(Array.from(before.columns[col]!));
+      expect((await c.vault.info()).snapshots).toEqual(infoBefore.snapshots);
     });
   });
 }
