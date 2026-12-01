@@ -159,3 +159,18 @@ export function isOnboardingStep(v: unknown): v is OnboardingStep {
 export function shouldOnboard(info: Pick<VaultInfo, "head">, alreadySeen: boolean): boolean {
   return !info.head && !alreadySeen;
 }
+
+/**
+ * "Brief each import" (PLAN.md 8 step 5, `Settings.briefAfterImport`): the row's words, and
+ * the sentence that says when anything is sent to Claude, which has to stay true whichever
+ * way the switch stands. `canAsk` is whether Claude can be asked from this window; null
+ * while that is not known yet.
+ */
+export function briefAfterImportWords(on: boolean, canAsk: boolean | null): { title: string; note: string; sends: string } {
+  const here = canAsk === false ? " Claude cannot be asked from this window, so nothing is sent from here either way." : "";
+  return {
+    title: "Brief each import",
+    note: (on ? "After an import is published, Claude is asked to write the newest week's briefing. The briefing computed on this Mac shows first, and you can stop Claude's while it is being written." : "Claude writes a briefing only when you ask for one.") + here,
+    sends: on ? "Something is sent to Claude when you ask a question, when you ask Claude to write a briefing, and after each import you publish while \u201cBrief each import\u201d is on." : "Nothing is sent until you ask a question or ask Claude to write a briefing.",
+  };
+}

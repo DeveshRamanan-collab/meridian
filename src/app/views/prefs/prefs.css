@@ -186,6 +186,15 @@
   overflow-wrap: anywhere;
 }
 
+/* After a failed seal: what became of the copy, and the way to drop it. */
+.pf-backup-kept {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
 .pf-backup-folder {
   width: 100%;
 }

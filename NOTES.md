@@ -1480,6 +1480,8 @@ the core's W11.)
   `claude/changed:<index>`. A reaction to an earlier insight (`heldUp:<insightId>`) names
   the same insight in both briefings and is shared. Asked of the core thread: key a card by
   something of its own, so a rewritten briefing does not inherit another card's reaction.
+  (Superseded by U37: the key is now the card's first evidence id, with the briefing it was
+  on.)
 - *Where Claude cannot be asked* (`ai.status().claude` is false): the Week screen offers no
   way to ask (a briefing Claude wrote earlier can still be read), Ask shows no choice of who
   answers and sends every question in the offline mode, and Settings and Evidence say so in
@@ -1493,8 +1495,8 @@ the core's W11.)
   no figure is worked out there. "Delete this record" asks once more, calls `ai.forget`, and
   says that what Anthropic holds is not changed by it. "What Claude was given" on the Week
   screen opens the briefing's own record (`Briefing.ledgerId`); an answer in Ask opens the
-  list, because an answer carries no record id yet. A record that is no longer there is
-  said to be missing, not shown as an empty row.
+  list, because an answer carries no record id yet (it does since W14, and U37 uses it). A
+  record that is no longer there is said to be missing, not shown as an empty row.
 - *The preview example's clock* (follows U31's known limit). The core now gives each night's
   clock offsets, so the example in a settings preview shows the clock the night is dated by.
   When that is not the zone on screen it says whose it is: "London time" for a zone being
@@ -1693,3 +1695,46 @@ options and makes room for the window's buttons.** (1 Dec 2026, PLAN.md 14 "Inst
   reopen is made once, and outside the window the install is asked for from the press.
 - *Not checked on a real Mac.* The buttons' true size and place against this layout, the
   drag strip, and the window material. Not built: the File menu, widget mode (M14).
+
+**U37. A card's reaction follows the card, Claude briefs each import unless told not to, an
+answer opens its own record, and a backup that could not be sealed can be given up.**
+(1 Dec 2026, PLAN.md 8 step 5, 10.1 and 14; uses the core's W14 and P13; changes U32 and U35.)
+- *Reactions* (changes U32). A reaction to a "changed" card is kept under the card's first
+  evidence id (`changed:<id>`) with which briefing it was on (`origin`, "fable" for Claude's),
+  and carries the card's title as plain text, cut to 200 characters. The `claude/` prefix of
+  U32 is gone. A briefing written again in another order keeps each card's reaction, and a
+  reaction to Claude's card is never shown on the computed card about the same thing. The
+  page looks reactions up by `reactionKey(item, origin)`; a reaction saved before `origin`
+  existed counts as one to the computed card. A card with no evidence id falls back to its
+  place. Earlier insights (`heldUp:<insightId>`) are still shared by both briefings.
+- *Claude's briefing after an import.* When an import is published (at its end, or when a
+  staged one is published after its review), `views/week/after-import.ts` asks Claude for
+  the newest week the core can brief on, if the vault's `briefAfterImport` setting is on and
+  `ai.status().claude` is true. It asks through the same `writeWithClaude` as the button, so
+  the computed briefing is on screen first, Claude's replaces it as it arrives, the Week
+  screen can stop it, and one briefing is written at a time (a second import published
+  meanwhile starts none). Opening an older receipt asks nothing. A vault with no week to
+  brief asks nothing and says nothing. The call follows from the person's own import and is
+  made once per import, so it is not a call from a loop or timer; Claude's own consent
+  question appears then if it has not been answered in this window.
+- *The setting is "Brief each import"* in Settings' Claude section and the first-run setup's
+  Claude step, on by default as the core has it. The line about when anything is sent used
+  to say "Nothing is sent until you ask"; with the setting on that was no longer true, so the
+  line now lists the three moments when something is sent, and says the old sentence only
+  while the setting is off. Where Claude cannot be asked from the window the row says that
+  nothing is sent from there either way.
+- *An answer in Ask opens its own record* (changes U32): "What Claude was given" passes the
+  answer's `ledgerId`, and still opens the list for an answer that has none.
+- *Discard this copy* (changes U35). After a failed seal Settings says the copy made for the
+  backup is kept beside the vault for the next try, and offers "Discard this copy", which
+  calls the platform layer's `discardBackup` with the copy's name. Only Meridian's own
+  unsealed copy goes; the vault and the images in the backup folder are not touched, and no
+  program is started. While the copy is being removed "Try again" is held, so it cannot seal
+  a copy on its way out. If the copy cannot be removed the line says so and keeps "Try
+  again". Afterwards the line reads "The unfinished copy was removed. No backup was made."
+- *Tests.* `tests/ui/after-import.test.ts` (12, on the mock core), `tests/ui/reactions.test.ts`
+  and `tests/ui/claude-briefing.test.ts` for the keys, two more cases in
+  `tests/ui/backups.test.ts` on the stand-in Mac with the real core, and "Claude's briefing
+  after an import" in `tests/e2e/app-start.e2e.ts`: on the built page with a scripted Claude,
+  an import is followed by one briefing with nothing pressed, and by none when the setting
+  was turned off in the setup first.

@@ -16,7 +16,7 @@ import * as nfs from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MeridianCore, VaultInfo } from "@/contracts";
 import { core, startProblem, switchCore } from "@/app/core";
-import { askRestore, backUpNow, backupFolder, backupList, backupRun, backupWorking, backupsOn, closeRestore, readBackupPassphrase, refreshBackups, restoreBackup, restoreRun, setBackupFolder, showBackups, type BackupFile } from "@/app/backups";
+import { askRestore, backUpNow, discardPendingBackup, backupFolder, backupList, backupRun, backupWorking, backupsOn, closeRestore, readBackupPassphrase, refreshBackups, restoreBackup, restoreRun, setBackupFolder, showBackups, type BackupFile } from "@/app/backups";
 import { resetDisk, setDiskDeps, startOwnVault } from "@/app/disk-vault";
 import { holdImports, importView, resetImportState, retryImport, startImport } from "@/app/import/state";
 import { openOwnVault, setVaultStarters } from "@/app/vaults";
@@ -144,6 +144,68 @@ describe("Back up now", () => {
     expect(await backUpNow()).toBe("done");
     expect(await images(m)).toEqual([`${failed.pending!.path}.dmg`]);
     expect(await copies(m)).toEqual([]);
+  }, 60_000);
+
+  it("removes the unfinished copy when the person gives up on a backup whose sealing failed, and touches nothing else", async () => {
+    const m = await setUp();
+    await importTiny();
+    expect(await backUpNow()).toBe("done");
+    const sealed = await images(m);
+    expect(sealed).toHaveLength(1);
+    const before = await head();
+    // Nothing is waiting after a backup that worked.
+    expect(await discardPendingBackup()).toBe("nothing");
+
+    clock += 120;
+    await nfs.writeFile(`${m.home}/blocked`, "a file, not a folder");
+    expect(setBackupFolder("~/blocked/inside")).toBe(true);
+    expect(await backUpNow()).toBe("failed");
+    const failed = backupRun.value;
+    if (failed.kind !== "failed" || !failed.pending) throw new Error("expected a failed backup with its copy kept");
+    expect(await copies(m)).toEqual([failed.pending.path]);
+
+    const gone = discardPendingBackup();
+    // "Try again" cannot seal the copy while it is being removed.
+    expect(backupWorking.value).toBe(true);
+    expect(await backUpNow()).toBe("busy");
+    expect(await gone).toBe("done");
+    expect(backupWorking.value).toBe(false);
+    expect(backupRun.value).toEqual({ kind: "discarded" });
+    expect(backupRunWords(backupRun.value, "UTC")).toEqual({ text: "The unfinished copy was removed. No backup was made.", tone: "plain", busy: false });
+    expect(await copies(m)).toEqual([]);
+    // The backup made before and the vault are as they were.
+    expect(setBackupFolder(DEFAULT_BACKUP_FOLDER)).toBe(true);
+    expect(backupRun.value).toEqual({ kind: "idle" });
+    expect(await images(m)).toEqual(sealed);
+    expect(await head()).toBe(before);
+    // Only programs for the backup itself ran: removing the copy starts none.
+    expect(m.spawned.every((s) => s.program !== "/bin/rm")).toBe(true);
+    expect(await discardPendingBackup()).toBe("nothing");
+
+    // The next backup starts over with a fresh copy of the vault.
+    clock += 120;
+    expect(await backUpNow()).toBe("done");
+    expect(await images(m)).toHaveLength(2);
+    expect(await copies(m)).toEqual([]);
+  }, 60_000);
+
+  it("says so and keeps the copy for another try when it cannot be removed", async () => {
+    const m = await setUp();
+    await importTiny();
+    await nfs.writeFile(`${m.home}/blocked`, "a file, not a folder");
+    expect(setBackupFolder("~/blocked/inside")).toBe(true);
+    expect(await backUpNow()).toBe("failed");
+    const failed = backupRun.value;
+    if (failed.kind !== "failed" || !failed.pending) throw new Error("expected a failed backup with its copy kept");
+    // The platform layer removes only a folder that holds a backup Meridian wrote.
+    await nfs.rm(`${m.home}${APP}/backups/${failed.pending.path}/backup.json`);
+    expect(await discardPendingBackup()).toBe("failed");
+    const after = backupRun.value;
+    if (after.kind !== "failed") throw new Error("expected the run to stay failed");
+    expect(after.pending).toEqual(failed.pending);
+    expect(after.problem).toMatch(/^The unfinished copy could not be removed\. The system said: /);
+    expect(await copies(m)).toEqual([failed.pending.path]);
+    expect(backupWorking.value).toBe(false);
   }, 60_000);
 
   it("does not start while an import is running", async () => {

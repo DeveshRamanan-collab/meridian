@@ -12,12 +12,12 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { VaultInfo } from "@/contracts";
 import { Button } from "@/ui/kit";
-import { askRestore, backUpNow, backupFolder, backupList, backupRun, backupWorking, backupsOn, closeRestore, readBackupPassphrase, refreshBackups, restoreBackup, restoreRun, setBackupFolder, showInFinder, type BackupFile } from "../../backups";
+import { askRestore, backUpNow, discardPendingBackup, backupFolder, backupList, backupRun, backupWorking, backupsOn, closeRestore, readBackupPassphrase, refreshBackups, restoreBackup, restoreRun, setBackupFolder, showInFinder, type BackupFile } from "../../backups";
 import { comboLabel } from "../../hotkeys";
 import { importView } from "../../import/state";
 import { displayZone } from "../../selection";
 import { announce } from "../../ui";
-import { BACKUPS_SHOWN, FOLDER_HELP, PASSPHRASE_HELP, backupRowWords, backupRunWords, cleanFolder, olderWords, restoreConfirmWords, restoreRunWords, type RunWords } from "./backup-rules";
+import { BACKUPS_SHOWN, FOLDER_HELP, KEPT_COPY_NOTE, PASSPHRASE_HELP, backupRowWords, backupRunWords, cleanFolder, olderWords, restoreConfirmWords, restoreRunWords, type RunWords } from "./backup-rules";
 
 function RunLine(props: { words: RunWords; children?: ComponentChildren }) {
   return (
@@ -242,6 +242,14 @@ export function Backups(props: { info: VaultInfo }) {
             <Button size="sm" variant="ghost" iconRight="arrowRight" onClick={() => showInFinder(run.image)}>
               Show in Finder
             </Button>
+          ) : null}
+          {run.kind === "failed" && run.pending ? (
+            <div class="pf-backup-kept">
+              <p class="t-12 c-3">{KEPT_COPY_NOTE}</p>
+              <Button size="sm" variant="ghost" icon="trash" disabled={off} onClick={() => void discardPendingBackup()}>
+                Discard this copy
+              </Button>
+            </div>
           ) : null}
         </RunLine>
       ) : null}

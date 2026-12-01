@@ -28,7 +28,7 @@ export function Reactions(props: { target: ReactionTarget; current: BriefingReac
     setProblem(null);
     setNote(current?.note ?? "");
     setNoteSaved(false);
-  }, [target.week, target.item]);
+  }, [target.week, target.item, target.origin]);
 
   const send = async (kind: BriefingReactionKind, withNote?: string): Promise<boolean> => {
     const c = core.peek();

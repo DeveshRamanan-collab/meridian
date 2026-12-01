@@ -62,6 +62,23 @@ export function holdImports(why: string): () => void {
   };
 }
 
+const publishedListeners = new Set<(receipt: ImportReceipt, c: MeridianCore) => void>();
+
+/**
+ * Calls back each time an import has just been published into the vault on screen: at the end
+ * of an import, or when a staged one is published after its review. Opening an older receipt
+ * does not count. Returns what stops the calls.
+ */
+export function onImportPublished(cb: (receipt: ImportReceipt, c: MeridianCore) => void): () => void {
+  publishedListeners.add(cb);
+  return () => void publishedListeners.delete(cb);
+}
+
+function tellPublished(receipt: ImportReceipt, c: MeridianCore | null = core.peek()): void {
+  if (!c || receipt.outcome !== "published") return;
+  for (const cb of [...publishedListeners]) cb(receipt, c);
+}
+
 export function isImporting(): boolean {
   return viewSignal.peek().state === "importing";
 }
@@ -212,6 +229,7 @@ export function startImport(file: File, c: MeridianCore | null = core.peek()): v
         retryable: true,
       };
       announce(receipt.headline);
+      tellPublished(receipt, c);
     },
     (e: unknown) => {
       stop();
@@ -251,6 +269,7 @@ export function settleReview(receipt: ImportReceipt | null): void {
         retryable: true,
       }
     : idle;
+  if (receipt) tellPublished(receipt);
 }
 
 function messageOf(e: unknown): string {
