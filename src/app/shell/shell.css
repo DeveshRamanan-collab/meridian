@@ -134,6 +134,115 @@
   flex: 1;
 }
 
+/* ─────────────────────────────────────────────── the Mac app's own window */
+
+/*
+ * In the installed app the title bar is hidden and the window's three buttons sit over the
+ * page at 18 px from the top left (PLAN.md 14). The top bar reaches under them and starts its
+ * content to their right, the rail starts below the bar, and the top 44 px drag the window.
+ * `data-window="mac"` is set only once the window really has those options.
+ */
+html[data-window="mac"] {
+  --window-buttons: 76px;
+  --window-strip: 44px;
+}
+
+/* The strip that drags the window. It takes no clicks itself: what lies under it still works. */
+html[data-window="mac"] body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 19;
+  height: var(--window-strip);
+  pointer-events: none;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+/* Everything that can be pressed stays pressable inside the strip. */
+html[data-window="mac"] :is(a, button, input, select, textarea, summary, [role="button"], [role="option"], [role="tab"], [tabindex]:not([tabindex="-1"])) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+@media (min-width: 720px) {
+  html[data-window="mac"] .hud {
+    top: 4px;
+    height: 40px;
+    margin-top: 4px;
+    margin-left: calc(-1 * var(--rail-w));
+    padding-left: calc(var(--window-buttons) + var(--s-3));
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  html[data-window="mac"] .rail {
+    top: calc(var(--window-strip) + var(--s-2));
+  }
+
+  /* The import layer covers the frame; its label at the top left starts to the right of the window's buttons. */
+  html[data-window="mac"] .import-layer .portal-head {
+    padding-left: calc(var(--window-buttons) - var(--s-3));
+  }
+}
+
+/* The request to quit and reopen, made once while the window still has its plain title bar. */
+.window-note {
+  position: fixed;
+  left: 50%;
+  bottom: var(--s-5);
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  width: min(560px, calc(100vw - 2 * var(--s-4)));
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
+  border-radius: var(--r-2);
+  transform: translateX(-50%);
+  animation: window-note-in var(--dur-4) var(--ease-out) both;
+}
+
+.window-note-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+
+.window-note-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.window-note .btn {
+  flex: none;
+}
+
+@keyframes window-note-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+@media (max-width: 719.98px) {
+  .window-note {
+    bottom: calc(var(--tabbar-h) + var(--s-5) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .window-note {
+    animation: none;
+  }
+}
+
 /* ─────────────────────────────────────────────── top bar */
 
 .hud {

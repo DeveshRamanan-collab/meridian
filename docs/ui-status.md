@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 30 Nov 2026, 22:40 UTC.
+Last updated: 1 Dec 2026, 02:00 UTC.
 
 ## How to resume
 
@@ -22,7 +22,9 @@ Last updated: 30 Nov 2026, 22:40 UTC.
   `found(state, open)` for the export found in Downloads (new, checking, reading, already,
   too_big, failed; `open` false shows only the top bar's button), `nothingNew()`, and
   `backups(state)` for backups in Settings (list, copying, done, failed, confirm, passphrase,
-  restoring, restored, empty).
+  restoring, restored, empty); `macWindow()` lays the frame out as in the Mac app's own window,
+  with stand-ins for the window's buttons, `reopen()` shows the request to quit and reopen,
+  and `install(state, run)` shows the install offer in Settings.
 - The code has no formatter configuration and uses long lines (about 200 columns). Do not
   run `prettier --write` with its defaults: it rewraps whole files.
 - A screenshot of a state that takes time (an import, an answer) needs the eval to return a
@@ -84,15 +86,23 @@ Last updated: 30 Nov 2026, 22:40 UTC.
   Tests: `tests/ui/backups.test.ts` and the "backing up and restoring" part of
   `tests/e2e/disk-vault.e2e.ts`. Not built: automatic backup after an import, a pointer to
   restore in the first-run setup, "Reveal Vault in Finder".
+- Meridian as a Mac app (NOTES U36): `src/app/mac-app.ts` sets the window's options once
+  per load from `main.tsx`, before the vault opens, and says where the page is running.
+  `html[data-window="mac"]` (rules at the top of `shell/shell.css`) lays the frame out
+  around the window's buttons; `shell/WindowNote.tsx` is the request to quit and reopen;
+  `views/prefs/MacApp.tsx` with `mac-rules.ts` is the install offer in Settings and the
+  setup. Tests: `tests/ui/mac-app.test.ts` and "Meridian as a Mac app" in
+  `tests/e2e/disk-vault.e2e.ts`. Not checked on a real Mac: the buttons against the layout,
+  the drag strip, and whether the window's material should show through the page.
 - Also on main and not used yet: `query.baselineBand({ metric, range, step, baselineDays?,
   snapshot? })` for the Timeline's baseline band (day and week steps only; `starts` line up
-  with `query.series`); in `src/platform/desktop.ts`, `installState` and `requestInstall`
-  for the install offer and `applyWindowOptions` for the fixed window options (NOTES P12).
+  with `query.series`); `MacPlatform.discardBackup(name)` (NOTES P13) for giving up on a
+  backup whose sealing failed, which Settings does not offer yet.
 - The real import's progress now reports stage, derive, facts, publish, done in that order
   and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
   been checked against it yet.
-- Next in order: the install offer and the window options, the three items from pull
-  request 41 above, then the Timeline's baseline band, then Log with soreness pins, then
+- Next in order: the three items from pull request 41 above (with "discard this copy" after
+  a failed seal), then the Timeline's baseline band, then Log with soreness pins, then
   What if?.
 
 ## Progress, weighted
@@ -100,7 +110,7 @@ Last updated: 30 Nov 2026, 22:40 UTC.
 | Piece | Weight | Done | Notes |
 |---|---:|---:|---|
 | Design system, component kit, formatting | 8 | 8 | Merged, screenshots checked in both themes |
-| App frame: rail, top bar, selection, palette, shortcuts, phone layout | 6 | 6 | Now also starting the real core, switching to and from the demo vault, and the message when a vault cannot open |
+| App frame: rail, top bar, selection, palette, shortcuts, phone layout | 6 | 6 | Now also starting the real core, switching to and from the demo vault, the message when a vault cannot open, and the layout inside the Mac app's own window |
 | Chart kit | 10 | 9.5 | Checked; no touch pinch yet |
 | 3D Body Atlas | 10 | 8 | Checked in both themes; pinch, pin by click and a real GPU not exercised |
 | Import animation (Portal) | 4 | 4 | Merged |
@@ -114,6 +124,6 @@ Last updated: 30 Nov 2026, 22:40 UTC.
 | Lab | 5 | 0 | |
 | Canvas | 3 | 0 | |
 | Ask | 3 | 2.7 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; saved conversations list not built |
-| Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; units and the Pro lane key are not built |
+| Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; the offer to install the Mac app; units and the Pro lane key are not built |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
 | **Total** | **100** | **65.9** | About 66 finished and checked |

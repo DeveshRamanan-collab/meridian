@@ -3,7 +3,6 @@
  * backup, of the list of backups and of a restore. Sizes and times are the file system's and
  * the core's; nothing is worked out here. No DOM, no core calls and no platform calls.
  */
-import type { VaultInfo } from "@/contracts";
 import { formatBytes, formatInstant, formatInt } from "@/ui/format";
 import type { BackupFile, BackupRun, RestoreRun } from "../../backups";
 
@@ -100,7 +99,7 @@ export function restoreConfirmWords(b: BackupFile, hasData: boolean, zone: strin
 export const PASSPHRASE_HELP = "This backup does not open with the passphrase in this Mac's Keychain. If it was made on another Mac, type the backup passphrase that Mac's Settings shows.";
 
 /** The line for a restore that is running or has ended. Null while idle or while the question is on screen. */
-export function restoreRunWords(run: RestoreRun, info: Pick<VaultInfo, "snapshots" | "head"> | null, zone: string): RunWords | null {
+export function restoreRunWords(run: RestoreRun, zone: string): RunWords | null {
   switch (run.kind) {
     case "idle":
     case "confirm":
@@ -114,6 +113,7 @@ export function restoreRunWords(run: RestoreRun, info: Pick<VaultInfo, "snapshot
       return { text: part ? `Checked every file. Restoring: ${part}.` : "Checking every file in the backup.", tone: "plain", busy: true };
     }
     case "done": {
+      const info = run.vault;
       const count = info ? info.snapshots.length : null;
       const head = info?.snapshots.find((s) => s.id === info.head);
       const latest = head ? `; the latest was imported ${formatInstant(head.importedAt, zone)}` : "";

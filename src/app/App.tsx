@@ -11,6 +11,7 @@ import { core, invalidateResources, startProblem } from "./core";
 import { backUpNow, backupsOn } from "./backups";
 import { downloadsWatched, importLatest } from "./downloads";
 import { bindKeys, installHotkeys, useHotkeys, type Binding } from "./hotkeys";
+import { installMacWindow } from "./mac-app";
 import { destinationById, destinations, go, route } from "./routes";
 import { NO_WEEK, backToWeek, canStepForward, isNarrowed, setDisplayZone, setViewSnapshot, setWeek, setWeeks, stepBack, stepForward, stepWeek, week, weekOf, weeks } from "./selection";
 import { EvidenceDrawer } from "./evidence/EvidenceDrawer";
@@ -21,6 +22,7 @@ import { Palette } from "./shell/Palette";
 import { Hud, MoreSheet, Rail, TabBar } from "./shell/Shell";
 import { Shortcuts } from "./shell/Shortcuts";
 import { StartProblem } from "./shell/StartProblem";
+import { WindowNote } from "./shell/WindowNote";
 import { announce, announcement, askOpen, closeTopOverlay, cycleAppearance, evidenceTarget, installAppearance, moreOpen, motionChoice, paletteOpen, shortcutsOpen } from "./ui";
 import { views } from "./views";
 import { Onboarding } from "./views/prefs/Onboarding";
@@ -134,7 +136,7 @@ export function App() {
   const first = useRef(true);
 
   useEffect(() => {
-    const stops = [installAppearance(), installHotkeys(), installAura(), installTooltips(), installWindowDrop(), bindKeys(globalKeys())];
+    const stops = [installAppearance(), installHotkeys(), installAura(), installTooltips(), installWindowDrop(), installMacWindow(), bindKeys(globalKeys())];
     return () => stops.forEach((stop) => stop());
   }, []);
   // PLAN.md 13 gives the File menu's "Import latest from Downloads" this key; it exists only where Downloads is looked at.
@@ -185,6 +187,7 @@ export function App() {
       <ImportOverlay />
       <Palette />
       <Shortcuts />
+      <WindowNote />
       <div class="visually-hidden" role="status" aria-live="polite">
         {announcement.value}
       </div>

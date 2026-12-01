@@ -158,6 +158,16 @@
   overflow-wrap: anywhere;
 }
 
+/* Meridian as a Mac app: a row in the vault's list, with what became of the install under it. */
+.pf-mac {
+  display: contents;
+}
+
+.pf-mac-result {
+  max-width: 62ch;
+  padding-bottom: var(--s-3);
+}
+
 /* Backups and restore: rows in the vault's list, with the line about a run under the row that started it. */
 .pf-backups {
   display: contents;
