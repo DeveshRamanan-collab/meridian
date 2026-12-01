@@ -23,6 +23,7 @@ import { LogStore } from "./logs";
 import { metricStates, planAnswer, type StatesSource } from "../../evidence/states";
 import { betterDirection } from "../../derive/catalog";
 import { FABLE_MODEL } from "../../evidence/briefing";
+import { checkRegionQuery, regionHistory, regionWorkoutRange } from "../../evidence/region";
 import { DEFAULT_NOW, DEFAULT_SEED, DEFAULT_ZONE, MOCK_TRUTH, mockTruth, type MockTruth } from "./truth";
 import { coreError, createHandle, delay, parseDateOrThrow, respond } from "./util";
 import { World } from "./world";
@@ -528,6 +529,24 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
       add: (e) => ask(() => logs.add(e)),
       edit: (id, patch) => ask(() => logs.edit(id, patch)),
       history: (id) => ask(() => logs.history(id)),
+      withdraw: (id) => ask(() => logs.withdraw(id)),
+      restore: (id) => ask(() => logs.restore(id)),
+      regionHistory: (q) =>
+        ask(() => {
+          let asked: { region: string; label?: string };
+          try {
+            asked = checkRegionQuery(q);
+          } catch (e) {
+            throw coreError("invalid_query", (e as Error).message);
+          }
+          const range = q.range === undefined ? { start: -Infinity, end: Infinity } : rangeOf(q.range);
+          const pins = logs.list(range, ["soreness"]);
+          const span = regionWorkoutRange(pins, asked.region);
+          const snap = view(q.snapshot);
+          const workouts = span ? data.workoutsIn(span.start, span.end, snap).map(({ raw, unit }) => data.workoutSummary(raw, unit, snap)) : [];
+          const logSessions = span ? logs.list(span, ["strength", "climb"]) : [];
+          return regionHistory({ ...asked, zone: world.zone, pins, logSessions, workouts });
+        }),
     },
 
     engine: {

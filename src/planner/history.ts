@@ -11,7 +11,7 @@
  * `planData` builds what the panels need from it; everything else here is pure.
  */
 import type { DayTable, IsoDate, LogEntry, MeridianCore, PlanAnalogue, PlanBlock, PlanHistory, PlanNightFeatures, PlanNightHistory, PlanOutcomeInfo, PlanOutlook, PlanQuery, SleepSession, SnapshotId, WorkoutSummary } from "../contracts";
-import { addLogColumns, frameFromDayTable, RATING_LABELS, type DayFrame } from "../engine/frame";
+import { addLogColumns, frameFromDayTable, logKeyWords, RATING_LABELS, type DayFrame } from "../engine/frame";
 import { formatValue, lowerFirst } from "../engine/format";
 import { gowerDistance, gowerOverlap, robustRange, type GowerFeature } from "../engine/stats/gower";
 import { coreError } from "../util/errors";
@@ -100,7 +100,7 @@ function outcomeInfo(frame: DayFrame, id: string): PlanOutcomeInfo {
   const info = frame.info[id];
   if (info) return { id, label: info.label, unit: info.unit };
   const key = id.slice(4);
-  return { id, label: RATING_LABELS[key] ?? `${key[0]!.toUpperCase()}${key.slice(1)} (0–10)`, unit: "score" };
+  return { id, label: RATING_LABELS[key] ?? `${logKeyWords(key)} (0–10)`, unit: "score" };
 }
 
 /** Each recorded night's distance to its closest other night: their 95th percentile, at least 0.05. */

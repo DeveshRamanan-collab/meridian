@@ -281,6 +281,27 @@ build 33758352b276; the report holds counts and timings only and stays on his Ma
 14. The offline launch waits for Devesh to open the app with Wi-Fi off.
 Notifications, the menu bar item, menus, the global shortcut and the Dock badge all worked.
 
+**P15. Global shortcuts say why they are off, and never ask by themselves.** (1 Dec 2026, PLAN.md
+13, M9.) `registerShortcut(desktop, "Alt+Shift+L", onFire)` in `src/platform/desktop.ts` checks
+the `shortcuts` permission first and answers "registered", "taken" (another app holds the
+chord), "not_allowed" (not granted: the page asks with `requestShortcuts` from a click),
+"invalid" (`EINVAL`: not a chord macOS takes), "no_slot" (`EAGAIN`: the 32 shared desktop slots
+are in use) or "unavailable". It never opens the permission dialog itself, so it can run at
+start-up; `unregisterShortcut` gives the slot back. The page's manifest already lists
+`shortcuts`; the floating panel outside the window also needs `overlay`, which it does not list
+yet.
+
+**P16. Reading aloud is `say`, one line at a time, text on standard input.** (1 Dec 2026, PLAN.md
+12.7, 24.11, X13.) F0 found no `tts` in the installed window (P14), so `Speech` in
+`src/platform/speech.ts` (on `MacPlatform.speech`) runs `/usr/bin/say -f -` once per line, with
+the line on standard input: a line that starts with "-" cannot act as an option, and `[[...]]`
+speech commands are broken up so text from the Log cannot change the voice. `onLine(i)` fires
+as each line starts, the way `tts` would. A voice must be one `say -v ?` lists (read once), and
+the rate is `tts`'s 0.7 to 1.5, sent as 175 words a minute times the rate. `Commands.run` gained
+an abort signal: stopping kills the line being spoken and skips the rest, and a new reading
+stops the one before. Each line holds one of the four command slots while it speaks. "Export
+audio" (`say -o`, `afconvert`) is not built yet.
+
 ## Apple Health export (calibrated on a real export, HealthKit Export Version 17)
 
 **E1. The offset on every date is the phone's offset at export time, not the record's.**
@@ -602,6 +623,23 @@ late and the import completes, as the receipt then says. Test 10 checks each pha
 (cancel, crash and restart, crash between the manifest and `HEAD`) against the vault's files,
 the snapshot list, every day of the day table and every week's facts.
 
+**S30. Log rules live in one file both cores and the Log share.** (1 Dec 2026, PLAN.md 17.1,
+23.1, A77.) `src/contracts/log-rules.ts` holds them, so the store, the mock and the interface
+cannot drift:
+- `logInRange`: an entry about a moment (`refersTo.start === end`) is in [start, end) when its
+  moment is, the first second included; any other entry when its time overlaps the range. The
+  mock missed a moment at a range's first second; it now uses the same rule as the store.
+- `logTiming` and `isRetrospective`: an entry whose recorded-at time is more than 2 hours
+  (`RETROSPECTIVE_AFTER_S`, 7,200 s) after its refers-to end ("later") or before its start
+  ("ahead") is retrospective; PLAN says "differ by more than 2 hours", so both directions count.
+  A77's toggle leaves out both.
+- Withdrawing an entry appends a version with `withdrawn: true` (`logs.withdraw`); lists, the day
+  frame and every analysis skip it, `history` keeps every version, and `logs.restore` appends a
+  version without the mark. Nothing is deleted, as the log is append-only. A withdrawn entry
+  cannot be edited until restored, and `edit` refuses a patch that sets `withdrawn`.
+- Rating and symptom labels name every rating the Log asks for ("Sleep quality (0–10)") and turn
+  a key's hyphens into spaces, as tag labels already did.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
@@ -841,6 +879,18 @@ so the validator now removes any sentence with causal wording ("caused", "led to
 "due to", …) unless it is hedged ("the data cannot show whether alcohol caused it"); a sentence
 citing an association is removed even when hedged, as before. The prompt says the same. The
 deterministic briefing has no such wording and still passes untouched.
+
+**V8. Soreness history: episodes end at a symptom-free pin, sessions are listed by time only.**
+(1 Dec 2026, PLAN.md 15, A3.) `logs.regionHistory({ region, label? })` runs
+`src/evidence/region.ts` in both cores. An episode starts at a region's pin with intensity above
+0 and ends at the first later pin with intensity 0; its days to symptom-free is the time between
+the two, to a tenth of a day. A pin more than 7 days after the episode's last pin starts a new
+one and leaves the old one unresolved, because nothing says when it eased; a 0 pin with no open
+episode is a plain check-in. Sessions are Health workouts and the Log's strength and climbing
+entries that started in the 72 hours before the first pin or during the episode; a Log entry at
+the same time as a workout is the same session and lends it its words (the exercises, the
+grades). Nothing assigns a muscle: the history carries "A workout label cannot tell which muscle
+was loaded." and the interface shows it beside the sessions.
 
 ## Engine
 

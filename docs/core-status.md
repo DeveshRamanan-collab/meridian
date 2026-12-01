@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 1 Dec 2026 (about 2:15 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 1 Dec 2026 (about 2:34 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -38,6 +38,9 @@ each checkpoint; decisions go in NOTES.md.
 - **What if? planner, part 3a** (NOTES L7, L8): `planner.minimumChange` finds the smallest edit
   for a goal (exact with every tie for sleep and weekly totals, beam search with a gap for
   evenings); `planner.substitute` shows where 30 minutes would come from, with the arithmetic.
+- **Log support** (NOTES S30, V8, P15, P16): the log rules the store, the mock and the Log view
+  share (moments, retrospective entries), withdraw and restore, soreness region history with
+  nearby sessions, global shortcuts that say why they are off, and reading aloud with `say`.
 - **The real core** runs in a worker (`createCore()` in `src/workers/start.ts`) and passes the
   whole contract suite; the mock shares its briefing, states, settings, preview and band code.
 - **Mac platform** (`src/platform`): the vault folder through `desktop.fs`, Keychain secrets,
@@ -57,12 +60,11 @@ each checkpoint; decisions go in NOTES.md.
 
 ## Next, in priority order
 
-1. The interface thread's asks: rating labels, the mock's moment entries, the written-later rule,
-   a soreness region history, a global shortcut call and a speak call through `say`.
-2. Planner part 3b: the trade-off frontier (A56).
-3. Planner part 4: save for next week (frozen versions) and plan versus actual (A59).
-4. F1 test 11 once Devesh sends exact daily step totals (asked for 20 to 29 Nov); then decide
-   whether D16 needs a "nearby" margin. The F0 offline launch once he runs it.
+1. Planner part 3b: the trade-off frontier (A56).
+2. Planner part 4: save for next week (frozen versions) and plan versus actual (A59).
+3. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
+4. F1 test 11 once Devesh sends ten daily step totals from Health; then decide whether D16 needs
+   a margin. F0's offline launch once he runs it.
 
 ## Environment lessons
 

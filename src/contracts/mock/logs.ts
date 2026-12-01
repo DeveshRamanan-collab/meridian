@@ -6,7 +6,8 @@
 import type { LogEntry, LogKind, TimeRange } from "../types";
 import { isoDate, localDayOf, parseIsoDate } from "../../util/tz";
 import { coreError } from "./util";
-import { validateLogEntry } from "../../store/logs";
+import { editedEntry, validateLogEntry } from "../../store/logs";
+import { logInRange } from "../log-rules";
 import type { World } from "./world";
 
 
@@ -104,14 +105,13 @@ export class LogStore {
     return this.base(day).find((e) => e.id === id) ?? null;
   }
 
-  /** Current versions of every entry whose `refersTo` overlaps [start, end). */
+  /** Current, not withdrawn versions of the entries `logInRange` keeps for [start, end). */
   list(range: TimeRange, kinds?: LogKind[], recordedBefore = Infinity): LogEntry[] {
     const w = this.world;
     const from = Math.max(w.firstDay, localDayOf(w.zone, Math.max(range.start, -1e10)) - 1);
     const to = Math.min(w.lastDay, localDayOf(w.zone, Math.min(range.end, 1e10)) + 1);
     const out: LogEntry[] = [];
-    const keep = (e: LogEntry) =>
-      e.refersTo.end > range.start && e.refersTo.start < range.end && (!kinds || kinds.includes(e.kind)) && e.recordedAt <= recordedBefore;
+    const keep = (e: LogEntry) => !e.withdrawn && logInRange(e, range) && (!kinds || kinds.includes(e.kind)) && e.recordedAt <= recordedBefore;
     for (let d = from; d <= to; d++) {
       for (const b of this.base(d)) {
         const cur = this.versions.get(b.id);
@@ -128,7 +128,7 @@ export class LogStore {
     return out;
   }
 
-  add(e: Omit<LogEntry, "id" | "version" | "recordedAt"> & { recordedAt?: number }): LogEntry {
+  add(e: Omit<LogEntry, "id" | "version" | "recordedAt" | "withdrawn"> & { recordedAt?: number }): LogEntry {
     validateLogEntry(e);
     const id = `log:new:${++this.seq}`;
     const entry: LogEntry = {
@@ -149,14 +149,32 @@ export class LogStore {
     return structuredClone(entry);
   }
 
-  edit(id: string, patch: Partial<Omit<LogEntry, "id" | "version">>): LogEntry {
+  edit(id: string, patch: Partial<Omit<LogEntry, "id" | "version" | "withdrawn">>): LogEntry {
+    const cur = this.current(id);
+    return this.push(cur!, editedEntry(cur, id, patch));
+  }
+
+  /** Appends a version marked withdrawn (no change if it already is). */
+  withdraw(id: string): LogEntry {
     const cur = this.current(id);
     if (!cur) throw coreError("not_found", `No log entry ${id}.`);
-    const next: LogEntry = { ...structuredClone(cur), ...structuredClone(patch), id, version: cur.version + 1 };
-    validateLogEntry(next);
-    const vs = this.versions.get(id) ?? [cur];
+    if (cur.withdrawn) return structuredClone(cur);
+    return this.push(cur, { ...structuredClone(cur), version: cur.version + 1, withdrawn: true });
+  }
+
+  /** Appends a version without the withdrawn mark (no change if the entry is not withdrawn). */
+  restore(id: string): LogEntry {
+    const cur = this.current(id);
+    if (!cur) throw coreError("not_found", `No log entry ${id}.`);
+    if (!cur.withdrawn) return structuredClone(cur);
+    const { withdrawn: _w, ...rest } = structuredClone(cur);
+    return this.push(cur, { ...rest, version: cur.version + 1 });
+  }
+
+  private push(cur: LogEntry, next: LogEntry): LogEntry {
+    const vs = this.versions.get(next.id) ?? [cur];
     vs.push(next);
-    this.versions.set(id, vs);
+    this.versions.set(next.id, vs);
     this.version++;
     return structuredClone(next);
   }

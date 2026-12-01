@@ -27,6 +27,7 @@ import type {
   Settings,
   SettingsPreview,
   SnapshotId,
+  WorkoutSummary,
   SnapshotInfo,
   VaultInfo,
 } from "../../contracts/types";
@@ -40,6 +41,7 @@ import * as Q from "../../derive/query";
 import { buildBriefing, FABLE_MODEL } from "../../evidence/briefing";
 import { Evidence } from "../../evidence/facts";
 import { evidenceInputFromDerived } from "../../evidence/fromDerived";
+import { checkRegionQuery, regionHistory, regionWorkoutRange } from "../../evidence/region";
 import { metricStates, planAnswer, type StatesSource } from "../../evidence/states";
 import type { ByteSource } from "../../ingest/zip";
 import { MemoryFs, readJson, writeAtomic, type VaultFs } from "../../store/fs";
@@ -844,6 +846,32 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
       add: (e) => guard(() => logs.add(e)),
       edit: (id, patch) => guard(() => logs.edit(id, patch)),
       history: (id) => guard(() => logs.history(id)),
+      withdraw: (id) => guard(() => logs.withdraw(id)),
+      restore: (id) => guard(() => logs.restore(id)),
+      regionHistory: (q) =>
+        guard(async () => {
+          let asked: { region: string; label?: string };
+          try {
+            asked = checkRegionQuery(q);
+          } catch (e) {
+            throw coreError("invalid_query", (e as Error).message);
+          }
+          const range = q.range === undefined ? { start: -Infinity, end: Infinity } : rangeOf(q.range);
+          const pins = logs.list(range, ["soreness"]);
+          const span = regionWorkoutRange(pins, asked.region);
+          let workouts: WorkoutSummary[] = [];
+          if (span) {
+            let sid: SnapshotId | null = null;
+            try {
+              sid = await snapshotFor(q.snapshot);
+            } catch (e) {
+              if ((e as CoreError).code !== "no_snapshot") throw e;
+            }
+            if (sid) workouts = Q.workouts(await derived(sid), { range: span });
+          }
+          const logSessions = span ? logs.list(span, ["strength", "climb"]) : [];
+          return regionHistory({ ...asked, zone: settings.displayZone, pins, logSessions, workouts });
+        }),
     },
 
     engine,

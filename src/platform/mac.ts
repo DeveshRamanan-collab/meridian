@@ -26,6 +26,7 @@ import { EXPORT_NAME, fileDigest, findExports, readExport, watchExports, type Fo
 import { fileVaultState, type FileVaultState } from "./filevault";
 import { attach, createBackupImage, createVolume, detach } from "./hdiutil";
 import { Keychain } from "./keychain";
+import { Speech } from "./speech";
 import { DesktopVaultFs } from "./vaultfs";
 
 export const APP_FOLDER = "Library/Application Support/Meridian";
@@ -64,6 +65,8 @@ export const BACKUP_IMAGE = /^meridian-[A-Za-z0-9 ._-]{0,120}\.dmg$/i;
 export class MacPlatform {
   readonly commands: Commands;
   readonly keychain: Keychain;
+  /** Reading aloud with `say` (the briefing's offline voice). */
+  readonly speech: Speech;
   readonly appDir: string;
   private backupsRoot: string;
 
@@ -74,6 +77,7 @@ export class MacPlatform {
   ) {
     this.commands = new Commands(desktop);
     this.keychain = new Keychain(this.commands);
+    this.speech = new Speech(this.commands);
     this.appDir = `${home.replace(/\/+$/, "")}/${APP_FOLDER}`;
     this.backupsRoot = `${this.appDir}/backups`;
   }
