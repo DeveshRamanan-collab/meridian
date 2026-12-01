@@ -275,6 +275,19 @@ textarea.lg-words {
   font-size: var(--fs-15);
 }
 
+/* A finger gets the same: on a touch screen every rating row is two rows of 44 px targets, wherever it appears. */
+@media (pointer: coarse) {
+  .lg-rating-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .lg-rating-step {
+    height: 44px;
+    font-size: var(--fs-15);
+  }
+}
+
 .lg-rating-step:hover:not(:disabled) {
   border-color: var(--line-strong);
   color: var(--text-1);
@@ -287,15 +300,15 @@ textarea.lg-words {
 
 /* The numbers below the chosen one are tinted too, so the row reads as a level. The chosen number itself is the only bright one. */
 .lg-rating-step[data-below] {
-  background: color-mix(in srgb, var(--mind) 12%, var(--bg-2));
-  border-color: color-mix(in srgb, var(--mind) 24%, var(--line));
+  background: color-mix(in srgb, var(--rate, var(--mind)) 12%, var(--bg-2));
+  border-color: color-mix(in srgb, var(--rate, var(--mind)) 24%, var(--line));
 }
 
 .lg-rating-step[aria-checked="true"] {
-  background: color-mix(in srgb, var(--mind) 30%, var(--bg-2));
-  border-color: color-mix(in srgb, var(--mind) 70%, transparent);
+  background: color-mix(in srgb, var(--rate, var(--mind)) 30%, var(--bg-2));
+  border-color: color-mix(in srgb, var(--rate, var(--mind)) 70%, transparent);
   color: var(--text-1);
-  box-shadow: 0 0 14px -4px color-mix(in srgb, var(--mind) 70%, transparent);
+  box-shadow: 0 0 14px -4px color-mix(in srgb, var(--rate, var(--mind)) 70%, transparent);
 }
 
 .lg-rating-step:disabled {

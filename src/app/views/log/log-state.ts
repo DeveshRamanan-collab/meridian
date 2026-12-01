@@ -7,7 +7,7 @@
  * Saving goes through `core.logs` only. An edit is `logs.edit`, which keeps every earlier
  * version; nothing is ever removed.
  */
-import { signal } from "@preact/signals";
+import { signal, type Signal } from "@preact/signals";
 import type { LogEntry, MeridianCore } from "@/contracts";
 import { regionById, isRegionId } from "@/ui/atlas/regions";
 import { core, invalidateResources, onVaultSwitch, toCoreError } from "../../core";
@@ -73,24 +73,35 @@ export function cancelEdit(): void {
   problem.value = null;
 }
 
-async function write(c: MeridianCore, run: () => Promise<LogEntry>, changed: boolean): Promise<LogEntry | null> {
-  saving.value = true;
-  problem.value = null;
+/**
+ * One write to the log, the same way from every screen that writes one: the form and the
+ * quick check-in here, and the soreness pins on the Body screen, which pass their own
+ * `saving` and `problem`. Resolves to the entry, or null when nothing was saved.
+ */
+export async function writeLog(c: MeridianCore, run: () => Promise<LogEntry>, changed: boolean, state: { saving: Signal<boolean>; problem: Signal<string | null> } = { saving, problem }): Promise<LogEntry | null> {
+  state.saving.value = true;
+  state.problem.value = null;
   try {
     const entry = await run();
     // The vault was switched while this was being saved: the entry belongs to the one that left.
     if (core.peek() !== c) return null;
-    saved.value = { entry, changed };
     // A log entry changes the day's columns and every fact built on them, so every cached read is dropped.
     invalidateResources();
     announce(`${changed ? "Changed" : "Saved"}. ${entryLine(entry, displayZone.peek(), regionName)}.`);
     return entry;
   } catch (e) {
-    if (core.peek() === c) problem.value = `Not saved. ${toCoreError(e).message}`;
+    if (core.peek() === c) state.problem.value = `Not saved. ${toCoreError(e).message}`;
     return null;
   } finally {
-    saving.value = false;
+    state.saving.value = false;
   }
+}
+
+/** A write from the form or the quick check-in, which also shows what was saved under the form. */
+async function write(c: MeridianCore, run: () => Promise<LogEntry>, changed: boolean): Promise<LogEntry | null> {
+  const entry = await writeLog(c, run, changed);
+  if (entry) saved.value = { entry, changed };
+  return entry;
 }
 
 /** Saves the form: a new entry, or a new version of the one being changed. Resolves to the entry, or null when nothing was saved. */

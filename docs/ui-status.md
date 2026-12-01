@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 1 Dec 2026, 03:00 UTC.
+Last updated: 1 Dec 2026, 03:40 UTC.
 
 ## How to resume
 
@@ -30,8 +30,6 @@ Last updated: 1 Dec 2026, 03:00 UTC.
 - A screenshot of a state that takes time (an import, an answer) needs the eval to return a
   promise, because the script waits before the eval and only briefly after it:
   `--eval "(window.demo.ask('How did I sleep?'), new Promise(r => setTimeout(r, 2500)))"`.
-- On main and not used by the interface yet: soreness pins in the log (`LogEntry.pin`; the
-  journal already lists such entries with their region's name).
 - Devesh paused auto-resume on 1 Dec 2026: after a usage limit, do not start again without
   him until Friday 4 Dec 2026, Sydney time. Commit and push finished work often.
 - From Devesh's Mac run of the feasibility page on 1 Dec 2026 (the core thread has the full
@@ -129,8 +127,30 @@ Last updated: 1 Dec 2026, 03:00 UTC.
   data ends. In the preview: `window.demo.quickLog()`,
   `window.demo.logForm('symptom', { key: 'headache', amount: 4 })` and
   `window.demo.logSave()`. Tests: `tests/ui/log.test.ts` and "the Log on the real core" in
-  `tests/e2e/app-start.e2e.ts`. Not built: soreness pins on the body, scheduled prompts,
-  the inbox and CSV mapping, the global key outside the window.
+  `tests/e2e/app-start.e2e.ts`. Not built: scheduled prompts, the inbox and CSV mapping,
+  the global key outside the window.
+- Soreness pins (NOTES U40) are on the Body screen: `views/body/Soreness.tsx` (the pin form
+  and a region's list), `soreness-rules.ts` (every rule: the form, which pins the body
+  draws, the words) and `soreness-state.ts` (`pinMode`, `pinDraft`, `placePin`, `savePin`,
+  `changePin`, `logAgainAt`). `S` or "Log soreness" turns a click into a pin. A pin for a
+  region as a whole sits at `surfacePointOf(region)` in `src/ui/atlas/pins.ts`. In the
+  preview: `window.demo.soreMode()`, `window.demo.sorePin(0.275, 1.08, { intensity: 7,
+  type: 'tight' })` (sideways and height in metres, a ray from the front; pass `true` last
+  for the back) and `window.demo.soreSave()`. Tests: `tests/ui/soreness.test.ts` and
+  "soreness pins on the real core" in `tests/e2e/app-start.e2e.ts`. The mock core has no
+  soreness entries, so previews start with none.
+- On main from the core's pull request 61 and not used yet: `core.logs.regionHistory({
+  region, label?, range?, snapshot? })` gives `{ region, episodes, note }` for a region's
+  panel (an episode has `entries`, `peak`, `resolvedAt`, `daysToSymptomFree`, `sessions`
+  and `text`; show `note` beside the sessions; `label` is the Atlas's name for the region);
+  `core.logs.withdraw(id)` and `restore(id)`; `logTiming`, `isRetrospective` and
+  `RETROSPECTIVE_AFTER_S` in `@/contracts/log-rules`, to replace the copy in
+  `views/log/log-rules.ts`; `registerShortcut(desktop, "Alt+Shift+L", onFire)` in
+  `src/platform/desktop.ts` for the quick check-in's global key; `MacPlatform.speech`
+  (`speak`, `stop`, `voices`) for reading a briefing aloud.
+- A screen's keys (`useHotkeys`) are bound as the screen is put on the page, not a frame
+  later. `overlayOpen()` in `src/app/overlays.ts` says whether a panel sits over the screen;
+  a screen's own Escape should check it.
 - Also on main and not used yet: `core.planner` for What if? (pull requests 55, 57 and 58,
   NOTES L1 onward, shapes in `src/contracts/planner.ts`): `usualWeek(week)`,
   `arithmetic({ week, blocks, base?, constraints?, zone? })`, `history(q)` and
@@ -142,10 +162,9 @@ Last updated: 1 Dec 2026, 03:00 UTC.
 - The real import's progress now reports stage, derive, facts, publish, done in that order
   and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
   been checked against it yet.
-- Next in order: soreness pins (the Atlas already takes `pins`, `pinMode`, `onPin` and
-  `onPinSelect`; the Body screen needs a "log soreness" mode, a small form for strength,
-  type and words, pins for the week on the body, and the region panel's list of entries),
-  then What if? on `core.planner`, then Experiments, Lab and Canvas.
+- Next in order: the region's history from `logs.regionHistory` in the Body screen's
+  panel, withdrawing an entry, and the shared timing rule; then What if? on
+  `core.planner`, then Experiments, Lab and Canvas, then the motion pass.
 
 ## Progress, weighted
 
@@ -154,13 +173,13 @@ Last updated: 1 Dec 2026, 03:00 UTC.
 | Design system, component kit, formatting | 8 | 8 | Merged, screenshots checked in both themes |
 | App frame: rail, top bar, selection, palette, shortcuts, phone layout | 6 | 6 | Now also starting the real core, switching to and from the demo vault, the message when a vault cannot open, and the layout inside the Mac app's own window |
 | Chart kit | 10 | 9.5 | Checked; no touch pinch yet |
-| 3D Body Atlas | 10 | 8 | Checked in both themes; pinch, pin by click and a real GPU not exercised |
+| 3D Body Atlas | 10 | 8.5 | Checked in both themes; a pin placed by a click is tested on the built page; pinch and a real GPU not exercised |
 | Import animation (Portal) | 4 | 4 | Merged |
 | Week screen and evidence drawer | 9 | 9 | Charts in cards and drawer (daily or weekly bins), card reactions, Claude's briefing when asked for |
 | Timeline | 8 | 5 | Lanes, seven lenses, zoom from all history to minutes, chosen-range actions and your usual range behind each lane at day and week bins, checked in both themes at desktop and phone width and on the real core; day replay, event alignment, clock versus body time and the calendar lens are not built |
-| Body screen (Atlas plus region panels) | 4 | 3.5 | Checked in both themes; soreness pins wait for the log screen |
+| Body screen (Atlas plus region panels) | 4 | 3.8 | Checked in both themes, with soreness pins and each region's list of entries, and the body shown in a vault with nothing imported; the region's history from `logs.regionHistory` is not shown yet |
 | Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections, the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
-| Log | 4 | 2.5 | The form for seven kinds of entry, the journal with changes and every earlier version, and the quick check-in on N, checked in both themes at desktop and phone width and on the real core; soreness pins, scheduled prompts, the inbox and CSV mapping are not built |
+| Log | 4 | 3 | The form for seven kinds of entry, the journal with changes and every earlier version, the quick check-in on N and soreness pins placed on the body, checked in both themes at desktop and phone width and on the real core; scheduled prompts, the inbox and CSV mapping are not built |
 | What if? | 7 | 0 | |
 | Experiments | 5 | 0 | |
 | Lab | 5 | 0 | |
@@ -168,4 +187,4 @@ Last updated: 1 Dec 2026, 03:00 UTC.
 | Ask | 3 | 2.8 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; each answer opens its own record of what Claude was given; saved conversations list not built |
 | Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; the offer to install the Mac app; units and the Pro lane key are not built |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **69** | About 69 finished and checked |
+| **Total** | **100** | **70** | About 70 finished and checked |

@@ -2083,3 +2083,61 @@ floats over any screen.** (1 Dec 2026, PLAN.md 7, 10.9, 13 and 23; uses the core
   is written, a note with markup shows as text, the entry is changed and its first version
   listed, and `N`, `7`, Return pressed one after another save a second check-in without
   leaving the screen.
+
+**U40. Soreness pins are placed on the Body screen, and the body draws the newest entry at
+each spot** (1 Dec 2026, interface; PLAN.md 11.7, FEATURES A3)
+
+- *Where.* PLAN.md 11.7 says "in Log mode, clicking a point on the body drops a pin". The
+  mode lives on the Body screen, not the Log: "Log soreness" (key `S`) turns a click into a
+  pin, and the form takes the side column while a pin is open. The Log's journal lists
+  soreness entries and each has "On the body", which opens the Body screen on that region
+  with the entry picked out.
+- *What a pin writes.* `kind: "soreness"`, `key: "soreness"`, `value` repeating the
+  strength (as the contract asks), `pin: { region, point?, intensity 0 to 10, type }`,
+  about this moment, `lane: "app"`, with the page's own `recordedAt` as in U39. The region
+  is the Atlas's id (`leftForearm`), and the point is where the click's ray met the skin, in
+  the body's own metres. A pin made without pointing (a region picked from the list, Enter
+  on the body's keyboard cursor, or "Log soreness here" in a region's panel) has no point
+  and marks the region as a whole; the body draws it at `surfacePointOf(region)`, a point on
+  the skin in the middle of the region, seen from the side the region faces.
+- *Strength 0 is "it has gone".* The form accepts 0, and at 0 does not ask what it feels
+  like (the stored type is then the earlier one or "other", and the words leave it out).
+  "Log again" on an entry starts a new entry at the same spot with only the kind kept. This
+  is what lets the core later work out how long a soreness lasted.
+- *What the body draws.* One pin per spot: the newest entry at that spot in the days on
+  show, and no pin where that entry says 0. Two entries are the same spot when they name
+  the same region and the same point. The days on show are the week on screen; the newest
+  week on record runs on to today, because the days since it have no week to pick yet and a
+  pin logged in them would otherwise vanish; while pins are placed, and in a vault with no
+  week at all, it is the last 14 days. This is a display rule, not a statistic.
+- *A click on a pin* shows its entry in the region's panel. In pin mode it logs that spot
+  again, and with a form open it moves the form's pin there. The Atlas's controller now
+  gives a click on a pin to `onPinSelect` in pin mode too, where it used to drop a second
+  pin a hair away.
+- *Changing a pin* is `logs.edit` with the strength, kind, words and place; the time stays.
+  Every earlier version is kept and listed, as in the journal.
+- *Sessions.* A region's panel says that sessions are not tied to a body part, because a
+  session's name cannot say which muscle was loaded. Sessions near a soreness entry and the
+  time to the next entry that says 0 (PLAN.md 11.7) are computations, so they are the
+  core's: `logs.regionHistory` (NOTES V8) arrived on main as this was finished and the
+  panel does not show it yet.
+- *A vault with nothing imported* now shows the body with nothing measured instead of "The
+  body view could not be loaded", so soreness can be logged before the first import
+  (`no_snapshot` from the core is not treated as a failure there).
+- *Keys.* A number key on any 0 to 10 row picks that number, so a digit typed on the row is
+  never read as a "go to" key. `useHotkeys` binds in a layout effect: the Body builds its 3D
+  model in its first frame, and with an ordinary effect `S` pressed in that moment did
+  nothing. Escape closes the pin form, then leaves pin mode, and waits while a panel sits
+  over the screen (`overlayOpen()` in `src/app/overlays.ts`, which the shell's own Escape
+  now uses too).
+- *Touch.* Every 0 to 10 row is two rows of 44 px targets on a touch screen, in the Log's
+  form as well.
+- *Not built.* A pin about another time than now; the region history above; withdrawing a
+  pin (`logs.withdraw`, also new on main); pins from a
+  lane that names a region the Atlas does not have (`forearm.left`) are listed in the
+  journal as "Soreness" and are not drawn.
+- *Tests.* `tests/ui/soreness.test.ts` (22): the rules, a surface point for every region,
+  and saving on the mock core and on the real core's log store. On the built page with the
+  real core (`tests/e2e/app-start.e2e.ts`, "soreness pins on the real core"): `S`, a click
+  on the 3D body, `6`, a kind, words with markup shown as text, a save, a change with its
+  first version listed, and the way back from the journal.

@@ -28,6 +28,7 @@ import { views } from "./views";
 import { QuickLog, closeQuickLog, openQuickLog } from "./views/log/QuickLog";
 import { Onboarding } from "./views/prefs/Onboarding";
 import { closeOnboarding, onboardingOpen, openOnboarding, wasOnboarded } from "./views/prefs/onboarding-state";
+import { overlayOpen } from "./overlays";
 import { motionFromSetting, shouldOnboard } from "./views/prefs/prefs-rules";
 import { Soon } from "./views/Soon";
 import { installBriefAfterImport } from "./views/week/after-import";
@@ -49,7 +50,7 @@ function globalKeys(): Binding[] {
       label: "Close the panel on top",
       group: "General",
       inFields: true,
-      when: () => paletteOpen.value || shortcutsOpen.value || quickLogOpen.value || importOpen.value || onboardingOpen.value || moreOpen.value || askOpen.value || evidenceTarget.value !== null,
+      when: overlayOpen,
       // The import layer sits above everything except the palette and the shortcut list; first-run setup sits just under it.
       run: () => {
         if (paletteOpen.value || shortcutsOpen.value) closeTopOverlay();
