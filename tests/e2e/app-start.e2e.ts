@@ -233,6 +233,84 @@ describe("Claude's briefing after an import", () => {
   }, 240_000);
 });
 
+describe("the Log on the real core", () => {
+  afterEach(closePage);
+
+  it("writes a check-in, changes it with its first version kept, and takes a quick check-in from the keyboard", async () => {
+    const page = await open();
+    const p = page.page;
+    // Nothing is imported: the log is the person's own and does not wait for an export.
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await p.evaluate(() => (location.hash = "log"));
+    const form = p.locator(".lg-composer");
+    await form.waitFor({ timeout: 30_000 });
+    await p.waitForFunction(() => /Nothing written down in the last 14 days/.test((document.querySelector(".lg-journal") as HTMLElement | null)?.innerText ?? ""), undefined, { timeout: 30_000 });
+    const rows = (): Promise<string[]> => p.evaluate(() => [...document.querySelectorAll<HTMLElement>(".lg-row")].map((r) => r.innerText.replace(/\s+/g, " ").trim()));
+
+    // Saving an empty form writes nothing and says what is missing.
+    await form.getByRole("button", { name: /Save entry/ }).click();
+    await expect.poll(() => form.locator(".lg-problem").innerText()).toContain("Pick a number from 0 to 10.");
+    expect(await rows()).toEqual([]);
+
+    await form.getByRole("button", { name: "Fog", exact: true }).click();
+    await form.getByRole("radio", { name: "6", exact: true }).click();
+    await form.locator("textarea").fill("After a short night <b>really</b>.");
+    await form.getByRole("button", { name: /Save entry/ }).click();
+    await expect.poll(() => form.locator(".lg-saved").innerText().catch(() => ""), { timeout: 30_000 }).toMatch(/Saved: Fog, 6 of 10, /);
+    await expect.poll(rows, { timeout: 30_000 }).toHaveLength(1);
+    const first = (await rows())[0]!;
+    expect(first).toMatch(/Fog 6 of 10/);
+    // The note is the person's text: shown as typed, never as markup.
+    expect(first).toContain("After a short night <b>really</b>.");
+    expect(await p.locator(".lg-row b").count()).toBe(0);
+    expect(first).not.toMatch(/Written later|Changed/);
+    expect(await p.locator(".lg-journal-head [role=status]").innerText()).toBe("1 entry in the last 14 days");
+
+    // Change it: the same form, a new version on top, the first one still there.
+    await p.locator(".lg-row").getByRole("button", { name: /^Change this entry: Fog, 6 of 10/ }).click();
+    await expect.poll(() => form.getAttribute("aria-label")).toBe("Change an entry");
+    await form.getByRole("radio", { name: "8", exact: true }).click();
+    await form.getByRole("button", { name: /Save the change/ }).click();
+    await expect.poll(async () => (await rows())[0] ?? "", { timeout: 30_000 }).toMatch(/Fog 8 of 10 .*Changed/);
+    expect(await rows()).toHaveLength(1);
+    await p.locator(".lg-row").getByRole("button", { name: "Show the earlier versions" }).click();
+    await expect.poll(() => p.locator(".lg-history li").allInnerTexts(), { timeout: 30_000 }).toHaveLength(2);
+    const versions = (await p.locator(".lg-history li").allInnerTexts()).map((t: string) => t.replace(/\s+/g, " "));
+    expect(versions[0]).toMatch(/^First Fog, 6 of 10, /);
+    expect(versions[1]).toMatch(/^Now Fog, 8 of 10, /);
+
+    // The quick check-in: N opens it, a number key picks, Return saves, and the panel leaves.
+    await p.locator("main").focus();
+    await p.keyboard.press("n");
+    const quick = p.locator(".quicklog-layer");
+    await expect.poll(() => quick.getAttribute("data-open")).toBe("1");
+    await p.keyboard.press("7");
+    // 7 is also the key for Canvas: while the panel has the keyboard it stays the panel's.
+    expect(await p.evaluate(() => location.hash)).toBe("#log");
+    expect(await quick.getByRole("radio", { name: "7", exact: true }).getAttribute("aria-checked")).toBe("true");
+    await p.keyboard.press("Enter");
+    await expect.poll(() => quick.getAttribute("data-open"), { timeout: 30_000 }).toBe("0");
+    await expect.poll(rows, { timeout: 30_000 }).toHaveLength(2);
+    expect((await rows()).some((r) => /Energy 7 of 10/.test(r))).toBe(true);
+    expect(await p.locator(".lg-journal-head [role=status]").innerText()).toBe("2 entries in the last 14 days");
+
+    // It opens over any other screen too, and Escape puts it away without saving.
+    await p.evaluate(() => (location.hash = "evidence"));
+    await p.locator("main").focus();
+    await p.keyboard.press("n");
+    await expect.poll(() => quick.getAttribute("data-open")).toBe("1");
+    await p.keyboard.press("3");
+    await p.keyboard.press("Escape");
+    await expect.poll(() => quick.getAttribute("data-open")).toBe("0");
+    await p.evaluate(() => (location.hash = "log"));
+    await expect.poll(rows, { timeout: 30_000 }).toHaveLength(2);
+  }, 240_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});
+
 describe("the Timeline on the real core", () => {
   afterEach(closePage);
 

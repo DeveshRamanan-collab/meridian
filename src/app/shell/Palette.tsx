@@ -21,6 +21,7 @@ import { openImport } from "../import/state";
 import { destinations, go } from "../routes";
 import { backToWeek, isNarrowed, propose, setWeek, stepWeek, viewSnapshot, weeks } from "../selection";
 import { appearance, askOpen, cycleAppearance, motionChoice, paletteOpen, shortcutsOpen } from "../ui";
+import { openQuickLog } from "../views/log/QuickLog";
 import { leaveDemo, onDemo } from "../vaults";
 
 export interface Command {
@@ -56,6 +57,7 @@ function useCommands(): Command[] {
     out.push(
       { id: "act:ask", group: "Actions", title: "Ask a question", hint: "In plain English", keys: "/", icon: "ask", run: () => (askOpen.value = true) },
       { id: "act:import", group: "Actions", title: "Import a Health export", hint: "Opens the import screen", keys: comboLabel("mod+o"), icon: "import", words: "zip airdrop", run: openImport },
+      { id: "act:quicklog", group: "Actions", title: "Quick check-in", hint: "Rate how you feel right now", keys: "N", icon: "log", words: "log rating energy fog mood journal entry note", run: openQuickLog },
       ...(watched ? [{ id: "act:import-latest", group: "Actions", title: "Import the latest export from Downloads", hint: "Looks in Downloads now", keys: comboLabel("mod+i"), icon: "import", words: "zip airdrop newest auto", run: () => void importLatest() } satisfies Command] : []),
       ...(canBackUp ? [{ id: "act:backup", group: "Actions", title: "Back up the vault now", hint: "An encrypted image in your backup folder", keys: comboLabel("mod+shift+b"), icon: "lock", words: "backup save copy restore", run: () => (go("prefs"), void backUpNow()) } satisfies Command] : []),
       ...(canInstall ? [{ id: "act:install", group: "Actions", title: "Install Meridian for Mac", hint: "Opens Settings at the install button", icon: "arrowDown", words: "mac app desktop dock download", run: () => (go("prefs"), pointAtInstall()) } satisfies Command] : []),
