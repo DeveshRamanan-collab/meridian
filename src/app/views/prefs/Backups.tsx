@@ -218,7 +218,7 @@ export function Backups(props: { info: VaultInfo }) {
   if (!on) return null;
   const off = working || importing;
   const runWords = backupRunWords(run, zone);
-  const restoreWords = restoreRunWords(restore, props.info, zone);
+  const restoreWords = restoreRunWords(restore, zone);
   const images = all ? list.images : list.images.slice(0, BACKUPS_SHOWN);
   const hidden = list.images.length - images.length;
 

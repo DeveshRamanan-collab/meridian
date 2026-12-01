@@ -17,6 +17,7 @@ import { importView, openImport } from "../../import/state";
 import { announce } from "../../ui";
 import { hasDemo, offersDemo, openDemoVault } from "../../vaults";
 import { DiskVault } from "./DiskVault";
+import { MacAppOffer } from "./MacApp";
 import { ClaudeControl, GoalCards, GoalsText, Row, TimeControls, useSettings } from "./Prefs";
 import { closeOnboarding, goToStep, onboardingOpen, onboardingStep } from "./onboarding-state";
 import { ONBOARDING_STEPS, placeWords, protectionWords, stepFrom, stepWords } from "./prefs-rules";
@@ -52,6 +53,7 @@ function VaultStep(props: { info: VaultInfo | undefined; demo: boolean }) {
         </Chip>
       </Row>
       <DiskVault info={v} demo={props.demo} />
+      <MacAppOffer />
     </div>
   );
 }
