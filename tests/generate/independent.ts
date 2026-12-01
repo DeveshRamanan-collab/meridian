@@ -205,6 +205,8 @@ function priority(name: string): number {
  * that covers any of its seconds; minutes are summed by the Sydney date of their start.
  */
 export function bruteResolve(records: CheckedRecord[], type: string): Map<string, { resolved: number; bySource: Record<string, number> }> {
+  // The Health app's rule (NOTES D16), second by second: a record counts unless a record of a
+  // better source covers any second it covers (a record of zero length covers its start second).
   const recs = records.filter((r) => r.type === type);
   const out = new Map<string, { resolved: number; bySource: Record<string, number> }>();
   if (!recs.length) return out;
@@ -219,39 +221,36 @@ export function bruteResolve(records: CheckedRecord[], type: string): Map<string
   t1 = Math.ceil((t1 + 1) / 60) * 60;
   const n = t1 - t0;
   const val = sources.map(() => new Float64Array(n));
+  const counted = new Float64Array(n);
   const cover = sources.map(() => new Uint8Array(n));
+  const secondsOf = (r: CheckedRecord): [number, number] => (r.end <= r.start ? [r.start - t0, r.start - t0 + 1] : [r.start - t0, r.end - t0]);
+  for (const r of recs) {
+    const [a, z] = secondsOf(r);
+    const si = sources.indexOf(r.source);
+    for (let t = a; t < z; t++) cover[si]![t] = 1;
+  }
   for (const r of recs) {
     const si = sources.indexOf(r.source);
+    const [a, z] = secondsOf(r);
+    let dropped = false;
+    for (let better = 0; better < si && !dropped; better++) for (let t = a; t < z && !dropped; t++) if (cover[better]![t]) dropped = true;
     const v = Number(r.value);
-    if (r.end <= r.start) {
-      val[si]![r.start - t0] += v;
-      cover[si]![r.start - t0] = 1;
-      continue;
-    }
-    const per = v / (r.end - r.start);
-    for (let t = r.start; t < r.end; t++) {
-      val[si]![t - t0] += per;
-      cover[si]![t - t0] = 1;
+    const per = v / (z - a);
+    for (let t = a; t < z; t++) {
+      val[si]![t] += per;
+      if (!dropped) counted[t] += per;
     }
   }
   for (let m = 0; m < n; m += 60) {
     const date = sydneyDate(t0 + m);
     let e = out.get(date);
     if (!e) out.set(date, (e = { resolved: 0, bySource: {} }));
-    let winner = -1;
     for (let si = 0; si < sources.length; si++) {
       let sum = 0;
-      let covered = false;
-      for (let k = 0; k < 60; k++) {
-        sum += val[si]![m + k]!;
-        if (cover[si]![m + k]) covered = true;
-      }
+      for (let k = 0; k < 60; k++) sum += val[si]![m + k]!;
       if (sum) e.bySource[sources[si]!] = (e.bySource[sources[si]!] ?? 0) + sum;
-      if (covered && winner < 0) {
-        winner = si;
-        e.resolved += sum;
-      }
     }
+    for (let k = 0; k < 60; k++) e.resolved += counted[m + k]!;
   }
   return out;
 }

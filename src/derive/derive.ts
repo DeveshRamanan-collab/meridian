@@ -16,7 +16,7 @@ import { parseKey } from "../store/manifest";
 import type { Vault } from "../store/vault";
 import { parseIsoDate } from "../util/tz";
 import { DayClock, zoneSegments, type ZoneObservation, type ZoneSegment } from "./clock";
-import { resolveCumulative, type MinuteSeries } from "./cumulative";
+import { keptRecords, resolveCumulative, type MinuteSeries } from "./cumulative";
 import { buildDayTable } from "./days";
 import { resolveDiscrete } from "./discrete";
 import { buildLevels, type Level } from "./pyramid";
@@ -26,7 +26,7 @@ import { SourceCollector, type SourceRegistry } from "./sources";
 import { mergeWorkouts, parseWorkout, type Workout } from "./workouts";
 import type { DayTable } from "../contracts/types";
 
-export const DERIVE_VERSION = "derive-3";
+export const DERIVE_VERSION = "derive-4";
 
 export interface DeriveSettings {
   zone: string;
@@ -249,13 +249,14 @@ function finish(
       lastT = Math.max(lastT, s.t1[s.n - 1]!, s.t0[s.n - 1]!);
     }
     if (def.kind === "cumulative") {
-      const minutes = resolveCumulative(s, rank);
+      const kept = keptRecords(s, rank);
+      const minutes = resolveCumulative(s, rank, kept);
       lap("cumulative");
       const t = new Float64Array(minutes.n);
       for (let i = 0; i < minutes.n; i++) t[i] = minutes.minute[i]! * 60;
       const levels = buildLevels(t, minutes.value, minutes.n, levelOpts);
       lap("levels");
-      metrics.set(id, { def, samples: s, kept: null, minutes, levels, skipped });
+      metrics.set(id, { def, samples: s, kept, minutes, levels, skipped });
     } else if (def.kind === "discrete") {
       const kept = resolveDiscrete(s, rank);
       lap("discrete");

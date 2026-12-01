@@ -25,7 +25,7 @@ import type {
   WorkoutSummary,
 } from "../contracts/types";
 import { parseIsoDate } from "../util/tz";
-import { replayRange, resolveCumulative, samplesOverlapping } from "./cumulative";
+import { NO_WINNER, replayRange, resolveCumulative, samplesAround } from "./cumulative";
 import type { Derived, DerivedMetric } from "./derive";
 import { DISCRETE_WINDOW_S, resolveDiscrete } from "./discrete";
 import { sliceLevel, type Level } from "./pyramid";
@@ -158,16 +158,11 @@ export function raw(d: Derived, q: { metric: MetricId; range: TimeRange; resolve
   const src: number[] = [];
   const kept: number[] = [];
   const share: number[] = [];
-  const winnerAt = m.minutes ? minuteWinner(m) : null;
   let next: string | null = null;
   for (; i < s.n && s.t0[i]! < q.range.end; i++) {
     let k = 1;
     let part = 1;
     if (m.kept) k = part = m.kept[i]!;
-    else if (winnerAt) {
-      k = winnerAt(Math.floor((s.t0[i]! + s.t1[i]!) / 120)) === s.src[i] ? 1 : 0;
-      part = wonShare(winnerAt, s.t0[i]!, s.t1[i]!, s.src[i]!);
-    }
     if (q.resolved && !k) continue;
     if (t.length === RAW_PAGE) {
       next = String(i);
@@ -205,16 +200,6 @@ export function raw(d: Derived, q: { metric: MetricId; range: TimeRange; resolve
  * it spans in proportion to overlap (src/derive/cumulative.ts), and it counts in the minutes its
  * source won. A record with no duration counts whole in the minute it starts, or not at all.
  */
-function wonShare(winnerAt: (minute: number) => number, t0: number, t1: number, src: number): number {
-  if (!(t1 > t0)) return winnerAt(Math.floor(t0 / 60)) === src ? 1 : 0;
-  let won = 0;
-  for (let mi = Math.floor(t0 / 60); mi * 60 < t1; mi++) {
-    const overlap = Math.min(t1, (mi + 1) * 60) - Math.max(t0, mi * 60);
-    if (overlap > 0 && winnerAt(mi) === src) won += overlap;
-  }
-  return won / (t1 - t0);
-}
-
 function lowerBoundF(a: Float64Array, n: number, x: number): number {
   let lo = 0;
   let hi = n;
@@ -235,20 +220,6 @@ function lowerBoundI(a: Int32Array, n: number, x: number): number {
     else hi = mid;
   }
   return lo;
-}
-
-/**
- * Winner source index of a resolved minute, or -1. A cumulative record counts as kept when its
- * source won the minute at the record's midpoint: records that partly win (a phone record that
- * fills a gap in the watch's) show as kept or not by that one minute, and the inspector gives the
- * exact split.
- */
-function minuteWinner(m: DerivedMetric): (minute: number) => number {
-  const ms = m.minutes!;
-  return (minute) => {
-    const k = lowerBoundI(ms.minute, ms.n, minute);
-    return k < ms.n && ms.minute[k] === minute ? ms.winner[k]! : -1;
-  };
 }
 
 // ───────────────────────────────────────────────────────────── days
@@ -512,7 +483,7 @@ export function resolution(
   const rank = q.priority ? rankWith(d, q.priority) : d.sources.rank;
   if (m.def.kind === "cumulative") {
     const rep = replayRange(m.samples, rank, from, to);
-    const sub = q.priority || !m.minutes ? resolveCumulative(samplesOverlapping(m.samples, from, to), rank) : m.minutes;
+    const sub = q.priority || !m.minutes ? resolveCumulative(samplesAround(m.samples, from, to), rank) : m.minutes;
     const bins: { start: number; present: string[]; winner: string | null; value: number }[] = [];
     const m0 = Math.floor(from / 60);
     const m1 = Math.ceil(to / 60);
@@ -520,7 +491,8 @@ export function resolution(
       const minute = sub.minute[k]!;
       const present: string[] = [];
       for (let lane = 0; lane < sub.lanes.length; lane++) if (sub.present[k]! & (1 << lane)) present.push(id(sub.lanes[lane]!));
-      bins.push({ start: minute * 60, present, winner: id(sub.winner[k]!), value: sub.value[k]! });
+      const w = sub.winner[k]!;
+      bins.push({ start: minute * 60, present, winner: w === NO_WINNER ? null : id(w), value: sub.value[k]! });
     }
     const totalsBySource: Record<string, number> = {};
     for (const [src, v] of rep.bySource) totalsBySource[id(src)] = v;
@@ -528,7 +500,7 @@ export function resolution(
       bins,
       totalsBySource,
       resolvedTotal: rep.total,
-      rule: "Each record's value is spread over the minutes it spans; in each minute the highest-priority source with data counts and the others are dropped; the day's total is the sum of the minutes.",
+      rule: "A record counts unless a record from a higher-priority source overlaps it in time; then it is dropped whole, as the Health app does. Each counted record's value is spread over the minutes it spans, and the day's total is the sum of the minutes.",
     };
   }
   // Discrete: every sample of the day, with the sources within 5 seconds of it.

@@ -63,7 +63,8 @@ counted after source resolution. For discrete metrics it equals `kept`. For cumu
 the real core spreads a record over the minutes it spans and resolves minute by minute (D2), so a
 phone record that fills a gap in the watch's counts in part; `kept` (1 when its source won the
 minute at its midpoint) cannot add up to the day's total, but Σ v × share does, and the suite
-now checks that. The mock resolves whole records, so its share is 0 or 1.
+now checks that. The mock resolves whole records, so its share is 0 or 1. Since D16 the real core
+resolves whole records too, so its share is also 0 or 1.
 
 **W9. Settings can be previewed, and goals can be written in your own words** (1 Dec 2026,
 asked for by the Settings screen). `vault.previewSettings(patch, { columns? })` validates the
@@ -248,6 +249,37 @@ error. Any other write error kills the program too, rather than leaving it waiti
 `backup.json` the core wrote, never a mounted image (`open-...`), and a missing copy is not an
 error. The interface thread's stand-in Mac changes in the same round (hdiutil `-srcfolder`
 without `-size`, read-only mounts not copied back, per-load process ids) were reviewed and kept.
+
+**P14. F0 on Devesh's Mac: the design holds, with two fallbacks taken.** (1 Dec 2026, Meridian Lab
+build 33758352b276; the report holds counts and timings only and stays on his Mac.) By PLAN.md 3 row:
+1. Blob URL workers start in under 20 ms and nested workers work. The window is not cross-origin
+   isolated, so there is no SharedArrayBuffer.
+2. `desktop.fs.readFile` reads 128 MiB whole and fails at 256 MiB with `EFBIG`. Over the cap the
+   import asks for a drop, as `downloads.ts` already does.
+3. Failed: `unzip` run as a child process cannot open a file in Downloads ("cannot open zipfile",
+   exit 9) although the page itself reads it. Fallback taken: the in-page lane only, which
+   inflates and scans XML at about 190 MiB/s there.
+4. `sample` confirmed Fable 5.2 by name (tier complex), ran a tool loop of 7 rounds, answered a
+   150 KB prompt correctly in under a second, and returned parseable JSON.
+5. OPFS, IndexedDB and localStorage write and read back, but `persisted()` and `persist()` are
+   false. The vault stays on `desktop.fs`.
+6. A published supporting file fetches both as WebAssembly and as base64 text, checksums matching.
+7. sqlite3 3.54.0 with `-json`, `-readonly` and `-safe` (which blocks `.shell`).
+8. say, afconvert, hdiutil (create, writable attach, detach), fdesetup, shasum, ditto, osascript,
+   sw_vers, sysctl and pmset ran without a blocking prompt. `security -i` exits 1 after a round
+   trip that read the secret back, so `Keychain.set` keeps checking by reading back, not by exit
+   code.
+9. Failed: `claude.use("tts")` and `claude.use("dictation")` resolve null in the installed
+   window. Fallback taken: speech through `say`, questions typed.
+10. WebGL2: 200,000 triangles hold the screen's refresh rate with picking (a 60 Hz screen, so 60
+   fps is the target there; 120 fps cannot be shown on it); readPixels takes about 4 ms.
+11. iCloud Drive lists, writes, reads back and removes a probe file: the check-in inbox works.
+12. State of Mind is absent from the export (confirmed). The export has no symptom records, so
+   whether Shortcuts' "Log Health Sample" symptoms reach it is still open; the inbox lane does
+   not depend on it.
+13. `curl` from a child process reaches api.anthropic.com; no local model was running.
+14. The offline launch waits for Devesh to open the app with Wi-Fi off.
+Notifications, the menu bar item, menus, the global shortcut and the Dock badge all worked.
 
 ## Apple Health export (calibrated on a real export, HealthKit Export Version 17)
 
@@ -581,7 +613,7 @@ like fitness machines and headphones, other. Default priority: watch, phone, sca
 other; ties go to more records; a saved order (`Settings.sourcePriority`) comes first. Source
 ids are `src:` plus eight hex digits of the name, stable across imports.
 
-**D2. Cumulative types resolve in one-minute bins.** A record's value is spread over the minutes
+**D2. Cumulative types resolve in one-minute bins.** (Which records count changed in D16.) A record's value is spread over the minutes
 it spans in proportion to time; in each minute the best source with data wins; each minute keeps
 which sources were present and which won, so the inspector (A83) can replay a total under another
 order (`replayRange`). It runs over windows of 65,536 minutes with one dense lane per source, so
@@ -726,6 +758,28 @@ hour floor, and most were short by about a night, the shape of a watch on its ch
 16-hour floor drops the low-density synthetic preset (about 12 hours of sparse readings), whose
 short days are an artefact of its density, not of wear. The headline adds "the watch recorded much less than usual
 on N days". Thin nights inside the briefing are separate (the evidence's sleep coverage).
+
+**D16. A lower-priority record that overlaps a better source's record is dropped whole.** (1 Dec
+2026, found with screenshots of Devesh's Health app; replaces D2's minute contest.) D2 let a phone
+record count in the minutes where the watch had no data, so a phone record that partly overlapped
+the watch's still added steps, and Meridian's daily step totals ran about 2% above Health's, more
+on some days. Checked locally on the real export (only totals printed to the console, nothing
+kept) against Health's week view: dropping any phone record that overlaps a watch record at all
+brought a week to within about 0.3% of Health's total and most days to within a few dozen steps;
+the minute contest, trimming only the overlapped part, and counting the watch alone all fitted
+worse. Rule: a record counts unless a record from a source ranked above its own overlaps it
+(strict overlap; a record of zero length lasts one second; records of one source never drop each
+other; a dropped record still drops those below it, so no chains). Counted records are then
+spread over minutes as before. `keptRecords` in `src/derive/cumulative.ts` decides it with a
+sorted union per priority level; the derived metric's `kept` now holds it for cumulative metrics,
+so raw points' `kept` and `share` are 0 or 1 (W8's partial share is gone) and per-day source
+counts (D14) count kept records. A minute that only dropped records reach is listed with value 0
+and `NO_WINNER`, so coverage is unchanged. The inspector's replay (A83) resolves the range
+together with every record overlapping it, since a watch record just outside a day can drop a
+phone record inside it. The generator's reference rule and its second-by-second check follow the
+same rule. A small gap remains on a few days, from short phone records within minutes of watch
+records; it waits for exact daily totals from Devesh, and a "nearby" margin is added only if those
+numbers support it. `DERIVE_VERSION` is "derive-4", so every cached derivation is rebuilt.
 
 ## Evidence
 

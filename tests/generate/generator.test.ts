@@ -734,4 +734,4 @@ describe("planted patterns", () => {
 });
 
 /* Updated deliberately when the generator's output changes. */
-const PINNED_TINY_1 = { bytes: 633383, sha256: "4c95919531c07444f6fc38819833930690af4ff3186e8af51947c88ec84aff64" };
+const PINNED_TINY_1 = { bytes: 633383, sha256: "f28139464bdf8726aaba87853c4c746f9aee634a03dcb8d8e9fd25c96543ba8b" };
