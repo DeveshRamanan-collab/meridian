@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 1 Dec 2026, 02:36 UTC.
+Last updated: 1 Dec 2026, 03:00 UTC.
 
 ## How to resume
 
@@ -30,7 +30,17 @@ Last updated: 1 Dec 2026, 02:36 UTC.
 - A screenshot of a state that takes time (an import, an answer) needs the eval to return a
   promise, because the script waits before the eval and only briefly after it:
   `--eval "(window.demo.ask('How did I sleep?'), new Promise(r => setTimeout(r, 2500)))"`.
-- On main and not used by the interface yet: soreness pins in the log.
+- On main and not used by the interface yet: soreness pins in the log (`LogEntry.pin`; the
+  journal already lists such entries with their region's name).
+- Devesh paused auto-resume on 1 Dec 2026: after a usage limit, do not start again without
+  him until Friday 4 Dec 2026, Sydney time. Commit and push finished work often.
+- From Devesh's Mac run of the feasibility page on 1 Dec 2026 (the core thread has the full
+  results): the installed window has no built-in speech or dictation (`claude.use("tts")`
+  and `claude.use("dictation")` are null), so reading aloud will come from a platform
+  `speak` call and questions are typed; his screen is 60 Hz, so 60 frames a second is the
+  target there, and 200,000 triangles at Atlas size held it; the global shortcut, menus,
+  notifications and the Dock badge all worked, so the quick check-in's global key waits
+  only on a platform call.
 - The Evidence screen's sections open by address for screenshots: `--hash evidence/coverage`
   (also `inventory`, `sources`, `duplicates`, `snapshots`, `imports`).
 - Settings is `--hash prefs`. The first-run setup opens by itself on an empty vault:
@@ -110,18 +120,32 @@ Last updated: 1 Dec 2026, 02:36 UTC.
   setup. Tests: `tests/ui/mac-app.test.ts` and "Meridian as a Mac app" in
   `tests/e2e/disk-vault.e2e.ts`. Not checked on a real Mac: the buttons against the layout,
   the drag strip, and whether the window's material should show through the page.
-- Also on main and not used yet: `core.planner` for What if? (pull request 55, NOTES L1 to
-  L4, shapes in `src/contracts/planner.ts`): `usualWeek(week)`, `arithmetic({ week, blocks,
-  base?, constraints?, zone? })`, `scenarios()`, `scenario(id)`, `save(input)`,
-  `archive(id)`. `planArithmetic` in `src/planner/arithmetic.ts` is the same sum as a plain
+- The Log (NOTES U39) is `--hash log`: `views/log/Log.tsx` with the form (`Composer.tsx`),
+  the journal (`Journal.tsx`), the 0 to 10 picker (`RatingRow.tsx`) and the floating quick
+  check-in (`QuickLog.tsx`, mounted in `App.tsx`, opened by `N` and `quickLogOpen` in
+  `ui.ts`). Every rule and word is in `log-rules.ts`; the form being filled in, saving and
+  the journal's choices are in `log-state.ts` (`saveDraft`, `saveQuick`, `startEdit`). The
+  Log reads its clock from `logClock.now`, which the preview sets to the moment the mock's
+  data ends. In the preview: `window.demo.quickLog()`,
+  `window.demo.logForm('symptom', { key: 'headache', amount: 4 })` and
+  `window.demo.logSave()`. Tests: `tests/ui/log.test.ts` and "the Log on the real core" in
+  `tests/e2e/app-start.e2e.ts`. Not built: soreness pins on the body, scheduled prompts,
+  the inbox and CSV mapping, the global key outside the window.
+- Also on main and not used yet: `core.planner` for What if? (pull requests 55, 57 and 58,
+  NOTES L1 onward, shapes in `src/contracts/planner.ts`): `usualWeek(week)`,
+  `arithmetic({ week, blocks, base?, constraints?, zone? })`, `history(q)` and
+  `forecast(q)` (call them when a drag ends, they take 10 to 40 ms), `minimumChange(...)`,
+  `substitute(...)`, `scenarios()`, `scenario(id)`, `save(input)`, `archive(id)`. `planArithmetic` in `src/planner/arithmetic.ts` is the same sum as a plain
   function, for redrawing while a block is dragged; call `planner.arithmetic` when the drag
   ends. Block times are wall-clock minutes from 00:00 on the plan week's Monday, and a
   block's label is the person's own text.
 - The real import's progress now reports stage, derive, facts, publish, done in that order
   and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
   been checked against it yet.
-- Next in order: Log with soreness pins, then What if? on `core.planner`, then Experiments,
-  Lab and Canvas.
+- Next in order: soreness pins (the Atlas already takes `pins`, `pinMode`, `onPin` and
+  `onPinSelect`; the Body screen needs a "log soreness" mode, a small form for strength,
+  type and words, pins for the week on the body, and the region panel's list of entries),
+  then What if? on `core.planner`, then Experiments, Lab and Canvas.
 
 ## Progress, weighted
 
@@ -136,7 +160,7 @@ Last updated: 1 Dec 2026, 02:36 UTC.
 | Timeline | 8 | 5 | Lanes, seven lenses, zoom from all history to minutes, chosen-range actions and your usual range behind each lane at day and week bins, checked in both themes at desktop and phone width and on the real core; day replay, event alignment, clock versus body time and the calendar lens are not built |
 | Body screen (Atlas plus region panels) | 4 | 3.5 | Checked in both themes; soreness pins wait for the log screen |
 | Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections, the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
-| Log | 4 | 0 | |
+| Log | 4 | 2.5 | The form for seven kinds of entry, the journal with changes and every earlier version, and the quick check-in on N, checked in both themes at desktop and phone width and on the real core; soreness pins, scheduled prompts, the inbox and CSV mapping are not built |
 | What if? | 7 | 0 | |
 | Experiments | 5 | 0 | |
 | Lab | 5 | 0 | |
@@ -144,4 +168,4 @@ Last updated: 1 Dec 2026, 02:36 UTC.
 | Ask | 3 | 2.8 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; each answer opens its own record of what Claude was given; saved conversations list not built |
 | Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; the offer to install the Mac app; units and the Pro lane key are not built |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **66.5** | About 66 finished and checked |
+| **Total** | **100** | **69** | About 69 finished and checked |

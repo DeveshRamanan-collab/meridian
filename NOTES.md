@@ -1960,3 +1960,76 @@ core's W12 and D13; adds to U29.)
   placed by its own starts and `formatValueRange`; "the Timeline on the real core" in
   `tests/e2e/app-start.e2e.ts` imports a synthetic export into the built page, sees the
   band and its key on the lanes, and sees neither once the lanes show hours.
+
+**U39. The Log is a form beside a journal, ratings run from 0 to 10, and a quick check-in
+floats over any screen.** (1 Dec 2026, PLAN.md 7, 10.9, 13 and 23; uses the core's
+`logs` service, S20.)
+- *The screen.* `#log` has two parts. The form writes one entry of one kind: a check-in (a
+  rating), a symptom, a tag, a meal, a session, a note or an event. The journal lists what
+  was written under the local day each entry is about, newest first, for the last 14 days
+  ("Recent", the default, so an entry saved now is always in view) or for the week in the
+  top bar. The top bar's week only steps through weeks the core can brief on, which is why
+  the journal does not depend on it. Filters by kind show their counts.
+- *Ratings are 0 to 10, not 1 to 7* (departs from PLAN.md 23.1). The plan asks for 1 to 7
+  scales. The core accepts 0 to 10, the engine labels every rating column "(0–10)", and the
+  entries already in the synthetic vaults are 0 to 10, so a 1 to 7 form would write numbers
+  that every other screen reads on another scale. The nine scales of the plan (energy,
+  focus, fog, mood, alertness, soreness, appetite, effort, sleep quality) each have fixed
+  words for 0 and for 10, shown wherever the scale is. They are one table, `SCALES` in
+  `log-rules.ts`; if the scale changes it changes there and in the core together.
+- *What the form writes.* `entryFromDraft` gives each kind its key and value: a rating's
+  key is its scale; a symptom's or tag's key is its name in lower case with hyphens; a meal
+  is `light`, `normal`, `large` or `skipped` (a meal not written down stays unknown, and
+  the form says so); a session is `strength`, `climb` or `study` with the person's own
+  words; a note's or event's value is its text. An entry about a moment has `refersTo.start`
+  equal to its end. Only a symptom and a session can say how long they lasted. Only an
+  event can be about a time that has not happened yet.
+- *The page stamps `recordedAt` itself*, with the same clock reading the entry's own time
+  was taken from, so whether an entry was written down later never depends on two clocks
+  agreeing (the mock's clock is fixed, the page's is not).
+- *Written later* (PLAN.md 23.1, row A77). An entry written down more than 2 hours after
+  the end of the time it is about carries the mark "Written later" and says how long after;
+  one written more than 2 hours before it begins carries "Written ahead". The form says so
+  before the entry is saved. This is a comparison of two fields of one entry, shown as
+  saved, not a statistic. The toggle that leaves such entries out of an analysis is the
+  engine's and is not built.
+- *Changing an entry* fills the same form and saves through `logs.edit`, which keeps every
+  earlier version; the row then carries "Changed" and can list them all. Nothing is ever
+  removed: the contract has no way to withdraw an entry. Two things the form cannot show
+  are kept from the entry as it was: the length of a span on a kind that has no "how long"
+  field (an afternoon's fog rating keeps its four hours and moves with the time), and the
+  spelling of a key the person did not retype. An entry whose value the form has no field
+  for (a rating with a fraction, a tag whose value is a word, a meal in free text) is shown
+  as it is and offered no "Change". A soreness pin is listed with its region's name and is
+  changed on the body, which is the next slice.
+- *Quick check-in.* `N` on any screen, the button on the Log, or "Quick check-in" in search
+  opens a floating panel 360 px wide at the bottom right (above the tab bar on a phone). It
+  rates this moment on one scale: a number key picks 0 to 9, the arrow keys reach 10, Up and
+  Down change the scale, Return saves, and the panel leaves with a 140 ms ring. The numbers
+  are two rows of six so each is a 44 px target. The scale used last is remembered in this
+  window. The panel is not modal, so the screen behind stays readable; its keys do not
+  reach the app's own shortcuts while it has the keyboard. It takes the keyboard in the
+  same step that opens it (`openQuickLog` un-hides and focuses the panel itself, before the
+  next frame), because the key after `N` is usually the rating and the same digits are the
+  app's "go to" keys: a panel that waited 20 ms for focus sent `N` then `7` to the Canvas.
+  Closing hands the keyboard back to where it was. The global `⌥⇧L` key and a panel
+  outside the window need the Mac app's shortcut and overlay, which the platform layer does
+  not offer yet.
+- *After a save* every cached read is dropped, because a log entry changes the engine's
+  daily columns and the facts built on them. The form keeps its kind (and a check-in its
+  scale) for the next entry, and a line says what was saved with "Change it" beside it. A
+  refusal from the core is shown in its own words after "Not saved." and the form keeps
+  what was typed. A half-filled form is dropped when the vault changes.
+- *Untrusted text.* Names, notes and values can come from a Shortcut, the inbox or a CSV.
+  Everything is a text node; names offered from the vault are `option` values.
+- *Not built.* Soreness pins on the body and a region's history (next); scheduled prompts;
+  the iPhone inbox and CSV mapping (the lanes show as "From a Shortcut", "From the inbox",
+  "From a CSV file" when the core has such entries); structured sets, reps and attempts for
+  sessions; medication and caffeine amounts in milligrams; meal photos; the factor
+  vocabulary's merges; the alertness task.
+- *Tests.* `tests/ui/log.test.ts` (33): the rules, the saving flow on the mock core, and
+  every kind of entry and a changed one on the real core's log store. On the built page
+  with the real core (`tests/e2e/app-start.e2e.ts`, "the Log on the real core"): a check-in
+  is written, a note with markup shows as text, the entry is changed and its first version
+  listed, and `N`, `7`, Return pressed one after another save a second check-in without
+  leaving the screen.

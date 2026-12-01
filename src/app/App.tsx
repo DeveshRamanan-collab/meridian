@@ -23,8 +23,9 @@ import { Hud, MoreSheet, Rail, TabBar } from "./shell/Shell";
 import { Shortcuts } from "./shell/Shortcuts";
 import { StartProblem } from "./shell/StartProblem";
 import { WindowNote } from "./shell/WindowNote";
-import { announce, announcement, askOpen, closeTopOverlay, cycleAppearance, evidenceTarget, installAppearance, moreOpen, motionChoice, paletteOpen, shortcutsOpen } from "./ui";
+import { announce, announcement, askOpen, closeTopOverlay, cycleAppearance, evidenceTarget, installAppearance, moreOpen, motionChoice, paletteOpen, quickLogOpen, shortcutsOpen } from "./ui";
 import { views } from "./views";
+import { QuickLog, closeQuickLog, openQuickLog } from "./views/log/QuickLog";
 import { Onboarding } from "./views/prefs/Onboarding";
 import { closeOnboarding, onboardingOpen, openOnboarding, wasOnboarded } from "./views/prefs/onboarding-state";
 import { motionFromSetting, shouldOnboard } from "./views/prefs/prefs-rules";
@@ -41,15 +42,18 @@ function globalKeys(): Binding[] {
     { combo: ["/", "mod+l"], label: "Ask a question", group: "General", run: () => (askOpen.value = true) },
     { combo: "?", label: "Show these shortcuts", group: "General", run: () => (shortcutsOpen.value = !shortcutsOpen.value) },
     { combo: "mod+o", label: "Import a Health export", group: "General", run: openImport },
+    // PLAN.md 13: N is a new quick log entry. Not over the import layer or the first-run setup, which have the screen to themselves.
+    { combo: "n", label: "Quick check-in", group: "General", when: () => !importOpen.value && !onboardingOpen.value, run: openQuickLog },
     {
       combo: "Escape",
       label: "Close the panel on top",
       group: "General",
       inFields: true,
-      when: () => paletteOpen.value || shortcutsOpen.value || importOpen.value || onboardingOpen.value || moreOpen.value || askOpen.value || evidenceTarget.value !== null,
+      when: () => paletteOpen.value || shortcutsOpen.value || quickLogOpen.value || importOpen.value || onboardingOpen.value || moreOpen.value || askOpen.value || evidenceTarget.value !== null,
       // The import layer sits above everything except the palette and the shortcut list; first-run setup sits just under it.
       run: () => {
         if (paletteOpen.value || shortcutsOpen.value) closeTopOverlay();
+        else if (quickLogOpen.value) closeQuickLog();
         else if (importOpen.value) closeImport();
         else if (onboardingOpen.value) closeOnboarding();
         else closeTopOverlay();
@@ -186,6 +190,7 @@ export function App() {
       <Ask />
       <Onboarding />
       <ImportOverlay />
+      <QuickLog />
       <Palette />
       <Shortcuts />
       <WindowNote />

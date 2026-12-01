@@ -11,6 +11,8 @@ export const paletteOpen = signal(false);
 export const shortcutsOpen = signal(false);
 export const askOpen = signal(false);
 export const moreOpen = signal(false);
+/** The floating quick-log panel (PLAN.md 23.2): one check-in in a few keys, from any screen. */
+export const quickLogOpen = signal(false);
 
 /** Text announced politely to screen readers (PLAN.md 27: new insights are announced). */
 export const announcement = signal("");
@@ -55,6 +57,7 @@ onVaultSwitch(() => {
 export function closeTopOverlay(): boolean {
   if (paletteOpen.value) paletteOpen.value = false;
   else if (shortcutsOpen.value) shortcutsOpen.value = false;
+  else if (quickLogOpen.value) quickLogOpen.value = false;
   else if (moreOpen.value) moreOpen.value = false;
   else if (askOpen.value) askOpen.value = false;
   else if (evidenceTarget.value) closeEvidence();
