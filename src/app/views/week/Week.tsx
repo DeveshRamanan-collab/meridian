@@ -29,9 +29,9 @@ import { openEvidence } from "../../ui";
 import { openEvidenceSection } from "../evidence/state";
 import { ClaudeBar } from "./ClaudeBar";
 import { Reactions } from "./Reactions";
-import { authorWords, claudeOffer, pickBriefing, reactionItem, usable } from "./fable-rules";
+import { authorWords, claudeOffer, pickBriefing, reactionOf, usable } from "./fable-rules";
 import { briefingChoice, fableDraft, fableWritten } from "./fable-state";
-import { latestByItem } from "./reaction-rules";
+import { latestByItem, reactionKey } from "./reaction-rules";
 import "./week.css";
 
 // ───────────────────────────────────────────────────────────── data
@@ -82,7 +82,7 @@ function Confidence(props: { level: BriefingItem["confidence"] }) {
   );
 }
 
-function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: string | undefined) => Tone | undefined; index: number; days: { from: IsoDate; to: IsoDate }; week: IsoWeek; reactionKey: string; reaction: BriefingReaction | undefined }) {
+function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: string | undefined) => Tone | undefined; index: number; days: { from: IsoDate; to: IsoDate }; week: IsoWeek; reactionItem: string; origin: "deterministic" | "fable"; reaction: BriefingReaction | undefined }) {
   const { item, facts } = props;
   const nameOf = useMetricName();
   const primary = item.ids.map((id) => facts.get(id)).find((f): f is Fact => !!f);
@@ -177,7 +177,7 @@ function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: s
           </Button>
         </span>
       </footer>
-      <Reactions target={{ week: props.week, item: props.reactionKey, metric, weekEnd: props.days.to }} current={props.reaction} subject={item.title} metricName={metric ? nameOf(metric) : undefined} />
+      <Reactions target={{ week: props.week, item: props.reactionItem, origin: props.origin, title: item.title, metric, weekEnd: props.days.to }} current={props.reaction} subject={item.title} metricName={metric ? nameOf(metric) : undefined} />
     </article>
   );
 }
@@ -212,7 +212,7 @@ function HeldUp(props: { b: Briefing; facts: FactMap; weekEnd: IsoDate; reacted:
                   {s.label}
                 </Chip>
                 <Cited text={h.body} facts={facts} class="t-13 c-2" />
-                <Reactions target={{ week: b.week, item: `heldUp:${h.insightId}`, weekEnd: props.weekEnd }} current={props.reacted.get(`heldUp:${h.insightId}`)} subject={stripCitations(h.body)} />
+                <Reactions target={{ week: b.week, item: `heldUp:${h.insightId}`, weekEnd: props.weekEnd }} current={props.reacted.get(reactionKey(`heldUp:${h.insightId}`))} subject={stripCitations(h.body)} />
               </li>
             );
           })}
@@ -444,8 +444,8 @@ export function Week() {
             </EmptyState>
           ) : (
             pick.cards.map((card, i) => {
-              const key = reactionItem(card.from, `changed:${card.index}`);
-              return <ClaimCard key={`${card.from}:${card.item.title}`} item={card.item} facts={facts} tone={tone} index={i} days={days} week={b.week} reactionKey={key} reaction={reacted.get(key)} />;
+              const kept = reactionOf(card);
+              return <ClaimCard key={`${card.from}:${card.item.title}`} item={card.item} facts={facts} tone={tone} index={i} days={days} week={b.week} reactionItem={kept.item} origin={kept.origin} reaction={reacted.get(reactionKey(kept.item, kept.origin))} />;
             })
           )}
         </Column>

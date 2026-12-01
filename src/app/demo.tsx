@@ -71,7 +71,7 @@ Object.assign(window, {
       showFound({ file: { path: "~/Downloads/export.zip", name: "export.zip", bytes: 612_400_000, modifiedAt: at }, state, problem: state === "failed" ? "The system said: the file is in use by another app." : null, importedAt: state === "already" ? at - 7 * 86400 : undefined });
       if (open) openImport();
     },
-    /** Settings with the backup controls in one of their states (list, copying, done, failed, confirm, passphrase, restoring, restored, empty). */
+    /** Settings with the backup controls in one of their states (list, copying, done, failed, discarded, confirm, passphrase, restoring, restored, empty). */
     backups: (state = "list") => {
       const at = Math.floor(Date.now() / 1000) - 3600;
       const folder = "~/Documents/Meridian Backups";
@@ -90,7 +90,9 @@ Object.assign(window, {
             ? { kind: "done", image: images[0]!.image, bytes: images[0]!.bytes, at }
             : state === "failed"
               ? { kind: "failed", problem: "That folder could not be found or created. If it is on an external drive, check that the drive is connected. The system said: no such file or directory, mkdir '/Volumes/Archive/Meridian Backups'", pending: { path: name(0), digest: "0".repeat(64) } }
-              : { kind: "idle" };
+              : state === "discarded"
+                ? { kind: "discarded" }
+                : { kind: "idle" };
       const restore: RestoreRun =
         state === "confirm"
           ? { kind: "confirm", backup: one, askPassphrase: false, problem: null }

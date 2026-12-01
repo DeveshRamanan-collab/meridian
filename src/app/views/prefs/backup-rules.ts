@@ -70,8 +70,16 @@ export function backupRunWords(run: BackupRun, zone: string): RunWords | null {
       return { text: `Backed up ${formatInstant(run.at, zone)}: ${fileNameOf(run.image)}, ${formatBytes(run.bytes)}.`, tone: "good", busy: false };
     case "failed":
       return { text: run.problem, tone: "bad", busy: false };
+    case "discarded":
+      return { text: "The unfinished copy was removed. No backup was made.", tone: "plain", busy: false };
   }
 }
+
+/**
+ * Said beside "Discard this copy" after a failed seal: what the copy is, why it is kept and
+ * what discarding leaves alone.
+ */
+export const KEPT_COPY_NOTE = "The copy made for this backup is kept beside the vault, so the next try does not copy the vault again. Discarding it leaves the vault and your other backups as they are.";
 
 /** One backup in the list: when it was made, and its size and file name as text. */
 export function backupRowWords(b: BackupFile, zone: string): { when: string; detail: string } {

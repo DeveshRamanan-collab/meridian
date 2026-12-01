@@ -106,13 +106,13 @@ export function pickBriefing(computed: Briefing, saved: Briefing | null | undefi
 }
 
 /**
- * The key a card's reaction is kept under. "Changed" cards are counted by position, and
- * Claude's cards are not the computed ones, so each briefing keeps its own reactions to
- * them. An earlier insight is the same insight in both, so a reaction to it is shared.
+ * What a "changed" card's reaction is kept under (NOTES W14): the card's first evidence id,
+ * which stays the same when the briefing is written again in another order, and which
+ * briefing the card was on, because Claude's cards are not the computed ones. A card with no
+ * evidence id falls back to its position.
  */
-export function reactionItem(from: PickedCard["from"], item: string): string {
-  if (from === "computed" || item.startsWith("heldUp:")) return item;
-  return `claude/${item}`;
+export function reactionOf(card: PickedCard): { item: string; origin: "deterministic" | "fable" } {
+  return { item: `changed:${card.item.ids[0] ?? card.index}`, origin: card.from === "claude" ? "fable" : "deterministic" };
 }
 
 /** What the Week screen offers about Claude's briefing, given what exists and what is allowed. */

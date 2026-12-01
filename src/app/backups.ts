@@ -20,7 +20,7 @@ import { diskVault, macPlatform } from "./disk-vault";
 import { holdImports, isImporting } from "./import/state";
 import { announce } from "./ui";
 import { onDemo } from "./vaults";
-import { DEFAULT_BACKUP_FOLDER, backupName, cleanFolder } from "./views/prefs/backup-rules";
+import { DEFAULT_BACKUP_FOLDER, backupName, cleanFolder, fileNameOf } from "./views/prefs/backup-rules";
 
 /** A sealed backup image in the folder: path, name, size and when it last changed. */
 export type BackupFile = BackupImage;
@@ -38,7 +38,9 @@ export type BackupRun =
   /** The Mac is sealing the copy in an encrypted image and checking it. */
   | { kind: "sealing" }
   | { kind: "done"; image: string; bytes: number; at: number }
-  | { kind: "failed"; problem: string; pending: Pending | null };
+  | { kind: "failed"; problem: string; pending: Pending | null }
+  /** The person gave up on a backup whose sealing failed, and Meridian's copy of it was removed. */
+  | { kind: "discarded" };
 
 export type RestoreRun =
   | { kind: "idle" }
@@ -91,11 +93,14 @@ const forcedOn = signal(false);
 /** True where a backup can be made: the person's own vault, open from its folder on this Mac. */
 export const backupsOn: ReadonlySignal<boolean> = computed(() => forcedOn.value || (diskVault.value.kind === "on" && !onDemo.value && core.value?.mode === "real"));
 
+/** True while an unfinished copy is being removed, so "Try again" cannot seal a copy that is on its way out. */
+const discarding = signal(false);
+
 /** True while a backup or a restore is under way. */
 export const backupWorking: ReadonlySignal<boolean> = computed(() => {
   const run = runSignal.value.kind;
   const restore = restoreSignal.value.kind;
-  return run === "copying" || run === "sealing" || restore === "opening" || restore === "saving" || restore === "restoring";
+  return discarding.value || run === "copying" || run === "sealing" || restore === "opening" || restore === "saving" || restore === "restoring";
 });
 
 const still = (c: MeridianCore) => core.peek() === c;
@@ -208,6 +213,30 @@ export async function backUpNow(): Promise<BackupOutcome> {
   }
 }
 
+/**
+ * Gives up on a backup whose sealing failed: Meridian's own unencrypted copy of it is removed
+ * from the app's folder. No sealed image and nothing of the vault is touched. The person asks
+ * for this by name, on the button that says so.
+ */
+export async function discardPendingBackup(): Promise<"done" | "failed" | "nothing"> {
+  const run = runSignal.peek();
+  const mac = macPlatform();
+  if (run.kind !== "failed" || !run.pending || !mac || backupWorking.peek()) return "nothing";
+  const pending = run.pending;
+  discarding.value = true;
+  try {
+    await mac.discardBackup(fileNameOf(pending.path));
+  } catch (e) {
+    if (runSignal.peek() === run) runSignal.value = { kind: "failed", problem: problemWords(e, {}, "The unfinished copy could not be removed."), pending };
+    return "failed";
+  } finally {
+    discarding.value = false;
+  }
+  if (runSignal.peek() === run) runSignal.value = { kind: "discarded" };
+  announce("The unfinished copy was removed. No backup was made.");
+  return "done";
+}
+
 /** Reads the backups in the folder again, newest first. */
 export async function refreshBackups(): Promise<void> {
   const mac = macPlatform();
@@ -242,7 +271,7 @@ export function setBackupFolder(text: string): boolean {
     // No storage in a private window or a preview: the folder then lasts for this visit.
   }
   // A copy waiting to be sealed can go to the new folder; a finished run belongs to the old one.
-  if (runSignal.peek().kind === "done") runSignal.value = { kind: "idle" };
+  if (runSignal.peek().kind === "done" || runSignal.peek().kind === "discarded") runSignal.value = { kind: "idle" };
   restoreSignal.value = { kind: "idle" };
   void refreshBackups();
   return true;
