@@ -280,6 +280,8 @@ export class World {
   readonly lateSet = new Set<number>();
   readonly midnightSet = new Set<number>();
   readonly offSet = new Set<number>();
+  /** Planted week shifts by absolute day (PatternOptions.weekShifts). */
+  readonly shifts = new Map<number, { steps: number; rhr: number; hrv: number; late?: boolean; off?: boolean }>();
   readonly napAmDay: number;
   readonly correctionDays = new Map<number, number>();
   readonly lateWindows: { from: number; to: number; sync: number; idx: number }[] = [];
@@ -349,6 +351,19 @@ export class World {
       this.lateSet.add(this.startDay + x);
     }
     for (const x of opt.time.watchOffNights) this.offSet.add(this.startDay + x);
+    for (const ws of opt.patterns.weekShifts ?? []) {
+      const n = ws.days ?? 7;
+      for (let k = 0; k < n; k++) {
+        const d = this.startDay + ws.day + k;
+        const e = this.shifts.get(d) ?? { steps: 0, rhr: 0, hrv: 0 };
+        if (ws.kind === "steps") e.steps += ws.amount;
+        else if (ws.kind === "rhr") e.rhr += ws.amount;
+        else if (ws.kind === "hrv") e.hrv += ws.amount;
+        else if (ws.kind === "late") e.late = k < ws.amount;
+        else if (k < ws.amount) e.off = true;
+        this.shifts.set(d, e);
+      }
+    }
     this.napAmDay = opt.time.napAfterMidnight === null ? -1 : this.startDay + opt.time.napAfterMidnight;
 
     /* Planted events. */
@@ -677,7 +692,8 @@ export class World {
     const weekend = wd >= 5;
     const zone = this.zoneOfDay(d);
     const zDay = this.zDaylight(d);
-    let stepsMean = 8200 - (weekend ? 600 : 0);
+    const shift = this.shifts.get(d);
+    let stepsMean = 8200 - (weekend ? 600 : 0) + (shift?.steps ?? 0);
     let whr = 99;
     const rev = pat.reversal;
     if (rev && Math.floor(rel / rev.periodDays) % 2 === 1) {
@@ -688,7 +704,7 @@ export class World {
     if (rev) whr += (rev.withinSlope * (stepsTarget - stepsMean)) / 1000;
     whr += 1.8 * z01(seed, d, P_WHR);
     const rc = pat.rhrChange;
-    const rhr = Math.round(54 + (rc && rel >= rc.day ? rc.delta : 0) + 1.4 * z01(seed, d, P_RHR));
+    const rhr = Math.round(54 + (rc && rel >= rc.day ? rc.delta : 0) + (shift?.rhr ?? 0) + 1.4 * z01(seed, d, P_RHR));
     const b0 = this.dayStart(d);
     const travelDay = this.inTransit(b0, this.dayStart(d + 1));
     const away = zone !== HOME_ZONE;
@@ -757,12 +773,19 @@ export class World {
     const party = pw === 4 || pw === 5;
     const corrected = this.correctionDays.has(d);
     const napAM = d === this.napAmDay;
-    const late = !corrected && (this.lateSet.has(d) || napAM || r.chance(party ? 0.22 : 0.07));
+    const shift = this.shifts.get(d);
+    let late = !corrected && (this.lateSet.has(d) || napAM || r.chance(party ? 0.22 : 0.07));
+    if (shift?.late !== undefined && !corrected && !napAM) late = shift.late;
     let bed: number;
     if (napAM) bed = localToUtc(zone, c.year, c.month, c.day, 2, 50 + r.int(0, 9), r.int(0, 59));
     else if (late) {
       const m = 65 + r.int(0, 80);
       bed = localToUtc(zone, c.year, c.month, c.day, Math.floor(m / 60), m % 60, r.int(0, 59));
+    } else if (shift?.late === false && !corrected && !napAM) {
+      // A planted usual night in a week of late nights: a plain weekday bedtime, so the week has
+      // a night the briefing can offer as its contrary example.
+      const m = 23 * 60 + r.int(-8, 8);
+      bed = localToUtc(zone, cp.year, cp.month, cp.day, Math.floor(m / 60), m % 60, r.int(0, 59));
     } else {
       const m = Math.round(clamp(22 * 60 + 50 + 22 * r.n4() + (party ? 30 : 0), 21 * 60 + 40, 23 * 60 + 52));
       bed = localToUtc(zone, cp.year, cp.month, cp.day, Math.floor(m / 60), m % 60, r.int(0, 59));
@@ -781,6 +804,7 @@ export class World {
     const pat = this.opt.patterns;
     let hrv = 46 + 5 * slowNoise(seed, d, P_HRVSLOW, 40) + 4.5 * z01(seed, d, P_HRV);
     if (pat.alcoholHrv && this.alcohol(d - 1)) hrv += pat.alcoholHrv.effect;
+    hrv += shift?.hrv ?? 0;
     let deep = 60 + 7 * z01(seed, d, P_DEEP);
     if (pat.lag2) deep += pat.lag2.slope * this.zDaylight(d - 2);
     const sleepMin = (wake - bed) / 60;
@@ -796,7 +820,7 @@ export class World {
       wake,
       zone: this.zoneAt(wake),
       late,
-      off: !corrected && (this.offSet.has(d) || (!napAM && !this.midnightSet.has(d) && r.chance(0.012))),
+      off: !corrected && (this.offSet.has(d) || shift?.off === true || (!napAM && !this.midnightSet.has(d) && r.chance(0.012))),
       deepMin: Math.round(deep * 2) / 2,
       hrv: Math.max(14, hrv),
       resp: 14.6 + 0.45 * z01(seed, d, P_RESP),

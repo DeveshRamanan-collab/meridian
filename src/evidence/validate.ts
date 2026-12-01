@@ -5,7 +5,8 @@
  * 1. every cited id (`[f:…]` or `[r:…]`) must exist;
  * 2. every number must match a value of a cited fact or tool result, at its displayed rounding
  *    or coarser (times and dates normalised), and a number with no citation fails;
- * 3. the wording must suit the evidence: no causal verbs for an association, and a device
+ * 3. the wording must suit the evidence: no causal verbs for an association, none at all
+ *    outside a disclaimer ("the data cannot show whether alcohol caused it"), and a device
  *    estimate is never "measured exactly".
  *
  * A sentence that fails is removed and reported with its reason. Plain data in, plain data out:
@@ -124,27 +125,46 @@ function matches(n: Num, allowed: Num[]): boolean {
   return false;
 }
 
-const CAUSAL = /\b(caus(?:e|es|ed|ing)|made you|makes you|led to|leads to|lead to|result(?:s|ed)? in|because of|due to|drives|drove|trigger(?:s|ed)?|is why|was why)\b/i;
+/** Causal wording ("caused", "led to", "because of", …). */
+export const CAUSAL = /\b(caus(?:e|es|ed|ing)|made you|makes you|led to|leads to|lead to|result(?:s|ed)? in|because of|due to|drives|drove|trigger(?:s|ed)?|is why|was why)\b/i;
+/** Words that turn causal wording into a disclaimer: "the data cannot show whether it caused …". */
+const HEDGE = /\b(not|never|cannot|can[’']t|couldn[’']t|whether|doesn[’']t|don[’']t|didn[’']t|isn[’']t|wasn[’']t|won[’']t|no way to)\b/i;
 const EXACT = /\b(measured exactly|exactly measured|precisely measured|measured precisely|exact (?:reading|measurement|count|value))\b/i;
 
-/** Checks one sentence; returns the reason it fails, or null when it passes. */
-export function checkSentence(sentence: string, resolve: Resolve): string | null {
-  const ids = citationsOf(sentence);
+export const CAUSAL_ASSOCIATION = "Causal wording for an association: the evidence supports “linked with”, not “caused”.";
+export const CAUSAL_CLAIM = "Causal wording: Meridian's data shows what tended to come together, not what caused what.";
+
+/** Rules 1 and 2: the citations exist and every number matches one of them. */
+export function checkNumbers(sentence: string, resolve: Resolve): { reason: string | null; cited: Citable[] } {
   const cited: Citable[] = [];
-  for (const id of ids) {
+  for (const id of citationsOf(sentence)) {
     const c = resolve(id);
-    if (!c) return `Cites ${id}, which is not in the evidence.`;
+    if (!c) return { reason: `Cites ${id}, which is not in the evidence.`, cited };
     cited.push(c);
   }
   const nums = numbersOf(sentence);
-  if (nums.length && !cited.length) return `States ${nums[0]!.text} without citing where it comes from.`;
+  if (nums.length && !cited.length) return { reason: `States ${nums[0]!.text} without citing where it comes from.`, cited };
   if (nums.length) {
     const allowed = allowedNumbers(cited);
-    for (const n of nums) if (!matches(n, allowed)) return `${n.text} does not match any cited value.`;
+    for (const n of nums) if (!matches(n, allowed)) return { reason: `${n.text} does not match any cited value.`, cited };
   }
-  if (cited.some((c) => c.kind === "association") && CAUSAL.test(sentence)) return "Causal wording for an association: the evidence supports “linked with”, not “caused”.";
+  return { reason: null, cited };
+}
+
+/** Rule 3: the wording suits what the sentence cites. */
+export function checkWording(sentence: string, cited: Citable[]): string | null {
+  if (CAUSAL.test(sentence)) {
+    if (cited.some((c) => c.kind === "association")) return CAUSAL_ASSOCIATION;
+    if (!HEDGE.test(sentence)) return CAUSAL_CLAIM;
+  }
   if (cited.some((c) => c.kind === "device_estimate") && EXACT.test(sentence)) return "Describes a device estimate as an exact measurement.";
   return null;
+}
+
+/** Checks one sentence; returns the reason it fails, or null when it passes. */
+export function checkSentence(sentence: string, resolve: Resolve): string | null {
+  const n = checkNumbers(sentence, resolve);
+  return n.reason ?? checkWording(sentence, n.cited);
 }
 
 /** Keeps the sentences that pass and reports the rest. */

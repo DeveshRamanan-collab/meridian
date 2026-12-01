@@ -12,6 +12,7 @@ import { importArchive, IMPORTER_VERSION } from "@/store/importer";
 import { Vault } from "@/store/vault";
 import { HOME_ZONE } from "../../tools/generate/types";
 import { generate } from "../../tools/generate/index";
+import type { PresetName } from "../../tools/generate/presets";
 
 export interface PatternsWorld {
   derived: Derived;
@@ -21,7 +22,12 @@ export interface PatternsWorld {
 }
 
 export async function loadPatterns(seed = 1): Promise<PatternsWorld> {
-  const { bytes, truth } = generate("patterns", 0, { format: "zip", seed });
+  return loadPreset("patterns", seed, 60);
+}
+
+/** Any preset's first snapshot through the same pipeline (the AI evaluation set uses "ai-eval"). */
+export async function loadPreset(preset: PresetName, seed: number, baselineDays: 28 | 60 | 90): Promise<PatternsWorld> {
+  const { bytes, truth } = generate(preset, 0, { format: "zip", seed });
   const vault = await Vault.open(new MemoryFs());
   const receipt = await importArchive(vault, {
     source: { size: bytes.length, read: async (o: number, l: number) => bytes.subarray(o, Math.min(bytes.length, o + l)) },
@@ -34,7 +40,7 @@ export async function loadPatterns(seed = 1): Promise<PatternsWorld> {
     zone: HOME_ZONE,
     end: truth.snapshot.exportDate,
     importerVersion: IMPORTER_VERSION,
-    baselineDays: 60,
+    baselineDays,
     logs: truth.logs.map((l) => ({ at: l.time, kind: l.kind, key: l.name, value: l.value })),
   };
   return { derived, options, ev: new Evidence(evidenceInputFromDerived(derived, options)), truth };

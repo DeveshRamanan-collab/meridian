@@ -734,7 +734,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           const sections = await weekSections({ core, ev, d, snapshot: sid, week, zone: settings.displayZone, settings, earlier, reactions });
           const det = buildBriefing(ev, week, { snapshot: sid, baselineDays: settings.baselineDays, createdAt: now() }).briefing;
           const { prompt, trimmed } = briefingPrompt({ week, weekWords: weekWords(ev.weekMonday(week)), sections, deterministic: JSON.stringify({ headline: det.headline, changed: det.changed.map((c) => ({ title: c.title, body: c.body })) }), budgetBytes: can.maxPromptBytes });
-          const b = await fableBriefing(await fableCall(sid, ev, cancelled), { week, snapshot: sid, prompt, trimmed, effort: fo?.effort, columns: new Set(d.days.info.map((c) => c.id)), emit });
+          const b = await fableBriefing(await fableCall(sid, ev, cancelled), { week, snapshot: sid, prompt, trimmed, effort: fo?.effort, columns: new Set([...d.days.info.map((c) => c.id), ...ev.columns()]), emit });
           await writeAtomic(o.fs, `ai/briefings/${week}.json`, JSON.stringify(b));
           return structuredClone(b);
         }),

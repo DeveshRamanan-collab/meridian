@@ -767,6 +767,23 @@ it measured exactly. A card whose body loses every sentence is dropped. The dete
 briefing passes it untouched in every week of the synthetic `patterns` export (a test), so the
 same check can guard Fable's briefing and Ask answers.
 
+**V6. A contrary example must be a usual day.** (1 Dec 2026.) Against a week of later (or
+earlier) bedtimes, the deterministic briefing offers the week's night closest to the usual
+bedtime, and only when that night is within the usual range: the same meaningful-change
+threshold the week fact uses (the larger of half a baseline spread and the column's floor,
+`usualRange` in `src/evidence/briefing.ts`). Before, it offered the week's earliest night even
+when that night was itself late, and called it "close to your usual time". A week with no usual
+night now gets no contrary example. The AI evaluation checks every offered example the same way
+(A6).
+
+**V7. Causal wording is removed unless it is a disclaimer.** (1 Dec 2026.) Rule 4 of PLAN.md
+20.4 removed causal verbs only from sentences that cite an association, so "Alcohol caused your
+lower HRV." with no citation passed. Every link Meridian reports from your data is observational,
+so the validator now removes any sentence with causal wording ("caused", "led to", "because of",
+"due to", …) unless it is hedged ("the data cannot show whether alcohol caused it"); a sentence
+citing an association is removed even when hedged, as before. The prompt says the same. The
+deterministic briefing has no such wording and still passes untouched.
+
 ## Engine
 
 **N1. One synchronous entry point.** (30 Nov 2026.) `runEngine(frame, method, params, ctx)` in
@@ -947,6 +964,30 @@ page first reports what the view can do: no Claude (every call rejects `capabili
 `ai.status()` says so, nothing is written to the ledger) or no page tools (calls go ahead without
 them). The platform refuses a `cache` value other than `false` alongside tools, so the bridge
 never sends one.
+
+**A6. The AI evaluation set: twenty planted weeks and a scorer.** (1 Dec 2026, PLAN.md 28.4.)
+The generator's `ai-eval` preset (182 days from 5 Jan 2026, low density, no third-party sleep
+app) plants one or two findings in each of twenty consecutive weeks: daily steps up or down by
+4,500 to 5,500, resting heart rate up or down by 5 or 6 bpm, overnight HRV up or down by 15 ms, a
+run of five to seven nights starting after 1 am (the rest of the week at a plain weekday
+bedtime, so a contrary example exists unless all seven are late), and two to five nights
+without the watch (four or more make the week's sleep unreliable). A metric comes back at most
+once every four weeks, so no baseline window holds two of its planted weeks. The answer key
+(`tools/generate/ai-eval.ts`) is read from the generator's truth, not from Meridian's facts.
+`src/ai/eval.ts` scores a briefing on six checks: each planted change has a card that cites its
+week fact and is not titled the opposite way; every cited and listed id exists; every number
+matches a cited value; no causal wording, and a card citing an association is marked as one;
+thin coverage gets a coverage note (saying sleep is unreliable when four or more nights were
+missing); a contrary example is offered where one exists, never where none does, and the day it
+cites is within the usual range (V6). For the R lane, `evalLaneR` runs Fable's briefing through
+the contract and scores both Claude's raw reply from the ledger (what the model tried to say)
+and the validated briefing (what the person sees). The deterministic briefing passes all twenty
+weeks; a scripted faithful reply passes raw and shown; a scripted adversarial reply (a wrong
+number, an uncited number, an invented id, causal wording) fails raw and passes shown, with the
+four sentences removed. Running it found that Fable's cards lost their fog charts, because the
+reply reader accepted only derived columns; it now accepts the log columns too. A live R-lane
+run needs a page with `sample` on Devesh's Mac, and the P lane plugs into `runEval` once it
+exists.
 
 ## Interface
 

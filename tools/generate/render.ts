@@ -645,6 +645,7 @@ export function patternFacts(w: World): Record<string, unknown> {
   if (p.reversal) out.reversal = { ...p.reversal, note: "within a period, more steps go with lower WalkingHeartRateAverage; odd periods have more steps and higher walking heart rate" };
   if (p.recordingBias) out.recordingBias = { ...p.recordingBias, note: "the mood rating is logged with probability pBad on days rated 3 or lower, pGood otherwise" };
   if (p.fog) out.fog = { ...p.fog, note: "the 3 pm fog rating is 5 to 7 with probability pShort after nights under six hours, pLong otherwise; 1 to 3 otherwise" };
+  if (p.weekShifts?.length) out.weekShifts = p.weekShifts.map((x) => ({ ...x, from: dateOf(w.startDay + x.day), to: dateOf(w.startDay + x.day + (x.days ?? 7) - 1) }));
   return out;
 }
 
