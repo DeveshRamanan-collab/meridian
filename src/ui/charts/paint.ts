@@ -8,7 +8,7 @@
  */
 import type { CanonicalUnit, Maturity, TimeRange } from "@/contracts";
 import { canvasFont, withAlpha } from "@/design/tokens";
-import { formatDay, formatDuration, formatInstant, formatNumber, formatOf, formatRange, formatValue } from "@/ui/format";
+import { formatDay, formatDuration, formatInstant, formatNumber, formatOf, formatRange, formatValue, formatValueRange } from "@/ui/format";
 import { isoDate, localDayOf } from "@/util/tz";
 import { MATURITY } from "./maturity";
 import { clamp, crisp, DURATION_LADDER, niceDomain, niceTicks, xOf, yOf, type ValueScale } from "./scale";
@@ -309,6 +309,8 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
   const hasBars = layers.some((l) => l.kind === "bars");
   const unitOf = (p: Prepared | null): CanonicalUnit => opts.unit ?? p?.layer.series.unit ?? "none";
   const fmt = (v: number, p: Prepared | null = primary): string => (opts.format ? opts.format(v) : formatValue(v, unitOf(p)));
+  /** A low and a high as one phrase, both ends written alike: "54–56 bpm", not "54–56 bpm" for one unit and "7.2k–9,812" for another. */
+  const rangeFmt = (lo: number, hi: number): string => (opts.format ? `${opts.format(lo)}${NDASH}${opts.format(hi)}` : formatValueRange(lo, hi, unitOf(primary)));
   const axisFmt = (v: number): string => {
     if (opts.format) return opts.format(v);
     const unit = unitOf(primary);
@@ -468,7 +470,7 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
       ctx.stroke();
       labelY = top;
     } else {
-      const ref = { t0: layer.t0 ?? primary?.layer.series.t0 ?? g.scale.t0, step: layer.step ?? primary?.layer.series.step ?? 86400 };
+      const ref = { t0: layer.t0 ?? primary?.layer.series.t0 ?? g.scale.t0, step: layer.step ?? primary?.layer.series.step ?? 86400, starts: layer.starts };
       const n = Math.max(typeof layer.lo === "number" ? 0 : layer.lo.length, typeof layer.hi === "number" ? 0 : layer.hi.length);
       const [i0, i1] = visibleBins(ref, n, { start: g.scale.t0, end: g.scale.t1 });
       const both = new Float64Array(Math.max(0, i1 - i0 + 1));
@@ -509,7 +511,7 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
         }
       }
     }
-    if (!Number.isNaN(labelY)) {
+    if (!Number.isNaN(labelY) && layer.named !== false) {
       // Written after every layer is drawn, so a line or an envelope never covers the words.
       bandLabels.push({ text: layerLabel(layer), x: labelX, y: labelY - 6 < g.plot.y + 12 ? labelY + 15 : labelY - 6, color });
     }
@@ -897,13 +899,13 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
           parts.push(formatOf(s.count[i]!, undefined, layer.countNoun ?? "sample"));
           rows.push({ ...base, value: fmt(v, p), note: parts.join(" · ") });
         } else if (layer.kind === "band") {
-          const ref = { t0: layer.t0 ?? s0?.t0 ?? 0, step: layer.step ?? s0?.step ?? 86400 };
+          const ref = { t0: layer.t0 ?? s0?.t0 ?? 0, step: layer.step ?? s0?.step ?? 86400, starts: layer.starts };
           const j = binAt(ref, t);
           const a = bandAt(layer.lo, j);
           const b = bandAt(layer.hi, j);
           if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
           key += `|b${j}`;
-          rows.push({ color: layer.color, shape: "band", label: layerLabel(layer), value: `${axisFmt(a)}${NDASH}${fmt(b)}` });
+          rows.push({ color: layer.color, shape: "band", label: layerLabel(layer), value: rangeFmt(a, b) });
         } else if (layer.kind === "rule") {
           if (!Number.isFinite(layer.value)) continue;
           rows.push({ color: layer.color, shape: "rule", label: layerLabel(layer), value: fmt(layer.value) });
@@ -913,7 +915,7 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
           let j = 0;
           while (j + 1 < n && Math.abs(layer.t[j + 1]! - t) <= Math.abs(layer.t[j]! - t)) j++;
           key += `|f${j}`;
-          rows.push({ color: "forecast", shape: "fan", label: layerLabel(layer), maturity: "forecast", value: `${axisFmt(layer.lo[j]!)}${NDASH}${fmt(layer.hi[j]!)}`, note: layer.mid ? `most likely ${fmt(layer.mid[j]!)}` : undefined });
+          rows.push({ color: "forecast", shape: "fan", label: layerLabel(layer), maturity: "forecast", value: rangeFmt(layer.lo[j]!, layer.hi[j]!), note: layer.mid ? `most likely ${fmt(layer.mid[j]!)}` : undefined });
         } else if (layer.kind === "plan") {
           for (const b of layer.blocks) {
             if (t < b.start || t >= b.end) continue;

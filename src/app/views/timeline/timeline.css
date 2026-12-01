@@ -166,6 +166,29 @@
   gap: 4px;
 }
 
+/* What the shaded band behind the lane is. The swatch is the band itself: an 8% fill between two faint edges. */
+.tl-label-band {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  border-radius: 4px;
+  cursor: help;
+}
+
+.tl-band-swatch {
+  flex: none;
+  width: 14px;
+  height: 8px;
+  border-block: 1px solid color-mix(in oklab, var(--tone, var(--text-3)) 45%, transparent);
+  background: color-mix(in oklab, var(--tone, var(--text-3)) 16%, transparent);
+}
+
+.tl-band-swatch[data-drawn="0"] {
+  border-block-style: dashed;
+  background: none;
+}
+
 /* The move and remove buttons are quiet until the lane is pointed at or one of them has focus. */
 .tl-label-tools {
   display: flex;

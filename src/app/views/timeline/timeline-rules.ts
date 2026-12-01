@@ -3,7 +3,7 @@
  * pyramid fits the window, and how much to ask the core for. Pure: no DOM, no core calls,
  * and no statistics (every number on a lane is a bin the core returned).
  */
-import type { MetricFamily, MetricId, MetricInfo, TimeRange } from "@/contracts";
+import type { BaselineBand, MetricFamily, MetricId, MetricInfo, SeriesSlice, TimeRange } from "@/contracts";
 
 // ───────────────────────────────────────────────────────────── lenses
 
@@ -117,6 +117,57 @@ export function isSparse(count: ArrayLike<number>): boolean {
   let filled = 0;
   for (let i = 0; i < count.length; i++) if (count[i]! > 0) filled++;
   return filled / count.length < 0.25;
+}
+
+// ───────────────────────────────────────────────────────────── your usual range
+
+/**
+ * The step a lane's usual range is asked at: the lane's own, when that is a day or a week.
+ * Finer bins have none, because a daily normal stretched across hours would hide the daily
+ * rhythm (the core refuses it for the same reason).
+ */
+export function bandStep(step: number): 86400 | 604800 | null {
+  return step === 86400 || step === 604800 ? step : null;
+}
+
+/**
+ * Whether a band the core returned can be drawn behind a series: the same metric, snapshot
+ * and step. Each is placed by its own bin starts, so the two need not cover the same range.
+ */
+export function bandFits(band: BaselineBand | null | undefined, series: Pick<SeriesSlice, "metric" | "snapshot" | "step">): band is BaselineBand {
+  return !!band && band.metric === series.metric && band.snapshot === series.snapshot && band.step === series.step;
+}
+
+/** True when at least one bin has a band to draw. Early history has none. */
+export function bandShows(band: Pick<BaselineBand, "low" | "high">): boolean {
+  for (let i = 0; i < band.low.length; i++) if (Number.isFinite(band.low[i]!) && Number.isFinite(band.high[i]!)) return true;
+  return false;
+}
+
+/** The band's name beside the needle and in the lane's table. Short, so the range itself is never cut off. */
+export const BAND_LABEL = "Usual range";
+
+export interface BandKey {
+  /** What the lane's label says under the unit. */
+  label: string;
+  /** How the band was made, in the core's own words, and when it is drawn. */
+  tip: string;
+  /** False when the lane has no band in this window: the label then says why. */
+  drawn: boolean;
+}
+
+/**
+ * What a lane says about its usual range, or null where it says nothing: at bins finer than a
+ * day, and while the band has not been read. The description is the core's (`band.words`);
+ * the page adds only when the band is drawn.
+ */
+export function bandKey(step: number, band: BaselineBand | null | undefined, failed = false): BandKey | null {
+  if (bandStep(step) === null) return null;
+  if (failed) return { label: "Usual range not available", tip: "The usual range for this lane could not be worked out. The lane itself is complete.", drawn: false };
+  if (!band) return null;
+  const when = "It is drawn when a lane shows days or weeks.";
+  if (!bandShows(band)) return { label: "No usual range yet", tip: `${band.words} Nothing in this window has that much history before it. ${when}`, drawn: false };
+  return { label: "Usual range", tip: `${band.words} ${when}`, drawn: true };
 }
 
 // ───────────────────────────────────────────────────────────── the pyramid level

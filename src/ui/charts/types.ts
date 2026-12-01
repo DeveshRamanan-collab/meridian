@@ -26,8 +26,14 @@ export type Layer =
       countNoun?: string;
     }
   | { kind: "bars"; series: SeriesSlice; value?: "sum" | "mean" | "last"; color: ColorKey; label?: string; countNoun?: string }
-  /** "Your normal", filled at 8%. Arrays hold one value per bin of width `step` starting at `t0`. */
-  | { kind: "band"; lo: number | Float64Array; hi: number | Float64Array; t0?: number; step?: number; color: ColorKey; label?: string }
+  /**
+   * "Your normal", filled at 8%. Arrays hold one value per bin of width `step` starting at `t0`;
+   * `starts`, when given, is the UTC start of each bin and wins, as for a series (local days
+   * and weeks are not all the same length). A bin with no band is NaN and leaves a space.
+   * `named: false` leaves the band's name off the plot, for a chart whose surroundings say
+   * what the band is; the readout and the table still name it.
+   */
+  | { kind: "band"; lo: number | Float64Array; hi: number | Float64Array; t0?: number; step?: number; starts?: ArrayLike<number>; color: ColorKey; label?: string; named?: boolean }
   /** One reference value across the lane, such as the usual value a comparison was made against: a dashed rule, named in the legend so it never covers data. */
   | { kind: "rule"; value: number; color: ColorKey; label?: string }
   /** The period a chart is about, such as the week under discussion: a faint backdrop, named in the legend. Not a selection and not a plan. */

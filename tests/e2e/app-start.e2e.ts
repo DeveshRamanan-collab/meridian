@@ -148,47 +148,51 @@ describe("the page from its real entry point", () => {
   });
 });
 
+// ───────────────────────────────────────────── pages of their own, with an export that has full weeks
+
+const rounds: SampleCall[] = [];
+const errors: string[] = [];
+let h: ArtifactHandle | null = null;
+
+/** The scripted Claude: a briefing that cites one of the facts it was given, or none when the week has none with a number. */
+function claude(call: SampleCall): SampleReply {
+  rounds.push(call);
+  const facts = call.prompt.split("## Checked facts (cite these ids)\n")[1]?.split("\n## ")[0] ?? "";
+  const fact = facts
+    .split("\n")
+    .map((l) => /^\[([^\]]+)\] ([^:;]+): ([^;]+)/.exec(l))
+    .find((m) => m && /\d/.test(m[3]!) && !/\d/.test(m[2]!));
+  if (!fact) return { text: JSON.stringify({ headline: "A steady week by the numbers Meridian checked.", changed: [] }) };
+  const sentence = `Your ${fact[2]!.toLowerCase()} was ${fact[3]} [${fact[1]}].`;
+  return { text: JSON.stringify({ headline: sentence, changed: [{ title: "From the facts", body: sentence, ids: [fact[1]], maturity: "calculated", confidence: "high" }] }) };
+}
+
+async function open(): Promise<ArtifactHandle> {
+  rounds.length = 0;
+  const page = await openArtifact({ pagePath, capabilities: { sample: {} }, sample: { handler: claude, consent: "granted" }, viewport: { width: 1280, height: 860 } });
+  page.page.on("console", (m: { type(): string; text(): string }) => m.type() === "error" && errors.push(m.text()));
+  page.page.on("pageerror", (e: unknown) => errors.push(String(e)));
+  await page.page.waitForFunction(() => (document.querySelector(".hud-right") as HTMLElement | null)?.innerText.includes("No data yet"), undefined, { timeout: 30_000 });
+  await page.page.waitForSelector(".ob-layer");
+  return (h = page);
+}
+
+async function importExport(page: ArtifactHandle): Promise<void> {
+  await page.page.keyboard.press("Control+o");
+  await page.page.waitForSelector('[role="dialog"][aria-label="Import a Health export"]');
+  await page.page.setInputFiles('input[type="file"]', weeksPath);
+  await page.page.waitForFunction(() => /imported|Imported/.test((document.querySelector(".hud-right") as HTMLElement | null)?.innerText ?? ""), undefined, { timeout: 120_000 });
+}
+
+const author = (page: ArtifactHandle) => page.page.evaluate(() => (document.querySelector("main") as HTMLElement | null)?.innerText.replace(/\s+/g, " ") ?? "");
+
+const closePage = async () => {
+  await h?.close();
+  h = null;
+};
+
 describe("Claude's briefing after an import", () => {
-  const rounds: SampleCall[] = [];
-  const errors: string[] = [];
-  let h: ArtifactHandle | null = null;
-
-  /** The scripted Claude: a briefing that cites one of the facts it was given, or none when the week has none with a number. */
-  function claude(call: SampleCall): SampleReply {
-    rounds.push(call);
-    const facts = call.prompt.split("## Checked facts (cite these ids)\n")[1]?.split("\n## ")[0] ?? "";
-    const fact = facts
-      .split("\n")
-      .map((l) => /^\[([^\]]+)\] ([^:;]+): ([^;]+)/.exec(l))
-      .find((m) => m && /\d/.test(m[3]!) && !/\d/.test(m[2]!));
-    if (!fact) return { text: JSON.stringify({ headline: "A steady week by the numbers Meridian checked.", changed: [] }) };
-    const sentence = `Your ${fact[2]!.toLowerCase()} was ${fact[3]} [${fact[1]}].`;
-    return { text: JSON.stringify({ headline: sentence, changed: [{ title: "From the facts", body: sentence, ids: [fact[1]], maturity: "calculated", confidence: "high" }] }) };
-  }
-
-  async function open(): Promise<ArtifactHandle> {
-    rounds.length = 0;
-    const page = await openArtifact({ pagePath, capabilities: { sample: {} }, sample: { handler: claude, consent: "granted" }, viewport: { width: 1280, height: 860 } });
-    page.page.on("console", (m: { type(): string; text(): string }) => m.type() === "error" && errors.push(m.text()));
-    page.page.on("pageerror", (e: unknown) => errors.push(String(e)));
-    await page.page.waitForFunction(() => (document.querySelector(".hud-right") as HTMLElement | null)?.innerText.includes("No data yet"), undefined, { timeout: 30_000 });
-    await page.page.waitForSelector(".ob-layer");
-    return (h = page);
-  }
-
-  async function importExport(page: ArtifactHandle): Promise<void> {
-    await page.page.keyboard.press("Control+o");
-    await page.page.waitForSelector('[role="dialog"][aria-label="Import a Health export"]');
-    await page.page.setInputFiles('input[type="file"]', weeksPath);
-    await page.page.waitForFunction(() => /imported|Imported/.test((document.querySelector(".hud-right") as HTMLElement | null)?.innerText ?? ""), undefined, { timeout: 120_000 });
-  }
-
-  const author = (page: ArtifactHandle) => page.page.evaluate(() => (document.querySelector("main") as HTMLElement | null)?.innerText.replace(/\s+/g, " ") ?? "");
-
-  afterEach(async () => {
-    await h?.close();
-    h = null;
-  });
+  afterEach(closePage);
 
   it("asks Claude for the newest week once the import is published, with nothing pressed, and shows what Claude wrote", async () => {
     const page = await open();
@@ -226,6 +230,34 @@ describe("Claude's briefing after an import", () => {
     expect(rounds).toHaveLength(0);
     expect(await author(page)).toContain("Ask Claude to write this week");
     expect(await author(page)).not.toContain("Written by Claude");
+  }, 240_000);
+});
+
+describe("the Timeline on the real core", () => {
+  afterEach(closePage);
+
+  it("draws your usual range behind the Timeline's lanes on the real core, and none once the lanes show hours", async () => {
+    const page = await open();
+    await page.page.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    await page.page.keyboard.press("Escape");
+    await page.page.evaluate(() => (location.hash = "timeline"));
+    const started = Date.now();
+    await page.page.waitForSelector('.tl-lane[data-band="drawn"]', { timeout: 60_000 });
+    console.log(`timeline lanes with their usual range on the real core: first one drawn after ${Date.now() - started} ms`);
+    const lanes = (): Promise<{ lane?: string; band: string | null; key: string | null; tip: string | null }[]> => page.page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".tl-lane[data-lane]")].map((l) => ({ lane: l.dataset.lane, band: l.dataset.band ?? null, key: (l.querySelector(".tl-label-band") as HTMLElement | null)?.innerText.trim() ?? null, tip: l.querySelector<HTMLElement>(".tl-label-band")?.dataset.tip ?? null })));
+    await expect.poll(async () => (await lanes()).filter((l) => l.band === "drawn").length, { timeout: 30_000 }).toBeGreaterThan(1);
+    for (const l of (await lanes()).filter((x) => x.band === "drawn")) {
+      expect(l.key, l.lane).toBe("Usual range");
+      // The description is the core's own, with when the band is drawn.
+      expect(l.tip, l.lane).toMatch(/^Your normal: for each (day|week), the median of the .* It is drawn when a lane shows days or weeks\.$/);
+    }
+    // The window opens on the week in the top bar straight away, with no slide across the history.
+    expect(await page.page.evaluate(() => (document.querySelector(".tl-hero-text [role=status]") as HTMLElement).innerText)).toContain("The lighter column is week");
+    // A day on screen is drawn in hours or minutes, where a daily range would hide the day's own rhythm.
+    await page.page.getByRole("radio", { name: "Day", exact: true }).click();
+    await expect.poll(async () => (await lanes()).filter((l) => l.band !== null).length, { timeout: 30_000 }).toBe(0);
+    expect((await lanes()).length).toBeGreaterThan(1);
   }, 240_000);
 
   it("logs no errors along the way", () => {

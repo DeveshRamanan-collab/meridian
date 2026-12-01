@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SeriesSlice } from "../../../src/contracts";
 import { aggregationLabel, binAt, binCenter, binStart, binValue, buildColumnIndex, describeStep, emptySpans, runs, selectValues, snapToColumn, SNAP_PX, SNAP_TOUCH_PX, visibleBins } from "../../../src/ui/charts/series";
 import { tableFromLayers, NO_DATA } from "../../../src/ui/charts/table";
-import { formatValue } from "../../../src/ui/format";
+import { formatValue, formatValueRange } from "../../../src/ui/format";
 import type { Layer } from "../../../src/ui/charts/types";
 
 /** A slice from per-bin sample lists; an empty list is a bin with count 0 and NaN values. */
@@ -171,6 +171,20 @@ describe("table rows from layers", () => {
     expect(t.rows[2]!.slice(1)).toEqual([`${bpm(58)}–${bpm(66)}`, bpm(102), `${bpm(100)}–${bpm(104)}`, "2", `${bpm(102)} (High)`]);
   });
 
+  it("places a band's values by the band's own bin starts when it has them, and leaves out bins with no band", () => {
+    // Three local days around a daylight-saving change: 24, 23 and 24 hours long.
+    const day = 86400;
+    const starts = Float64Array.from([s.t0, s.t0 + day, s.t0 + 2 * day - 3600]);
+    const daily: Layer[] = [{ kind: "band", lo: Float64Array.from([50, NaN, 52]), hi: Float64Array.from([60, NaN, 64]), t0: s.t0, step: day, starts, color: "heart", label: "Usual range" }];
+    const t = tableFromLayers(daily, { zone: "UTC" });
+    expect(t.columns.map((c) => c.label)).toEqual(["Time", "Usual range"]);
+    // A band on its own has no series to take a unit from, so the values are bare.
+    expect(t.rows.map((r) => r[1])).toEqual(["50–60", "52–64"]);
+    // The third day's row is the one that starts an hour early, not the one a fixed step would give.
+    const fixed = tableFromLayers([{ ...daily[0]!, starts: undefined } as Layer], { zone: "UTC" });
+    expect(t.rows[1]![0]).not.toBe(fixed.rows[1]![0]);
+  });
+
   it("says No data for an empty bin instead of leaving it out or writing zero", () => {
     const t = tableFromLayers(layers);
     expect(t.rows[1]![2]).toBe(NO_DATA);
@@ -214,5 +228,31 @@ describe("bins with their own start times", () => {
 
   it("hatches an empty short day at its real width", () => {
     expect(emptySpans([1, NaN, 2], bins)).toEqual([{ start: DAY, end: 2 * DAY - 3600 }]);
+  });
+});
+
+describe("a low and a high value as one phrase", () => {
+  const text = (lo: number, hi: number, unit: Parameters<typeof formatValueRange>[2]) => formatValueRange(lo, hi, unit).replace(/\s/g, " ");
+
+  it("writes the unit once where it is a plain suffix, and both ends the same way", () => {
+    expect(text(54, 56, "count/min")).toBe("54–56 bpm");
+    expect(text(7204, 9812, "count")).toBe("7,204–9,812");
+    expect(text(12, 15, "%")).toBe("12–15%");
+    expect(text(77.8, 78.74, "kg")).toBe("77.8–78.7 kg");
+    // The finer end decides the decimals for both.
+    expect(text(9.5, 10, "score")).toBe("9.5–10.0");
+    expect(text(850, 920, "m")).toBe("850–920 m");
+    expect(text(1200, 3400, "m")).toBe("1.20–3.40 km");
+  });
+
+  it("keeps both ends whole where one unit would not read: durations, clock times and a distance that changes unit", () => {
+    expect(text(370, 512, "min")).toBe("6h 10m–8h 32m");
+    expect(text(45, 75, "min")).toBe("45m–1h 15m");
+    expect(text(850, 1200, "m")).toBe("850 m–1.20 km");
+    expect(text(1380, 1425, "clock")).toBe(`${formatValue(1380, "clock")}–${formatValue(1425, "clock")}`.replace(/\s/g, " "));
+  });
+
+  it("writes a dash for an end that is missing", () => {
+    expect(text(NaN, 56, "count/min")).toBe("—–56 bpm");
   });
 });

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MetricInfo, TimeRange } from "@/contracts";
+import type { BaselineBand, MetricInfo, TimeRange } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
-import { LENSES, LENS_LANES, MAX_BINS, SPANS, STAGES_LANE, STAGES_MAX_SPAN, activeSpan, addLane, aroundRange, contains, fetchRange, isLens, isSparse, knownLanes, laneSpec, lensLanes, minBinPx, moveLane, openingRange, pickStep, raiseLanes, removeLane, spanRange, spanWords } from "@/app/views/timeline/timeline-rules";
+import { BAND_LABEL, LENSES, LENS_LANES, MAX_BINS, SPANS, STAGES_LANE, STAGES_MAX_SPAN, activeSpan, addLane, aroundRange, bandFits, bandKey, bandShows, bandStep, contains, fetchRange, isLens, isSparse, knownLanes, laneSpec, lensLanes, minBinPx, moveLane, openingRange, pickStep, raiseLanes, removeLane, spanRange, spanWords } from "@/app/views/timeline/timeline-rules";
 
 const DAY = 86400;
 const WEEK = 7 * DAY;
@@ -79,6 +79,63 @@ describe("Timeline: how a lane is drawn", () => {
     expect(isSparse(Uint32Array.from([1, 0, 0, 0]))).toBe(false);
     expect(isSparse(Uint32Array.from([3, 2, 0, 5]))).toBe(false);
     expect(isSparse(new Uint32Array(0))).toBe(false);
+  });
+});
+
+describe("Timeline: your usual range behind a lane", () => {
+  const band = (low: number[], high: number[], o: Partial<BaselineBand> = {}): BaselineBand => ({
+    metric: "hr.resting",
+    snapshot: "s1",
+    unit: "count/min",
+    t0: 0,
+    step: 86400,
+    starts: Float64Array.from(low, (_, i) => i * 86400),
+    center: Float64Array.from(low, (v, i) => (v + high[i]!) / 2),
+    low: Float64Array.from(low),
+    high: Float64Array.from(high),
+    windowDays: 28,
+    words: "Your normal: the core's own description.",
+    ...o,
+  });
+
+  it("is asked for at day and week bins only", () => {
+    expect(bandStep(86400)).toBe(86400);
+    expect(bandStep(604800)).toBe(604800);
+    for (const finer of [60, 300, 3600]) expect(bandStep(finer)).toBeNull();
+  });
+
+  it("is drawn only with the bins it was made for: the same metric, snapshot and step", () => {
+    const b = band([52, 53], [57, 58]);
+    expect(bandFits(b, { metric: "hr.resting", snapshot: "s1", step: 86400 })).toBe(true);
+    expect(bandFits(b, { metric: "hr.resting", snapshot: "s1", step: 604800 })).toBe(false);
+    expect(bandFits(b, { metric: "hrv.sdnn", snapshot: "s1", step: 86400 })).toBe(false);
+    expect(bandFits(b, { metric: "hr.resting", snapshot: "s2", step: 86400 })).toBe(false);
+    expect(bandFits(null, { metric: "hr.resting", snapshot: "s1", step: 86400 })).toBe(false);
+  });
+
+  it("shows once any bin has both edges, and not for early history that has none", () => {
+    expect(bandShows(band([NaN, 52], [NaN, 57]))).toBe(true);
+    expect(bandShows(band([NaN, NaN], [NaN, NaN]))).toBe(false);
+    expect(bandShows(band([52], [NaN]))).toBe(false);
+    expect(bandShows(band([], []))).toBe(false);
+  });
+
+  it("is named on the lane with the core's own description, and says when it is drawn", () => {
+    const key = bandKey(86400, band([52], [57]))!;
+    expect(key).toMatchObject({ label: "Usual range", drawn: true });
+    expect(key.tip).toBe("Your normal: the core's own description. It is drawn when a lane shows days or weeks.");
+    expect(BAND_LABEL).toBe("Usual range");
+  });
+
+  it("says there is none yet where nothing in the window has enough history, and nothing at finer bins or before the band is read", () => {
+    const none = bandKey(604800, band([NaN], [NaN], { step: 604800 }))!;
+    expect(none).toMatchObject({ label: "No usual range yet", drawn: false });
+    expect(none.tip).toMatch(/^Your normal: the core's own description\. Nothing in this window has that much history before it\./);
+    expect(bandKey(3600, band([52], [57]))).toBeNull();
+    expect(bandKey(86400, null)).toBeNull();
+    // The band could not be worked out: the lane is still drawn, and says so.
+    expect(bandKey(86400, null, true)).toMatchObject({ label: "Usual range not available", drawn: false });
+    expect(bandKey(300, null, true)).toBeNull();
   });
 });
 
@@ -306,6 +363,32 @@ describe("Timeline: against the mock core", () => {
       for (const l of lanes) expect(l === STAGES_LANE || ids.has(l), `${lens.id}: ${l}`).toBe(true);
       if (lens.families.length > 0) for (const l of lanes) if (l !== STAGES_LANE) expect(lens.families, l).toContain(metrics.find((m) => m.id === l)!.family);
     }
+  });
+
+  it("reads a lane's usual range bin for bin with the lane at day and week steps, and the core refuses it at finer ones", async () => {
+    const c = createMockMeridian({ latencyMs: 0, timeScale: 0 });
+    const metrics = (await c.query.metrics()).filter((m) => m.first != null && m.last != null);
+    const byId = new Map(metrics.map((m) => [m.id, m]));
+    let drawn = 0;
+    for (const id of lensLanes("mine", metrics)) {
+      const m = byId.get(id)!;
+      const extent = { start: m.first!, end: m.last! };
+      for (const step of [86400, 604800] as const) {
+        if (!m.resolutions.includes(step)) continue;
+        const ask = fetchRange({ start: extent.end - 42 * DAY, end: extent.end }, step, extent);
+        const [series, band] = await Promise.all([c.query.series({ metric: m.id, range: ask, step }), c.query.baselineBand({ metric: m.id, range: ask, step })]);
+        expect(bandFits(band, series), `${id} at ${step}`).toBe(true);
+        // One band value per bin of the lane, at the same starts, so the two are drawn on the same bins.
+        expect(band.low.length, id).toBe(series.count.length);
+        expect(Array.from(band.starts), id).toEqual(Array.from(series.starts ?? Float64Array.from(series.count, (_, i) => series.t0 + i * step)));
+        for (let i = 0; i < band.low.length; i++) if (Number.isFinite(band.low[i]!)) expect(band.high[i]!, `${id} bin ${i}`).toBeGreaterThanOrEqual(band.low[i]!);
+        const key = bandKey(series.step, band);
+        expect(key?.tip, id).toContain(band.words);
+        if (key?.drawn) drawn++;
+      }
+      await expect(c.query.baselineBand({ metric: m.id, range: { start: extent.end - DAY, end: extent.end }, step: 3600 as never })).rejects.toMatchObject({ code: "invalid_query" });
+    }
+    expect(drawn).toBeGreaterThan(4);
   });
 
   it("has no lanes to offer on an empty vault, where the core says nothing has been imported", async () => {
