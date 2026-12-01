@@ -11,6 +11,7 @@ import { core, startProblem } from "./core";
 import { showBackups, type BackupFile, type BackupList, type BackupRun, type RestoreRun } from "./backups";
 import { showFound, type FoundState } from "./downloads";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
+import { showMacApp, type InstallRun } from "./mac-app";
 import { propose, refine, week } from "./selection";
 import { askOpen, paletteOpen, shortcutsOpen } from "./ui";
 import { openDemoVault, openOwnVault, setVaultStarters } from "./vaults";
@@ -98,9 +99,35 @@ Object.assign(window, {
             : state === "restoring"
               ? { kind: "restoring", backup: one, bytes: 21_000_000, total: 46_300_000 }
               : state === "restored"
-                ? { kind: "done", backup: one, saved: images[0]!.image }
+                ? { kind: "done", backup: one, saved: images[0]!.image, vault: { head: "s13", snapshots: Array.from({ length: 13 }, (_, i) => ({ id: `s${i + 1}`, importedAt: at - (12 - i) * 7 * 86400 })) as never } }
                 : { kind: "idle" };
       showBackups({ on: true, folder: state === "failed" ? "/Volumes/Archive/Meridian Backups" : folder, list, run, restore });
+      location.hash = "prefs";
+    },
+    /**
+     * Meridian as a Mac app. `macWindow()` lays the frame out as in the app's own window, with
+     * stand-ins for the window's three buttons where macOS draws them; `reopen()` shows the
+     * request to quit and open the app again; `install(state, run)` shows the offer in Settings
+     * (available, installed or unavailable; idle, asking, installed, cancelled or failed).
+     */
+    macWindow: (on = true) => {
+      showMacApp({ state: on ? { kind: "window", look: "applied" } : { kind: "checking" } });
+      document.getElementById("demo-window-buttons")?.remove();
+      if (!on) return;
+      const lights = document.createElement("div");
+      lights.id = "demo-window-buttons";
+      lights.setAttribute("aria-hidden", "true");
+      lights.style.cssText = "position:fixed;top:18px;left:18px;z-index:1000;display:flex;gap:8px;pointer-events:none";
+      for (const colour of ["#ff5f57", "#febc2e", "#28c840"]) {
+        const dot = document.createElement("span");
+        dot.style.cssText = `width:12px;height:12px;border-radius:50%;background:${colour};box-shadow:inset 0 0 0 0.5px rgba(0,0,0,0.2)`;
+        lights.append(dot);
+      }
+      document.body.append(lights);
+    },
+    reopen: () => showMacApp({ state: { kind: "window", look: "next_open" }, reopenClosed: false }),
+    install: (state: "available" | "installed" | "unavailable" = "available", run: InstallRun = "idle") => {
+      showMacApp({ state: { kind: "page", install: state }, run });
       location.hash = "prefs";
     },
     /** The note after "Import the latest export from Downloads" found nothing new. */

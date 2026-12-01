@@ -7,8 +7,11 @@
  * encrypted volume while the vault is empty; a refusal leaves the vault in memory and says
  * so; with an import already in memory, the page says what would be left behind before it
  * asks; an export waiting in Downloads is found, offered, imported on the press, and
- * recognised when it turns up again under another name; and the vault is backed up into an
- * encrypted image from the keyboard and restored from it onto a clean install.
+ * recognised when it turns up again under another name; the vault is backed up into an
+ * encrypted image from the keyboard and restored from it onto a clean install; the app's own
+ * window is given its options once per load and the frame makes room for the window's
+ * buttons; during the install the page asks once for a quit and reopen; and outside the
+ * app's window the page offers "Install Meridian for Mac" and asks Claude from the press.
  *
  *   npm run e2e -- tests/e2e/disk-vault
  *
@@ -18,7 +21,7 @@
 import { promises as fsp } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildPage, DEFAULT_MANIFEST } from "../../scripts/build.mjs";
 import { generate } from "../../tools/generate/index";
 import { launchBrowser, openArtifact, type ArtifactHandle, type Browser, type DesktopMockOptions } from "../harness";
@@ -364,6 +367,109 @@ describe("the installed app, backing up and restoring", () => {
     expect(await imagesIn(folder())).toEqual([image]);
     expect(await fsp.readdir(path.join(a.home, APP, "backups"))).toEqual([]);
     await shot(a, "13-restored");
+  });
+});
+
+describe("Meridian as a Mac app", () => {
+  let a: ArtifactHandle | null = null;
+  afterEach(async () => {
+    await a?.close();
+    a = null;
+  });
+  const rootWindow = (h: ArtifactHandle) => h.page.evaluate(() => document.documentElement.dataset.window ?? "");
+  const settled = async (h: ArtifactHandle) => {
+    await untilText(h, ".hud-right", "No data yet");
+    await h.page.waitForSelector(".ob-layer");
+    await h.page.locator('.ob-layer [aria-label="Skip setup"]').click();
+  };
+
+  it("gives its own window the same options on every load, and makes room for the window's buttons", async () => {
+    const h = (a = await open({ permissions: { "full-access": "granted" } }));
+    await settled(h);
+    // New options rebuild the window and load the page again, once. The vault opened after that, not before.
+    expect(h.desktop.state().window.reloads).toBe(1);
+    expect(h.desktop.state().window.applied).toEqual({ titleBarStyle: "hiddenInset", trafficLightPosition: { x: 18, y: 18 }, dragHeight: 44, vibrancy: "under-window", visualEffectState: "followWindow", width: 1440, height: 900, minWidth: 1100, minHeight: 720, backgroundColor: "#05070D" });
+    const calls = h.callsTo("desktop.window.setOptions");
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.args).toEqual(calls[0]!.args);
+    expect(await rootWindow(h)).toBe("mac");
+    expect(await h.page.locator(".window-note").count()).toBe(0);
+    if (WIDTH >= 720) {
+      const box = (sel: string) => h.page.evaluate((s: string) => document.querySelector(s)!.getBoundingClientRect().toJSON() as { left: number; top: number; bottom: number }, sel);
+      const [bar, title, rail] = [await box(".hud"), await box(".hud-title"), await box(".rail")];
+      // The window's buttons sit at 18 px from the top left and end before 80 px; they are level with the middle of the bar.
+      expect(bar.left).toBeLessThanOrEqual(8);
+      expect(title.left).toBeGreaterThanOrEqual(88);
+      expect((bar.top + bar.bottom) / 2).toBeCloseTo(24, 0);
+      expect(rail.top).toBeGreaterThanOrEqual(44);
+      // What can be pressed inside the strip that drags the window is cut out of it.
+      expect(await h.page.evaluate(() => getComputedStyle(document.querySelector(".hud-search")!).getPropertyValue("app-region") || getComputedStyle(document.querySelector(".hud-search")!).getPropertyValue("-webkit-app-region"))).toBe("no-drag");
+    }
+    await shot(h, "14-mac-window");
+
+    // Opened again: the same options, so nothing is rebuilt.
+    await h.reload();
+    await untilText(h, ".hud-right", "No data yet");
+    expect(h.desktop.state().window.reloads).toBe(1);
+    expect(h.callsTo("desktop.window.setOptions")).toHaveLength(3);
+    expect(await rootWindow(h)).toBe("mac");
+  });
+
+  it("asks once for a quit and reopen while the app installs, and keeps the ordinary layout until then", async () => {
+    const h = (a = await open({ permissions: { "full-access": "granted" }, window: { installing: true } }));
+    await settled(h);
+    await untilText(h, ".window-note", "Quit Meridian and open it again");
+    expect(await text(h, ".window-note")).toContain("Command-Q");
+    // The vault is on this Mac and empty, so there is nothing to warn about.
+    expect(await text(h, ".window-note")).not.toContain("memory");
+    expect(await rootWindow(h)).toBe("");
+    expect(h.desktop.state().window.reloads).toBe(0);
+    await shot(h, "15-quit-and-reopen");
+    await h.page.locator(".window-note").getByRole("button", { name: "Not now" }).click();
+    expect(await h.page.locator(".window-note").count()).toBe(0);
+    // The page loads again in the same run of the app: it does not ask a second time.
+    await h.reload();
+    await untilText(h, ".hud-right", "No data yet");
+    await h.page.waitForTimeout(400);
+    expect(await h.page.locator(".window-note").count()).toBe(0);
+  });
+
+  it("offers the install outside the app's window, and asks Claude from the press", async () => {
+    const h = (a = await open({ installed: false }));
+    await settled(h);
+    expect(await rootWindow(h)).toBe("");
+    expect(h.callsTo("desktop.window.setOptions")).toHaveLength(0);
+    // The search command goes to Settings and puts the button under the keyboard.
+    await h.page.keyboard.press("Control+k");
+    await h.page.locator(".palette-input input").fill("install");
+    await h.page.waitForSelector('[role="option"][aria-selected="true"]');
+    expect(await text(h, '[role="option"][aria-selected="true"]')).toContain("Install Meridian for Mac");
+    await h.page.keyboard.press("Enter");
+    await untilText(h, "#pf-mac", "Meridian for Mac");
+    await h.page.waitForFunction(() => document.activeElement?.classList.contains("pf-mac-install"));
+    expect(h.prompts).toEqual([]);
+    await shot(h, "16-install-offer");
+
+    await h.page.keyboard.press("Enter");
+    await untilText(h, "#pf-mac", "Claude is installing Meridian");
+    expect(h.prompts).toEqual([{ kind: "install", subject: "Install as app", answer: "installed" }]);
+    expect(await h.page.locator(".pf-mac-install").count()).toBe(0);
+    await shot(h, "17-installing");
+  });
+
+  it("says where the app comes from when this window cannot install it, and that it is here when it is", async () => {
+    const h = (a = await open({ installed: false, install: { state: "unavailable" } }));
+    await settled(h);
+    await h.page.evaluate(() => (location.hash = "prefs"));
+    await untilText(h, "#pf-vault", "Meridian works best as a Mac app, which you can install from the Claude desktop app.");
+    expect(await h.page.locator(".pf-mac-install").count()).toBe(0);
+    await h.close();
+
+    const there = (a = await open({ installed: false, install: { state: "installed" } }));
+    await settled(there);
+    await there.page.evaluate(() => (location.hash = "prefs"));
+    await untilText(there, "#pf-mac", "Meridian is installed on this Mac.");
+    expect(await there.page.locator(".pf-mac-install").count()).toBe(0);
   });
 });
 

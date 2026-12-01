@@ -12,7 +12,7 @@
  * shown as text; the passphrase is never kept by the page.
  */
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
-import type { MeridianCore } from "@/contracts";
+import type { MeridianCore, VaultInfo } from "@/contracts";
 import { errorCode } from "@/platform/desktop";
 import type { BackupImage, MacPlatform } from "@/platform/mac";
 import { core, onVaultSwitch, toCoreError } from "./core";
@@ -49,7 +49,8 @@ export type RestoreRun =
   | { kind: "saving"; backup: BackupFile }
   | { kind: "restoring"; backup: BackupFile; bytes: number; total: number }
   /** `saved`: the image holding the vault as it was before, or null for a vault that was empty. */
-  | { kind: "done"; backup: BackupFile; saved: string | null }
+  /** `vault` is what the restore itself reported the vault to hold, so the sentence about it never waits on another read. */
+  | { kind: "done"; backup: BackupFile; saved: string | null; vault: Pick<VaultInfo, "snapshots" | "head"> | null }
   | { kind: "failed"; backup: BackupFile; problem: string; saved: string | null };
 
 export interface BackupList {
@@ -337,8 +338,9 @@ export async function restoreBackup(passphrase?: string): Promise<RestoreOutcome
     restoreSignal.value = { kind: "restoring", backup, bytes: 0, total: 0 };
     const handle = c.vault.restore(opened.source);
     const off = handle.onProgress((p) => still(c) && restoreSignal.peek().kind === "restoring" && (restoreSignal.value = { kind: "restoring", backup, bytes: p.bytes, total: p.total }));
+    let restored: VaultInfo;
     try {
-      await handle.done;
+      restored = await handle.done;
     } catch (e) {
       if (!still(c)) return "unavailable";
       // The core's sentence says what was wrong and that nothing was restored.
@@ -348,7 +350,7 @@ export async function restoreBackup(passphrase?: string): Promise<RestoreOutcome
       off();
     }
     if (!still(c)) return "unavailable";
-    restoreSignal.value = { kind: "done", backup, saved };
+    restoreSignal.value = { kind: "done", backup, saved, vault: restored };
     announce("The backup is restored.");
     return "done";
   } finally {

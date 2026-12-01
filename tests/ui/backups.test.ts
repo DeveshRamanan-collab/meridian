@@ -14,7 +14,7 @@
  */
 import * as nfs from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
-import type { MeridianCore } from "@/contracts";
+import type { MeridianCore, VaultInfo } from "@/contracts";
 import { core, startProblem, switchCore } from "@/app/core";
 import { askRestore, backUpNow, backupFolder, backupList, backupRun, backupWorking, backupsOn, closeRestore, readBackupPassphrase, refreshBackups, restoreBackup, restoreRun, setBackupFolder, showBackups, type BackupFile } from "@/app/backups";
 import { resetDisk, setDiskDeps, startOwnVault } from "@/app/disk-vault";
@@ -316,7 +316,7 @@ describe("restoring a backup", () => {
     expect(failed.problem).toBe("The backup is damaged: objects/ab does not match its digest. Nothing was restored.");
     expect(failed.saved).not.toBeNull();
     expect(await head()).toBe(second);
-    expect(restoreRunWords(failed, null, "UTC")!.text).toBe(`${failed.problem} The vault as it was before the attempt is in ${fileNameOf(failed.saved!)}.`);
+    expect(restoreRunWords(failed, "UTC")!.text).toBe(`${failed.problem} The vault as it was before the attempt is in ${fileNameOf(failed.saved!)}.`);
   }, 120_000);
 });
 
@@ -373,17 +373,19 @@ describe("backups in words", () => {
   });
 
   it("says each step of a restore, and what the vault holds afterwards", () => {
-    expect(restoreRunWords({ kind: "idle" }, null, "UTC")).toBeNull();
-    expect(restoreRunWords({ kind: "confirm", backup, askPassphrase: false, problem: null }, null, "UTC")).toBeNull();
-    expect(restoreRunWords({ kind: "opening", backup }, null, "UTC")).toMatchObject({ text: "Opening the backup.", busy: true });
-    expect(restoreRunWords({ kind: "saving", backup }, null, "UTC")).toMatchObject({ text: "Backing up the vault as it is now.", busy: true });
-    expect(restoreRunWords({ kind: "restoring", backup, bytes: 0, total: 0 }, null, "UTC")!.text).toBe("Checking every file in the backup.");
-    expect(restoreRunWords({ kind: "restoring", backup, bytes: 21_000_000, total: 46_300_000 }, null, "UTC")!.text).toMatch(/^Checked every file\. Restoring: 20\sMB of 44\sMB\.$/);
-    const info = { head: "s2", snapshots: [{ id: "s1", importedAt: at - 7 * 86400 }, { id: "s2", importedAt: at - 3600 }] } as unknown as Parameters<typeof restoreRunWords>[1];
-    const done = restoreRunWords({ kind: "done", backup, saved: "/Users/you/Documents/Meridian Backups/meridian-20261201-101500.dmg" }, info, "Australia/Sydney")!;
+    expect(restoreRunWords({ kind: "idle" }, "UTC")).toBeNull();
+    expect(restoreRunWords({ kind: "confirm", backup, askPassphrase: false, problem: null }, "UTC")).toBeNull();
+    expect(restoreRunWords({ kind: "opening", backup }, "UTC")).toMatchObject({ text: "Opening the backup.", busy: true });
+    expect(restoreRunWords({ kind: "saving", backup }, "UTC")).toMatchObject({ text: "Backing up the vault as it is now.", busy: true });
+    expect(restoreRunWords({ kind: "restoring", backup, bytes: 0, total: 0 }, "UTC")!.text).toBe("Checking every file in the backup.");
+    expect(restoreRunWords({ kind: "restoring", backup, bytes: 21_000_000, total: 46_300_000 }, "UTC")!.text).toMatch(/^Checked every file\. Restoring: 20\sMB of 44\sMB\.$/);
+    const vault = { head: "s2", snapshots: [{ id: "s1", importedAt: at - 7 * 86400 }, { id: "s2", importedAt: at - 3600 }] } as unknown as Pick<VaultInfo, "snapshots" | "head">;
+    const done = restoreRunWords({ kind: "done", backup, saved: "/Users/you/Documents/Meridian Backups/meridian-20261201-101500.dmg", vault }, "Australia/Sydney")!;
     expect(done.tone).toBe("good");
     expect(done.text).toMatch(/^Restored the backup from Mon 30 Nov, 8:00\spm\. The vault holds 2 snapshots; the latest was imported Mon 30 Nov, 7:00\spm\. The vault as it was before is in meridian-20261201-101500\.dmg\.$/);
-    expect(restoreRunWords({ kind: "done", backup, saved: null }, { head: null, snapshots: [] }, "UTC")!.text).toMatch(/The vault holds no imports\.$/);
+    expect(restoreRunWords({ kind: "done", backup, saved: null, vault: { head: null, snapshots: [] } }, "UTC")!.text).toMatch(/The vault holds no imports\.$/);
+    // Without the restore's own report nothing is said about what the vault holds.
+    expect(restoreRunWords({ kind: "done", backup, saved: null, vault: null }, "UTC")!.text).toMatch(/^Restored the backup from [^.]+\.$/);
   });
 
   it("says in one line why there are no backup controls where the vault is not on this Mac", () => {

@@ -1602,3 +1602,53 @@ first.** (1 Dec 2026, PLAN.md 13, 14; B12; uses the core's P9 and P12.)
   and nothing prunes old ones yet); removing an unsealed copy left by a failed seal (the
   platform layer has no call for it); saving a typed passphrase; a pointer to restore in the
   first-run setup; "Reveal Vault in Finder" (Command-Shift-R) and the File menu.
+
+**U36. The page offers the Mac app outside its window, and inside it sets the window's
+options and makes room for the window's buttons.** (1 Dec 2026, PLAN.md 14 "Install" and
+"Window"; uses the core's P12.)
+- *Where the page is running* is decided by two answers from `src/platform`: whether the
+  window took its options (`applyWindowOptions`), and otherwise what `install.state()` reads.
+  The state is in `src/app/mac-app.ts`, the words in `views/prefs/mac-rules.ts`.
+- *The options are set once per load, before the vault opens.* They are the platform layer's
+  fixed `WINDOW_OPTIONS`. When they differ from the ones the window has, the window is
+  rebuilt and the page loads again, so that first page does not open the vault. Waiting for
+  the answer is capped at 4 seconds, and a reload that never comes is given 3 seconds, so
+  the frame is never left empty.
+- *The frame moves only once the window really has the options.* With the title bar hidden,
+  macOS draws the window's three buttons over the page, 18 px from the top left.
+  `data-window="mac"` on the root then makes the top bar reach under them (4 px from the
+  top and 40 px high, so the buttons are level with its middle, with its content starting at
+  96 px), starts the rail below the bar, and moves the import layer's label to the right of
+  the buttons. While the options are only saved ("next_open") the window still has its
+  ordinary title bar, so nothing moves.
+- *What drags the window.* A strip over the top 44 px that takes no clicks, plus the bar
+  itself, are `app-region: drag`; every link, button and field is `no-drag`, so nothing
+  inside the strip stops working.
+- *The page stays opaque.* The options ask for the "under-window" material, but the page
+  paints its own background over it. Whether to let the material show through cannot be
+  judged without a real Mac (it follows the system's appearance, not Meridian's theme), so
+  that waits for the next check on Devesh's Mac.
+- *The request to quit and reopen is made once per run of the app* (PLAN.md 14: "asks
+  once"), as a card at the foot of the window with "Not now"; a reload in the same run does
+  not ask again. It warns when the vault is held in memory with an import in it, because
+  quitting would drop that.
+- *The install offer* is a row in Settings under "Vault and privacy" and in the first-run
+  setup's vault step, outside the app's window only. "Install Meridian for Mac" makes the
+  request in the same task as the press, because Claude refuses a request with no press
+  behind it; the row then says what Claude answered. Where the app is already on this Mac
+  it says so with nothing to press, and where this window cannot install it PLAN.md's one
+  line is shown. The search command "Install Meridian for Mac" goes to Settings and puts the
+  button under the keyboard instead of making the request itself.
+- *The rail's marker follows its link when the rail's height changes.* The lower links sit
+  at the rail's foot, so the marker was left behind when the window was resized, and when
+  the rail started lower in the Mac window.
+- *After a restore, the sentence about what the vault holds uses the restore's own report*
+  (changes U35). It used the copy Settings had read earlier, and once the core's change
+  notice came a moment later (S29) it said "The vault holds no imports" until the next read.
+- *Tests.* `tests/ui/mac-app.test.ts` (12 tests under Node on the platform layer's real
+  wrappers with a recorded `desktop`). `tests/e2e/disk-vault.e2e.ts` drives the built page:
+  the options are sent once per load and are the same on every load, the page loads again
+  once when they are new, the frame makes room for the buttons, the request to quit and
+  reopen is made once, and outside the window the install is asked for from the press.
+- *Not checked on a real Mac.* The buttons' true size and place against this layout, the
+  drag strip, and the window material. Not built: the File menu, widget mode (M14).

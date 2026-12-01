@@ -70,6 +70,18 @@ export function Rail() {
       y.current.jump(top);
     } else y.current.set(top);
   }, [current]);
+  // The lower links sit at the rail's foot, so they move when the rail's height does (the window
+  // is resized, or the rail starts lower in the Mac app's own window). The marker goes with them at once.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => {
+      const link = nav.querySelector<HTMLElement>(`[data-route="${route.peek()}"]`);
+      if (link) y.current?.jump(link.getBoundingClientRect().top - nav.getBoundingClientRect().top + link.offsetHeight / 2);
+    });
+    watch.observe(nav);
+    return () => watch.disconnect();
+  }, []);
   useEffect(() => () => y.current?.dispose(), []);
 
   const group = (g: Destination["group"]) => destinations.filter((d) => d.group === g);
