@@ -144,6 +144,9 @@ function snapshotInfo(m: SnapshotManifest): SnapshotInfo {
 export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   const now = o.now ?? (() => Math.floor(Date.now() / 1000));
   let vault = await Vault.open(o.fs);
+  // Undo what an import left when the app stopped part-way (NOTES.md S29). Nothing else has the
+  // vault open yet, so no import is running.
+  await vault.recover();
   let settings: Settings = await loadSettings(o.fs, o.zone ?? "Australia/Sydney");
   let logs = await LogStore.open(o.fs, now);
   const backupFs: VaultFs = o.backups ?? new MemoryFs();
@@ -292,7 +295,20 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
    * snapshot is derived (and its cache written), the receipt gets its thin days (D15), and the
    * newest week's facts are worked out, so the Week screen opens on it at once.
    */
-  const prepareImport: NonNullable<Parameters<typeof runImport>[1]["prepare"]> = async ({ snapshot, receipt, step, check }) => {
+  const prepareImport: NonNullable<Parameters<typeof runImport>[1]["prepare"]> = async (job) => {
+    try {
+      await prepareSnapshot(job);
+      job.check();
+    } catch (e) {
+      // Cancelled or failed before publishing: the snapshot is taken back, so its derived data
+      // goes too, from memory and from the disk cache (S29).
+      for (const m of [derivedCache, evidenceCache]) for (const k of [...m.keys()]) if (k.startsWith(`${job.snapshot}|`)) m.delete(k);
+      for (const k of [...onDisk]) if (k.startsWith(`${job.snapshot}|`)) onDisk.delete(k);
+      await o.fs.remove(`derived/${job.snapshot}`).catch(() => undefined);
+      throw e;
+    }
+  };
+  const prepareSnapshot: typeof prepareImport = async ({ snapshot, receipt, step, check }) => {
     const changed = receipt.affectedDays;
     step("derive", changed ? `Rebuilding your days from the new export (${changed.count.toLocaleString("en-AU")} changed)` : "Rebuilding your days from the new export");
     const d = await derived(snapshot);

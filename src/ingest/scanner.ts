@@ -427,7 +427,9 @@ export class HealthScanner {
     const tagEnd = this.nameEnd(p + 1);
     if (tagEnd >= this.end) return NEED_MORE;
     if (tagEnd === p + 1) {
-      // "<" followed by something that cannot start a name: stray text. Skip the "<".
+      // "<" followed by something that cannot start a name: stray text, which XML does not
+      // allow. Skip the "<" and count it, so the receipt says something was skipped (S8).
+      this.noteMalformed(p, "stray “<” in text between elements");
       return p + 1;
     }
     if (!this.inRoot) {

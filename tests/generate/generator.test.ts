@@ -611,7 +611,10 @@ describe("bad input", () => {
     const m = g.truth.planted.malformed;
     expect(m.map((x) => x.kind).sort()).toEqual(["bad-date", "bad-date", "missing-attribute", "missing-attribute", "non-numeric-value", "non-numeric-value", "stray-lt", "stray-lt", "unterminated-attribute", "unterminated-attribute"]);
     const s = scan("bad-input", 0);
-    expect(s.stats.malformed).toBe(m.filter((x) => x.elementLost).length);
+    // every planted problem but the readable non-numeric value is skipped and counted (a stray
+    // "<" loses no element, but it is still something the scanner skipped, NOTES.md S8)
+    expect(s.stats.malformed).toBe(m.filter((x) => !x.recordKept).length);
+    expect(m.filter((x) => !x.recordKept && !x.elementLost).map((x) => x.kind)).toEqual(["stray-lt", "stray-lt"]);
     expect(s.stats.records).toBe(g.truth.counts.records.total + m.filter((x) => x.recordKept).length);
     expect(s.stats.closed).toBe(true);
     // Every malformed line is where the truth says it is.

@@ -335,6 +335,9 @@ not a number is kept as text; `value=""` is distinct from a missing value.
 is recorded (byte offset, reason, first 160 bytes) and the scanner resumes at the next thing
 that looks like the start of a top-level element. A single element larger than 32 MB is
 treated as damage. Input that ends before `</HealthData>` yields an incomplete snapshot.
+A stray `<` in the text between elements (`120 < 140 count/min`) loses no record but is not XML
+either; it is skipped and counted the same way, so the receipt's count is everything the scanner
+passed over (1 Dec 2026, F1 acceptance test 6).
 
 **S9. Parts of a record this version does not know are kept, not dropped.** An unknown
 attribute or child element is stored with the record as a small parsed tree and takes part
@@ -518,6 +521,40 @@ and a group with no source (activity summaries) leaves out "from". The generator
 now follows S17 for new against late, and counts an element as a unit change only when nothing
 else changed; its independent second implementation in `tests/generate/independent.ts` does the
 same. Receipts match the answer key class by class and type by type on seeds 1, 2, 3, 5 and 8.
+
+**S29. An interrupted import leaves nothing behind.** (1 Dec 2026, found by F1 acceptance test
+10.) Three gaps. A cancel during the derive or facts step took the snapshot back but left its
+derived cache (`derived/<snapshot>/`, 43 files on the tiny preset). A failure while publishing
+(a refused write of the manifest or `HEAD`) discarded the staging folder but left the packs it
+had moved into `objects/packs`, and a manifest written just before `HEAD` failed stayed in
+`snapshots/`, where `snapshots()` listed it as if it were published. And a crash (power cut, the
+app killed) at any of those points left the same files for good. Now:
+- The published snapshots are `HEAD` and its parents, not every file in `snapshots/`. This is
+  exact because a review decision whose parent is no longer `HEAD` is refused (stale_snapshot)
+  and an export older than `HEAD` is refused, so publishing only ever extends the chain.
+- `unplace` is the whole inverse of `place` plus the manifest write: unless the snapshot is on
+  the chain, its manifest file and packs go back to its staging folder. The importer and the
+  review decision call it on any failure after the packs may have moved, not only when the step
+  before publishing throws. If undoing fails too, the staging folder is kept, so the next open
+  knows the import is unfinished.
+- A cancelled or failed derive step drops the snapshot's derived data from memory and removes
+  `derived/<snapshot>/`. The cancel check after the facts step now runs inside that cleanup.
+- `Vault.recover()` runs when the core opens the vault, before anything reads it. It moves a
+  manifest off the chain back to its import's staging folder, moves packs named after an
+  unpublished import back to its staging folder, removes the staging folder of a published import
+  (a stop between moving `HEAD` and removing it) and of any import not waiting for a review, and
+  removes the derived cache of any snapshot that is not published. An import waiting for a
+  review is kept, with its packs back beside it, so it can be decided again. Removal stays inside
+  `staging/` and `derived/` (D9): files under `snapshots/` and `objects/` are only moved, by the
+  same renames that `place` used, and then removed with the staging folder.
+- Removing the staging folder after `HEAD` moves is best effort, so a failure there cannot report
+  a published import as failed.
+
+Recovery assumes one core has the vault open, which the app guarantees (one window, one worker);
+it never runs while an import is running. A cancel that arrives during the publish step is too
+late and the import completes, as the receipt then says. Test 10 checks each phase three ways
+(cancel, crash and restart, crash between the manifest and `HEAD`) against the vault's files,
+the snapshot list, every day of the day table and every week's facts.
 
 ## Derive
 

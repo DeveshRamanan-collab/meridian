@@ -173,7 +173,10 @@ export interface TimeOptions {
   trip: TripSpec | null;
   /** Wake days whose night starts after 1 am. More happen by chance. */
   lateNights: number[];
-  /** Day with a nap that starts after midnight and ends well before the main sleep. */
+  /**
+   * Day with a short sleep that starts after midnight and ends well before the main sleep. It
+   * starts outside Meridian's nap window (9 am to 8 pm), so Meridian counts it as split sleep.
+   */
   napAfterMidnight: number | null;
   /** Days that start with a walk across midnight and records exactly on local midnight. */
   midnightRecords: number[];

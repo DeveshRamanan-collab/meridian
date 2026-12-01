@@ -15,7 +15,8 @@
  * Objects are grouped into packs of a few megabytes because the Mac file API reads whole files
  * and every call crosses a process boundary (S11). Publishing is ordered so a crash at any
  * point leaves the previous snapshot intact: packs are renamed into place, the manifest is
- * written, then `HEAD` is replaced through `HEAD.tmp`.
+ * written, then `HEAD` is replaced through `HEAD.tmp`. The published snapshots are `HEAD` and its
+ * parents; `recover` takes back what an interrupted import left (NOTES.md S29).
  */
 
 import type { ImportReceipt, SnapshotId } from "../contracts/types";
@@ -76,15 +77,25 @@ export class Vault {
     return id === null ? null : this.manifest(id);
   }
 
-  /** Every manifest in the vault, oldest import first. */
+  /**
+   * The published snapshots, oldest first: HEAD and its parents. A manifest off that chain was
+   * written by a publish that stopped before HEAD moved, so it is not a snapshot (NOTES.md S29).
+   */
   async snapshots(): Promise<SnapshotManifest[]> {
-    const names = await this.fs.list("snapshots");
     const out: SnapshotManifest[] = [];
-    for (const n of names) {
-      if (!n.endsWith(".json")) continue;
-      out.push(await this.manifest(n.slice(0, -5)));
+    const seen = new Set<SnapshotId>();
+    for (let id = await this.head(); id !== null && !seen.has(id); ) {
+      seen.add(id);
+      let m: SnapshotManifest;
+      try {
+        m = await this.manifest(id);
+      } catch {
+        break;
+      }
+      out.push(m);
+      id = m.parent;
     }
-    return out.sort((a, b) => a.importedAt - b.importedAt || (a.id < b.id ? -1 : 1));
+    return out.reverse();
   }
 
   // ─────────────────────────────────────────────────────────── objects
@@ -133,7 +144,8 @@ export class Vault {
     await writeAtomic(this.fs, `snapshots/${manifest.id}.json`, JSON.stringify(published));
     this.manifests.set(manifest.id, published);
     await writeAtomic(this.fs, "HEAD", manifest.id);
-    if (await this.fs.exists(`staging/${importId}`)) await this.fs.remove(`staging/${importId}`);
+    // Published from here on: a staging folder left by a failure now is swept at the next open.
+    await this.discardStaging(importId).catch(() => undefined);
   }
 
   /**
@@ -152,12 +164,18 @@ export class Vault {
     if (!this.manifests.has(manifest.id)) this.manifests.set(manifest.id, { ...manifest, status: "published" });
   }
 
-  /** Takes a placed, unpublished snapshot back: its packs return to staging (to be discarded with it). */
+  /**
+   * Takes a placed snapshot back while HEAD has not moved to it: its manifest file, if `publish`
+   * got as far as writing it, and its packs return to staging, to be discarded with it or decided
+   * again (NOTES.md S29).
+   */
   async unplace(manifest: SnapshotManifest, packs: string[], importId: string): Promise<void> {
     assertSafeId(manifest.id);
     assertSafeId(importId);
-    if (await this.fs.exists(`snapshots/${manifest.id}.json`)) return;
+    if ((await this.snapshots()).some((m) => m.id === manifest.id)) return;
     this.manifests.delete(manifest.id);
+    const file = `snapshots/${manifest.id}.json`;
+    if (await this.fs.exists(file)) await this.fs.rename(file, `staging/${importId}/manifest.json`);
     for (const p of packs) {
       assertSafeId(p);
       this.packCache.delete(p);
@@ -183,6 +201,61 @@ export class Vault {
 
   async stagedImports(): Promise<string[]> {
     return (await this.fs.list("staging")).filter((n) => n.startsWith("i_"));
+  }
+
+  /**
+   * Puts the vault back in order after the app stopped part-way through an import or a publish
+   * (NOTES.md S29). Run when the vault is opened, before anything reads it, and never while an
+   * import is running. Published snapshots are never touched:
+   *
+   * - a manifest off HEAD's chain (the publish stopped before HEAD moved) goes back to its
+   *   import's staging folder;
+   * - packs of an import that is not published go back to its staging folder;
+   * - a staging folder of a published import, or of an import that was not left waiting for a
+   *   review, is removed;
+   * - the derived cache of a snapshot that is not published is removed.
+   *
+   * Returns the vault paths it moved or removed.
+   */
+  async recover(): Promise<string[]> {
+    const done: string[] = [];
+    const chain = await this.snapshots();
+    const published = new Set(chain.map((m) => m.id));
+    const publishedImports = new Set(chain.map((m) => m.importId));
+
+    for (const n of await this.fs.list("snapshots")) {
+      if (!n.endsWith(".json") || published.has(n.slice(0, -5))) continue;
+      const m = await readJson<SnapshotManifest>(this.fs, `snapshots/${n}`).catch(() => null);
+      if (!m || typeof m.importId !== "string" || !/^i_[0-9A-Za-z_]+$/.test(m.importId)) continue;
+      this.manifests.delete(n.slice(0, -5));
+      await this.fs.rename(`snapshots/${n}`, `staging/${m.importId}/manifest.json`);
+      done.push(`snapshots/${n}`);
+    }
+
+    const staged = (await this.stagedImports()).filter((id) => /^i_[0-9A-Za-z_]+$/.test(id));
+    const unpublished = staged.filter((id) => !publishedImports.has(id));
+    if (unpublished.length > 0) {
+      for (const n of await this.fs.list(PACK_DIR)) {
+        const owner = n.endsWith(".pack") ? unpublished.find((id) => n.startsWith(`${id}_`)) : undefined;
+        if (owner === undefined) continue;
+        this.packCache.delete(n.slice(0, -5));
+        await this.fs.rename(`${PACK_DIR}/${n}`, `staging/${owner}/packs/${n}`);
+        done.push(`${PACK_DIR}/${n}`);
+      }
+    }
+    for (const id of staged) {
+      if (publishedImports.has(id) || !(await this.fs.exists(`staging/${id}/review.json`))) {
+        await this.fs.remove(`staging/${id}`);
+        done.push(`staging/${id}`);
+      }
+    }
+
+    for (const snap of await this.fs.list("derived")) {
+      if (published.has(snap) || !/^[A-Za-z0-9_-]+$/.test(snap)) continue;
+      await this.fs.remove(`derived/${snap}`);
+      done.push(`derived/${snap}`);
+    }
+    return done;
   }
 
   // ─────────────────────────────────────────────────────────── attachments and journal

@@ -139,6 +139,8 @@ export async function importArchive(vault: Vault, opts: ImportOptions): Promise<
   };
 
   let digest = "";
+  /** The snapshot once its packs may have moved into place, so a failure can take it back. */
+  let placed: { manifest: SnapshotManifest; packs: string[] } | null = null;
   try {
     // ── digest
     const sha = new Sha256();
@@ -364,28 +366,28 @@ export async function importArchive(vault: Vault, opts: ImportOptions): Promise<
       await vault.writeStagingJson(importId, "review.json", review);
       return await finish(r);
     }
+    placed = { manifest, packs: writer.packs };
     if (opts.prepare) {
       await vault.place(manifest, writer.packs, importId);
-      try {
-        const step = (p: "derive" | "facts", message?: string) => {
-          check();
-          phase = p;
-          progress(message);
-        };
-        await opts.prepare({ snapshot: id, receipt: r, step, check });
+      const step = (p: "derive" | "facts", message?: string) => {
         check();
-      } catch (e) {
-        await vault.unplace(manifest, writer.packs, importId);
-        throw e;
-      }
+        phase = p;
+        progress(message);
+      };
+      await opts.prepare({ snapshot: id, receipt: r, step, check });
+      check();
     }
     phase = "publish";
     progress("Publishing the new snapshot");
     await vault.publish(manifest, writer.packs, importId);
+    placed = null;
     r.outcome = "published";
     return await finish(r);
   } catch (e) {
-    await vault.discardStaging(importId).catch(() => undefined);
+    // Undo a placed snapshot first (S29). If that fails too, the staging folder stays, so the
+    // next open finds the import unfinished and finishes undoing it.
+    const undone = placed === null || (await vault.unplace(placed.manifest, placed.packs, importId).then(() => true, () => false));
+    if (undone) await vault.discardStaging(importId).catch(() => undefined);
     const r = base(digest);
     // The zip reader reports a cancel (or an error thrown from our chunk callback) as its own error.
     if (e instanceof ImportCancelled || opts.signal?.aborted) {
@@ -530,17 +532,18 @@ export async function decideStaged(
     changes: groups,
     headline: `${review.receipt.headline.replace(/ It waits for your review\.$/, "")} Published after review${kept ? `, keeping ${kept} ${kept === 1 ? "group" : "groups"} as before` : ""}.`,
   };
-  if (o.prepare) {
-    // derived before publishing, as an import is; a failure leaves the import staged for review
-    await vault.place(manifest, packs, importId);
-    try {
+  // Derived before publishing, as an import is. A failure, here or while publishing, leaves the
+  // import staged for review, its packs and manifest back in staging (S29).
+  try {
+    if (o.prepare) {
+      await vault.place(manifest, packs, importId);
       await o.prepare({ snapshot: manifest.id, receipt, step: () => undefined, check: () => undefined });
-    } catch (e) {
-      await vault.unplace(manifest, packs, importId);
-      throw e;
     }
+    await vault.publish(manifest, packs, importId);
+  } catch (e) {
+    await vault.unplace(manifest, packs, importId).catch(() => undefined);
+    throw e;
   }
-  await vault.publish(manifest, packs, importId);
   await vault.appendReceipt(receipt);
   return receipt;
 }
