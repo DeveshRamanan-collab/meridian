@@ -335,6 +335,106 @@ export interface PlanForecast {
   lines: string[];
 }
 
+// ───────────────────────────────────────────────────────────── smallest change (21.5, A60)
+
+/**
+ * What a plan should achieve, from the plan as it is.
+ * - `sleepOpportunity`: at least `addMin` more weekly sleep opportunity, by moving lights-out
+ *   earlier ("earlier", the default), the wake time later ("later"), or lights-out first and then
+ *   the wake time ("either"); no night moves more than `maxPerNightMin` (default 90).
+ * - `weeklyTotal`: at least `addMin` more of a kind (study, workout, ...) by lengthening its
+ *   blocks into open time, or adding a block of it where a day has none; at most `maxPerDayMin` a
+ *   day (default 120).
+ * - `eveningFree`: at least `addMin` more open evening time (18:00 to 23:00) by moving movable
+ *   blocks out of evenings to the same day's open daytime (07:00 to 18:00).
+ */
+export type PlanGoal =
+  | { type: "sleepOpportunity"; addMin: number; direction?: "earlier" | "later" | "either"; maxPerNightMin?: number }
+  | { type: "weeklyTotal"; kind: Exclude<BlockKind, "sleep" | "free">; addMin: number; maxPerDayMin?: number }
+  | { type: "eveningFree"; addMin: number };
+
+export interface PlanEdit {
+  blockId: string;
+  /** "moved", "lengthened", "shortened" or "added" (a new block, whose id the planner made). */
+  change: "moved" | "lengthened" | "shortened" | "added";
+  from: { start: PlanMinute; end: PlanMinute } | null;
+  to: { start: PlanMinute; end: PlanMinute };
+  /** Real minutes the block's edges moved (a new block counts its length). */
+  movedMin: number;
+  text: string;
+}
+
+export interface PlanSolution {
+  edits: PlanEdit[];
+  /** The plan with the edits made. */
+  blocks: PlanBlock[];
+  /** How much of the goal it achieves, in minutes (at least the goal when feasible). */
+  gainMin: number;
+  movedMin: number;
+  daysChanged: number;
+  /** `movedMin` plus `PlanSearch.penaltyPerDayMin` for each day changed: what the search minimises. */
+  cost: number;
+  text: string;
+}
+
+/** How far one night or day could change for the goal, and what stops it going further. */
+export interface PlanRoom {
+  date: IsoDate;
+  /** Usable minutes in 15-minute steps, after the per-night or per-day cap. */
+  minutes: number;
+  /** What bounds it, in words ("Gym (Wed 18:00) and its 30 min after", "the 90-minute cap"). */
+  limit: string;
+}
+
+export interface PlanSearch {
+  week: IsoWeek;
+  zone: string;
+  goal: PlanGoal;
+  /** "exact": a dynamic programme over nights or days, every tie found. "beam": best found by beam search, with the gap to a lower bound. */
+  method: "exact" | "beam";
+  feasible: boolean;
+  penaltyPerDayMin: number;
+  best: PlanSolution | null;
+  /** The arithmetic of `best`. */
+  arithmetic: PlanArithmetic | null;
+  /** Other solutions with exactly the same cost, most evenly spread first (at most 50 listed). */
+  ties: PlanSolution[];
+  /** How many solutions share the best cost, including `best` (exact search only). */
+  tieCount: number;
+  /** A cost no solution can beat, and `best.cost` minus it (0 for an exact search). */
+  lowerBound: number | null;
+  gap: number | null;
+  /** Each night's or day's room (sleep and weekly-total goals). */
+  room: PlanRoom[];
+  lines: string[];
+}
+
+// ───────────────────────────────────────────────────────────── time-budget substitution (21.3, A55)
+
+export interface PlanSubstitutionOption {
+  /** Where the time comes from: planned leisure ("free" blocks), open time between blocks, or that day's night. */
+  source: "leisure" | "gap" | "sleep";
+  feasible: boolean;
+  /** Why not, when it is not. */
+  reason: string | null;
+  /** The new block, and the plan with it (and the block it took time from, changed). */
+  placed: PlanBlock | null;
+  blocks: PlanBlock[] | null;
+  /** Exact changes, in minutes: leisure = "free" blocks inside the week. */
+  freeChangeMin: number | null;
+  leisureChangeMin: number | null;
+  sleepChangeMin: number | null;
+  /** The arithmetic for this choice in exact sentences ("Leisure = 6 h 00 min − 30 min = 5 h 30 min."). */
+  lines: string[];
+}
+
+export interface PlanSubstitution {
+  week: IsoWeek;
+  zone: string;
+  add: { kind: Exclude<BlockKind, "sleep" | "free">; minutes: number; day: number; label?: string; activity?: string };
+  options: PlanSubstitutionOption[];
+}
+
 // ───────────────────────────────────────────────────────────── scenarios
 
 export interface Scenario {
@@ -398,4 +498,16 @@ export interface PlannerClient {
    * experience get no estimate.
    */
   forecast(q: PlanQuery): Promise<PlanForecast>;
+  /**
+   * The smallest edit that achieves a goal (21.5, A60): minutes moved plus a penalty for each day
+   * changed. Locked blocks and blocks under a "keep" rule never move; no edit makes a conflict
+   * or breaks a rule. Sleep and weekly-total goals are solved exactly with every tie; evening
+   * goals by beam search with the gap to a lower bound.
+   */
+  minimumChange(q: { week: IsoWeek; blocks: PlanBlock[]; goal: PlanGoal; constraints?: PlanConstraint[]; zone?: string }): Promise<PlanSearch>;
+  /**
+   * Where `minutes` of a new activity on plan day `day` (0 = Monday) would come from (A55):
+   * planned leisure, open time, or that day's night, each with its exact arithmetic.
+   */
+  substitute(q: { week: IsoWeek; blocks: PlanBlock[]; add: PlanSubstitution["add"]; constraints?: PlanConstraint[]; zone?: string }): Promise<PlanSubstitution>;
 }

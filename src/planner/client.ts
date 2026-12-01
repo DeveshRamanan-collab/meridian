@@ -11,6 +11,8 @@ import { isValidZone } from "../util/tz";
 import { planArithmetic } from "./arithmetic";
 import { planForecast } from "./forecast";
 import { loadPlanData, planHistory, type PlanData } from "./history";
+import { minimumChange } from "./solver";
+import { substitute } from "./substitute";
 import { PlanStore } from "./store";
 import { usualWeekVia } from "./usual";
 
@@ -59,6 +61,24 @@ export function plannerClient(d: PlannerDeps): PlannerClient {
       return store.save(s, await zone());
     },
     archive: (id) => store.archive(id),
+    minimumChange: async (q) => {
+      const z = q?.zone ?? (await zone());
+      if (!isValidZone(z)) throw coreError("invalid_query", `"${String(z)}" is not a time zone.`);
+      try {
+        return minimumChange({ week: q.week, zone: z, blocks: q.blocks, goal: q.goal, constraints: q.constraints });
+      } catch (e) {
+        throw asInvalid(e);
+      }
+    },
+    substitute: async (q) => {
+      const z = q?.zone ?? (await zone());
+      if (!isValidZone(z)) throw coreError("invalid_query", `"${String(z)}" is not a time zone.`);
+      try {
+        return substitute({ week: q.week, zone: z, blocks: q.blocks, add: q.add, constraints: q.constraints });
+      } catch (e) {
+        throw asInvalid(e);
+      }
+    },
     history: async (q) => (await prepare(q)).history,
     forecast: async (q) => {
       const { data, query, history } = await prepare(q);

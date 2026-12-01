@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 1 Dec 2026 (about 1:40 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 1 Dec 2026 (about 1:53 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -34,6 +34,9 @@ each checkpoint; decisions go in NOTES.md.
   `planner.forecast` shows an 80% interval only for outcomes whose backtest beat the weekday
   median by 10%, and otherwise says what to log and for how long. F3 tests 1 to 6 pass at the
   core on both cores.
+- **What if? planner, part 3a** (NOTES L7, L8): `planner.minimumChange` finds the smallest edit
+  for a goal (exact with every tie for sleep and weekly totals, beam search with a gap for
+  evenings); `planner.substitute` shows where 30 minutes would come from, with the arithmetic.
 - **The real core** runs in a worker (`createCore()` in `src/workers/start.ts`) and passes the
   whole contract suite; the mock shares its briefing, states, settings, preview and band code.
 - **Mac platform** (`src/platform`): the vault folder through `desktop.fs`, Keychain secrets,
@@ -50,8 +53,7 @@ each checkpoint; decisions go in NOTES.md.
 
 ## Next, in priority order
 
-1. Planner part 3: minimum-change search (exact over nights for sleep opportunity) and the
-   trade-off frontier; time-budget substitution (A55).
+1. Planner part 3b: the trade-off frontier (A56).
 2. Planner part 4: save for next week (frozen versions) and plan versus actual (A59).
 3. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
 4. F1 test 11 once the ten daily totals arrive; F0 results once Devesh runs the page.

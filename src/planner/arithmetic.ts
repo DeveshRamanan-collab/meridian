@@ -91,7 +91,7 @@ export function blockName(b: PlanBlock): string {
 const span = (b: PlanBlock) => `${planClock(b.start)}–${planClock(b.end)}`;
 
 /** Sorted, merged intervals. */
-function union(iv: [number, number][]): [number, number][] {
+export function union(iv: [number, number][]): [number, number][] {
   const s = iv.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
   const out: [number, number][] = [];
   for (const [a, b] of s) {
@@ -102,7 +102,7 @@ function union(iv: [number, number][]): [number, number][] {
   return out;
 }
 
-function clip(iv: [number, number][], a: number, b: number): [number, number][] {
+export function clip(iv: [number, number][], a: number, b: number): [number, number][] {
   return iv.map(([x, y]) => [Math.max(x, a), Math.min(y, b)] as [number, number]).filter(([x, y]) => y > x);
 }
 

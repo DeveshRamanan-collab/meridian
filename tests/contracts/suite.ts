@@ -862,6 +862,27 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await errorOf(core.planner.history({ week, blocks: plan, zone: "Mars/Olympus" }))).code).toBe("invalid_query");
     });
 
+    it("finds the smallest change for three more hours of sleep opportunity, and where 30 minutes would come from", async () => {
+      const week = planWeek();
+      const u = await core.planner.usualWeek(week);
+      const s = await core.planner.minimumChange({ week, blocks: u.blocks, goal: { type: "sleepOpportunity", addMin: 180, maxPerNightMin: 45 } });
+      expect(s).toMatchObject({ week, zone, method: "exact", feasible: true, gap: 0 });
+      expect(s.room).toHaveLength(7);
+      expect(s.best!.gainMin).toBeGreaterThanOrEqual(180);
+      expect(s.tieCount).toBeGreaterThanOrEqual(1 + s.ties.length);
+      const a = await core.planner.arithmetic({ week, blocks: s.best!.blocks, base: u.blocks });
+      expect(a.sleepChangeMin).toBe(s.best!.gainMin);
+      expect(a.sleepChangeMin).toBe(s.arithmetic!.sleepChangeMin);
+      expect((await errorOf(core.planner.minimumChange({ week, blocks: u.blocks, goal: { type: "sleepOpportunity", addMin: -5 } }))).code).toBe("invalid_query");
+      const t = await core.planner.substitute({ week, blocks: u.blocks, add: { kind: "workout", minutes: 30, day: 1, label: "Walk" } });
+      expect(t.options.map((o) => o.source)).toEqual(["leisure", "gap", "sleep"]);
+      const sleep = t.options[2]!;
+      if (sleep.feasible) expect([sleep.sleepChangeMin, sleep.freeChangeMin]).toEqual([-30, 0]);
+      const gap = t.options[1]!;
+      if (gap.feasible) expect([gap.sleepChangeMin, gap.freeChangeMin, gap.leisureChangeMin]).toEqual([0, -30, 0]);
+      expect((await errorOf(core.planner.substitute({ week, blocks: u.blocks, add: { kind: "sleep" as "study", minutes: 30, day: 1 } }))).code).toBe("invalid_query");
+    });
+
     it("brings a new rating into the history panel without a new import", async () => {
       const c = await makeCore({ seed: 7 });
       const week = planWeek();

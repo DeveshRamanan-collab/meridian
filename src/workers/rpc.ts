@@ -255,7 +255,7 @@ export function connectCore(port: Port, mode: MeridianCore["mode"] = "real", o: 
     ai: service("ai", ["status", "ledger", "ledgerEntry", "forget"]),
     logs: service("logs", ["list", "add", "edit", "history"]),
     engine: service("engine", ["run"]),
-    planner: service("planner", ["usualWeek", "arithmetic", "scenarios", "scenario", "save", "archive", "history", "forecast"]),
+    planner: service("planner", ["usualWeek", "arithmetic", "scenarios", "scenario", "save", "archive", "history", "forecast", "minimumChange", "substitute"]),
   } as unknown as MeridianCore;
 }
 

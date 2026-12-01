@@ -1068,6 +1068,36 @@ for even when never rated. No estimate is given for a night outside your experie
 with no sleep planned. History is read once per snapshot, zone and set of ratings, so a new
 rating reaches both panels without an import.
 
+**L7. The smallest change: minutes moved plus an hour for each day changed.** (1 Dec 2026, PLAN.md
+21.5, A60.) `src/planner/solver.ts` scores an edit as the real minutes the blocks' edges move
+plus 60 minutes for each night or day it touches, so of two edits that move the same minutes the
+one touching fewer days wins, and "+3 h" lands on few nights unless a cap spreads it. A night
+moves at most 90 minutes by default (`maxPerNightMin`; a weekly-total day adds at most 120), so
+the answer is never "go to bed three hours earlier on Tuesday". Locked blocks and blocks under a
+"keep" rule never move; every other non-free block is an obstacle with its buffers, so a night's
+room ends where it would meet the gym's travel time, the window rule for sleep, midnight (where
+the night would become the next day's) or the cap, and the room says which. Unlocked obstacles
+are not moved by this search: that would couple nights and break the exactness. Sleep and
+weekly-total goals then separate by night or day, and a dynamic programme over the seven units
+finds the least cost and counts every tie exactly; the tests check both against brute force. Up
+to 50 ties are listed, the most evenly spread first. Weekly totals lengthen the day's first
+movable block of that kind, or add a block in the day's longest open stretch of waking hours
+(07:00 to 23:00), whichever has more room. Evening goals (open time from 18:00 to 23:00) move
+whole blocks into the same day's daytime (07:00 to 18:00); moves interact, so beam search (width
+32) finds a plan and the gap to a lower bound (the least shifts that free enough evening, plus
+an hour for the fewest days that could) is reported. Every solution is checked with the
+arithmetic: none may add a conflict or break a rule the plan kept.
+
+**L8. Where 30 minutes come from: leisure, open time or sleep, by the arithmetic.** (1 Dec 2026,
+PLAN.md 21.3, A55.) `src/planner/substitute.ts` places the new activity three ways: at the start
+of the day's longest unlocked "free" block (leisure falls), in the first open stretch of waking
+hours clear of every block and buffer (free time falls), or at the end of the night ending that
+day, so it starts when you would have got up (sleep opportunity falls and free time does not:
+the time was already taken). Each option's changes are the arithmetic after minus before, and
+its lines say "Leisure = 2 h 00 min − 30 min = 1 h 30 min this week." or "unchanged", so the
+interface shows the same exact sums as everywhere else. An option that would add a conflict, or
+break a rule for the new block, is listed as not possible with the reason.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`
