@@ -135,6 +135,24 @@ export interface PatternOptions {
    * and after longer nights with probability `pLong`.
    */
   fog: { pShort: number; pLong: number } | null;
+  /**
+   * Stretches of days that differ from the person's usual, for the AI evaluation set (PLAN.md
+   * 28.4). Absent means none.
+   */
+  weekShifts?: WeekShift[];
+}
+
+/**
+ * From `day` for `days` days (default 7): steps change by `amount` a day, resting heart rate by
+ * `amount` bpm, or the nightly HRV by `amount` ms; or, by the night's wake day, the first
+ * `amount` nights start after 1 am and the rest at a plain weekday bedtime (`late`), or the
+ * first `amount` nights the watch is off its wrist (`off`).
+ */
+export interface WeekShift {
+  day: number;
+  days?: number;
+  kind: "steps" | "rhr" | "hrv" | "late" | "off";
+  amount: number;
 }
 
 export interface ContentOptions {

@@ -113,6 +113,12 @@ describe("validator (PLAN.md 20.4)", () => {
     expect(checkSentence("Short nights caused the fog, by 2 points [f:assoc:W1].", resolve)).toMatch(/Causal wording/);
     expect(checkSentence("Fog was higher after short nights, linked with 2 points more [f:assoc:W1].", resolve)).toBeNull();
     expect(checkSentence("Your watch measured exactly 9,812 steps [f:steps:W1].", resolve)).toMatch(/exact measurement/);
+    // causal wording with no citation at all, or citing a calculation, is removed too (NOTES V7)
+    expect(checkSentence("Alcohol caused your lower HRV.", resolve)).toMatch(/Causal wording/);
+    expect(checkSentence("Your steps fell to 9,812 [f:steps:W1] because of the rain.", resolve)).toMatch(/Causal wording/);
+    // unless it is a disclaimer; a disclaimer citing an association is still removed
+    expect(checkSentence("The data cannot show whether alcohol caused it.", resolve)).toBeNull();
+    expect(checkSentence("This does not show that short nights caused the fog, by 2 points [f:assoc:W1].", resolve)).toMatch(/Causal wording for an association/);
   });
 
   it("splits sentences without breaking decimals, times or citations, and keeps the passing ones", () => {

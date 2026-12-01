@@ -2,7 +2,7 @@
  * Named worlds and their export schedules. See docs/synthetic-data.md for what each plants.
  * Day numbers are offsets from the world's first day; clocks are Sydney wall-clock times.
  */
-import type { SnapshotSpec, WorldOptionsInput } from "./types";
+import type { SnapshotSpec, WeekShift, WorldOptionsInput } from "./types";
 
 export interface Preset {
   name: PresetName;
@@ -11,7 +11,7 @@ export interface Preset {
   snapshots: SnapshotSpec[];
 }
 
-export const PRESET_NAMES = ["tiny", "bad-input", "fortnight", "two-exports", "dst", "patterns", "null", "year", "decade"] as const;
+export const PRESET_NAMES = ["tiny", "bad-input", "fortnight", "two-exports", "dst", "patterns", "null", "ai-eval", "year", "decade"] as const;
 export type PresetName = (typeof PRESET_NAMES)[number];
 
 const ALL_PATTERNS = {
@@ -24,6 +24,39 @@ const ALL_PATTERNS = {
 };
 
 const NO_PATTERNS = { rhrChange: null, alcoholHrv: null, lag2: null, reversal: null, recordingBias: null, fog: null };
+
+/**
+ * The AI evaluation set's planted weeks (PLAN.md 28.4), by the week's Monday (days from 5 Jan
+ * 2026). Each metric comes back at most every fifth week, so a baseline window (four weeks)
+ * holds at most one planted week of it. `late` 6 leaves one usual night (a contrary example
+ * exists); `late` 7 leaves none. `off` 2 or 3 is a thinly recorded week; 4 or more makes the
+ * week's sleep unreliable. The preset has no third-party sleep app, so a night without the watch
+ * has no sleep record at all.
+ */
+const AI_EVAL_WEEKS: WeekShift[] = [
+  { day: 35, kind: "steps", amount: 5000 },
+  { day: 42, kind: "rhr", amount: 5 },
+  { day: 49, kind: "late", amount: 6 },
+  { day: 56, kind: "off", amount: 2 },
+  { day: 63, kind: "hrv", amount: -15 },
+  { day: 70, kind: "steps", amount: -4500 },
+  { day: 77, kind: "rhr", amount: -5 },
+  { day: 84, kind: "late", amount: 7 },
+  { day: 91, kind: "off", amount: 5 },
+  { day: 98, kind: "hrv", amount: 15 },
+  { day: 105, kind: "steps", amount: 5000 },
+  { day: 105, kind: "rhr", amount: 5 },
+  { day: 112, kind: "late", amount: 5 },
+  { day: 119, kind: "off", amount: 3 },
+  { day: 126, kind: "steps", amount: -4500 },
+  { day: 133, kind: "rhr", amount: 6 },
+  { day: 140, kind: "hrv", amount: -15 },
+  { day: 140, kind: "off", amount: 2 },
+  { day: 147, kind: "late", amount: 6 },
+  { day: 154, kind: "steps", amount: 5500 },
+  { day: 161, kind: "rhr", amount: -5 },
+  { day: 168, kind: "off", amount: 4 },
+];
 
 const TINY_OPTIONS: WorldOptionsInput = {
   startDate: "2026-06-01",
@@ -134,6 +167,18 @@ function presets(seed: number): Record<PresetName, Omit<Preset, "name">> {
       description: "The patterns world with every planted pattern switched off: statistics tests must find nothing.",
       options: { seed, startDate: "2026-01-05", density: 0.05, content: { ecgs: 0, clinical: false }, patterns: NO_PATTERNS },
       snapshots: [{ label: "null", day: 219, clock: "21:00:00" }],
+    },
+    "ai-eval": {
+      description:
+        "The AI evaluation set (PLAN.md 28.4): 182 days at low density whose weeks 5 to 24 each have planted findings (steps, resting heart rate, HRV, late nights, nights without the watch), with the fog and alcohol associations.",
+      options: {
+        seed,
+        startDate: "2026-01-05",
+        density: 0.05,
+        content: { ecgs: 0, clinical: false, sleepApp: false },
+        patterns: { ...NO_PATTERNS, alcoholHrv: ALL_PATTERNS.alcoholHrv, fog: ALL_PATTERNS.fog, weekShifts: AI_EVAL_WEEKS },
+      },
+      snapshots: [{ label: "ai-eval", day: 175, clock: "21:00:00" }],
     },
     year: {
       description: "365 days at full density (about 2,100 records a day, roughly 400 MB of XML).",

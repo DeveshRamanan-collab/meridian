@@ -11,6 +11,7 @@ import type { Briefing, BriefingItem, Fact, IsoWeek, SnapshotId, UtcSeconds } fr
 import { countWord, monthName, weekdayName } from "../util/format";
 import { isoDate, weekdayOf } from "../util/tz";
 import { HEADLINE_COLUMNS, SHORT_NIGHT_MIN, THIN, WEEK_FACT_BY_COLUMN } from "./defs";
+import { CAUSAL_ASSOCIATION } from "./validate";
 
 export const FABLE_MODEL = "claude-fable-5-2";
 
@@ -115,7 +116,7 @@ export function buildBriefing(src: BriefingSource, week: IsoWeek, o: BriefingOpt
         contraryExample = shortNightCounterexample(src, oth.raw ?? 3, monday);
       }
     } else if (col === "sleep.onset") {
-      contraryExample = extremeNight(set, monday, "sleep.onset", fact.direction === "up" ? "min" : "max", (v, d) => `On ${weekdayName(weekdayOf(d))} you fell asleep at ${v.value} ${cite(v.id)}, close to your usual time.`);
+      contraryExample = usualNight(set, monday, "sleep.onset", fact, (v, d) => `On ${weekdayName(weekdayOf(d))} you fell asleep at ${v.value} ${cite(v.id)}, close to your usual time.`);
     }
     const n = fact.n.nights ?? fact.n.days ?? 7;
     const z = Math.abs(fact.comparison?.z ?? 0);
@@ -217,7 +218,7 @@ export function buildBriefing(src: BriefingSource, week: IsoWeek, o: BriefingOpt
     measureNext,
     experimentSuggestion: canTrialBedtime ? { question: "Does lights out before midnight lower next-day fog?", conditions: ["Lights out before midnight", "Usual bedtime"], outcome: "log.fog", durationDays: 14 } : null,
     questionsForYou,
-    removed: fable ? [{ text: "The late nights caused the afternoon fog.", reason: "Causal wording for an association: the evidence supports “linked with”, not “caused”." }] : [],
+    removed: fable ? [{ text: "The late nights caused the afternoon fog.", reason: CAUSAL_ASSOCIATION }] : [],
     createdAt: o.createdAt,
   };
   if (fable) {
@@ -259,12 +260,32 @@ function shortNightCounterexample(src: BriefingSource, otherFog: number, monday:
   };
 }
 
-function extremeNight(set: FactLookup, monday: number, column: string, which: "min" | "max", text: (f: Fact, day: number) => string): BriefingItem["contraryExample"] {
-  let best: { f: Fact; day: number } | null = null;
+/**
+ * The usual value behind a week fact and how far from it a single day may be while still
+ * counting as usual: the meaningful-change threshold (the larger of half a baseline spread and the
+ * column's floor). Null when the fact has no baseline or no spread to recover.
+ */
+export function usualRange(week: Fact): { centre: number; threshold: number } | null {
+  const centre = week.comparison?.baselineRaw;
+  const z = week.comparison?.z ?? 0;
+  const def = WEEK_FACT_BY_COLUMN.get(week.metric ?? "") ?? WEEK_FACT_BY_COLUMN.get(week.id.slice(2).split(".week.")[0]!);
+  if (centre === null || centre === undefined || week.raw === null || !z || !def) return null;
+  return { centre, threshold: Math.max(0.5 * Math.abs((week.raw - centre) / z), def.floor) };
+}
+
+/**
+ * The week's night closest to the usual value, offered as a contrary example only when it is
+ * within the usual range (`usualRange`): a week of late nights with no usual night has none.
+ */
+function usualNight(set: FactLookup, monday: number, column: string, week: Fact, text: (f: Fact, day: number) => string): BriefingItem["contraryExample"] {
+  const u = usualRange(week);
+  if (!u) return undefined;
+  let best: { f: Fact; day: number; off: number } | null = null;
   for (let d = monday; d < monday + 7; d++) {
     const fct = set.byId.get(`f:${column}.day:${isoDate(d)}`);
     if (!fct || fct.raw === null || fct.exclusions.length) continue;
-    if (!best || (which === "min" ? fct.raw < best.f.raw! : fct.raw > best.f.raw!)) best = { f: fct, day: d };
+    const off = Math.abs(fct.raw - u.centre);
+    if (off < u.threshold && (!best || off < best.off)) best = { f: fct, day: d, off };
   }
   if (!best) return undefined;
   return { date: isoDate(best.day), body: text(best.f, best.day), ids: [best.f.id] };

@@ -104,6 +104,11 @@ export class Evidence {
     return this.input.frame.columns[col] !== undefined;
   }
 
+  /** The day-table columns the facts read, the person's log columns ("log.fog") included. */
+  columns(): string[] {
+    return Object.keys(this.input.frame.columns);
+  }
+
   /** Complete weeks with at least three weeks of history before them, newest first. */
   weeks(): IsoWeek[] {
     const out: IsoWeek[] = [];

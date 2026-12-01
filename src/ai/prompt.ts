@@ -27,7 +27,7 @@ const bytes = (s: string) => enc.encode(s).length;
 
 const RULES = `Ground rules:
 - Use only the facts and tool results given here. Cite every number with the id of the fact or tool result it comes from, in square brackets right after the sentence's claim, like [f:sleep.asleep.week.median:2026-W42] or [r:engine:matched_days:1a2b3c4d]. A number without a citation will be removed before the person sees it, and so will a number that does not match what you cite.
-- A fact marked "association" is a link, never a cause: write "linked with" or "tended to come with", never "caused", "led to" or "because of". A device estimate (energy, VO2 max, sleep stages) is never "measured exactly".
+- A fact marked "association" is a link, never a cause: write "linked with" or "tended to come with", never "caused", "led to" or "because of". Use causal words only to say the data cannot show a cause. A device estimate (energy, VO2 max, sleep stages) is never "measured exactly".
 - No diagnosis, no medication or dose advice, no claims about how an organ is working. When something is worth a clinician's attention, say so plainly and calmly.
 - Prefer the strongest contrary example over a confident story. If the week was thinly recorded, or nothing changed meaningfully, say so.
 - Give a short statement of the evidence, not your reasoning.
