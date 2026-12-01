@@ -8,7 +8,7 @@
  */
 import { beforeAll, describe, expect, it as vitestIt } from "vitest";
 import type { Briefing, CoreError, EngineMethod, ImportPhase, ImportProgress, MeridianCore } from "@/contracts";
-import { dayStartUtc, isoDate, isoWeekOf, localDayOf, transitionsBetween, weekStartOf } from "@/util/tz";
+import { dayStartUtc, isoDate, isoWeekOf, localDayOf, parseIsoDate, transitionsBetween, weekStartOf } from "@/util/tz";
 import { check, ENGINE_SHAPES, FACT_SHAPE, RAW_SHAPE, RECEIPT_SHAPE, SERIES_SHAPE, SESSION_SHAPE } from "./shapes";
 
 export interface SuiteCaps {
@@ -804,6 +804,76 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       const after = await c.query.days({ from: isoDate(lastDay - 6), to: isoDate(lastDay), columns: ["steps", "sleep.asleep"] });
       for (const col of ["steps", "sleep.asleep"]) expect(Array.from(after.columns[col]!)).toEqual(Array.from(before.columns[col]!));
       expect((await c.vault.info()).snapshots).toEqual(infoBefore.snapshots);
+    });
+
+    it("shows comparable past nights and a gated forecast or what to log for four earlier nights (F3 test 1)", async () => {
+      const week = planWeek();
+      const u = await core.planner.usualWeek(week);
+      const moved = ["usual-sleep-1", "usual-sleep-2", "usual-sleep-3", "usual-sleep-4"].filter((id) => u.blocks.some((b) => b.id === id));
+      const plan = u.blocks.map((b) => (moved.includes(b.id) ? { ...b, start: b.start - 45, source: "you" as const } : b));
+      const a = await core.planner.arithmetic({ week, blocks: plan, base: u.blocks });
+      expect(a.sleepChangeMin).toBe(45 * moved.length);
+      const h = await core.planner.history({ week, blocks: plan, base: u.blocks });
+      expect(h).toMatchObject({ week, snapshot: headId, zone });
+      expect(h.nights.map((n) => n.date)).toEqual(a.nights.map((n) => n.date));
+      expect(h.changedNights).toEqual(a.nights.filter((n) => n.changeMin !== 0).map((n) => n.date));
+      expect(h.historyNights).toBeGreaterThan(0);
+      for (const n of h.nights.filter((x) => x.changed)) {
+        expect(n.analogues.length).toBeGreaterThan(0);
+        for (const x of n.analogues) {
+          expect(x.date >= h.from && x.date <= h.to).toBe(true);
+          expect(x.distance).toBeGreaterThanOrEqual(0);
+          expect(x.distance).toBeLessThanOrEqual(1);
+          expect(Object.keys(x.outcomes).sort()).toEqual(h.outcomes.map((o) => o.id).sort());
+        }
+        if (n.outsideExperience) expect(n.outlook).toEqual([]);
+      }
+      const f = await core.planner.forecast({ week, blocks: plan, base: u.blocks });
+      expect(f).toMatchObject({ week, snapshot: headId, zone, level: 0.8 });
+      expect(f.outcomes.length).toBeGreaterThan(0);
+      for (const o of f.outcomes) {
+        if (o.gate.passed) {
+          expect(o.days).toHaveLength(7);
+          for (const d of o.days) if (d.estimate !== null) expect(d.low! <= d.estimate && d.estimate <= d.high!).toBe(true);
+        } else {
+          expect(o.days).toEqual([]);
+          expect(o.whatToLog !== null || o.gate.reason === "no_skill").toBe(true);
+        }
+        expect(o.text.length).toBeGreaterThan(0);
+      }
+    });
+
+    it("shows the arithmetic and lists unsupported outcomes for a night outside your experience, with no estimate (F3 test 5)", async () => {
+      const week = planWeek();
+      const u = await core.planner.usualWeek(week);
+      const plan = u.blocks.filter((b) => b.id !== "usual-sleep-3").concat([{ id: "long", kind: "sleep", start: 2 * 1440 + 18 * 60, end: 3 * 1440 + 12 * 60, locked: false, source: "you" }]);
+      const a = await core.planner.arithmetic({ week, blocks: plan, base: u.blocks });
+      expect(a.nights[3]!.blockIds).toEqual(["long"]);
+      expect(a.nights[3]!.inBedMin).toBeGreaterThanOrEqual(17 * 60);
+      const h = await core.planner.history({ week, blocks: plan, base: u.blocks });
+      expect(h.nights[3]).toMatchObject({ changed: true, outsideExperience: true, outlook: [] });
+      expect(h.outsideExperience).toBe(true);
+      expect(h.unsupported).toEqual(h.outcomes.map((o) => o.label));
+      expect(h.lines[0]).toMatch(/^Outside your experience/);
+      const f = await core.planner.forecast({ week, blocks: plan, base: u.blocks });
+      for (const o of f.outcomes) if (o.days.length) expect(o.days[3]).toMatchObject({ estimate: null, low: null, high: null, baseEstimate: null, withheld: "outside your experience" });
+      expect((await errorOf(core.planner.history({ week: "soon", blocks: [] }))).code).toBe("invalid_query");
+      expect((await errorOf(core.planner.forecast({ week, blocks: [{ ...plan[0]!, end: plan[0]!.start }] }))).code).toBe("invalid_query");
+      expect((await errorOf(core.planner.history({ week, blocks: plan, zone: "Mars/Olympus" }))).code).toBe("invalid_query");
+    });
+
+    it("brings a new rating into the history panel without a new import", async () => {
+      const c = await makeCore({ seed: 7 });
+      const week = planWeek();
+      const u = await c.planner.usualWeek(week);
+      const before = await c.planner.history({ week, blocks: u.blocks });
+      const night = before.nights.find((n) => n.analogues.length)!;
+      const a0 = night.analogues[0]!;
+      const t = dayStartUtc(zone, parseIsoDate(a0.date)) + 15 * 3600;
+      await c.logs.add({ kind: "rating", key: "fog", value: 10, refersTo: { start: t, end: t }, lane: "app" });
+      const after = await c.planner.history({ week, blocks: u.blocks });
+      const a1 = after.nights.find((n) => n.date === night.date)!.analogues.find((x) => x.date === a0.date)!;
+      expect(a1.outcomes["log.fog"]!).toBeGreaterThan(a0.outcomes["log.fog"] ?? -1);
     });
   });
 }

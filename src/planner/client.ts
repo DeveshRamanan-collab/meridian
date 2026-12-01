@@ -1,13 +1,16 @@
 /**
  * The planner service behind `MeridianCore.planner`, shared by the real core and the mock: the
- * usual week through the contract, the exact arithmetic and the scenario store. Errors are the
+ * usual week through the contract, the exact arithmetic, the scenario store, and the history and
+ * forecast panels. Errors are the
  * contract's (`invalid_query`, `not_found`, `no_snapshot`).
  */
-import type { MeridianCore, PlannerClient } from "../contracts";
+import type { MeridianCore, PlannerClient, PlanQuery } from "../contracts";
 import type { VaultFs } from "../store/fs";
 import { coreError, isCoreError } from "../util/errors";
 import { isValidZone } from "../util/tz";
 import { planArithmetic } from "./arithmetic";
+import { planForecast } from "./forecast";
+import { loadPlanData, planHistory, type PlanData } from "./history";
 import { PlanStore } from "./store";
 import { usualWeekVia } from "./usual";
 
@@ -23,6 +26,21 @@ const asInvalid = (e: unknown) => (isCoreError(e) ? e : coreError("invalid_query
 export function plannerClient(d: PlannerDeps): PlannerClient {
   const store = new PlanStore(d.fs, d.now);
   const zone = async () => (await d.core().vault.settings()).displayZone;
+  // history read for the newest query, kept until the snapshot, the zone or your ratings change
+  let cached: PlanData | null = null;
+  const prepare = async (q: PlanQuery) => {
+    if (!q || typeof q !== "object") throw coreError("invalid_query", "A plan query must be an object.");
+    const z = q.zone ?? (await zone());
+    if (!isValidZone(z)) throw coreError("invalid_query", `"${String(z)}" is not a time zone.`);
+    const data = await loadPlanData(d.core(), { snapshot: q.snapshot }, cached);
+    if (q.snapshot === undefined) cached = data;
+    try {
+      const query = { ...q, zone: z };
+      return { data, query, history: planHistory(data, query) };
+    } catch (e) {
+      throw asInvalid(e);
+    }
+  };
   return {
     usualWeek: (week, o) => usualWeekVia(d.core(), week, o ?? {}),
     arithmetic: async (q) => {
@@ -41,5 +59,14 @@ export function plannerClient(d: PlannerDeps): PlannerClient {
       return store.save(s, await zone());
     },
     archive: (id) => store.archive(id),
+    history: async (q) => (await prepare(q)).history,
+    forecast: async (q) => {
+      const { data, query, history } = await prepare(q);
+      try {
+        return planForecast(data, query, history);
+      } catch (e) {
+        throw asInvalid(e);
+      }
+    },
   };
 }

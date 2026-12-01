@@ -5,14 +5,14 @@
  * clock minutes from 00:00 on the week's Monday in the plan's time zone (`PlanMinute`), so a
  * block can cross midnight and the arithmetic still measures real elapsed time across a
  * daylight-saving change. Plans live in the vault under `stores/plans/` and never touch history:
- * the planner reads history only for the usual week and, later, for analogues.
+ * the planner reads history only for the usual week, the analogues and the forecasts.
  *
- * Built in this order (NOTES.md A7 onward): the usual week, the exact arithmetic and the scenario
+ * Built in this order (NOTES.md L1 onward): the usual week, the exact arithmetic and the scenario
  * store first; then the history and forecast panels; then minimum-change search and the trade-off
  * frontier; then saving for next week and plan versus actual. Methods are added to
  * `PlannerClient` as they are built, so the interface never calls one that does not exist.
  */
-import type { IsoDate, IsoWeek, SnapshotId, UtcSeconds } from "./types";
+import type { CanonicalUnit, IsoDate, IsoWeek, SnapshotId, UtcSeconds } from "./types";
 
 /**
  * Minutes from 00:00 on the plan week's Monday, wall clock, in the plan's zone. From −1440 (the
@@ -170,6 +170,171 @@ export interface PlanArithmetic {
   lines: string[];
 }
 
+// ───────────────────────────────────────────────────────────── history and forecast (21.4)
+
+/** What the planner asks history about one plan: the blocks, the plan it is compared with, and the snapshot to read. */
+export interface PlanQuery {
+  week: IsoWeek;
+  blocks: PlanBlock[];
+  /** The plan it is compared with (usually the usual week); nights that differ from it are "changed". */
+  base?: PlanBlock[];
+  /** The plan's zone; the vault's display zone when left out. */
+  zone?: string;
+  snapshot?: SnapshotId;
+}
+
+/**
+ * A night as the planner compares it with past nights. Planned nights and recorded nights use
+ * the same features, so "a night like this one" means the same thing on both sides.
+ */
+export interface PlanNightFeatures {
+  /** In bed, as minutes from midnight at the start of the evening (1500 = 1:00 am). */
+  bedtime: number;
+  /** Out of bed, as minutes from midnight on the wake day. */
+  wake: number;
+  /** Real minutes in bed. */
+  inBedMin: number;
+  /** Workout minutes on the day the night follows. */
+  workoutMin: number;
+  /** When that day's last workout ended, minutes from that day's midnight; null without one. */
+  workoutEnd: number | null;
+}
+
+/** An outcome the planner reports: a day-table column or a rating from your log. */
+export interface PlanOutcomeInfo {
+  /** "sleep.asleep", "log.fog". */
+  id: string;
+  label: string;
+  unit: CanonicalUnit;
+}
+
+/** A recorded night like a planned one (an analogue, PLAN.md 19.5), with what followed it. */
+export interface PlanAnalogue {
+  /** The wake date of the recorded night. */
+  date: IsoDate;
+  /** Gower distance from 0 (the same night) to 1 (nothing alike). */
+  distance: number;
+  features: PlanNightFeatures;
+  /** What followed: each outcome's recorded value on the wake day, or null. Keys are `PlanHistory.outcomes` ids. */
+  outcomes: Record<string, number | null>;
+  /** One plain line with the night and what followed, numbers written by the core. */
+  text: string;
+}
+
+export interface PlanOutlook {
+  outcome: string;
+  /** The median and range of what followed the analogues that recorded this outcome. */
+  median: number;
+  low: number;
+  high: number;
+  n: number;
+  text: string;
+}
+
+export interface PlanNightHistory {
+  /** The wake date. */
+  date: IsoDate;
+  /** Differs from the base plan's night (every planned night is changed when there is no base). */
+  changed: boolean;
+  /** Null when no sleep is planned that night. */
+  features: PlanNightFeatures | null;
+  /** The closest recorded nights, closest first (at most five). Listed even when none is close. */
+  analogues: PlanAnalogue[];
+  /** 1 − the median distance of the analogues: the "analogue quality" bar. Null without analogues. */
+  quality: number | null;
+  /** No recorded night is as close as past nights usually are to each other (A58). */
+  outsideExperience: boolean;
+  /** What followed the analogues. Empty when the night is outside your experience: no estimate is invented. */
+  outlook: PlanOutlook[];
+  text: string;
+}
+
+export interface PlanHistory {
+  week: IsoWeek;
+  snapshot: SnapshotId;
+  /** The plan's zone. */
+  zone: string;
+  /** The recorded nights the analogues come from (the year before the snapshot). */
+  from: IsoDate;
+  to: IsoDate;
+  historyNights: number;
+  outcomes: PlanOutcomeInfo[];
+  /**
+   * The distance beyond which a night has no precedent: the 95th percentile of each recorded
+   * night's distance to its closest other night (at least 0.05).
+   */
+  threshold: number;
+  /** The week's seven nights by wake date, Monday first. */
+  nights: PlanNightHistory[];
+  changedNights: IsoDate[];
+  /** A changed night is outside your experience. */
+  outsideExperience: boolean;
+  /** Outcomes no estimate can be given for, by label, when a changed night is outside your experience. */
+  unsupported: string[];
+  lines: string[];
+}
+
+export interface PlanForecastGate {
+  passed: boolean;
+  /**
+   * "passed"; "not_recorded" (the outcome was never recorded); "not_enough_data" (too few
+   * recorded days to test a model); "no_skill" (the model did not beat the weekday median of the
+   * last four comparable weeks by 10% in mean absolute error over at least eight test weeks).
+   */
+  reason: "passed" | "not_recorded" | "not_enough_data" | "no_skill";
+  /** 1 − model error / baseline error over the test days. */
+  skill: number | null;
+  /** Mean absolute errors in the outcome's unit. */
+  mae: number | null;
+  baselineMae: number | null;
+  testDays: number;
+  testWeeks: number;
+  /** How often the backtest's 80% intervals held the outcome. */
+  coverage80: number | null;
+}
+
+export interface PlanForecastDay {
+  /** The wake date. */
+  date: IsoDate;
+  estimate: number | null;
+  /** The 80% interval. */
+  low: number | null;
+  high: number | null;
+  /** The same night in the base plan, when it differs and can be forecast. */
+  baseEstimate: number | null;
+  /** Why there is no estimate ("outside your experience", "no sleep planned"), or null. */
+  withheld: string | null;
+}
+
+export interface PlanOutcomeForecast {
+  outcome: string;
+  label: string;
+  unit: CanonicalUnit;
+  gate: PlanForecastGate;
+  /**
+   * Whether planned timing mattered in the past: the model with bedtime, time in bed and
+   * workouts was more accurate than the same model without them. Null when the gate failed.
+   */
+  planSensitive: boolean | null;
+  /** The week's seven nights; empty when the gate failed. */
+  days: PlanForecastDay[];
+  /** What to log, and for how long, to make a forecast possible; null when logging more would not help. */
+  whatToLog: string | null;
+  text: string;
+}
+
+export interface PlanForecast {
+  week: IsoWeek;
+  snapshot: SnapshotId;
+  zone: string;
+  model: string;
+  baselineModel: string;
+  /** The interval level of every forecast: 0.8. */
+  level: number;
+  outcomes: PlanOutcomeForecast[];
+  lines: string[];
+}
+
 // ───────────────────────────────────────────────────────────── scenarios
 
 export interface Scenario {
@@ -221,4 +386,16 @@ export interface PlannerClient {
   save(s: ScenarioInput): Promise<Scenario>;
   /** Hides a scenario from the list. Its file stays in the vault (the app deletes nothing of yours). */
   archive(id: string): Promise<void>;
+  /**
+   * The history panel (21.4): for each of the week's nights, the closest recorded nights of the
+   * last year and what followed them, an analogue-quality score, and whether the night is
+   * outside your experience (A53, A58).
+   */
+  history(q: PlanQuery): Promise<PlanHistory>;
+  /**
+   * The forecast panel (21.4): for each outcome, a forecast with an 80% interval only when its
+   * model passed the gate (19.9); otherwise what to log and for how long. Nights outside your
+   * experience get no estimate.
+   */
+  forecast(q: PlanQuery): Promise<PlanForecast>;
 }

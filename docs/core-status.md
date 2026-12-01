@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 1 Dec 2026 (about 1:20 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 1 Dec 2026 (about 1:40 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -28,8 +28,12 @@ each checkpoint; decisions go in NOTES.md.
   and a scripted Claude pass all twenty; a live run needs `sample` on Devesh's Mac.
 - **What if? planner, part 1** (`src/planner`, `contracts/planner.ts`, NOTES L1 to L4): the usual
   week from eight comparable weeks, the exact arithmetic (sleep opportunity, free time, conflicts
-  with buffers, rules) and saved scenarios, on the mock and the real core. F3 tests 1 to 4 and 6
-  pass at the core.
+  with buffers, rules) and saved scenarios, on the mock and the real core.
+- **What if? planner, part 2** (NOTES L5, L6): `planner.history` lists each planned night's
+  closest recorded nights with what followed and marks nights outside your experience;
+  `planner.forecast` shows an 80% interval only for outcomes whose backtest beat the weekday
+  median by 10%, and otherwise says what to log and for how long. F3 tests 1 to 6 pass at the
+  core on both cores.
 - **The real core** runs in a worker (`createCore()` in `src/workers/start.ts`) and passes the
   whole contract suite; the mock shares its briefing, states, settings, preview and band code.
 - **Mac platform** (`src/platform`): the vault folder through `desktop.fs`, Keychain secrets,
@@ -46,13 +50,11 @@ each checkpoint; decisions go in NOTES.md.
 
 ## Next, in priority order
 
-1. Planner part 2: history for each changed day (analogues of a planned day, outside-experience
-   score) and gated forecasts that say what to log when the gate fails (F3 test 5).
-2. Planner part 3: minimum-change search (exact over nights for sleep opportunity) and the
+1. Planner part 3: minimum-change search (exact over nights for sleep opportunity) and the
    trade-off frontier; time-budget substitution (A55).
-3. Planner part 4: save for next week (frozen versions) and plan versus actual (A59).
-4. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
-5. F1 test 11 once the ten daily totals arrive; F0 results once Devesh runs the page.
+2. Planner part 4: save for next week (frozen versions) and plan versus actual (A59).
+3. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
+4. F1 test 11 once the ten daily totals arrive; F0 results once Devesh runs the page.
 
 ## Environment lessons
 
