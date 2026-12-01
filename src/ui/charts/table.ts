@@ -89,7 +89,7 @@ export function tableFromLayers(layers: Layer[], opts: TableOptions = {}): Table
         constants.push({ col, text: `${fmt(layer.lo)}${NDASH}${fmt(layer.hi)}` });
         continue;
       }
-      const b = { t0: layer.t0 ?? ref?.t0 ?? 0, step: layer.step ?? ref?.step ?? 86400 };
+      const b = { t0: layer.t0 ?? ref?.t0 ?? 0, step: layer.step ?? ref?.step ?? 86400, starts: layer.starts };
       const n = Math.max(typeof layer.lo === "number" ? 0 : layer.lo.length, typeof layer.hi === "number" ? 0 : layer.hi.length);
       for (let j = 0; j < n; j++) {
         const t = binStart(b, j);

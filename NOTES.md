@@ -1778,3 +1778,62 @@ answer opens its own record, and a backup that could not be sealed can be given 
   after an import" in `tests/e2e/app-start.e2e.ts`: on the built page with a scripted Claude,
   an import is followed by one briefing with nothing pressed, and by none when the setting
   was turned off in the setup first.
+
+**U38. A Timeline lane draws your usual range behind its days or weeks, read with the lane
+itself and named under the lane's name.** (1 Dec 2026, PLAN.md 10.4 and 19.1; uses the
+core's W12 and D13; adds to U29.)
+- *What is drawn.* While a lane shows one value per day or per week, a shaded band behind
+  it is the core's `query.baselineBand` for the same measure, window, step and snapshot:
+  for each day or week, the usual low and high worked out from the days or weeks before it.
+  The band's numbers are the core's, untouched. The interface works none of them out and
+  does not clip them, and the lane's scale includes them so a band is never cut off.
+- *One read, not two.* The lane's bins and its band are asked for together and arrive as
+  one result. Read apart, the band arrived a moment after the line and the scale jumped as
+  it took the band in. A band that fails to load does not hold the lane back: the lane is
+  drawn without it and the key says "Usual range not available".
+- *Days and weeks only.* The core refuses a band at finer steps (`invalid_query`), and an
+  hour has no "usual" of its own in this sense, so a lane showing hours or minutes asks for
+  none and shows no key. `bandStep(step)` in `timeline-rules.ts` is the one place that
+  decides this.
+- *Placed by its own bin starts.* The chart kit's band layer takes `starts` (the start of
+  each bin) and uses them in the painter, the readout and the table view, in place of
+  `t0 + i * step`. Day bins are not all 86,400 seconds long where the clocks change, and
+  the band then stays under the day it belongs to. `bandFits` drops a band whose measure,
+  snapshot or step is not the lane's, which can happen for a moment while the window moves.
+- *Named on the lane, not in the plot.* The kit can write a band's name inside the plot;
+  on a column of lanes that repeated the same words on every lane and ran into the event
+  markers. The band layer now takes `named: false`, and the lane's label carries a small
+  key instead: a swatch in the lane's colour and "Usual range". Pointing at it, or moving
+  focus to it, shows the core's own sentence for how the range was worked out
+  (`BaselineBand.words`) followed by "It is drawn when a lane shows days or weeks." Where
+  nothing in the window has enough history before it the key reads "No usual range yet"
+  with a dashed, empty swatch and says why. The page's foot note explains the band once.
+- *The readout says it as one phrase.* Pointing at a lane adds the row "Usual range" with
+  the low and the high together. `formatValueRange` in `src/ui/format` writes the pair with
+  the unit once and the same number of decimals on both ends ("54–56 bpm", "77.8–78.7 kg",
+  "6h 10m–8h 32m"), and keeps both units where they differ ("850 m–1.20 km"). The chart
+  kit's fan and band readouts both use it; before, the two ends could come out in two
+  styles.
+- *The week's backdrop is "the lighter column".* The header used to call the highlighted
+  week a shaded band; with a second shaded thing on the lane the words now tell them apart.
+- *The window opens on the week only once the week is known* (fixes U29). The shared window
+  was created while the top bar's week was still unset, so it opened at the first records
+  and then slid across the whole history to the real week, and for a moment the title's
+  dates and the axis disagreed. The Timeline now shows its placeholder until the week is
+  known and opens directly on it.
+- *Seen and left as the engine has it.* A measure whose days are all the same (caffeine on
+  the mock) has a usual range of no height and draws as a line. A summed measure whose
+  spread is wider than its middle could have a low end below zero, which would pull a bar
+  lane's axis below zero; none was seen on the mock or on the synthetic exports, and the
+  question of a floor at zero for measures that cannot be negative has gone to the core
+  thread, because the number is the engine's to change.
+- *Not built.* The choices of PLAN.md 19.1 (28 to 90 days, weekdays only, same season; row
+  A85) have no control yet, so every lane uses the core's default window; the evidence
+  drawer's chart does not draw this band; day replay, event alignment, clock versus body
+  time, the calendar lens and drag reorder are as U29 left them.
+- *Tests.* `tests/ui/timeline.test.ts` has "Timeline: your usual range behind a lane" (5)
+  and a case on the mock core that the band lines up bin for bin with the lane at day and
+  week steps and is refused at finer ones; `tests/ui/charts/series.test.ts` covers a band
+  placed by its own starts and `formatValueRange`; "the Timeline on the real core" in
+  `tests/e2e/app-start.e2e.ts` imports a synthetic export into the built page, sees the
+  band and its key on the lanes, and sees neither once the lanes show hours.

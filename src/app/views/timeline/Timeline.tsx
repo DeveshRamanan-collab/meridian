@@ -20,7 +20,7 @@ import { askAbout } from "../../ask/state";
 import { core, useResource } from "../../core";
 import { bindKeys } from "../../hotkeys";
 import { openImport } from "../../import/state";
-import { displayZone, isNarrowed, propose, selection, setWeek, viewSnapshot, week, weekOf, weekRange } from "../../selection";
+import { displayZone, isNarrowed, NO_WEEK, propose, selection, setWeek, viewSnapshot, week, weekOf, weekRange } from "../../selection";
 import { announce } from "../../ui";
 import { groupByFamily } from "../evidence/evidence-rules";
 import { LANE_GUTTER, MetricLane, StagesLane, type LaneCommon } from "./MetricLane";
@@ -119,7 +119,10 @@ export function Timeline() {
     return { start: dayStartUtc(zone, localDayOf(zone, shownSnapshot.firstRecord)), end: dayStartUtc(zone, localDayOf(zone, shownSnapshot.lastRecord) + 1) };
   }, [shownSnapshot?.firstRecord, shownSnapshot?.lastRecord, zone]);
   const weekSpan = useMemo(() => weekRange(w, zone), [w, zone]);
-  const link = useMemo(() => (extent ? timelineLink(zone, extent, openingRange(weekSpan, extent)) : null), [extent, zone]);
+  // The window opens on the week in the top bar, so it waits until the vault has said which week that is.
+  // Opening before that started at the first records and glided across the whole history to the week.
+  const weekKnown = w !== NO_WEEK;
+  const link = useMemo(() => (extent && weekKnown ? timelineLink(zone, extent, openingRange(weekSpan, extent)) : null), [extent, zone, weekKnown]);
 
   const lanes = useMemo(() => (metrics ? knownLanes(kept ?? lensLanes(lensId, metrics), metrics) : []), [kept, lensId, metrics]);
   const byId = useMemo(() => new Map((metrics ?? []).map((m) => [m.id, m])), [metrics]);
@@ -159,7 +162,7 @@ export function Timeline() {
   const markerAsk = view && extent ? fetchRange(view.range, 86400, extent) : null;
   const events = useResource<DayEvent[]>(c && hasData && markersNear && markerAsk ? `events:${snapshot}:${markerAsk.start}:${markerAsk.end}` : null, () => c!.query.events({ range: markerAsk!, kinds: MARKED, snapshot: snapshot || undefined }));
 
-  if (!c || (vault.loading && !vault.data)) {
+  if (!c || (vault.loading && !vault.data) || (hasData && !!extent && !weekKnown)) {
     return (
       <div class="tl">
         <Skeleton shape="text" lines={2} label="Loading the Timeline" />
@@ -221,7 +224,7 @@ export function Timeline() {
           <p class="eyebrow">Timeline</p>
           <h1 class="tl-title">{windowWords(view.range, zone)}</h1>
           <p class="t-13 c-2" role="status">
-            {spanWords(span)} on screen.{weekInView ? ` The shaded band is ${weekLabel.toLowerCase()}, the week in the top bar.` : ""}
+            {spanWords(span)} on screen.{weekInView ? ` The lighter column is ${weekLabel.toLowerCase()}, the week in the top bar.` : ""}
           </p>
         </div>
         <div class="tl-scroll">
@@ -286,7 +289,7 @@ export function Timeline() {
       </section>
 
       <p class="tl-help t-12 c-3 prose">
-        Pinch or use the buttons to zoom, swipe sideways to move, and hold Shift while dragging to choose a range. Each lane says in its corner how its values were grouped. The thin bar under a lane shows how much of each stretch was recorded: the fainter it is, the less. A hatched stretch means nothing was recorded there.
+        Pinch or use the buttons to zoom, swipe sideways to move, and hold Shift while dragging to choose a range. Each lane says in its corner how its values were grouped. While a lane shows days or weeks, the shaded band behind it is your usual range for each one, worked out from the days or weeks before it; point at “Usual range” under the lane's name for how. The thin bar under a lane shows how much of each stretch was recorded: the fainter it is, the less. A hatched stretch means nothing was recorded there.
       </p>
     </div>
   );

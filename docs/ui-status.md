@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 1 Dec 2026, 02:20 UTC.
+Last updated: 1 Dec 2026, 02:36 UTC.
 
 ## How to resume
 
@@ -53,8 +53,18 @@ Last updated: 1 Dec 2026, 02:20 UTC.
   coverage ribbon is right as drawn; the receipt headline matches its table; no 34-hour day.
 - The Timeline is `--hash timeline`. Its pure rules are in
   `src/app/views/timeline/timeline-rules.ts` (lenses, how a lane is drawn, which level to
-  ask for, the window presets); NOTES U29 lists what is not built (baseline band, day replay,
-  event alignment, clock versus body time, calendar lens, drag reorder).
+  ask for, the window presets); NOTES U29 lists what is not built (day replay, event
+  alignment, clock versus body time, calendar lens, drag reorder).
+- Your usual range behind a lane (NOTES U38): `MetricLane.tsx` reads the lane's bins and
+  `query.baselineBand` together as one `LaneRead`, at day and week steps only (`bandStep`,
+  `bandFits`, `bandShows` and the key's words `bandKey` are in `timeline-rules.ts`). The
+  lane's root carries `data-band="drawn"` or `"none"`, and the key under the lane's name is
+  `.tl-label-band`. The chart kit's band layer takes `starts` and `named: false`
+  (`src/ui/charts/types.ts`), and `formatValueRange` in `src/ui/format` writes a low and a
+  high as one phrase. The Timeline waits for the top bar's week before it opens its window.
+  Tests: `tests/ui/timeline.test.ts`, `tests/ui/charts/series.test.ts`, and "the Timeline
+  on the real core" in `tests/e2e/app-start.e2e.ts`. Not built: a control for the baseline
+  window (FEATURES A85), the band in the evidence drawer.
 - The settings preview and the goals text box are in `src/app/views/prefs/`
   (`preview-rules.ts`, `preview-state.ts`, `ChangePreview.tsx`, `GoalsText` in `Prefs.tsx`);
   NOTES U31. `tests/ui/prefs-preview.test.ts` covers the rules and the flow on the mock core,
@@ -100,14 +110,18 @@ Last updated: 1 Dec 2026, 02:20 UTC.
   setup. Tests: `tests/ui/mac-app.test.ts` and "Meridian as a Mac app" in
   `tests/e2e/disk-vault.e2e.ts`. Not checked on a real Mac: the buttons against the layout,
   the drag strip, and whether the window's material should show through the page.
-- Also on main and not used yet: `query.baselineBand({ metric, range, step, baselineDays?,
-  snapshot? })` for the Timeline's baseline band (day and week steps only; `starts` line up
-  with `query.series`).
+- Also on main and not used yet: `core.planner` for What if? (pull request 55, NOTES L1 to
+  L4, shapes in `src/contracts/planner.ts`): `usualWeek(week)`, `arithmetic({ week, blocks,
+  base?, constraints?, zone? })`, `scenarios()`, `scenario(id)`, `save(input)`,
+  `archive(id)`. `planArithmetic` in `src/planner/arithmetic.ts` is the same sum as a plain
+  function, for redrawing while a block is dragged; call `planner.arithmetic` when the drag
+  ends. Block times are wall-clock minutes from 00:00 on the plan week's Monday, and a
+  block's label is the person's own text.
 - The real import's progress now reports stage, derive, facts, publish, done in that order
   and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
   been checked against it yet.
-- Next in order: the Timeline's baseline band ("your usual range" behind each lane), then
-  Log with soreness pins, then What if?.
+- Next in order: Log with soreness pins, then What if? on `core.planner`, then Experiments,
+  Lab and Canvas.
 
 ## Progress, weighted
 
@@ -119,7 +133,7 @@ Last updated: 1 Dec 2026, 02:20 UTC.
 | 3D Body Atlas | 10 | 8 | Checked in both themes; pinch, pin by click and a real GPU not exercised |
 | Import animation (Portal) | 4 | 4 | Merged |
 | Week screen and evidence drawer | 9 | 9 | Charts in cards and drawer (daily or weekly bins), card reactions, Claude's briefing when asked for |
-| Timeline | 8 | 4.5 | Lanes, seven lenses, zoom from all history to minutes, chosen-range actions, checked in both themes at desktop and phone width; baseline band, day replay, event alignment, clock versus body time and the calendar lens are not built |
+| Timeline | 8 | 5 | Lanes, seven lenses, zoom from all history to minutes, chosen-range actions and your usual range behind each lane at day and week bins, checked in both themes at desktop and phone width and on the real core; day replay, event alignment, clock versus body time and the calendar lens are not built |
 | Body screen (Atlas plus region panels) | 4 | 3.5 | Checked in both themes; soreness pins wait for the log screen |
 | Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections, the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
 | Log | 4 | 0 | |
@@ -127,7 +141,7 @@ Last updated: 1 Dec 2026, 02:20 UTC.
 | Experiments | 5 | 0 | |
 | Lab | 5 | 0 | |
 | Canvas | 3 | 0 | |
-| Ask | 3 | 2.7 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; saved conversations list not built |
+| Ask | 3 | 2.8 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; each answer opens its own record of what Claude was given; saved conversations list not built |
 | Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; the offer to install the Mac app; units and the Pro lane key are not built |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **65.9** | About 66 finished and checked |
+| **Total** | **100** | **66.5** | About 66 finished and checked |

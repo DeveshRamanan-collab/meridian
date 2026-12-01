@@ -5,7 +5,7 @@
  * bins it gets back; the level in use is written in the chart's corner.
  */
 import { useMemo } from "preact/hooks";
-import type { DayEvent, MetricInfo, SeriesSlice, SleepSession, TimeRange } from "@/contracts";
+import type { BaselineBand, DayEvent, MetricInfo, SeriesSlice, SleepSession, TimeRange } from "@/contracts";
 import { colorForMetric } from "@/design/tokens";
 import { CoverageRibbon, Hypnogram, TimeChart, type ChartLink, type Layer } from "@/ui/charts";
 import { unitLabel } from "@/ui/format";
@@ -13,7 +13,7 @@ import { FamilyDot, IconButton, MaturityGlyph, maturityInfo, Skeleton, toneStyle
 import { isoDate, localDayOf } from "@/util/tz";
 import { core, useResource } from "../../core";
 import { displayZone, viewSnapshot } from "../../selection";
-import { fetchRange, isSparse, laneSpec, minBinPx, pickStep, STAGES_MAX_SPAN } from "./timeline-rules";
+import { BAND_LABEL, bandFits, bandKey, bandStep, fetchRange, isSparse, laneSpec, minBinPx, pickStep, STAGES_MAX_SPAN, type BandKey } from "./timeline-rules";
 
 /** Space kept for the value axis, so every lane and the shared time axis line up. */
 export const LANE_GUTTER = 52;
@@ -35,7 +35,15 @@ export interface LaneCommon {
   weekLabel: string;
 }
 
-function LaneLabel(props: { name: string; detail?: string; tone?: Parameters<typeof toneStyle>[0]; maturity?: MetricInfo["maturity"]; common: LaneCommon }) {
+/** What one read of a lane brings back: its bins and, at day and week steps, the usual range for the same bins. */
+interface LaneRead {
+  series: SeriesSlice;
+  band: BaselineBand | null;
+  /** True when the band was asked for and the core could not give it. The lane is drawn without it. */
+  bandFailed: boolean;
+}
+
+function LaneLabel(props: { name: string; detail?: string; tone?: Parameters<typeof toneStyle>[0]; maturity?: MetricInfo["maturity"]; band?: BandKey | null; common: LaneCommon }) {
   const { common } = props;
   return (
     <div class="tl-label" style={toneStyle(props.tone)}>
@@ -52,6 +60,12 @@ function LaneLabel(props: { name: string; detail?: string; tone?: Parameters<typ
           </span>
         ) : null}
       </p>
+      {props.band ? (
+        <p class={"tl-label-band t-12 " + (props.band.drawn ? "c-2" : "c-3")} data-tip={props.band.tip} tabIndex={0}>
+          <span class="tl-band-swatch" data-drawn={props.band.drawn ? "1" : "0"} aria-hidden="true" />
+          <span>{props.band.label}</span>
+        </p>
+      ) : null}
       <p class="tl-label-tools">
         <IconButton size="sm" icon="chevronUp" label={`Move ${props.name} up`} disabled={common.index === 0} onClick={() => common.onMove(-1)} />
         <IconButton size="sm" icon="chevronDown" label={`Move ${props.name} down`} disabled={common.index === common.count - 1} onClick={() => common.onMove(1)} />
@@ -69,24 +83,37 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
   const span = common.view.range.end - common.view.range.start;
   const step = pickStep(span, common.view.width, m.resolutions, minBinPx(spec));
   const ask = fetchRange(common.view.range, step, common.extent);
-  const res = useResource<SeriesSlice>(c ? `series:${snapshot}:${m.id}:${step}:${ask.start}:${ask.end}` : null, () => c!.query.series({ metric: m.id, range: ask, step: step as 60 | 300 | 3600 | 86400 | 604800, snapshot: snapshot || undefined }));
-  const series = res.data && res.data.metric === m.id ? res.data : undefined;
+  const banded = bandStep(step);
+  // The bins and their usual range are read together, so the lane is drawn once and its scale does not jump when the band arrives.
+  const res = useResource<LaneRead>(c ? `lane:${snapshot}:${m.id}:${step}:${ask.start}:${ask.end}` : null, async () => {
+    const reading = c!.query.series({ metric: m.id, range: ask, step: step as 60 | 300 | 3600 | 86400 | 604800, snapshot: snapshot || undefined });
+    if (banded === null) return { series: await reading, band: null, bandFailed: false };
+    const [series, band] = await Promise.all([reading, c!.query.baselineBand({ metric: m.id, range: ask, step: banded, snapshot: snapshot || undefined }).catch(() => null)]);
+    return { series, band, bandFailed: band === null };
+  });
+  const series = res.data && res.data.series.metric === m.id ? res.data.series : undefined;
+  // While a new window loads, the earlier read stays on screen; its band is drawn only with the bins it was made for.
+  const band = series && res.data && bandFits(res.data.band, series) ? res.data.band : null;
+  const key = series ? bandKey(series.step, band, !!res.data?.bandFailed) : null;
   const tone = colorForMetric(m.id, m.family);
   const events = props.events;
 
   const layers = useMemo<Layer[]>(() => {
     if (!series) return [];
     const out: Layer[] = [{ kind: "span", range: common.weekSpan, label: common.weekLabel }];
+    // Behind the data: the band is the first thing drawn after the week's backdrop.
+    // The lane's label names the band, so the plot does not repeat the words on every lane.
+    if (band && key?.drawn) out.push({ kind: "band", lo: band.low, hi: band.high, t0: band.t0, step: band.step, starts: band.starts, color: tone, label: BAND_LABEL, named: false });
     if (spec.draw === "bars") out.push({ kind: "bars", series, value: "sum", color: tone, label: m.label });
     else out.push({ kind: "line", series, value: "mean", color: tone, envelope: spec.envelope, label: m.label });
     if (events && events.length > 0) out.push({ kind: "events", events });
     return out;
-  }, [series, spec.draw, spec.envelope, tone, m.label, common.weekSpan.start, common.weekSpan.end, common.weekLabel, events]);
+  }, [series, band, key?.drawn, spec.draw, spec.envelope, tone, m.label, common.weekSpan.start, common.weekSpan.end, common.weekLabel, events]);
 
   return (
-    <div class="tl-lane" data-lane={m.id}>
+    <div class="tl-lane" data-lane={m.id} data-band={key ? (key.drawn ? "drawn" : "none") : undefined}>
       {/* Minutes are written on the axis as hours and minutes, and a distance as metres or kilometres, so those units are left to the axis. */}
-      <LaneLabel name={m.label} detail={m.unit === "min" || m.unit === "m" ? undefined : unitLabel(m.unit) || undefined} tone={tone} maturity={m.maturity} common={common} />
+      <LaneLabel name={m.label} detail={m.unit === "min" || m.unit === "m" ? undefined : unitLabel(m.unit) || undefined} tone={tone} maturity={m.maturity} band={key} common={common} />
       <div class="tl-track">
         {res.error ? (
           <p class="tl-problem t-12 c-2" role="status">
@@ -105,7 +132,7 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
               yDomain={spec.draw === "bars" ? "zero" : "auto"}
               ground="bg1"
               ariaLabel={`${m.label} over time`}
-              summary={`${maturityInfo[m.maturity].label}.`}
+              summary={`${maturityInfo[m.maturity].label}.${key?.drawn ? ` The shaded band is your usual range for each ${series.step === 604800 ? "week" : "day"}.` : ""}`}
               onRangeSettled={common.onSettled}
             />
             <CoverageRibbon bare link={common.link} series={series} color={tone} gutter={LANE_GUTTER} height={5} ground="bg1" ariaLabel={`How completely ${m.label} was recorded: the fraction of each bin that has samples`} />
