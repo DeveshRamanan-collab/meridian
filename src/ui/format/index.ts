@@ -156,6 +156,23 @@ export function formatValue(v: number | null | undefined, unit: CanonicalUnit, o
 }
 
 /**
+ * A low and a high value of one unit as one phrase, both ends written the same way and the
+ * unit once where it is a plain suffix: "54–56 bpm", "7,204–9,812", "12–15%". Durations keep
+ * their short form at both ends ("6h 10m–8h 32m"); clock times, seconds and a distance that
+ * changes from metres to kilometres between its ends are written whole.
+ */
+export function formatValueRange(lo: number | null | undefined, hi: number | null | undefined, unit: CanonicalUnit): string {
+  if (lo == null || hi == null || !Number.isFinite(lo) || !Number.isFinite(hi)) return `${formatValue(lo, unit)}${NDASH}${formatValue(hi, unit)}`;
+  if (unit === "min") return `${formatDuration(lo, { short: true })}${NDASH}${formatDuration(hi, { short: true })}`;
+  const whole = unit === "clock" || unit === "s" || (unit === "m" && Math.abs(lo) >= 1000 !== Math.abs(hi) >= 1000);
+  if (whole) return `${formatValue(lo, unit)}${NDASH}${formatValue(hi, unit)}`;
+  // Both ends get the same number of decimals: the finer of the two, so "9.5–10.2", not "9.5–10".
+  const digitsOf = (v: number) => unitDigits[unit] ?? (unit === "m" && Math.abs(v) >= 1000 ? 2 : Math.abs(v) < 10 && !Number.isInteger(v) ? 1 : 0);
+  const digits = unit === "%" ? 0 : Math.max(digitsOf(lo), digitsOf(hi));
+  return `${formatValue(lo, unit, { bare: true, digits })}${NDASH}${formatValue(hi, unit, { digits })}`;
+}
+
+/**
  * A difference with its sign and an arrow, so direction never depends on colour:
  * `formatDelta(-2, "count/min")` is "↓ 2 bpm", `formatDelta(38, "min")` is "↑ 38 min".
  */
