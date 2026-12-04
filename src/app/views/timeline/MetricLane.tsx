@@ -43,7 +43,10 @@ interface LaneRead {
   bandFailed: boolean;
 }
 
-function LaneLabel(props: { name: string; detail?: string; tone?: Parameters<typeof toneStyle>[0]; maturity?: MetricInfo["maturity"]; band?: BandKey | null; common: LaneCommon }) {
+/** What the small triangles along the top of the first lane are. */
+const EVENTS_TIP = "Each mark is something recorded in this window: a workout, a life event, travel, a change of device, an experiment or a heart notification. Point at a mark to read it.";
+
+function LaneLabel(props: { name: string; detail?: string; tone?: Parameters<typeof toneStyle>[0]; maturity?: MetricInfo["maturity"]; band?: BandKey | null; marked?: boolean; common: LaneCommon }) {
   const { common } = props;
   return (
     <div class="tl-label" style={toneStyle(props.tone)}>
@@ -64,6 +67,12 @@ function LaneLabel(props: { name: string; detail?: string; tone?: Parameters<typ
         <p class={"tl-label-band t-12 " + (props.band.drawn ? "c-2" : "c-3")} data-tip={props.band.tip} tabIndex={0}>
           <span class="tl-band-swatch" data-drawn={props.band.drawn ? "1" : "0"} aria-hidden="true" />
           <span>{props.band.label}</span>
+        </p>
+      ) : null}
+      {props.marked ? (
+        <p class="tl-label-band t-12 c-2" data-tip={EVENTS_TIP} tabIndex={0}>
+          <span class="tl-mark-swatch" aria-hidden="true" />
+          <span>Events</span>
         </p>
       ) : null}
       <p class="tl-label-tools">
@@ -113,7 +122,7 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
   return (
     <div class="tl-lane" data-lane={m.id} data-band={key ? (key.drawn ? "drawn" : "none") : undefined}>
       {/* Minutes are written on the axis as hours and minutes, and a distance as metres or kilometres, so those units are left to the axis. */}
-      <LaneLabel name={m.label} detail={m.unit === "min" || m.unit === "m" ? undefined : unitLabel(m.unit) || undefined} tone={tone} maturity={m.maturity} band={key} common={common} />
+      <LaneLabel name={m.label} detail={m.unit === "min" || m.unit === "m" ? undefined : unitLabel(m.unit) || undefined} tone={tone} maturity={m.maturity} band={key} marked={!!events && events.length > 0} common={common} />
       <div class="tl-track">
         {res.error ? (
           <p class="tl-problem t-12 c-2" role="status">

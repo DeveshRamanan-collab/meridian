@@ -413,16 +413,26 @@ textarea.lg-words {
   white-space: nowrap;
 }
 
-/* With a pointer the row's buttons wait quietly until the row is pointed at or holds the keyboard. Touch screens always show them. */
+/*
+ * With a pointer the row's buttons wait quietly until the row is pointed at or holds the
+ * keyboard. Quiet is the tertiary text colour, which stays readable on every surface (4.5 to 1
+ * or better), not a lowered opacity, which took "Change" down to 2.7 to 1 in Daylight. Touch
+ * screens always show them in full.
+ */
 @media (hover: hover) {
-  .lg-row-actions {
-    opacity: 0.55;
-    transition: opacity var(--dur-2) var(--ease-out);
+  .lg-row-actions .btn {
+    color: var(--text-3);
+    transition: color var(--dur-2) var(--ease-out), background var(--dur-2) var(--ease-out);
   }
 
-  .lg-row:hover .lg-row-actions,
-  .lg-row:focus-within .lg-row-actions {
-    opacity: 1;
+  .lg-row:hover .lg-row-actions .btn,
+  .lg-row:focus-within .lg-row-actions .btn {
+    color: var(--text-2);
+  }
+
+  .lg-row-actions .btn:hover,
+  .lg-row-actions .btn:focus-visible {
+    color: var(--text-1);
   }
 }
 

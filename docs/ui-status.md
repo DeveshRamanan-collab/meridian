@@ -17,6 +17,9 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   calendar lens, the CSV mapping screen, scheduled prompts and the inbox, raw sample tables
   and the device bridge, saved Ask conversations, units and the Pro lane key, reading aloud,
   and the full motion pass. The core thread coordinates the cut and the publishing.
+- The Lab and the Canvas are out of the navigation for the first release (NOTES U61):
+  `laterDestinations` in `src/app/routes.ts`. Their addresses open the Week and the keys 6
+  and 7 do nothing.
 - What if? (NOTES U60) is `--hash whatif`: `views/whatif/WhatIf.tsx` (toolbar, the row that
   adds blocks, the chosen block's controls, where the plan started, saved scenarios),
   `Calendar.tsx` (nine columns, blocks, drags), `Answers.tsx` (Arithmetic, History, Forecast),
@@ -279,5 +282,5 @@ Last updated: 4 Dec 2026, 11:30 UTC.
 | Canvas | 3 | 0 | |
 | Ask | 3 | 2.8 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; each answer opens its own record of what Claude was given; saved conversations list not built |
 | Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; the offer to install the Mac app; units and the Pro lane key are not built |
-| Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **75** | About 75 finished and checked |
+| Motion pass, accessibility and visual checks | 3 | 1 | Release pass (NOTES U63): 41 screen states pass the automated accessibility check, quiet buttons no longer dimmed by opacity, the Timeline's event marks have a key, Body region words wrap, and one investigation runs by keyboard alone on the real core. The motion pass comes after v1 |
+| **Total** | **100** | **76** | About 76 finished and checked |

@@ -79,11 +79,23 @@ export function offersDemo(info: Pick<VaultInfo, "head" | "persistent"> | undefi
  * What to say when no core could be started. The core's own sentence is passed on as it is;
  * the rest says only what is known here: nothing is open, and what can be tried.
  */
-export function startWords(problem: Pick<CoreError, "code" | "message">): { title: string; body: string; next: string } {
+export function startWords(problem: Pick<CoreError, "code" | "message" | "detail">): { title: string; body: string; next: string; retry: boolean } {
   const said = problem.message.trim();
   const next = "You can try again. The demo is invented data, kept apart from your vault.";
-  if (problem.code === "storage_unavailable") {
-    return { title: "Your vault could not be opened", body: `Meridian could not reach the place where your vault is kept.${said ? ` ${said}` : ""}`, next };
+  // A vault saved by a newer Meridian (NOTES S49): the place was reached and the vault is whole, so the core's sentence stands alone, and trying again would only refuse again.
+  if (formatKind(problem) === "newer_format" && said) {
+    return { title: "This vault needs a newer Meridian", body: said, next: "The demo is invented data, kept apart from your vault.", retry: false };
   }
-  return { title: "Meridian could not start", body: `The part of Meridian that reads your data did not start.${said ? ` ${said}` : ""}`, next };
+  if (problem.code === "storage_unavailable") {
+    return { title: "Your vault could not be opened", body: `Meridian could not reach the place where your vault is kept.${said ? ` ${said}` : ""}`, next, retry: true };
+  }
+  return { title: "Meridian could not start", body: `The part of Meridian that reads your data did not start.${said ? ` ${said}` : ""}`, next, retry: true };
+}
+
+/** The kind the core gives a refusal that is about the vault's format ("newer_format"), or null. */
+function formatKind(problem: Pick<CoreError, "detail">): string | null {
+  const detail = problem.detail;
+  if (typeof detail !== "object" || detail === null) return null;
+  const kind = (detail as { kind?: unknown }).kind;
+  return typeof kind === "string" ? kind : null;
 }
