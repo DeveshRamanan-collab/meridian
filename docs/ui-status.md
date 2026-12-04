@@ -11,10 +11,13 @@ Last updated: 4 Dec 2026, 05:20 UTC.
   was used up. Landed: the quick check-in's global key and "Back up after each import" (pull
   request 72, NOTES U42 and U43: wiring that reuses existing controls and words, no new
   styling) and the core side of CSV import with column mapping (pull request 73, NOTES S32 to
-  S37; the mapping screen is yours). Still with a helper on branch `opus/ui-a11y`: the semantic
-  half of the accessibility pass with an automated axe check (names, roles, focus and keyboard
-  order, no change to how anything looks; its visual findings, such as contrast, will be listed
-  for you). Everything visual, the motion pass and the unbuilt screens stay with the interface
+  S37; the mapping screen is yours), and the semantic half of the accessibility pass with an
+  automated axe check (pull request 75, NOTES U44 to U47: names, roles, focus and keyboard order,
+  no change to how anything looks; its visual findings are listed under Accessibility below).
+  Paused with work saved on its branch, to be finished at normal pace: `opus/mac-tray` (menu bar
+  item, Sunday reminder and scheduled rating prompts, today's experiment, Reveal Vault in Finder;
+  touches `src/platform`, `src/app/main.tsx`, `views/prefs/MacApp.tsx` and `mac-rules.ts`, NOTES
+  U50 to U59). Everything visual, the motion pass and the unbuilt screens stay with the interface
   thread.
 - On main from the core thread and not used yet: personal experiments (F5, PLAN.md 22, NOTES T1
   to T7, shapes in `src/contracts/experiments.ts`) on `core.experiments`, in the mock core too:
