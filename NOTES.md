@@ -3344,3 +3344,32 @@ the day, so it draws one wide bar or a line between two days. Reported to the co
 whose files they are: the Ask answer's button that reads "Open 2026-W32"
 (`src/evidence/states.ts`), and the label "HK data type sleep duration goal" for an Apple
 type the catalogue does not know.
+
+**U67. The release pass, fourth batch: every screen at the window's smallest size** (5 Dec
+2026, interface)
+
+The Mac window opens at 1440 by 900 and cannot be made smaller than 1100 by 720 (PLAN.md,
+the window's options). Every screen had been read at 1440 by 900 and at phone width, and
+not at the size between them that the window can really take. This batch took 34 pictures
+of the preview at 1100 by 720: the eight screens in full, the seven Evidence sections, a
+region panel, a running trial, a readout, three steps of designing a trial, the six steps
+of setup, and the panels that open over a screen (evidence drawer, Ask, search, import,
+receipt, shortcuts, quick check-in). Nothing overflowed, nothing scrolled sideways and the
+page reported no errors. Four things read badly and were changed:
+
+- *The Evidence inventory beside its dictionary entry.* The list is about 570 px wide
+  there, and a row cut both the metric's name ("Walking and running di…") and its dates
+  ("23 May 2025 to 30 No…"). The list is now a size container: under 660 px a row leaves
+  the dates out, since the entry beside it gives them in full, and the name takes the room.
+  The unit column has a fixed width, so a long unit ("mL/kg/min") no longer pushes one
+  row's marks out of line with the others.
+- *Apple's record type breaks between its words.* "HKQuantityTypeIdentifierStepCount" was
+  broken wherever the panel ended ("…StepCou" / "nt"). It may now break before a capital;
+  the text itself is unchanged, so it copies as one word.
+- *A block's times on the What if? calendar are joined by a dash.* "11:15 pm to 7:15 am"
+  was six pixels wider than a day's column at this size and lost its end to an ellipsis.
+  The drawn label reads "11:15 pm–7:15 am", as the format module already writes a span of
+  clock times; the line a screen reader hears still says "to". The very longest pair
+  ("10:45 pm–10:15 am") can still lose a few pixels at exactly the smallest width.
+- *The schedule's key keeps "3 · 3" on one line.* Beside the calendar of a trial's days the
+  sample of the per-weekday counts wrapped under itself.

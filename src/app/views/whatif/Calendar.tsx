@@ -234,7 +234,8 @@ export function Calendar() {
                         </span>
                         {says ? (
                           <span class="wi-block-time num truncate">
-                            {formatClock(b.start, { compact: true })} to {formatClock(b.end, { compact: true })}
+                            {/* A dash, as the format module writes a span of clock times: "11:15 pm to 7:15 am" is a few pixels wider than a day's column in a window at its smallest size. */}
+                            {formatClock(b.start, { compact: true })}–{formatClock(b.end, { compact: true })}
                           </span>
                         ) : null}
                         {says && size === "lg" ? <span class="wi-block-time num truncate">{planDuration(b.end - b.start)}</span> : null}

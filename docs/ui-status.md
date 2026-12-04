@@ -276,6 +276,11 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   recorded (61 kinds, not the 76 metrics the core lists), writes a day's sample counts as
   samples, gives a source with no records no dates, and writes a source's rank in words;
   the sleep efficiency lane reads as a percentage.
+- The fourth batch (NOTES U67) read every screen and panel at the Mac window's smallest
+  size, 1100 by 720: 34 pictures of the preview, none overflowing or scrolling sideways.
+  Fixed from it: the Evidence inventory's cut names and dates beside its dictionary entry,
+  Apple's record type breaking inside a word, a block's times cut short on the What if?
+  calendar, and the trial schedule's key wrapping.
 - Next in order: only fixes from release checks until the Saturday version is published.
   After that version: What if? part 2, Lab, Canvas, the Timeline's remaining lenses, the CSV
   mapping screen and the motion pass.
