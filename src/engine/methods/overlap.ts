@@ -190,16 +190,16 @@ export const overlap: MethodDef<OverlapResult> = {
       intersections,
       undetermined: { days: undetermined.length, dates: undetermined },
     };
-    const counts = joinWords(result.sets.map((s) => `${lowerFirst(s.label)} on ${s.days}`));
+    const counts = joinWords(result.sets.map((s) => `${s.days} (${lowerFirst(s.label)})`));
     const multi = intersections.find((x) => x.members.length >= 2);
     const ly = outcome ? lowerFirst(d.label(outcome)) : "";
     const biggest = multi
-      ? `; the largest overlap of two or more was ${lowerFirst(multi.label)}, on ${plural(multi.days, "day")}${multi.outcome && multi.outcome.days ? ` (${ly} averaged ${formatValue(outcome!, unit, multi.outcome.mean)} on ${plural(multi.outcome.days, "day")} with a value)` : ""}`
+      ? `; the largest overlap of two or more was ${lowerFirst(multi.label)}, on ${plural(multi.days, "day")}${multi.outcome && multi.outcome.days ? ` (${ly} averaged ${formatValue(outcome!, unit, multi.outcome.mean)} on the ${multi.outcome.days} with a value)` : ""}`
       : sets.length > 1
         ? "; no day met two or more of them"
         : "";
     const summary =
-      `Of ${plural(ofDays, "day")} from ${isoDate(a)} to ${isoDate(b)}, ${counts} met the condition${sets.length > 1 ? "s" : ""}${biggest}` +
+      `Of ${plural(ofDays, "day")} from ${isoDate(a)} to ${isoDate(b)}, ${sets.length > 1 ? `the conditions held on ${counts}` : `${counts} met the condition`}${biggest}` +
       `${undetermined.length ? `, and ${plural(undetermined.length, "day")} could not be placed because a value was missing` : ""}.`;
     return { result, summary, days: ofDays };
   },

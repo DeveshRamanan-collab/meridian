@@ -1121,6 +1121,50 @@ farthest of a fit's nearest days all join it, so the curve never depends on row 
 20 days give an empty `curve` while the bins still show. The summary now gives the outcome's
 averages in their own units.
 
+**N27. The interaction explorer compares exposed and unexposed days inside two subgroups.**
+(4 Dec 2026.) `subgroups` (A46, PLAN.md 19.7) takes an exposure and an outcome with the timing of
+matched days (N6) and one to six splits. Each split makes exactly two subgroups: weekday or
+weekend by the outcome's date (for a night, the morning it ends, which is also what matched days
+match on), or a day-table column read on the exposure's day, so the split is already in place at
+the exposure and cannot be a consequence of the outcome. A log tag splits logged or not; a count
+that is sometimes zero splits with or without (workouts); any other measure splits above a cut,
+by default its median, moved down to the next lower value when many days tie at the top so that
+neither group is empty by construction. Within each subgroup the estimate is the plain difference
+of means between exposed and unexposed days, and the interaction is the second subgroup's
+difference minus the first's (the reference is listed first: weekdays, without, at or below the
+cut). Plain differences rather than matched pairs, because matching inside a subgroup leaves too
+few pairs, and a drift that touches both subgroups cancels in the interaction. More than two
+subgroups per split were left out: every extra group thins the others, and an interaction between
+two groups is one number with one interval that a person can read.
+
+**N28. Thin subgroups are shown but not tested; intervals are bootstrap-t over weeks.**
+(4 Dec 2026.) A subgroup is thin with fewer than 5 exposed or 5 unexposed days, with those days
+from fewer than 3 distinct weeks on either side, or when more than a tenth of the bootstrap
+replicates left one side empty. Its counts and means are always shown, and its difference too when
+each side has at least 2 days, with a note that it is too thin; its split's interaction is not
+tested (null), and the summary says how many splits could not be. Every statistic of a run comes
+from the same 1,000 week-block replicates, so the two subgroups keep their dependence and the
+interaction's interval is right. Intervals and p-values are bootstrap-t (`stats/weekt.ts`): the
+replicates' standard deviation scaled by √(G/(G−1)), with Student's t on G − 1 degrees of freedom
+for the G weeks behind the statistic (for an interaction, the smaller subgroup's). That is N4's
+widening written as a test, so an interval excludes zero exactly when p < 0.05. On 1,000 invented
+null worlds of 26 weeks (alcohol lowering overnight HRV by 6 ms with or without a workout, with
+weekly levels, autocorrelated noise and a slow drift), 5.8% showed an interaction. On 500 planted
+worlds (−10 ms after a workout day, 0 otherwise) the interval held the true −10 ms 95.8% of the
+time and the interaction was found 98.2% of the time; the subgroup differences' intervals held
+their truth 93.5% of the time.
+
+**N29. Multiple comparisons in the explorer.** (4 Dec 2026.) Each run corrects two families with
+Benjamini–Hochberg: all subgroup differences, and all tested interactions. `detected` needs
+q < 0.05. An interaction detected while more than one split was tested is marked exploratory, and
+the summary says it stays exploratory until later weeks repeat it (PLAN.md 19.8); checking that
+it repeats belongs to the insight lifecycle (A73). Without `by`, the run tries the two standard
+splits the data has (weekday or weekend, and workouts), not every column: each extra split costs
+the others power, and a person exploring adds splits on purpose. With both default splits on the
+null worlds of N28, 5.8% of runs flagged either one, no more than with one split. The correction
+covers one run; trying split after split across runs is a search of the person's own, which the
+exploratory label and A73's holdout weeks are there for.
+
 ## Claude (lane R)
 
 **A1. Fable's briefing and Ask are one `sample` call each, checked before anything is shown.**

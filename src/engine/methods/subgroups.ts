@@ -63,6 +63,21 @@ function byList(d: EngineData, v: unknown): string[] {
   return list;
 }
 
+/**
+ * The default cut of a measure split: 0 for a count that is sometimes 0 and sometimes not (with
+ * or without workouts); otherwise the median, moved down to the next lower value when nothing
+ * lies above it (many days tied at the top), so neither group is empty by construction.
+ */
+export function defaultCut(values: number[], count: boolean): number {
+  if (!values.length) return NaN;
+  if (count && values.some((v) => v === 0) && values.some((v) => v > 0) && values.every((v) => v >= 0)) return 0;
+  const med = median(values);
+  if (values.some((v) => v > med)) return med;
+  let below = -Infinity;
+  for (const v of values) if (v < med && v > below) below = v;
+  return Number.isFinite(below) ? below : med;
+}
+
 export const subgroups: MethodDef<SubgroupsResult> = {
   version: "subgroups-week-t@1",
   run(d: EngineData, raw: unknown, step) {
@@ -122,7 +137,7 @@ export const subgroups: MethodDef<SubgroupsResult> = {
       if (name === "weekday") {
         return {
           by: name,
-          rule: `weekday or weekend, by the date of the ${ly}${nightly ? " (the morning the night ends)" : ""}`,
+          rule: nightly ? "weekday or weekend, by the morning each night ends" : "weekday or weekend, by the day's date",
           cut: null,
           labels: ["Weekdays", "Weekend days"],
           group: (day) => (isWeekend(day) ? 1 : 0),
@@ -144,7 +159,7 @@ export const subgroups: MethodDef<SubgroupsResult> = {
         };
       }
       const values = days.map(at).filter(Number.isFinite);
-      const c = cut ?? median(values);
+      const c = cut ?? defaultCut(values, d.unit(name) === "count");
       const lab = lowerFirst(d.label(name));
       const u = d.unit(name);
       const fv = (v: number) => formatValue(name, u, v);
@@ -157,7 +172,7 @@ export const subgroups: MethodDef<SubgroupsResult> = {
             : [`Days with ${lab} at or below ${fv(c)}`, `Days with ${lab} above ${fv(c)}`];
       return {
         by: name,
-        rule: `${lab} ${Number.isFinite(c) ? `above ${fv(c)}${cut === null ? " (its median)" : ""} or not` : "(no values)"}, ${onExposureDay}`,
+        rule: Number.isFinite(c) ? (c === 0 && values.every((v) => v >= 0) ? `with or without ${lab}, ${onExposureDay}` : `${lab} above ${fv(c)} or not, ${onExposureDay}`) : `${lab}, ${onExposureDay} (no values)`,
         cut: Number.isFinite(c) ? rd(c, 3) : null,
         labels,
         group: (day) => {
@@ -319,7 +334,7 @@ export const subgroups: MethodDef<SubgroupsResult> = {
         `After ${ex.rule}, ${ly} differed by ${fd(g0.effect!.estimate)} on ${lowerFirst(g0.label)} (${g0.exposedDays} exposed and ${g0.unexposedDays} other days) and by ${fd(g1.effect!.estimate)} on ${lowerFirst(g1.label)} (${g1.exposedDays} and ${g1.unexposedDays}); ` +
         `the gap of ${fd(s.interaction!.estimate)} (${ci(s.interaction!)}) is clear${tested > 1 ? `, though with ${tested} splits tried it stays exploratory until later weeks repeat it` : ""}, an association rather than a proven cause.`;
     } else {
-      const only = splits.length === 1 && tested === 1 ? splits[0].groups : null;
+      const only = tested === 1 ? splits.find((x) => x.interaction)!.groups : null;
       const verdict =
         tested === 0
           ? "no split had enough days in both groups to compare"

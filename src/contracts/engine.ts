@@ -273,6 +273,7 @@ export interface OverlapResult {
   sets: { label: string; where: CohortFilter[]; lag: number; days: number; dates: IsoDate[] }[];
   outcome: string | null;
   unit: CanonicalUnit;
+  /** Days in the window (on the chosen weekdays): the intersections' days and `undetermined.days` add up to it. */
   ofDays: number;
   /** Non-empty intersections, largest first. `members` index `sets`; [] is "None of these". */
   intersections: {
@@ -511,6 +512,9 @@ export interface EngineResultMap {
   baseline: BaselineResult;
   trend: TrendResult;
   lookalikes: LookalikesResult;
+  subgroups: SubgroupsResult;
+  overlap: OverlapResult;
+  competing_explanations: CompetingExplanationsResult;
 }
 
 export interface EngineParamsMap {
@@ -529,5 +533,8 @@ export interface EngineParamsMap {
   baseline: BaselineParams;
   trend: TrendParams;
   lookalikes: LookalikesParams;
+  subgroups: SubgroupsParams;
+  overlap: OverlapParams;
+  competing_explanations: CompetingExplanationsParams;
 }
 
