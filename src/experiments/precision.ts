@@ -8,8 +8,8 @@
  * median width of the 95% interval, and how often a true difference of the meaningful size would
  * have given an interval wholly on the right side of zero: the readout's interval moves with an
  * added effect exactly (both of its parts are shift-equivariant), so that share is read from the
- * same simulations. A width worked out on paper for independent days is given beside it as a
- * check. Pure and seeded.
+ * same simulations, smoothed across them (NOTES T14). A width worked out on paper for independent
+ * days is given beside it as a check. Pure and seeded.
  */
 import type { PrecisionPreview } from "../contracts/experiments";
 import type { CanonicalUnit } from "../contracts/types";
@@ -87,8 +87,11 @@ export interface PreviewDesign {
 /** The simulated widths for one trial length: the median, the share that would detect m, and the analytic check. */
 export function simulateLength(fit: Ar1Fit, days: number, d: PreviewDesign, sims = SIMS): { days: number; medianWidth: number; detect: number; analyticWidth: number } {
   const widths: number[] = [];
-  let detect = 0;
-  let runs = 0;
+  // per simulated trial with a bounded interval: the distance from the estimate down to the interval's low end, and up to its high end
+  const below: number[] = [];
+  const above: number[] = [];
+  // the estimate in units of that distance, from each trial and from its mirror image (no true difference, so both are as likely)
+  const pivots: number[] = [];
   for (let s = 0; s < sims; s++) {
     const rng = createRng(`precision|${d.seed}|${days}|${s}`);
     const plan = drawSchedule(d.start, days, d.blocking, d.carryoverDays, `${d.seed}-sim-${days}-${s}`);
@@ -101,18 +104,45 @@ export function simulateLength(fit: Ar1Fit, days: number, d: PreviewDesign, sims
       obs.push({ day: p.day, condition: p.condition, value: fit.profile[weekdayOf(p.day)]! + e });
     }
     const est = estimateDifference(obs, d.blocking, rng, { K, B });
-    if (!est || !Number.isFinite(est.low) || !Number.isFinite(est.high)) continue;
-    runs++;
+    // too few analysed days for an estimate, or for a bounded interval: such a trial cannot tell any difference
+    if (!est || !Number.isFinite(est.low) || !Number.isFinite(est.high)) {
+      widths.push(Infinity);
+      continue;
+    }
     widths.push(est.high - est.low);
-    // with a true difference of m (either way round), the interval moves by m
-    if (est.low + d.m > 0) detect++;
+    const lo = est.difference - est.low;
+    const hi = est.high - est.difference;
+    if (!(lo > 0 && hi > 0)) continue;
+    below.push(lo);
+    above.push(hi);
+    pivots.push(est.difference / lo, -est.difference / hi);
   }
   widths.sort((x, y) => x - y);
-  const median = widths.length ? widths[Math.floor(widths.length / 2)]! : NaN;
+  // NaN when at least half the simulated trials could not bound the difference
+  const mid = widths.length ? widths[Math.floor(widths.length / 2)]! : NaN;
+  const median = Number.isFinite(mid) ? mid : NaN;
+  // With a true difference of m the interval moves by m (either way round), so a trial whose low end is
+  // a below its estimate tells m from none when estimate / a > 1 − m / a. Counting that one trial at a
+  // time gives a share that jumps by several points between nearby lengths when it is small, so each
+  // trial's chance is read from every trial's estimate in units of its own distance (a near-pivotal
+  // ratio), and its mirror image. Trials that could not bound the difference count as unable to tell.
+  pivots.sort((x, y) => x - y);
+  const shareAbove = (t: number) => {
+    let a = 0;
+    let b = pivots.length;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (pivots[m]! > t) b = m;
+      else a = m + 1;
+    }
+    return (pivots.length - a) / pivots.length;
+  };
+  let chance = 0;
+  for (let i = 0; i < below.length; i++) chance += (shareAbove(1 - d.m / below[i]!) + shareAbove(1 - d.m / above[i]!)) / 2;
   // independent days, half each way, none left out but the missing ones
   const n = days * (1 - fit.missingShare);
   const analytic = 2 * Z * fit.marginalSd * Math.sqrt(4 / Math.max(1, n));
-  return { days, medianWidth: median, detect: runs ? detect / runs : 0, analyticWidth: analytic };
+  return { days, medianWidth: median, detect: widths.length ? chance / widths.length : 0, analyticWidth: analytic };
 }
 
 const lengthWords = (days: number) => (days % 7 === 0 ? `${days / 7} weeks` : `${days} days`);
@@ -129,7 +159,7 @@ export function precisionPreview(fit: Ar1Fit | null, protocolDays: number, d: Pr
   const lengths = [...new Set([...PREVIEW_LENGTHS, protocolDays])].sort((a, b) => a - b).map((L) => simulateLength(fit, L, d));
   const size = sizeWords(d.column, d.unit, d.m);
   const lines = lengths.map((l) => {
-    if (Number.isNaN(l.medianWidth)) return `With ${lengthWords(l.days)}, too few days would usually be recorded to give a readout at all.`;
+    if (!Number.isFinite(l.medianWidth)) return `With ${lengthWords(l.days)} you would usually have too few counted days to pin the difference down at all.`;
     const pct = Math.round(l.detect * 100);
     if (l.detect >= 0.8) return `With ${lengthWords(l.days)} you could usually tell ${size} (${pct}% of simulated trials).`;
     if (l.detect >= 0.5) return `With ${lengthWords(l.days)}, about ${pct}% of the time you could tell ${size}.`;
