@@ -28,6 +28,7 @@ import type {
 import type { CanonicalUnit, EvidenceReceipt, IsoDate, ReproduceResult } from "../types";
 import { dayStartUtc, isoDate, weekdayOf, weekStartOf } from "../../util/tz";
 import { MAD_TO_SD, mad, median, normCdf, quantile } from "../../util/num";
+import { smoothCurve } from "../../engine/stats/loess";
 import { createRng, hash32 } from "../../util/random";
 import { COLUMN_BY_ID, VERSIONS } from "./catalog";
 import { snapKey, type SnapView } from "./data";
@@ -63,7 +64,7 @@ const STEPS: Record<EngineMethod, string[]> = {
   within_between: ["Reading the day table", "Grouping days into weeks", "Fitting within-week and between-week slopes"],
   robustness: ["Reading the day table", "Re-running the claim under each specification", "Counting agreement"],
   counterexamples: ["Reading the day table", "Finding qualifying days", "Ranking the clearest counterexamples"],
-  response_curve: ["Reading the day table", "Binning the driver", "Classifying the shape"],
+  response_curve: ["Reading the day table", "Binning the driver", "Classifying the shape", "Smoothing the curve"],
   pattern_search: ["Reading the day table", "Sliding the query window", "Ranking matches"],
   cohort_count: ["Reading the day table", "Applying the filters"],
   backtest: ["Reading the day table", "Forecasting each held-out day", "Scoring against the simple baseline"],
@@ -81,7 +82,7 @@ const METHOD_WORDS: Record<EngineMethod, string> = {
   within_between: "Slopes of the outcome on the driver within weeks (deviations from each week's mean) and between weeks (weekly means).",
   robustness: "The claim is re-estimated under every combination of reasonable choices; the verdict counts how many agree.",
   counterexamples: "Qualifying days whose outcome went against the claim, best-recorded first.",
-  response_curve: "The driver is cut into equal-count bins; each point is the bin's mean outcome with a 95% interval.",
+  response_curve: "The driver is cut into equal-count bins; each point is the bin's mean outcome with a 95% interval. A smooth curve runs only across the observed range, with an 80% band for a single day.",
   pattern_search: "Every window of the same length is compared with the query window by scaled distance; the closest non-overlapping windows are listed.",
   cohort_count: "Days in the window that pass every filter.",
   backtest: "Each held-out day is forecast from the days before it and compared with a simple baseline forecast.",
@@ -729,7 +730,7 @@ function responseCurve(p: Record<string, unknown>, c: Ctx) {
   const y = column(c, p, "y", "log.fog");
   const nb = int(p, "bins", 5, 2, 12);
   const { a, b } = c.window(p);
-  const { xs, ys } = pairsFor(c, x, y, a, b);
+  const { xs, ys, days } = pairsFor(c, x, y, a, b);
   const order = xs.map((_, i) => i).sort((i, j) => xs[i]! - xs[j]!);
   const points: ResponseCurveResult["points"] = [];
   for (let k = 0; k < nb; k++) {
@@ -755,12 +756,18 @@ function responseCurve(p: Record<string, unknown>, c: Ctx) {
     else if (minIdx > 0 && minIdx < ysP.length - 1) shape = "u_shaped";
     else shape = "threshold";
   }
-  const result: ResponseCurveResult = { x, y, points, shape, maturity: "association" };
+  // the same smooth curve as the real engine's, on the mock's days
+  const monotone = p.monotone === "up" || p.monotone === "down" ? p.monotone : "none";
+  const sc = smoothCurve(xs, ys, days.map((d) => Math.floor((d - (days[0] ?? 0)) / 7) % 5), { level: 0.8, monotone: monotone === "none" ? null : monotone });
+  const curve = sc ? sc.points.map((q) => ({ x: round(q.x, 3), y: round(q.y, 3), low: round(q.low, 3), high: round(q.high, 3) })) : [];
+  const observed = xs.length ? { min: round(Math.min(...xs), 3), max: round(Math.max(...xs), 3) } : { min: NaN, max: NaN };
+  const result: ResponseCurveResult = { x, y, points, shape, maturity: "association", curve, range: observed, rug: sc ? sc.rug : [], level: 0.8, monotone };
   const ev = c.ev;
   const first = points[0];
   const lastP = points[points.length - 1];
   const summary = first && lastP
-    ? `${labelOf(y)} averaged ${fixed(first.y, 1)} in the lowest band of ${labelOf(x).toLowerCase()} (around ${show(ev, x, first.x)}) and ${fixed(lastP.y, 1)} in the highest (around ${show(ev, x, lastP.x)}).`
+    ? `${labelOf(y)} averaged ${fixed(first.y, 1)} in the lowest band of ${labelOf(x).toLowerCase()} (around ${show(ev, x, first.x)}) and ${fixed(lastP.y, 1)} in the highest (around ${show(ev, x, lastP.x)}).` +
+      (curve.length ? ` The curve covers ${labelOf(x).toLowerCase()} from ${show(ev, x, observed.min)} to ${show(ev, x, observed.max)}, where your days are, and stops there; its shaded band is an 80% range for a single day.` : "")
     : `Too few days to draw a response curve.`;
   return { result, summary, days: xs.length };
 }

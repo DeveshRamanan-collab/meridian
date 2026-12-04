@@ -1039,6 +1039,21 @@ metrics use a Kitagawa decomposition over weekday or weekend crossed with workou
 part for the changed mix of day types and a part for the change within each type. Both are exact,
 so the residual is zero up to rounding.
 
+**N15. Personal response curves stop where the days stop.** (4 Dec 2026.) Beside the binned
+means of N9, `response_curve` returns a smooth curve (A54, PLAN.md 19.10): a local linear
+regression with tricube weights, evaluated at 41 points from the lowest to the highest driver value
+observed and never beyond, with that range and a rug (each observed value to the nearest tenth and
+how many days had it). The span, the share of days each local fit uses, is whichever of 0.3, 0.45,
+0.6 and 0.8 best predicts held-out weeks (five folds of whole weeks), the smoothest winning a tie;
+a fixed span flattened real bends. The band is an 80% split-conformal prediction band for a single
+day: each day's residual comes from the fit without its fold, and the band at a point uses the
+residuals of the quarter of days nearest it (at least 20), so it widens where days vary more; in
+tests about 80% of new days fell inside it. `monotone: "up"` or `"down"` projects the curve onto
+the nearest rising or falling one, weighted by the days near each point. Values tied with the
+farthest of a fit's nearest days all join it, so the curve never depends on row order. Fewer than
+20 days give an empty `curve` while the bins still show. The summary now gives the outcome's
+averages in their own units.
+
 ## Claude (lane R)
 
 **A1. Fable's briefing and Ask are one `sample` call each, checked before anything is shown.**
