@@ -1165,6 +1165,24 @@ null worlds of N28, 5.8% of runs flagged either one, no more than with one split
 covers one run; trying split after split across runs is a search of the person's own, which the
 exploratory label and A73's holdout weeks are there for.
 
+**N30. The overlap diagram places every day exactly once, and leaves out what it cannot judge.**
+(4 Dec 2026.) `overlap` (A95, PLAN.md 12.7) takes one to six conditions, each a list of
+cohort_count filters that must all pass, optionally judged up to 7 days before the day (alcohol
+the evening before a night). Its intersections are exclusive, as in an UpSet matrix: a day
+belongs to the one intersection of exactly the conditions it met (or to "None of these"), so the
+bars partition the days and clicking one selects a set of dates no other bar holds. A condition is
+judged with three values: it fails as soon as one filter fails on a known value, passes when every
+filter passes, and otherwise cannot be judged (a value it needs is missing, such as a night
+recorded under 60%). A day with a condition that cannot be judged goes to `undetermined`, listed
+with its dates, rather than into a guess: counting a missing value as "not met", as cohort_count's
+own count does, would file every unrecorded night among the long ones. A condition's own `days`
+are still exactly cohort_count's (met means every filter passed), so the bars and the set sizes
+agree with the cohort builder (A94). Only non-empty intersections are listed, largest first. Each
+summarises an outcome on its days (by default afternoon fog when it is logged): its mean with a
+bootstrap-t interval over weeks (N28) from 5 days and 3 weeks, and its median; under 5 days the
+intersection is thin. The defaults are a short night, a workout and alcohol the evening before,
+those the data has.
+
 ## Claude (lane R)
 
 **A1. Fable's briefing and Ask are one `sample` call each, checked before anything is shown.**
