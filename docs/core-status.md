@@ -65,6 +65,9 @@ each checkpoint; decisions go in NOTES.md.
 - **F0 on Devesh's Mac** (NOTES P14): almost everything passed. Fallbacks taken: the in-page
   import only (child processes cannot open files in Downloads), and `say` with typed questions
   (no `tts` or `dictation` in the installed window). The offline launch still needs one run.
+- **F3 acceptance tests** (`tests/acceptance/f3.test.ts`, PLAN.md 30): 1 to 6 pass on the real
+  core on the patterns world, including a shift across the night Sydney's clocks go back and two
+  overlapping events from a calendar file. "Verified" waits for the same flows on screen.
 - **F1 acceptance tests** (`tests/acceptance/f1.test.ts`, PLAN.md 30): 1 to 10 and 12 pass on
   the real core; 11 waits for ten daily step totals from Devesh's Health app. A cancel, a crash
   or a failed publish at any import step leaves the vault as it was, and the next open removes
@@ -72,8 +75,8 @@ each checkpoint; decisions go in NOTES.md.
 
 ## Next, in priority order
 
-1. F3 acceptance tests 1 to 6 in one file, like F1's; then the weekly briefing's
-   plan-versus-actual line from saved plans.
+1. The weekly briefing's plan-versus-actual line from saved plans (it still counts the
+   training template).
 2. Anything else the interface thread asks for (it keeps its own list in docs/ui-status.md).
 3. F1 test 11 once Devesh sends ten daily step totals from Health; then decide whether D16 needs
    a margin. F0's offline launch once he runs it.
