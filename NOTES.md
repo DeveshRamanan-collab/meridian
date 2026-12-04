@@ -1000,6 +1000,17 @@ the same time as a workout is the same session and lends it its words (the exerc
 grades). Nothing assigns a muscle: the history carries "A workout label cannot tell which muscle
 was loaded." and the interface shows it beside the sessions.
 
+**V13. Every number in a metric state or an offline answer carries its unit.** (5 Dec 2026, found
+by the v1 run on a real export, W15; V9 to V12 are kept for the Claude-lane work after v1.) The
+Body screen's region list read "Blood oxygen, weekly median 99.0, about your normal" and
+"Resting heart rate, weekly median 77, 8 below your normal", and Ask's offline answer left the
+unit off both numbers, while the weekly briefing already added it. `stateLabel` and the offline
+answer now take the unit from the week fact's definition (`unitWord` in `src/evidence/defs.ts`,
+found from the fact's id): " bpm", "%", " kcal" after the value and after the change; a 0 to 10
+rating changes by "points", not "out of ten"; durations, clock times and distances already carry
+theirs. The validator is unaffected: the fact's `value` string is unchanged and still appears
+whole. `tests/evidence/states.test.ts`.
+
 ## Engine
 
 **N1. One synchronous entry point.** (30 Nov 2026.) `runEngine(frame, method, params, ctx)` in
