@@ -377,6 +377,7 @@ describe("Experiments: the calendar of days", () => {
   it("says how many days count from the core's own totals", () => {
     const s = { assignments: days, analysed: { a: 3, b: 6 } };
     expect(analysedWords(s, 1)).toBe("Counted in the comparison: 3 days with A and 6 with B, of 12 days in all. A day that follows a switch is left out.");
+    expect(analysedWords(s, 2)).toBe("Counted in the comparison: 3 days with A and 6 with B, of 12 days in all. The 2 days that follow a switch are left out.");
     expect(analysedWords({ assignments: days, analysed: { a: 6, b: 6 } }, 0)).toBe("Every day counts in the comparison: 6 days with A and 6 with B.");
   });
 });

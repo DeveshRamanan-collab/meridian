@@ -717,7 +717,7 @@ describe("one investigation by keyboard alone, on the real core", () => {
       await p.keyboard.press("Enter");
       // The region's panel reads its values from the core; give each one a moment to arrive. (The whole-body panel, shown before any region is chosen, does not count.)
       opened = await p
-        .waitForFunction(() => [...document.querySelectorAll('.body-panel:not([aria-label="Whole body"]) .body-metric-open')].some((b) => /Open the evidence\.$/.test(b.getAttribute("aria-label") ?? "")), undefined, { timeout: 1_500 })
+        .waitForFunction(() => [...document.querySelectorAll('.body-panel:not([aria-label="Whole body"]) .body-metric-open')].some((b) => /Open the evidence\.\s*$/.test(b.textContent ?? "")), undefined, { timeout: 1_500 })
         .then(() => true, () => false);
     }
     expect(opened, "a region with a week fact").toBe(true);

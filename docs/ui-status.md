@@ -259,10 +259,15 @@ Last updated: 4 Dec 2026, 11:30 UTC.
 - The real import's progress now reports stage, derive, facts, publish, done in that order
   and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
   been checked against it yet.
-- Next in order, for the Saturday version: the rest of the release pass (every screen read by
-  eye in both themes, then the built page from import to every screen). After that version:
-  What if? part 2, Lab, Canvas, the Timeline's remaining lenses, the CSV mapping screen and
-  the motion pass.
+- The release pass's second batch (NOTES U64) walked the built page on the real core from
+  setup and import through every screen, Ask and search in both themes, and read each
+  picture. Fixed from it: the page jumping when Ask or the import screen closed, a tooltip
+  keeping old words, the Body regions matched to the core's metric ids, a Whole body panel
+  for weight and body composition, a small change written as "+0%", and two plurals. The
+  phone width of Log, Evidence, Settings and Ask was read too.
+- Next in order: only fixes from release checks until the Saturday version is published.
+  After that version: What if? part 2, Lab, Canvas, the Timeline's remaining lenses, the CSV
+  mapping screen and the motion pass.
 
 ## Progress, weighted
 
@@ -275,7 +280,7 @@ Last updated: 4 Dec 2026, 11:30 UTC.
 | Import animation (Portal) | 4 | 4 | Merged |
 | Week screen and evidence drawer | 9 | 9 | Charts in cards and drawer (daily or weekly bins), card reactions, Claude's briefing when asked for |
 | Timeline | 8 | 5 | Lanes, seven lenses, zoom from all history to minutes, chosen-range actions and your usual range behind each lane at day and week bins, checked in both themes at desktop and phone width and on the real core; day replay, event alignment, clock versus body time and the calendar lens are not built |
-| Body screen (Atlas plus region panels) | 4 | 3.95 | Checked in both themes, with soreness pins, each region's episodes from the core with the sessions near them, and its list of entries; the body shown in a vault with nothing imported |
+| Body screen (Atlas plus region panels) | 4 | 3.95 | Checked in both themes, with soreness pins, each region's episodes from the core with the sessions near them, and its list of entries; the body shown in a vault with nothing imported; regions matched to the core's own metric ids, and a Whole body panel for weight and body composition (NOTES U64) |
 | Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections, the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
 | Log | 4 | 3.2 | The form for seven kinds of entry, the journal with changes and every earlier version, withdrawing an entry and putting it back, the quick check-in on N and soreness pins placed on the body, checked in both themes at desktop and phone width and on the real core; scheduled prompts, the inbox and CSV mapping are not built |
 | What if? | 7 | 4 | Part 1: the week calendar with blocks that drag, resize, copy and lock, the exact sums following the hand, similar past nights, a forecast only where earned, and saved scenarios, checked in both themes at desktop and phone width and on the built page with the real core; part 2 (smallest change, substitution, trade-off chart, scenarios side by side, calendar import, plan versus actual) is not built |
@@ -284,5 +289,5 @@ Last updated: 4 Dec 2026, 11:30 UTC.
 | Canvas | 3 | 0 | |
 | Ask | 3 | 2.8 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; each answer opens its own record of what Claude was given; saved conversations list not built |
 | Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; the offer to install the Mac app; units and the Pro lane key are not built |
-| Motion pass, accessibility and visual checks | 3 | 1 | Release pass (NOTES U63): 41 screen states pass the automated accessibility check, quiet buttons no longer dimmed by opacity, the Timeline's event marks have a key, Body region words wrap, and one investigation runs by keyboard alone on the real core. The motion pass comes after v1 |
-| **Total** | **100** | **80.5** | About 80 finished and checked |
+| Motion pass, accessibility and visual checks | 3 | 1.5 | Release pass (NOTES U63, U64): every screen state passes the automated accessibility check, quiet buttons no longer dimmed by opacity, the Timeline's event marks have a key, Body region words wrap, one investigation runs by keyboard alone on the real core, and the built page was walked and read on the real core in both themes. The motion pass comes after v1 |
+| **Total** | **100** | **81** | About 81 finished and checked |

@@ -15,7 +15,7 @@
  * view. A region's panel lists what was logged there. How soreness relates to sessions, and how long it lasted, is the core's
  * to work out and is not shown yet.
  */
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import type { DayTable, LogEntry, MetricId, MetricInfo, MetricState, SourceInfo } from "@/contracts";
 import { colorForMetric, type FamilyColor } from "@/design/tokens";
 import { Atlas, LAYER_NAMES, RegionList, isRegionId, regionById, regions, surfacePointOf, wholeBody, type AtlasHandle, type RegionId, type RegionValue } from "@/ui/atlas";
@@ -94,9 +94,11 @@ function MetricRow(props: { info: MetricInfo; state: MetricState | undefined; tr
       go("timeline");
     }
   };
+  // The button is named by what it shows, so it can be asked for by the words on screen; the core's whole sentence is its description.
+  const said = `body-metric-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
     <li class="body-metric">
-      <button type="button" class="body-metric-open" onClick={open} aria-label={state?.factId ? `${state.label}. Open the evidence.` : `${info.label}. Open in Timeline.`}>
+      <button type="button" class="body-metric-open" onClick={open} aria-describedby={state?.factId ? said : undefined}>
         <span class="body-metric-name t-13 w-500">
           {info.label} <MaturityGlyph kind={info.maturity} />
         </span>
@@ -112,7 +114,13 @@ function MetricRow(props: { info: MetricInfo; state: MetricState | undefined; tr
         ) : (
           <span class="t-12 c-3">No summary for this week</span>
         )}
+        <span class="visually-hidden">. {state?.factId ? "Open the evidence." : "Open in Timeline."}</span>
       </button>
+      {state?.factId ? (
+        <span id={said} class="visually-hidden">
+          {state.label}
+        </span>
+      ) : null}
       <span class="body-metric-trend">
         {props.trend ? (
           <Sparkline values={props.trend} color={color} width={132} height={36} ariaLabel={`${info.label}, day by day over the last ${TREND_DAYS} days`} ground="bg1" />

@@ -47,6 +47,7 @@ const states: State[] = [
   { name: "ask", hash: "week", open: "demo.ask('How did I sleep?')", settle: 2500 },
   { name: "record sent to Claude", hash: "evidence/claude", open: "demo.ledger()", settle: 900 },
   { name: "region with soreness", hash: "body", open: "demo.soreStory()", settle: 1500 },
+  { name: "region with measures", hash: "body", open: "[...document.querySelectorAll('.atlas-list-row')].find((r) => r.textContent.includes('Heart')).click()", settle: 1200 },
   { name: "what if, four nights moved", hash: "whatif", open: "demo.plan('example')", settle: 1200 },
   { name: "what if, a block chosen", hash: "whatif", open: "demo.plan('chosen')", settle: 1200 },
   { name: "what if, a conflict", hash: "whatif", open: "demo.plan('conflict')", settle: 1200 },
