@@ -1189,6 +1189,43 @@ the weeks that found a link never confirm it. The extra scans run only for maps 
 on the 220-day patterns preset the slowest map took 110 ms (walking heart rate, six links). A link
 found now but in no earlier week has an empty holdout and stays exploratory.
 
+**N39. The discovery acceptance test imports the null world every week, and cuts the patterns
+world.** (4 Dec 2026.) `tests/acceptance/f5-discovery.test.ts` imports the null world as the app
+would for 52 weeks: a full export every Monday at 07:30, imported into one vault, derived, the log
+added, and every discovery map run with the last complete day set to the Sunday before (as the
+engine worker does). Real weekly imports cost time that grows with the year: on 4 Dec 2026
+rendering the 52 exports took 47 s and importing and deriving them 49 s, against 5 s for the
+engine; the whole file runs in about 2 minutes. Three choices keep the file near two minutes without weakening it. Exports are plain
+XML, since the archive format is the F1 tests' concern and made each import about four times
+slower. The same year checks that each week's snapshot gives exactly the maps that the last
+snapshot gives when cut at that week (all 52 weeks, every map, compared as JSON), and that one
+import of the last export builds the same day table as the 52 imports. That makes cutting a single
+snapshot an exact stand-in for weekly imports, so the patterns world is imported once, at its 31st
+Monday, and walked through its weeks by cutting. And the planted truths are worked out on the
+very matched days each estimate used, from the generator's day model (`World.zDaylight`,
+`World.alcohol`, `World.night`), so an interval is checked against what was planted on those days
+rather than against a population value it need not contain.
+
+**N40. What the two worlds showed, and three limits of the acceptance test.** (4 Dec 2026.) In the
+null world's 52 weekly imports, 468 maps promoted nothing; five links were exploratory for a while
+and never reproduced: weight and time falling asleep 3 days later (26 weeks from week 24, from 57
+weigh-in pairs), active energy and time falling asleep 3 days later (5 weeks), and three for a
+single week each (night HRV and breathing rate 2 nights later, mindful minutes and steps 7 days
+later, alcohol and time falling asleep 4 days later). A wider simulation, 23 null worlds each cut
+at 52 weekly last days, gave 86 exploratory links (0 to 12 a world) and none promoted. Exploratory
+links are expected noise and are shown as exploratory, so the A10 null check uses the deep-sleep
+map, where the lag-2 link is planted, instead of asking for no link anywhere. In the patterns
+world, daylight and deep sleep two nights later was first found in week 16 and reproduced from
+week 22; alcohol and the next night's HRV in week 7 and from week 17. Limits: (1) the planted
+recording bias (ratings logged only on bad days) changes which days have a rating, not a
+relationship between measures, so it is left to the recording-bias diagnostic (A86) and not
+checked here; (2) the planted afternoon fog rises only after short nights, a threshold shape that a
+rank correlation does not show, so the test checks fog with matched short nights, which do; (3) the
+planted walking heart rate follows the generator's step target, while the method sees recorded
+steps that scatter around it, so the slope per recorded step is diluted (regression towards zero
+when the explaining measure is noisy); the test compares the within-week slope with the planted
+heart rate regressed on the recorded steps, and the method's words speak of recorded steps only.
+
 ## Claude (lane R)
 
 **A1. Fable's briefing and Ask are one `sample` call each, checked before anything is shown.**
