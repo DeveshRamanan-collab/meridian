@@ -8,7 +8,7 @@ import { signal } from "@preact/signals";
 import type { LogEntry, MeridianCore } from "@/contracts";
 import type { RegionId } from "@/ui/atlas/regions";
 import { core, onVaultSwitch } from "../../core";
-import { logClock, writeLog } from "../log/log-state";
+import { logClock, withdrawEntry, writeLog } from "../log/log-state";
 import { againAt, entryFromPin, patchFromPin, pinFromEntry, pinProblem, placedPin, type PinDraft, type SoreEntry } from "./soreness-rules";
 
 /** True while a click on the body places a pin instead of selecting a region. */
@@ -68,12 +68,19 @@ export async function savePin(c: MeridianCore | null = core.peek()): Promise<Log
   }
   const original = d.editing ? pinOriginal.peek() : null;
   const now = logClock.now();
-  const entry = await writeLog(c, () => (original ? c.logs.edit(original.id, patchFromPin(d)) : c.logs.add(entryFromPin(d, now))), !!original, { saving: pinSaving, problem: pinTrouble });
+  const entry = await writeLog(c, () => (original ? c.logs.edit(original.id, patchFromPin(d)) : c.logs.add(entryFromPin(d, now))), original ? "changed" : "saved", { saving: pinSaving, problem: pinTrouble });
   if (!entry) return null;
   pinDraft.value = null;
   pinOriginal.value = null;
   pinChosen.value = entry.id;
   return entry;
+}
+
+/** Withdraws an entry from the body: its pin and its row go, and it can be put back from the region's list. */
+export async function withdrawPin(entry: SoreEntry, c: MeridianCore | null = core.peek()): Promise<LogEntry | null> {
+  const gone = await withdrawEntry(entry, c);
+  if (gone && pinChosen.peek() === entry.id) pinChosen.value = null;
+  return gone;
 }
 
 /** Everything above belongs to one vault. */

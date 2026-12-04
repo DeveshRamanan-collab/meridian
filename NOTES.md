@@ -2183,3 +2183,60 @@ each spot** (1 Dec 2026, interface; PLAN.md 11.7, FEATURES A3)
   real core (`tests/e2e/app-start.e2e.ts`, "soreness pins on the real core"): `S`, a click
   on the 3D body, `6`, a kind, words with markup shown as text, a save, a change with its
   first version listed, and the way back from the journal.
+
+**U41. A region's panel shows the core's episodes, and a log entry can be withdrawn and put
+back** (4 Dec 2026, interface; PLAN.md 10.9, 15 and 23, FEATURES A3 and B10)
+
+- *Where the episodes show.* "Soreness here" in a region's panel on the Body screen now
+  reads `core.logs.regionHistory({ region, label, snapshot })` (NOTES V8) whenever the region
+  has an entry, and shows the episodes newest first, two at a time with "Show all", above
+  the list of entries. Nothing is worked out in the interface: which entries make an
+  episode, its peak, whether an entry of 0 closed it and after how many days, and which
+  sessions belong beside it are the core's.
+- *What an episode card shows.* It is built from the episode's fields, not from its `text`
+  (which says the same in a paragraph and is left for Ask and briefings): the days it
+  covers; a chip from `resolvedAt` and `daysToSymptomFree` ("Gone after 2.5 days", "Gone
+  within about an hour" for a count of 0, "Not marked as gone"); one small bar per entry in
+  order, its height the strength as saved, with the same in words for a screen reader; the
+  peak; the sessions that started before the first entry (`hoursBefore` above 0), each with
+  its name, time, length, how long before ("22 hours before", from the core's hours) and
+  what was written about it in the Log, as text; and the sessions during it behind a button,
+  because a person who trains daily has many. The core's `note` ("A workout label cannot
+  tell which muscle was loaded.") stands once under the cards when any episode has a
+  session, and replaces the interface's own sentence about sessions.
+- *No window length in the wording.* The 72 hours a session may start before an episode,
+  and the 7 days that split two episodes, are constants in `src/evidence/region.ts`, which
+  the interface does not import. The card says "Sessions before it" and "No session recorded
+  just before it" without a number. The core thread is asked to put both in the contract.
+- *To the Timeline.* A session's name opens the Timeline on that session's time, and
+  "Timeline" on a card opens it from the earliest session listed to the last entry (PLAN.md
+  10.9, example 1). The Timeline zooms to a range chosen elsewhere and marks it. Pinning two
+  sessions and lining them up at their ends waits for the Timeline's event alignment.
+- *Withdrawing.* Every journal row and every soreness row has a small button with a box
+  icon (`archive`, new in the icon set: the trash would say the entry is destroyed, and
+  nothing is). It calls `logs.withdraw` with no question first, because it can be undone:
+  "Withdrawn just now" lists the entries withdrawn in this visit, each with "Put back"
+  (`logs.restore`), above the journal and in the region's panel (there only that region's
+  soreness entries). The list lasts for the visit and one vault: the core has no way to
+  list withdrawn entries, so an entry withdrawn earlier cannot be reached yet; the core
+  thread is asked for one. A form that was changing the withdrawn entry starts again (the
+  core refuses a change to a withdrawn entry), the "Saved" line about it goes, and the pin
+  picked on the body is let go.
+- *One write path.* `writeLog` now takes what the write is ("saved", "changed",
+  "withdrawn", "restored") and says "Withdrawn." or "Not put back. <reason>" the same way a
+  save does. A withdrawal has its own busy and problem signals, so it never touches the
+  form's.
+- *The timing rule is the core's.* `timingOf` and `RETROSPECTIVE_AFTER` in
+  `views/log/log-rules.ts` are gone; the "Written later" mark uses `logTiming` from
+  `@/contracts/log-rules` (NOTES S30), the same function the store and the engine use.
+- *Kit.* `IconButton` takes a `tip` when the tooltip should say more than the accessible
+  name (here the name carries the entry, the tooltip says what withdrawing does).
+- *Tests.* `tests/ui/soreness.test.ts` (32): the wording rules, the mock core's episodes
+  put into words without a number changed, withdrawing and putting back on the mock and on
+  the real core's log store with every version kept. `tests/ui/log.test.ts` (35): the
+  journal side, and the form starting again. On the built page with the real core
+  ("soreness pins on the real core"): an open episode appears after a pin, an entry of 0
+  closes it, withdrawing the first entry removes its row and the episode, and "Put back"
+  returns both. In the preview, `window.demo.soreStory()` writes an invented run of
+  soreness in the left forearm (one closed episode, one open, a climbing session in the Log
+  the evening before).

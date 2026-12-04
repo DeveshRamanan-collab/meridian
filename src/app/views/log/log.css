@@ -503,6 +503,37 @@ textarea.lg-words {
   overflow-wrap: anywhere;
 }
 
+/* Entries withdrawn in this visit, each with a way back. */
+.lg-withdrawn {
+  display: grid;
+  gap: 6px;
+  padding: var(--s-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-2);
+}
+
+.lg-withdrawn-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lg-withdrawn-rows > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.lg-withdrawn-rows > li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+}
+
 /* ─────────────────────────────────────────────── quick log */
 
 .quicklog-layer {

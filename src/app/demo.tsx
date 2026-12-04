@@ -8,7 +8,7 @@ import { createMockMeridian } from "@/contracts/mock";
 import { DEFAULT_NOW } from "@/contracts/mock/truth";
 import { askQuestion } from "./ask/state";
 import { boot } from "./boot";
-import { core, startProblem } from "./core";
+import { core, invalidateResources, startProblem } from "./core";
 import { showBackups, type BackupFile, type BackupList, type BackupRun, type RestoreRun } from "./backups";
 import { showFound, type FoundState } from "./downloads";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
@@ -16,7 +16,7 @@ import { showMacApp, type InstallRun } from "./mac-app";
 import { propose, refine, week } from "./selection";
 import { askOpen, paletteOpen, shortcutsOpen } from "./ui";
 import { openDemoVault, openOwnVault, setVaultStarters } from "./vaults";
-import { raycastBody, regionById } from "@/ui/atlas";
+import { raycastBody, regionById, surfacePointOf, type RegionId } from "@/ui/atlas";
 import type { PinDraft } from "./views/body/soreness-rules";
 import { patchPin, pinChosen, pinMode, placePin, savePin } from "./views/body/soreness-state";
 import { openLedger } from "./views/evidence/state";
@@ -81,6 +81,29 @@ Object.assign(window, {
       return hit.region;
     },
     soreSave: () => savePin(),
+    /**
+     * An invented run of soreness in one region, written to the preview's vault: an older
+     * episode that closed with an entry of 0, one still open, and a climbing session written
+     * down in the Log the evening before it began.
+     */
+    soreStory: async (region: RegionId = "leftForearm") => {
+      const c = core.peek()!;
+      const now = logClock.now();
+      const point = surfacePointOf(region);
+      const pin = (daysAgo: number, intensity: number, type: "ache" | "tight", note?: string) => {
+        const t = now - Math.round(daysAgo * 86400);
+        return c.logs.add({ kind: "soreness", key: "soreness", value: intensity, recordedAt: t, refersTo: { start: t, end: t }, lane: "app", pin: { region, point, intensity, type }, ...(note ? { note } : {}) });
+      };
+      await pin(17, 5, "tight", "After the long session on the wall");
+      await pin(16, 3, "tight");
+      await pin(14.5, 0, "tight");
+      const climbed = now - Math.round(2.8 * 86400);
+      await c.logs.add({ kind: "climb", key: "bouldering", value: "V4 overhang, crimps, five attempts", recordedAt: climbed + 5400, refersTo: { start: climbed, end: climbed + 5400 }, lane: "app" });
+      await pin(2.2, 6, "ache", "Worse on small holds");
+      await pin(1, 4, "ache");
+      invalidateResources();
+      propose({ region }, { view: "body", gesture: "click" }, regionById[region].label);
+    },
     soreChoose: (id: string | null) => (pinChosen.value = id),
     /** Vault switching: the demo vault, back to the vault the preview started with, or a failed start. */
     demoVault: () => openDemoVault(),
