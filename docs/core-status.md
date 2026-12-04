@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 4 Dec 2026 (about 4:06 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 4 Dec 2026 (about 4:28 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -42,6 +42,10 @@ each checkpoint; decisions go in NOTES.md.
   beats on every priority at no more change (lights-out moves, evening workouts and study moved
   into the daytime or dropped), up to 200 listed and 8 shown, the plan as it is first. Equal to
   brute force on a small case; a realistic week takes about 0.4 s with every combination weighed.
+- **What if? planner, part 4** (NOTES L10): `planner.saveForWeek` freezes a scenario with its
+  arithmetic, the panels as shown and every version stamp, written once; `planner.versusActual`
+  gives each day's three tracks (intended, recorded, the saved forecast's error) and never
+  recomputes the forecast. Tested with a second import and an acted-out model update.
 - **Log support** (NOTES S30, V8, P15, P16): the log rules the store, the mock and the Log view
   share (moments, retrospective entries), withdraw and restore, soreness region history with
   nearby sessions, global shortcuts that say why they are off, and reading aloud with `say`.
@@ -64,9 +68,14 @@ each checkpoint; decisions go in NOTES.md.
 
 ## Next, in priority order
 
-1. Planner part 4: save for next week (frozen versions) and plan versus actual (A59).
-2. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
-3. F1 test 11 once Devesh sends ten daily step totals from Health; then decide whether D16 needs
+1. The interface thread's asks: `logs.withdrawn` and the soreness window numbers in
+   `RegionHistory`.
+2. Calendar input for What if? (X3): the calendar-file reader is written (`src/ingest/ics.ts`);
+   next the categories by rules, blocks for the plan week, and Apple Calendar through `osascript`.
+3. F3 acceptance tests 1 to 6 in one file, like F1's; then the weekly briefing's
+   plan-versus-actual line from saved plans.
+4. Anything else the interface thread asks for (it keeps its own list in docs/ui-status.md).
+5. F1 test 11 once Devesh sends ten daily step totals from Health; then decide whether D16 needs
    a margin. F0's offline launch once he runs it.
 
 ## Environment lessons
@@ -77,5 +86,7 @@ each checkpoint; decisions go in NOTES.md.
   from the PR author.
 - Push with `git -c push.negotiate=true push`; never force-push; merge `origin/main` into a branch
   that falls behind.
+- A test file that runs past 60 s without reaching the event loop makes vitest report "Timeout
+  calling onTaskUpdate" though every test passed; `tests/setup/yield.ts` prevents it. Keep it.
 - Before merging a change to the vault, restore or import, run
   `npm run e2e -- tests/e2e/disk-vault tests/e2e/app-start` (the installed-app path).
