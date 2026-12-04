@@ -118,14 +118,30 @@ export interface ResponseCurveParams extends WindowParams {
   x?: string;
   y?: string;
   bins?: number;
+  /** Constrain the smooth curve to rise or to fall (default "none"). */
+  monotone?: "up" | "down" | "none";
 }
 
 export interface ResponseCurveResult {
   x: string;
   y: string;
+  /** Equal-count bands of the driver: each band's median driver value and mean outcome, with a 95% interval for the mean. */
   points: { x: number; y: number; low: number; high: number; n: number }[];
   shape: "monotone_up" | "monotone_down" | "threshold" | "u_shaped" | "flat";
   maturity: Extract<Maturity, "association">;
+  /**
+   * The smooth curve (local linear regression), only from the lowest to the highest driver value
+   * observed, with a prediction band for a single day at `level`. Empty with fewer than 20 days.
+   */
+  curve: { x: number; y: number; low: number; high: number }[];
+  /** The observed driver range: the curve stops at both ends. */
+  range: { min: number; max: number };
+  /** Where the observations are, for a density rug: each driver value (to 0.1) and its number of days. */
+  rug: { x: number; n: number }[];
+  /** The prediction band's level (0.8). */
+  level: number;
+  /** Whether the curve was constrained to rise or fall. */
+  monotone: "up" | "down" | "none";
 }
 
 // ───────────────────────────────────────────────────────────── change (A43, A32, A45)
