@@ -23,6 +23,8 @@ import type {
   MatchedDaysResult,
   OverlapResult,
   PatternSearchResult,
+  RelationshipEdge,
+  RelationshipMapResult,
   ResponseCurveResult,
   RobustnessResult,
   SubgroupGroup,
@@ -34,6 +36,7 @@ import type { CanonicalUnit, EvidenceReceipt, IsoDate, ReproduceResult } from ".
 import { dayStartUtc, isoDate, weekdayOf, weekStartOf } from "../../util/tz";
 import { MAD_TO_SD, mad, median, normCdf, quantile } from "../../util/num";
 import { smoothCurve } from "../../engine/stats/loess";
+import { groupOf, MAP_VARIABLES } from "../../engine/methods/relationships";
 import { createRng, hash32 } from "../../util/random";
 import { COLUMN_BY_ID, VERSIONS } from "./catalog";
 import { snapKey, type SnapView } from "./data";
@@ -58,6 +61,7 @@ export const ENGINE_METHODS: EngineMethod[] = [
   "baseline",
   "trend",
   "lookalikes",
+  "relationship_map",
   "subgroups",
   "overlap",
   "competing_explanations",
@@ -79,6 +83,7 @@ const STEPS: Record<EngineMethod, string[]> = {
   baseline: ["Reading the day table", "Computing the median and spread"],
   trend: ["Reading the day table", "Fitting the Theil–Sen slope", "Testing for a monotone trend"],
   lookalikes: ["Reading the day table", "Scaling the features", "Ranking look-alikes"],
+  relationship_map: ["Reading the day table", "Comparing each variable at each lag", "Checking the strongest links on matched days", "Checking each link on later weeks"],
   subgroups: ["Reading the day table", "Splitting the days into subgroups", "Estimating each subgroup and the interactions"],
   overlap: ["Reading the day table", "Judging each condition on each day", "Summarising the outcome in each intersection"],
   competing_explanations: ["Reading the day table", "Estimating each candidate's effect", "Splitting the change"],
@@ -100,6 +105,8 @@ const METHOD_WORDS: Record<EngineMethod, string> = {
   baseline: "Median and 1.4826 × MAD of the daily values in the window.",
   trend: "Theil–Sen slope of the daily values with a Mann–Kendall test.",
   lookalikes: "Nights, days or workouts compared on scaled features; similarity is 1 / (1 + distance).",
+  relationship_map:
+    "The chosen measure is compared with each other measure at each lag by Spearman correlation, corrected across all the map's comparisons with Benjamini–Hochberg; a link needs a clear matched difference too. The mock checks reproduction on the last third of the window only.",
   subgroups: "The outcome after the exposure against other days within each subgroup, and how much that difference changes between the two subgroups.",
   overlap: "Each day is placed in exactly one combination of the chosen conditions; days where a condition cannot be judged are listed apart.",
   competing_explanations: "Each candidate's effect times how much it changed between the windows; the parts and the unexplained rest add up to the change.",
@@ -378,6 +385,8 @@ export class MockEngine implements EngineClient {
         return trend(p, c);
       case "lookalikes":
         return lookalikes(p, c, this.ev);
+      case "relationship_map":
+        return relationshipMap(p, c);
       case "subgroups":
         return subgroups(p, c);
       case "overlap":
@@ -1583,4 +1592,120 @@ function trend(p: Record<string, unknown>, c: Ctx) {
       ? `${labelOf(metric)} ${dir} by about ${fixed(Math.abs(est * 7), 2)} a week over ${n} days with a value.`
       : `${labelOf(metric)} ${dir} over ${n} days with a value (slope ${fixed(est * 7, 2)} a week).`;
   return { result, summary, days: n };
+}
+
+// ───────────────────────────────────────────────────────────── relationship map (A10, A49)
+
+/**
+ * A simpler map of the same shape: Spearman at each lag in both orders (no weekday adjustment,
+ * every pair taken as independent), Benjamini–Hochberg over the map, a matched difference of the
+ * top against the bottom third without matching, and reproduction judged once on the last third
+ * of the window against a one-sided 2.5% level.
+ */
+function relationshipMap(p: Record<string, unknown>, c: Ctx) {
+  const metric = column(c, p, "metric", "sleep.deep");
+  const maxLag = int(p, "maxLag", 7, 0, 14);
+  const raw = p.variables;
+  const pool = Array.isArray(raw) ? raw.map(String) : [...MAP_VARIABLES.filter((v) => c.t.cols[v]), ...Object.keys(c.t.cols).filter((v) => v.startsWith("log.")).sort()];
+  for (const v of pool) c.col(v);
+  const variables = pool.filter((v) => v !== metric && groupOf(v) !== groupOf(metric));
+  const { a, b } = c.window(p, 365);
+  const split = b - Math.floor((b - a + 1) / 3);
+  interface T { key: string; variable: string; x: string; y: string; lag: number; rho: number; p: number; q: number; n: number; low: number; high: number }
+  const tests: T[] = [];
+  const corr = (x: string, y: string, lag: number, from: number, to: number) => {
+    const { xs, ys } = pairsFor(c, x, y, from, to, lag);
+    const rho = xs.length >= 10 ? spearman(xs, ys) : NaN;
+    return { rho, n: xs.length, p: Number.isFinite(rho) ? corrP(rho, xs.length) : 1 };
+  };
+  for (const v of variables) {
+    for (let lag = 0; lag <= maxLag; lag++) {
+      for (const [x, y] of lag === 0 ? [[v, metric]] : [[v, metric], [metric, v]]) {
+        const r = corr(x!, y!, lag, a, b);
+        if (!Number.isFinite(r.rho)) continue;
+        const z = Math.atanh(Math.max(-0.999999, Math.min(0.999999, r.rho)));
+        const se = 1 / Math.sqrt(Math.max(1, r.n - 3));
+        tests.push({ key: `${x}>${y}@${lag}`, variable: v, x: x!, y: y!, lag, rho: r.rho, p: r.p, q: 1, n: r.n, low: Math.tanh(z - 1.96 * se), high: Math.tanh(z + 1.96 * se) });
+      }
+    }
+  }
+  const q = bh(tests.map((t) => t.p));
+  tests.forEach((t, i) => (t.q = q[i]!));
+  const unit = unitOf(metric);
+  const edges: RelationshipEdge[] = [];
+  for (const t of tests.filter((u) => u.q <= 0.05)) {
+    const { xs, ys, days } = pairsFor(c, t.x, t.y, a, b, t.lag);
+    const sorted = [...xs].sort((u, v) => u - v);
+    const lo = sorted[Math.floor(sorted.length / 3)]!;
+    const hi = sorted[Math.floor((2 * sorted.length) / 3)]!;
+    const top = ys.filter((_, i) => xs[i]! >= hi);
+    const bottom = ys.filter((_, i) => xs[i]! <= lo);
+    const est = meanOf(top) - meanOf(bottom);
+    const se = Math.sqrt((sdOf(top) ** 2 || 0) / Math.max(1, top.length) + (sdOf(bottom) ** 2 || 0) / Math.max(1, bottom.length));
+    const supports = Number.isFinite(est) && Math.sign(est) === Math.sign(t.rho) && Math.abs(est) > 1.96 * se;
+    if (!supports) continue;
+    const later = corr(t.x, t.y, t.lag, split + 1, b);
+    const pOne = Number.isFinite(later.rho) && Math.sign(later.rho) === Math.sign(t.rho) ? later.p / 2 : 1 - later.p / 2;
+    const replicated = pOne <= 0.025;
+    const yUnit = unitOf(t.y);
+    const tDays = days.filter((_, i) => xs[i]! >= hi);
+    const bDays = days.filter((_, i) => xs[i]! <= lo);
+    edges.push({
+      key: t.key,
+      variable: t.variable,
+      x: t.x,
+      y: t.y,
+      lag: t.lag,
+      rho: round(t.rho, 4),
+      low: round(t.low, 4),
+      high: round(t.high, 4),
+      p: round(t.p, 8),
+      q: round(t.q, 8),
+      n: t.n,
+      nEff: t.n,
+      matched: {
+        exposure: `${labelOf(t.x).toLowerCase()} in its top third`,
+        comparison: "its bottom third",
+        exposedDays: top.length,
+        comparisonDays: bottom.length,
+        matchedDays: Math.min(top.length, bottom.length),
+        pairs: tDays.slice(0, Math.min(tDays.length, bDays.length)).map((d, i) => ({ treated: isoDate(d + t.lag), control: isoDate(bDays[i]! + t.lag), distance: 0, xTreated: round(c.v(t.x, d)), xControl: round(c.v(t.x, bDays[i]!)), yTreated: round(c.v(t.y, d + t.lag)), yControl: round(c.v(t.y, bDays[i]! + t.lag)) })),
+        difference: { estimate: round(est), low: round(est - 1.96 * se), high: round(est + 1.96 * se), level: 0.95, unit: yUnit },
+        against: 0,
+        of: Math.min(top.length, bottom.length),
+        supports,
+        counterexample: null,
+        influence: null,
+      },
+      status: replicated ? "replicated" : "exploratory",
+      found: { from: isoDate(a), to: isoDate(split), weeks: Math.ceil((split - a + 1) / 7) },
+      holdout: Number.isFinite(later.rho) ? { from: isoDate(split + 1), to: isoDate(b), weeks: Math.floor((b - split) / 7), days: later.n, rho: round(later.rho, 4), pOneSided: round(pOne, 8), level: 0.025, look: 1 } : null,
+      promotion: replicated ? "Replicated: it went the same way again on the last third of the window." : "Exploratory: it has not yet gone the same way clearly on later weeks.",
+      words: `${labelOf(t.x)} went with ${t.rho > 0 ? "more" : "less"} ${labelOf(t.y).toLowerCase()} ${t.lag === 0 ? "the same day" : `${t.lag} day${t.lag === 1 ? "" : "s"} later`} (Spearman ρ ${fixed(t.rho, 2)}), an association rather than a proven cause.`,
+    });
+  }
+  const result: RelationshipMapResult = {
+    metric,
+    unit,
+    window: { from: isoDate(a), to: isoDate(b) },
+    maxLag,
+    family: `map:${metric}`,
+    tests: tests.length,
+    fdr: 0.05,
+    nodes: variables.map((v) => {
+      const ts = tests.filter((t) => t.variable === v);
+      const s = ts.length ? ts.reduce((u, w) => (w.p < u.p ? w : u)) : null;
+      const e = edges.filter((x) => x.variable === v);
+      return { variable: v, label: labelOf(v), group: groupOf(v), days: pairsFor(c, v, v, a, b).xs.length, strongest: s ? { x: s.x, y: s.y, lag: s.lag, rho: round(s.rho, 4), q: round(s.q, 8) } : null, edge: e.length ? (e.some((x) => x.status === "replicated") ? "replicated" : "exploratory") : "none" };
+    }),
+    skipped: [],
+    edges,
+    unsupported: [],
+    replication: { fdr: 0.05, level: 0.025, minHoldoutWeeks: 4, rule: "The mock checks each link once, on the last third of the window." },
+    maturity: "association",
+  };
+  const summary = edges.length
+    ? `${labelOf(metric)} has ${edges.length} link${edges.length === 1 ? "" : "s"} that cleared the false-discovery threshold across ${tests.length} comparisons; these are associations, not proven causes.`
+    : `None of the ${tests.length} comparisons with ${labelOf(metric).toLowerCase()} cleared the false-discovery threshold, so the map has no links.`;
+  return { result, summary, days: b - a + 1 };
 }

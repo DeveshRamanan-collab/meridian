@@ -494,6 +494,93 @@ export interface TrendResult {
   method: string;
 }
 
+// ───────────────────────────────────────────────────────────── relationship map (A10, A49)
+
+export interface RelationshipMapParams extends WindowParams {
+  /** The selected metric (a day-table column), default "sleep.deep". */
+  metric?: string;
+  /** Variables to compare it with; default: the main daily measures and every log column, leaving out the metric's own group. */
+  variables?: string[];
+  /** Lags in days, 0 to 14 (default 7); each variable is compared at every lag in both orders. */
+  maxLag?: number;
+}
+
+/** The matched days behind an edge: days high in the earlier variable against matched days low in it. */
+export interface RelationshipMatched {
+  /** In words, e.g. "time in daylight in its top third (61 min or more)". */
+  exposure: string;
+  /** In words, e.g. "its bottom third (35 min or less)". */
+  comparison: string;
+  exposedDays: number;
+  comparisonDays: number;
+  /** Exposed days that found at least one match. */
+  matchedDays: number;
+  /** Each pair by its later day (y's row); x values are from `lag` days before each. */
+  pairs: { treated: IsoDate; control: IsoDate; distance: number; xTreated: number; xControl: number; yTreated: number; yControl: number }[];
+  /** Mean of (treated − control) of the later variable, with a week-block bootstrap interval. */
+  difference: Interval & { unit: CanonicalUnit };
+  /** Pairs that went the other way, out of all pairs. */
+  against: number;
+  of: number;
+  /** The interval excludes zero in the direction of the correlation, with enough matched days. */
+  supports: boolean;
+  /** The pair that went furthest the other way. */
+  counterexample: { treated: IsoDate; control: IsoDate; yTreated: number; yControl: number; why: string } | null;
+  /** Leave-one-week-out check on the difference; null with fewer than 3 weeks. */
+  influence: { week: IsoDate; estimateAll: number; estimateWithout: number; driven: boolean } | null;
+}
+
+export interface RelationshipEdge {
+  /** Stable key, "<x>><y>@<lag>". */
+  key: string;
+  /** The other variable (x or y). */
+  variable: string;
+  /** x on day d goes with y on day d + lag (a night's row is the morning it ends). */
+  x: string;
+  y: string;
+  lag: number;
+  /** Weekday-adjusted Spearman correlation with a 95% interval, its p-value and its Benjamini–Hochberg q within the map. */
+  rho: number;
+  low: number;
+  high: number;
+  p: number;
+  q: number;
+  n: number;
+  nEff: number;
+  matched: RelationshipMatched;
+  /** Exploratory until it reproduces on weeks it was not found on; then replicated. */
+  status: "exploratory" | "replicated";
+  /** The data it was first found on (the end of that calendar week). */
+  found: { from: IsoDate; to: IsoDate; weeks: number };
+  /** The look at the later weeks that promoted it, or else the latest; null before the first look. */
+  holdout: { from: IsoDate; to: IsoDate; weeks: number; days: number; rho: number; pOneSided: number; level: number; look: number } | null;
+  /** The promotion gate's sentence. */
+  promotion: string;
+  /** One plain paragraph for the edge, never worded as a cause. */
+  words: string;
+}
+
+export interface RelationshipMapResult {
+  metric: string;
+  unit: CanonicalUnit;
+  window: { from: IsoDate; to: IsoDate };
+  maxLag: number;
+  /** The Benjamini–Hochberg family: every comparison of this map. */
+  family: string;
+  /** Comparisons made (the family's size). */
+  tests: number;
+  fdr: number;
+  /** Every variable compared, with its strongest comparison and whether it has an edge. */
+  nodes: { variable: string; label: string; group: string; days: number; strongest: { x: string; y: string; lag: number; rho: number; q: number } | null; edge: "none" | "exploratory" | "replicated" }[];
+  skipped: { variable: string; reason: string }[];
+  /** Associations that clear the false-discovery threshold and have matched-day support, replicated first. */
+  edges: RelationshipEdge[];
+  /** Associations that cleared the threshold but lacked matched-day support (not drawn). */
+  unsupported: { key: string; x: string; y: string; lag: number; rho: number; q: number; difference: (Interval & { unit: CanonicalUnit }) | null; reason: string }[];
+  replication: { fdr: number; level: number; minHoldoutWeeks: number; rule: string };
+  maturity: Extract<Maturity, "association">;
+}
+
 // ───────────────────────────────────────────────────────────── the map
 
 export interface EngineResultMap {
@@ -512,6 +599,7 @@ export interface EngineResultMap {
   baseline: BaselineResult;
   trend: TrendResult;
   lookalikes: LookalikesResult;
+  relationship_map: RelationshipMapResult;
   subgroups: SubgroupsResult;
   overlap: OverlapResult;
   competing_explanations: CompetingExplanationsResult;
@@ -533,6 +621,7 @@ export interface EngineParamsMap {
   baseline: BaselineParams;
   trend: TrendParams;
   lookalikes: LookalikesParams;
+  relationship_map: RelationshipMapParams;
   subgroups: SubgroupsParams;
   overlap: OverlapParams;
   competing_explanations: CompetingExplanationsParams;

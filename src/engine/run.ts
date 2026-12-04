@@ -24,6 +24,7 @@ import { lagScan } from "./methods/lagscan";
 import { matchedDays } from "./methods/matched";
 import { overlap } from "./methods/overlap";
 import { patternSearch } from "./methods/patternsearch";
+import { relationshipMap } from "./methods/relationships";
 import { responseCurve } from "./methods/responsecurve";
 import { robustness } from "./methods/robustness";
 import { analogues, lookalikes } from "./methods/similar";
@@ -51,6 +52,7 @@ const METHODS: Registry = {
   backtest,
   analogues,
   lookalikes,
+  relationship_map: relationshipMap,
   subgroups,
   overlap,
   competing_explanations: competingExplanations,
@@ -72,6 +74,7 @@ export const ENGINE_METHOD_NAMES: EngineMethod[] = [
   "baseline",
   "trend",
   "lookalikes",
+  "relationship_map",
   "subgroups",
   "overlap",
   "competing_explanations",

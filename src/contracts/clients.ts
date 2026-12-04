@@ -280,6 +280,7 @@ export type EngineMethod =
   | "baseline"
   | "trend"
   | "lookalikes"
+  | "relationship_map"
   | "subgroups"
   | "overlap"
   | "competing_explanations";
