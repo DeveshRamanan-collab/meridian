@@ -3,7 +3,7 @@
  * first-run setup say about installing it, and the request to quit and reopen. No DOM, no
  * core calls and no platform calls.
  */
-import type { InstallRun, MacApp } from "../../mac-app";
+import type { InstallRun, MacApp, QuickKey, QuickKeyRun } from "../../mac-app";
 
 export interface InstallWords {
   title: string;
@@ -72,4 +72,70 @@ export function reopenWords(losesData: boolean): { title: string; body: string; 
     body: losesData ? `${how} What you imported is held in memory and will be gone, so keep the vault on this Mac in Settings first, or import again afterwards.` : how,
     close: "Not now",
   };
+}
+
+/** Said wherever the global key does not work, so the person still has a way in. */
+const IN_WINDOW = "Inside this window, N opens the quick check-in.";
+
+/**
+ * The row about the quick check-in's global key (PLAN.md 13), in the app's own window. Null
+ * where there is nothing to say: outside that window, or where the window has no global
+ * shortcuts. `run` is what became of the last press of the row's button.
+ */
+export function quickKeyWords(key: QuickKey, run: QuickKeyRun): InstallWords | null {
+  const title = "Quick check-in from any app";
+  const waiting = run === "asking";
+  const press = (label: string) => (waiting ? "Waiting for your answer" : label);
+  switch (key.kind) {
+    case "none":
+      return null;
+    case "on":
+      return {
+        title,
+        note: "Press Option-Shift-L in any app to bring Meridian forward with the quick check-in open.",
+        button: null,
+        waiting: false,
+        result: run === "done" ? { text: "Option-Shift-L now opens the quick check-in from any app.", tone: "good" } : null,
+      };
+    case "ask":
+      return key.denied
+        ? {
+            title,
+            note: `Global shortcuts are turned off for Meridian, so Option-Shift-L does nothing outside this window. You can turn them on in Meridian's permissions. ${IN_WINDOW}`,
+            button: press("Open permissions"),
+            waiting,
+            result: run === "done" ? { text: "Global shortcuts were not turned on.", tone: "plain" } : null,
+          }
+        : {
+            title,
+            note: `Once Meridian may use global shortcuts, Option-Shift-L brings it forward with the quick check-in open, from any app. Claude asks you first. ${IN_WINDOW}`,
+            button: press("Allow shortcuts"),
+            waiting,
+            result: null,
+          };
+    case "taken":
+      return {
+        title,
+        note: `Another app already uses Option-Shift-L, so it does not open the quick check-in. Quit that app or change its shortcut, then try again. ${IN_WINDOW}`,
+        button: press("Try again"),
+        waiting,
+        result: run === "done" ? { text: "Option-Shift-L is still in use by another app.", tone: "bad" } : null,
+      };
+    case "full":
+      return {
+        title,
+        note: `Meridian is already using as many shortcuts, menus and background tasks as the Claude desktop app allows at once, so Option-Shift-L could not be turned on. Try again in a moment. ${IN_WINDOW}`,
+        button: press("Try again"),
+        waiting,
+        result: null,
+      };
+    case "failed":
+      return {
+        title,
+        note: `Option-Shift-L could not be turned on. ${IN_WINDOW}`,
+        button: press("Try again"),
+        waiting,
+        result: null,
+      };
+  }
 }

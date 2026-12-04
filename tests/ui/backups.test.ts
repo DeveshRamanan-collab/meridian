@@ -16,11 +16,11 @@ import * as nfs from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MeridianCore, VaultInfo } from "@/contracts";
 import { core, startProblem, switchCore } from "@/app/core";
-import { askRestore, backUpNow, discardPendingBackup, backupFolder, backupList, backupRun, backupWorking, backupsOn, closeRestore, readBackupPassphrase, refreshBackups, restoreBackup, restoreRun, setBackupFolder, showBackups, type BackupFile } from "@/app/backups";
+import { askRestore, backUpAfterImport, backUpNow, discardPendingBackup, backupAfterImport, backupAuto, backupFolder, backupList, backupRun, backupWorking, backupsOn, closeRestore, installBackupAfterImport, readBackupPassphrase, refreshBackups, restoreBackup, restoreRun, setBackupAfterImport, setBackupFolder, showBackups, type BackupFile } from "@/app/backups";
 import { resetDisk, setDiskDeps, startOwnVault } from "@/app/disk-vault";
 import { holdImports, importView, resetImportState, retryImport, startImport } from "@/app/import/state";
 import { openOwnVault, setVaultStarters } from "@/app/vaults";
-import { BACKUPS_SHOWN, DEFAULT_BACKUP_FOLDER, backupName, backupRowWords, backupRunWords, cleanFolder, fileNameOf, olderWords, restoreConfirmWords, restoreRunWords } from "@/app/views/prefs/backup-rules";
+import { BACKUPS_SHOWN, DEFAULT_BACKUP_FOLDER, afterImportWords, backupName, backupRowWords, backupRunWords, cleanFolder, fileNameOf, olderWords, restoreConfirmWords, restoreRunWords } from "@/app/views/prefs/backup-rules";
 import { backupWords } from "@/app/views/prefs/disk-rules";
 import { MemoryFs } from "@/store/fs";
 import { openMeridian } from "@/workers/core/meridian";
@@ -29,6 +29,7 @@ import { fakeMac, type FakeMac } from "../platform/fake-mac";
 
 let mac: FakeMac | null = null;
 let clock = 0;
+let stopAfterImport: (() => void) | null = null;
 
 const APP = "/Library/Application Support/Meridian";
 const FOLDER = "/Documents/Meridian Backups";
@@ -72,6 +73,8 @@ function secretsStayOffArguments(m: FakeMac, secrets: string[]) {
 }
 
 afterEach(async () => {
+  stopAfterImport?.();
+  stopAfterImport = null;
   setVaultStarters(null);
   await switchCore(() => Promise.reject({ code: "cancelled", message: "end of test" }));
   startProblem.value = null;
@@ -401,6 +404,98 @@ describe("imports while the vault is in hand", () => {
     expect(await backUpNow()).toBe("done");
     startImport(new File(["x"], "holiday.jpg"));
     expect(importView.value.problem).toMatch(/^That file is not a Health export/);
+  }, 60_000);
+});
+
+describe("backing up after each import", () => {
+  /** Imports snapshot 0 of the tiny export the way the page does, so the import is announced as published. */
+  async function importThroughPage(): Promise<void> {
+    const g = generate("tiny", 0, { format: "zip", seed: 3 });
+    startImport(new File([new Uint8Array(g.bytes)], "export.zip"));
+    await expect.poll(() => importView.value.state, { timeout: 20_000 }).toBe("done");
+  }
+
+  it("is off until turned on, so a published import makes no backup", async () => {
+    const m = await setUp();
+    stopAfterImport = installBackupAfterImport();
+    expect(backupAfterImport.value).toBe(false);
+    await importThroughPage();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(backupRun.value.kind).toBe("idle");
+    expect(await images(m)).toEqual([]);
+    expect(afterImportWords(false)).toEqual({ title: "Back up after each import", note: expect.stringMatching(/^Backups are made only when you ask\./) });
+  }, 60_000);
+
+  it("when on, follows a published import with one backup, and says so on the line", async () => {
+    const m = await setUp();
+    stopAfterImport = installBackupAfterImport();
+    setBackupAfterImport(true);
+    expect(backupAfterImport.value).toBe(true);
+    await importThroughPage();
+    await expect.poll(() => backupRun.value.kind, { timeout: 30_000 }).toBe("done");
+    expect(backupAuto.value).toBe(true);
+    expect(await images(m)).toHaveLength(1);
+    const words = backupRunWords(backupRun.value, "UTC", backupAuto.value)!;
+    expect(words.tone).toBe("good");
+    expect(words.text).toMatch(/^Backed up after the import, .+: meridian-\d{8}-\d{6}(-\d+)?\.dmg, .+\.$/);
+    // The press of "Back up now" afterwards is the person's own again.
+    expect(await backUpNow()).toBe("done");
+    expect(backupAuto.value).toBe(false);
+    expect(await images(m)).toHaveLength(2);
+  }, 90_000);
+
+  it("never runs two backups at once: one published while a backup runs is owed and starts after it, and a second adds none", async () => {
+    const m = await setUp();
+    await importTiny();
+    stopAfterImport = installBackupAfterImport();
+    setBackupAfterImport(true);
+    const c = core.peek()!;
+    let peak = 0;
+    let running = 0;
+    const stop = backupRun.subscribe((r) => {
+      const now = r.kind === "copying" || r.kind === "sealing" ? 1 : 0;
+      if (now && !running) running = 1;
+      if (!now) running = 0;
+      peak = Math.max(peak, running);
+    });
+    const first = backUpNow();
+    expect(backupWorking.value).toBe(true);
+    expect(await backUpAfterImport(c)).toBe("owed");
+    expect(await backUpAfterImport(c)).toBe("owed");
+    expect(await first).toBe("done");
+    await expect.poll(async () => (await images(m)).length, { timeout: 30_000 }).toBe(2);
+    await expect.poll(() => backupWorking.value, { timeout: 30_000 }).toBe(false);
+    await new Promise((r) => setTimeout(r, 100));
+    stop();
+    expect(await images(m)).toHaveLength(2);
+    expect(peak).toBe(1);
+    expect(backupRun.value.kind).toBe("done");
+    expect(backupAuto.value).toBe(true);
+  }, 90_000);
+
+  it("shows a failure on the line under the button, as for any backup", async () => {
+    const m = await setUp();
+    stopAfterImport = installBackupAfterImport();
+    setBackupAfterImport(true);
+    await nfs.writeFile(`${m.home}/blocked`, "a file, not a folder");
+    expect(setBackupFolder("~/blocked/inside")).toBe(true);
+    await importThroughPage();
+    await expect.poll(() => backupRun.value.kind, { timeout: 30_000 }).toBe("failed");
+    const words = backupRunWords(backupRun.value, "UTC", backupAuto.value)!;
+    expect(words.tone).toBe("bad");
+    expect(words.text).toMatch(/^The backup after the import was not made\. .*The system said: /);
+    // The import itself stands.
+    expect(importView.value.state).toBe("done");
+  }, 90_000);
+
+  it("does nothing where backups are not offered, or once turned off", async () => {
+    await setUp({ access: "prompt" });
+    stopAfterImport = installBackupAfterImport();
+    setBackupAfterImport(true);
+    expect(await backUpAfterImport(core.peek()!)).toBe("unavailable");
+    setBackupAfterImport(false);
+    expect(await backUpAfterImport(core.peek()!)).toBe("off");
+    expect(backupRun.value.kind).toBe("idle");
   }, 60_000);
 });
 

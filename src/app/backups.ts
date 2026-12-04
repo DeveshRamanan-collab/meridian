@@ -7,17 +7,21 @@
  * opens an image, backs up the vault as it is now so the person can come back, and hands the
  * opened image to the core, which checks every file before it writes any.
  *
+ * When "Back up after each import" is on (off until the person turns it on), each import
+ * published into the vault is followed by one backup, started here and shown on the same line
+ * as "Back up now"; never two at once.
+ *
  * This file only orders those steps and says what happened. Every call that touches the Mac
  * is the platform layer's (`src/platform/mac.ts`); names of images come from a folder and are
  * shown as text; the passphrase is never kept by the page.
  */
-import { computed, signal, type ReadonlySignal } from "@preact/signals";
+import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 import type { MeridianCore, VaultInfo } from "@/contracts";
 import { errorCode } from "@/platform/desktop";
 import type { BackupImage, MacPlatform } from "@/platform/mac";
 import { core, onVaultSwitch, toCoreError } from "./core";
 import { diskVault, macPlatform } from "./disk-vault";
-import { holdImports, isImporting } from "./import/state";
+import { holdImports, isImporting, onImportPublished } from "./import/state";
 import { announce } from "./ui";
 import { onDemo } from "./vaults";
 import { DEFAULT_BACKUP_FOLDER, backupName, cleanFolder, fileNameOf } from "./views/prefs/backup-rules";
@@ -76,16 +80,36 @@ function rememberedFolder(): string {
 
 const NO_LIST: BackupList = { state: "idle", folder: "", images: [], problem: null };
 
+const AFTER_IMPORT_KEY = "meridian.backup-after-import";
+
+/** Like the folder, a choice about this Mac's backups, remembered by the window and not by the vault. Off until turned on. */
+function rememberedAfterImport(): boolean {
+  try {
+    return localStorage.getItem(AFTER_IMPORT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 const folderSignal = signal(rememberedFolder());
 const listSignal = signal<BackupList>(NO_LIST);
 const runSignal = signal<BackupRun>({ kind: "idle" });
 const restoreSignal = signal<RestoreRun>({ kind: "idle" });
+const afterImportSignal = signal(rememberedAfterImport());
+/** True when the backup on the line was started by a published import, not by the person. */
+const autoSignal = signal(false);
+/** A published import found another backup or a restore under way; its backup starts once that is over. */
+const owedSignal = signal(false);
 
 /** Where backups are written and the list is read from. */
 export const backupFolder: ReadonlySignal<string> = folderSignal;
 export const backupList: ReadonlySignal<BackupList> = listSignal;
 export const backupRun: ReadonlySignal<BackupRun> = runSignal;
 export const restoreRun: ReadonlySignal<RestoreRun> = restoreSignal;
+/** "Back up after each import". */
+export const backupAfterImport: ReadonlySignal<boolean> = afterImportSignal;
+/** True when the backup on the line was started by a published import rather than by the person. */
+export const backupAuto: ReadonlySignal<boolean> = autoSignal;
 
 /** Previews only: shows the controls without a Mac. */
 const forcedOn = signal(false);
@@ -182,13 +206,15 @@ export type BackupOutcome = "done" | "failed" | "busy" | "unavailable";
 
 /**
  * "Back up now": copies the vault and seals the copy in an encrypted image in the backup
- * folder. After a failed seal, the next call seals the same copy again.
+ * folder. After a failed seal, the next call seals the same copy again. `auto` marks a backup
+ * started by a published import, so the line can say so.
  */
-export async function backUpNow(): Promise<BackupOutcome> {
+export async function backUpNow(o: { auto?: boolean } = {}): Promise<BackupOutcome> {
   const c = core.peek();
   const mac = macPlatform();
   if (!c || !mac || !backupsOn.peek()) return "unavailable";
   if (backupWorking.peek()) return "busy";
+  autoSignal.value = o.auto === true;
   const before = runSignal.peek();
   const pending = before.kind === "failed" ? before.pending : null;
   if (isImporting()) {
@@ -235,6 +261,49 @@ export async function discardPendingBackup(): Promise<"done" | "failed" | "nothi
   if (runSignal.peek() === run) runSignal.value = { kind: "discarded" };
   announce("The unfinished copy was removed. No backup was made.");
   return "done";
+}
+
+/** Turns "Back up after each import" on or off. It applies to the next import that is published. */
+export function setBackupAfterImport(on: boolean): void {
+  afterImportSignal.value = on;
+  if (!on) owedSignal.value = false;
+  try {
+    localStorage.setItem(AFTER_IMPORT_KEY, on ? "1" : "0");
+  } catch {
+    // No storage in a private window or a preview: the choice then lasts for this visit.
+  }
+}
+
+/**
+ * The backup that follows a published import into `c`, if "Back up after each import" is on and
+ * backups are offered for this vault. While another backup or a restore has the vault, one
+ * backup is owed and starts once that is over, so two never run at once and a second import in
+ * the meantime adds none. A failure shows on the line under "Back up now", as for any backup.
+ */
+export async function backUpAfterImport(c: MeridianCore): Promise<BackupOutcome | "off" | "owed"> {
+  if (!afterImportSignal.peek()) return "off";
+  if (core.peek() !== c || !backupsOn.peek()) return "unavailable";
+  if (backupWorking.peek()) {
+    owedSignal.value = true;
+    return "owed";
+  }
+  return backUpNow({ auto: true });
+}
+
+/** Starts a backup after each published import while the setting is on. The page's frame calls this once; returns what stops it. */
+export function installBackupAfterImport(): () => void {
+  const stopPublished = onImportPublished((_receipt, c) => void backUpAfterImport(c).catch(() => undefined));
+  // An owed backup starts when the vault is free again, outside the effect that noticed it.
+  const stopOwed = effect(() => {
+    if (!owedSignal.value || backupWorking.value) return;
+    owedSignal.value = false;
+    const c = core.peek();
+    if (c) queueMicrotask(() => void backUpAfterImport(c).catch(() => undefined));
+  });
+  return () => {
+    stopPublished();
+    stopOwed();
+  };
 }
 
 /** Reads the backups in the folder again, newest first. */
@@ -391,6 +460,8 @@ export async function restoreBackup(passphrase?: string): Promise<RestoreOutcome
 
 function reset(): void {
   runSignal.value = { kind: "idle" };
+  autoSignal.value = false;
+  owedSignal.value = false;
   restoreSignal.value = { kind: "idle" };
   listSignal.value = NO_LIST;
 }
@@ -399,8 +470,11 @@ function reset(): void {
 onVaultSwitch(reset);
 
 /** Tests and previews only: puts the backup controls into a given state without a Mac. */
-export function showBackups(o: { on?: boolean; folder?: string; list?: BackupList; run?: BackupRun; restore?: RestoreRun } = {}): void {
+export function showBackups(o: { on?: boolean; folder?: string; list?: BackupList; run?: BackupRun; restore?: RestoreRun; afterImport?: boolean; auto?: boolean } = {}): void {
   forcedOn.value = o.on ?? false;
+  afterImportSignal.value = o.afterImport ?? false;
+  autoSignal.value = o.auto ?? false;
+  owedSignal.value = false;
   folderSignal.value = o.folder ?? DEFAULT_BACKUP_FOLDER;
   listSignal.value = o.list ?? NO_LIST;
   runSignal.value = o.run ?? { kind: "idle" };

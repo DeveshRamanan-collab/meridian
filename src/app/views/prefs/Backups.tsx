@@ -11,13 +11,13 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { VaultInfo } from "@/contracts";
-import { Button } from "@/ui/kit";
-import { askRestore, backUpNow, discardPendingBackup, backupFolder, backupList, backupRun, backupWorking, backupsOn, closeRestore, readBackupPassphrase, refreshBackups, restoreBackup, restoreRun, setBackupFolder, showInFinder, type BackupFile } from "../../backups";
+import { Button, Switch } from "@/ui/kit";
+import { askRestore, backUpNow, discardPendingBackup, backupAfterImport, backupAuto, backupFolder, backupList, backupRun, backupWorking, backupsOn, closeRestore, readBackupPassphrase, refreshBackups, restoreBackup, restoreRun, setBackupAfterImport, setBackupFolder, showInFinder, type BackupFile } from "../../backups";
 import { comboLabel } from "../../hotkeys";
 import { importView } from "../../import/state";
 import { displayZone } from "../../selection";
 import { announce } from "../../ui";
-import { BACKUPS_SHOWN, FOLDER_HELP, KEPT_COPY_NOTE, PASSPHRASE_HELP, backupRowWords, backupRunWords, cleanFolder, olderWords, restoreConfirmWords, restoreRunWords, type RunWords } from "./backup-rules";
+import { BACKUPS_SHOWN, FOLDER_HELP, KEPT_COPY_NOTE, PASSPHRASE_HELP, afterImportWords, backupRowWords, backupRunWords, cleanFolder, olderWords, restoreConfirmWords, restoreRunWords, type RunWords } from "./backup-rules";
 
 function RunLine(props: { words: RunWords; children?: ComponentChildren }) {
   return (
@@ -210,14 +210,16 @@ export function Backups(props: { info: VaultInfo }) {
     if (on) void refreshBackups();
   }, [on, folder]);
 
-  // A backup started from the keyboard or the search command is brought into view.
+  // A backup started from the keyboard or the search command is brought into view; one that follows an import leaves the page where it is.
+  const auto = backupAuto.value;
   useEffect(() => {
-    if (run.kind === "copying") block.current?.scrollIntoView({ block: "nearest" });
+    if (run.kind === "copying" && !auto) block.current?.scrollIntoView({ block: "nearest" });
   }, [run.kind]);
 
   if (!on) return null;
   const off = working || importing;
-  const runWords = backupRunWords(run, zone);
+  const runWords = backupRunWords(run, zone, auto);
+  const after = afterImportWords(backupAfterImport.value);
   const restoreWords = restoreRunWords(restore, zone);
   const images = all ? list.images : list.images.slice(0, BACKUPS_SHOWN);
   const hidden = list.images.length - images.length;
@@ -254,6 +256,15 @@ export function Backups(props: { info: VaultInfo }) {
         </RunLine>
       ) : null}
 
+      <div class="pf-row">
+        <div class="pf-row-text">
+          <p class="t-13 w-500">{after.title}</p>
+          <p class="t-12 c-3">{after.note}</p>
+        </div>
+        <div class="pf-row-control">
+          <Switch checked={backupAfterImport.value} onChange={setBackupAfterImport} label={after.title} />
+        </div>
+      </div>
       <Folder off={off} />
       <Passphrase />
 

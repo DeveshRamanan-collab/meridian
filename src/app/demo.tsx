@@ -12,7 +12,7 @@ import { core, invalidateResources, startProblem } from "./core";
 import { showBackups, type BackupFile, type BackupList, type BackupRun, type RestoreRun } from "./backups";
 import { showFound, type FoundState } from "./downloads";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
-import { showMacApp, type InstallRun } from "./mac-app";
+import { showMacApp, type InstallRun, type QuickKey, type QuickKeyRun } from "./mac-app";
 import { propose, refine, week } from "./selection";
 import { askOpen, paletteOpen, shortcutsOpen } from "./ui";
 import { openDemoVault, openOwnVault, setVaultStarters } from "./vaults";
@@ -126,8 +126,11 @@ Object.assign(window, {
       showFound({ file: { path: "~/Downloads/export.zip", name: "export.zip", bytes: 612_400_000, modifiedAt: at }, state, problem: state === "failed" ? "The system said: the file is in use by another app." : null, importedAt: state === "already" ? at - 7 * 86400 : undefined });
       if (open) openImport();
     },
-    /** Settings with the backup controls in one of their states (list, copying, done, failed, discarded, confirm, passphrase, restoring, restored, empty). */
-    backups: (state = "list") => {
+    /**
+     * Settings with the backup controls in one of their states (list, copying, done, failed, discarded, confirm, passphrase, restoring, restored, empty).
+     * `auto` shows "Back up after each import" turned on, with the line as after an import (done or failed).
+     */
+    backups: (state = "list", auto = false) => {
       const at = Math.floor(Date.now() / 1000) - 3600;
       const folder = "~/Documents/Meridian Backups";
       const name = (daysAgo: number) => {
@@ -158,7 +161,7 @@ Object.assign(window, {
               : state === "restored"
                 ? { kind: "done", backup: one, saved: images[0]!.image, vault: { head: "s13", snapshots: Array.from({ length: 13 }, (_, i) => ({ id: `s${i + 1}`, importedAt: at - (12 - i) * 7 * 86400 })) as never } }
                 : { kind: "idle" };
-      showBackups({ on: true, folder: state === "failed" ? "/Volumes/Archive/Meridian Backups" : folder, list, run, restore });
+      showBackups({ on: true, folder: state === "failed" ? "/Volumes/Archive/Meridian Backups" : folder, list, run, restore, afterImport: auto, auto });
       location.hash = "prefs";
     },
     /**
@@ -183,6 +186,12 @@ Object.assign(window, {
       document.body.append(lights);
     },
     reopen: () => showMacApp({ state: { kind: "window", look: "next_open" }, reopenClosed: false }),
+    /** Settings in the app's own window with the row about Option-Shift-L (on, ask, denied, taken, full, failed; idle, asking or done). */
+    quickKey: (state: "on" | "ask" | "denied" | "taken" | "full" | "failed" = "ask", run: QuickKeyRun = "idle") => {
+      const key: QuickKey = state === "ask" || state === "denied" ? { kind: "ask", denied: state === "denied" } : { kind: state };
+      showMacApp({ state: { kind: "window", look: "applied" }, key, keyRun: run });
+      location.hash = "prefs";
+    },
     install: (state: "available" | "installed" | "unavailable" = "available", run: InstallRun = "idle") => {
       showMacApp({ state: { kind: "page", install: state }, run });
       location.hash = "prefs";

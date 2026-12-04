@@ -473,6 +473,52 @@ describe("Meridian as a Mac app", () => {
   });
 });
 
+describe("the quick check-in's global key", () => {
+  let a: ArtifactHandle | null = null;
+  afterEach(async () => {
+    await a?.close();
+    a = null;
+  });
+  const settled = async (h: ArtifactHandle) => {
+    await untilText(h, ".hud-right", "No data yet");
+    await h.page.waitForSelector(".ob-layer");
+    await h.page.locator('.ob-layer [aria-label="Skip setup"]').click();
+  };
+  const panelOpen = (h: ArtifactHandle) => h.page.evaluate(() => document.querySelector(".quicklog-layer")?.getAttribute("data-open") === "1");
+
+  it("is registered in the app's own window, and a press in any app brings the window up with the panel open", async () => {
+    const h = (a = await open({ permissions: { "full-access": "granted" } }));
+    await settled(h);
+    await expect.poll(() => h.desktop.state().shortcuts.length, { timeout: 10_000 }).toBe(1);
+    expect(h.prompts).toEqual([]);
+    expect(await panelOpen(h)).toBe(false);
+    await h.pressShortcut("Alt+Shift+L");
+    await h.page.waitForFunction(() => document.querySelector(".quicklog-layer")?.getAttribute("data-open") === "1");
+    expect(h.callsTo("desktop.window.show").length).toBeGreaterThanOrEqual(1);
+    // The panel has the keyboard: a number key picks the rating there, not a screen.
+    expect(await h.page.evaluate(() => document.activeElement?.classList.contains("quicklog"))).toBe(true);
+    await h.page.evaluate(() => (location.hash = "prefs"));
+    await untilText(h, "#pf-quick-key", "Press Option-Shift-L in any app");
+    await shot(h, "18-quick-key-on");
+  });
+
+  it("asks for shortcuts from the press in Settings when they are not allowed yet, and then works", async () => {
+    const h = (a = await open({ permissions: { "full-access": "granted", shortcuts: "grant" }, fullAccessImpliesOthers: false }));
+    await settled(h);
+    await h.page.evaluate(() => (location.hash = "prefs"));
+    await untilText(h, "#pf-quick-key", "Once Meridian may use global shortcuts");
+    expect(h.desktop.state().shortcuts).toEqual([]);
+    expect(h.prompts).toEqual([]);
+    await shot(h, "19-quick-key-ask");
+    await h.page.locator("#pf-quick-key").getByRole("button", { name: "Allow shortcuts" }).click();
+    await untilText(h, "#pf-quick-key", "Option-Shift-L now opens the quick check-in from any app.");
+    expect(h.prompts).toEqual([{ kind: "desktop-permission", subject: "shortcuts", answer: "granted" }]);
+    expect(h.desktop.state().shortcuts).toHaveLength(1);
+    await h.pressShortcut("Alt+Shift+L");
+    await h.page.waitForFunction(() => document.querySelector(".quicklog-layer")?.getAttribute("data-open") === "1");
+  });
+});
+
 describe("along the way", () => {
   it("logged no errors, and the stand-in reported no fault of its own", () => {
     expect(problems).toEqual([]);

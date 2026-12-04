@@ -8,14 +8,18 @@
  * demo vault is a second, separate core of invented data that the first-run setup can open
  * instead. While the vault is on this Mac, Downloads is watched for a new export
  * (src/app/downloads.ts). In the installed app's own window the window's options are set
- * first, the same ones on every load (src/app/mac-app.ts).
+ * first, the same ones on every load (src/app/mac-app.ts), and Option-Shift-L is registered so
+ * the quick check-in opens from any app.
  */
 import { createCore, createDemoCore } from "@/workers/start";
 import { boot } from "./boot";
 import { setDiskDeps, startOwnVault } from "./disk-vault";
 import { watchDownloads } from "./downloads";
-import { startMacApp } from "./mac-app";
+import { importOpen } from "./import/state";
+import { startMacApp, startQuickLogKey } from "./mac-app";
 import { openOwnVault, setVaultStarters } from "./vaults";
+import { openQuickLog } from "./views/log/QuickLog";
+import { onboardingOpen } from "./views/prefs/onboarding-state";
 
 const host = document.getElementById("app");
 if (host) {
@@ -29,6 +33,10 @@ if (host) {
   const waited = new Promise<{ reloading: boolean }>((done) => setTimeout(() => done({ reloading: false }), 4000));
   void Promise.race([startMacApp(), waited]).then(({ reloading }) => {
     if (reloading) setTimeout(() => void openOwnVault(), 3000);
-    else void openOwnVault();
+    else {
+      void openOwnVault();
+      // The same panel as N, and like N not over the import layer or the first-run setup, which have the screen to themselves.
+      void startQuickLogKey(() => !importOpen.peek() && !onboardingOpen.peek() && openQuickLog());
+    }
   });
 }
