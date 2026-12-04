@@ -250,13 +250,13 @@ export function carryoverLine(rows: { days: number; estimate: ReadoutEstimate | 
   return `After a switch, yesterday's routine may carry over: the difference is ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)} after each switch.`;
 }
 
-/** The adherence sentence, when anything was marked or missed. */
-export function adherenceLine(s: AdherenceSummary, w: ReadoutWords): string | null {
+/** The adherence sentence, when anything was marked or missed; "so far" only while the trial runs. */
+export function adherenceLine(s: AdherenceSummary, w: ReadoutWords, running = true): string | null {
   const [a, b] = w.labels.map((l) => `"${l}"`);
   const pa = s.perCondition.a;
   const pb = s.perCondition.b;
   if (pa.notDone + pb.notDone + pa.outcomeMissing + pb.outcomeMissing === 0) return null;
-  return `${a} was not followed on ${pa.notDone} of its ${pa.assigned} days so far and ${b} on ${pb.notDone} of ${pb.assigned}; ${w.outcome.label.toLowerCase()} is missing on ${pa.outcomeMissing} and ${pb.outcomeMissing} of them.`;
+  return `${a} was not followed on ${pa.notDone} of its ${pa.assigned} days${running ? " so far" : ""} and ${b} on ${pb.notDone} of ${pb.assigned}; ${w.outcome.label.toLowerCase()} is missing on ${pa.outcomeMissing} and ${pb.outcomeMissing} of them.`;
 }
 
 /** A69: inverse-variance combination of trial estimates, each variance from its 95% interval's width. */

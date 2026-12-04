@@ -14,7 +14,9 @@ function group(n: number): string {
 /** x with d decimals; a nonzero value that would print as 0 keeps two significant digits instead. */
 function fixed(x: number, d: number): string {
   let v = x.toFixed(d);
-  if (x !== 0 && Number(v) === 0) v = Number(x.toPrecision(2)).toString();
+  // A small value keeps two significant figures ("0.004") rather than reading as zero, but a residue
+  // of floating-point arithmetic (5e-9 where 0 is meant) is shown as zero, never in exponent form.
+  if (x !== 0 && Number(v) === 0 && Math.abs(x) >= 10 ** -(d + 3)) v = Number(x.toPrecision(2)).toString();
   return /^-0(\.0+)?$/.test(v) ? v.slice(1) : v;
 }
 
@@ -76,10 +78,11 @@ export function formatValue(col: string, unit: CanonicalUnit, v: number): string
   return v < 0 ? `${MINUS}${s}` : s;
 }
 
-/** A signed difference, "+12 min" or "−3 bpm" (clock differences are durations). */
+/** A signed difference, "+12 min" or "−3 bpm" (clock differences are durations); one shown as zero has no sign. */
 export function formatDelta(col: string, unit: CanonicalUnit, d: number): string {
   if (!Number.isFinite(d)) return "no change";
-  return `${d < 0 ? MINUS : "+"}${magnitude(col, unit, d)}`;
+  const m = magnitude(col, unit, d);
+  return /^0(?:\.0+)?(?![.\d])/.test(m) ? m : `${d < 0 ? MINUS : "+"}${m}`;
 }
 
 /** An unsigned amount of a difference ("12 min", "3 bpm"). */
