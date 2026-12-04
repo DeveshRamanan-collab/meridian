@@ -246,6 +246,196 @@ export interface CohortCountResult {
   byWeekday: number[]; // Monday = 0 … Sunday = 6
 }
 
+/** A condition of the overlap diagram: days whose filters all pass, judged `lag` days before the day (0 to 7; default 0). */
+export interface OverlapSet {
+  /** Default: the filters in words, e.g. "Time asleep under 6 h". */
+  label?: string;
+  where: CohortFilter[];
+  lag?: number;
+}
+
+export interface OverlapParams extends WindowParams {
+  /** 1 to 6 day conditions. Default: a short night, a workout and alcohol the evening before, those the data has. */
+  sets?: OverlapSet[];
+  /** A day-table column summarised on each intersection's days. Default "log.fog" when logged; null for none. */
+  outcome?: string | null;
+  weekdays?: number[]; // Monday = 0
+}
+
+/**
+ * The overlap diagram (A95, UpSet-style). Every day of the window whose conditions can all be
+ * judged lands in exactly one intersection: the exact combination of conditions it met (members),
+ * or none of them. A day with a condition that cannot be judged (a value it needs is missing)
+ * goes to `undetermined`, so the intersections and `undetermined` together hold every day once.
+ * A condition's own `days` are the days it met, as `cohort_count` counts them.
+ */
+export interface OverlapResult {
+  sets: { label: string; where: CohortFilter[]; lag: number; days: number; dates: IsoDate[] }[];
+  outcome: string | null;
+  unit: CanonicalUnit;
+  /** Days in the window (on the chosen weekdays): the intersections' days and `undetermined.days` add up to it. */
+  ofDays: number;
+  /** Non-empty intersections, largest first. `members` index `sets`; [] is "None of these". */
+  intersections: {
+    members: number[];
+    label: string;
+    days: number;
+    dates: IsoDate[];
+    /** The outcome on those days: its mean with a 95% interval (null under 5 days or 3 weeks), and its median. Null without an outcome. */
+    outcome: { days: number; mean: number; median: number; interval: { low: number; high: number; level: number } | null } | null;
+    /** Under 5 days with an outcome (or under 5 days without one): too few to read much into. */
+    thin: boolean;
+  }[];
+  undetermined: { days: number; dates: IsoDate[] };
+}
+
+// ───────────────────────────────────────────────────────────── interactions (A46)
+
+export interface SubgroupsParams extends WindowParams {
+  /** As matched_days: "alcohol", "short_sleep", or a day-table column (a log tag: logged or not; a measure: above its median). Default "alcohol". */
+  exposure?: string;
+  /** Default: "log.fog" for short_sleep, else "hrv.night". */
+  outcome?: string;
+  /**
+   * How to split the days, one split or several: "weekday" (weekday or weekend, by the outcome's
+   * date: for a night, the morning it ends), or a day-table column read on the exposure's day (a
+   * log tag: logged or not; a measure: above `cut`, or above its median). Default: weekday and
+   * workouts, those the data has.
+   */
+  by?: string | string[];
+  /** The cut for a single measure split; default its median. */
+  cut?: number;
+}
+
+/** One subgroup: the outcome on exposed and unexposed days within it. */
+export interface SubgroupGroup {
+  label: string; // "Weekdays", "Days with workouts"
+  exposedDays: number;
+  unexposedDays: number;
+  /** Distinct Monday-to-Sunday weeks with a day in the subgroup. */
+  weeks: number;
+  exposedMean: number | null;
+  unexposedMean: number | null;
+  /** Exposed mean minus unexposed mean, with a 95% interval, p and Benjamini–Hochberg q across every subgroup in the result. Null under 2 days on either side or 3 weeks. */
+  effect: (Interval & { p: number; q: number }) | null;
+  /** Fewer than 5 exposed or 5 unexposed days, or fewer than 3 weeks on either side: the estimate is shown but is not reliable. */
+  thin: boolean;
+}
+
+export interface SubgroupSplit {
+  by: string;
+  /** The split in words, with the day it is judged on. */
+  rule: string;
+  /** The cut of a measure split; null for weekday and log-tag splits. */
+  cut: number | null;
+  /** Exactly two: the first is the reference. */
+  groups: SubgroupGroup[];
+  /**
+   * The interaction: the second group's effect minus the first's, with a 95% interval, p and
+   * Benjamini–Hochberg q across the splits tested; `detected` when q < 0.05. Null when either
+   * group is thin (see `note`).
+   */
+  interaction: (Interval & { p: number; q: number; detected: boolean }) | null;
+  /** Detected among several splits tried: exploratory until later weeks repeat it (PLAN.md 19.8). */
+  exploratory: boolean;
+  /** Why a group is thin or the interaction was not tested, in a sentence; null when there is nothing to add. */
+  note: string | null;
+}
+
+/**
+ * The interaction explorer (A46): the difference in the outcome after the exposure, overall and
+ * within subgroups of days, each subgroup with its counts and interval, and an explicit
+ * interaction per split. Intervals resample whole weeks.
+ */
+export interface SubgroupsResult {
+  exposure: string;
+  exposureRule: string;
+  outcome: string;
+  unit: CanonicalUnit;
+  /** Exposed mean minus unexposed mean over every qualifying day, ignoring the splits. */
+  overall: Interval & { p: number; exposedDays: number; unexposedDays: number; weeks: number };
+  splits: SubgroupSplit[];
+  /** Splits whose interaction was tested: the family the q-values correct for. */
+  tested: number;
+  maturity: Extract<Maturity, "association">;
+}
+
+// ───────────────────────────────────────────────────────────── competing explanations (A78)
+
+export interface CompetingExplanationsParams {
+  metric?: string; // default "hr.resting"
+  /** The change to explain; default: the last complete week against the 28 days before it (as decompose_change). */
+  before?: { from: IsoDate; to: IsoDate };
+  after?: { from: IsoDate; to: IsoDate };
+  /** Candidate drivers: "alcohol", "short_sleep", or day-table columns (a log tag is an exposure; any other column a measure). Default: alcohol, short nights, workouts and steps, those the data has. */
+  candidates?: string[];
+  /** Where each driver's effect is estimated; default from the earlier of `before.from` and 180 days before `after.to`, to `after.to`. */
+  from?: IsoDate;
+  to?: IsoDate;
+}
+
+/** One candidate explanation of the change. */
+export interface CompetingExplanation {
+  /** Stable within the result: "driver:<candidate>". */
+  id: string;
+  /** The candidate as given. */
+  driver: string;
+  /** A short name: "Alcohol the evening before", "Steps". */
+  label: string;
+  /** What counts, in words: "an alcohol tag on the evening before". */
+  rule: string;
+  /** "exposure": a day has it or not, and the share of such days changed; "measure": a number per day, and its average changed. */
+  kind: "exposure" | "measure";
+  /** Share of days exposed (0 to 1) or the measure's average, in each window, on the days the change is measured on. */
+  before: number;
+  after: number;
+  change: number;
+  /** Reference days the effect rests on, and how many of them were exposed (null for a measure). */
+  days: number;
+  exposedDays: number | null;
+  /**
+   * The metric on an exposed day against other days of the same week (for a measure: per unit),
+   * holding the other candidates and weekday or weekend fixed, in the metric's unit.
+   */
+  effect: Interval;
+  /** effect × change: how much of the change this candidate accounts for, in the metric's unit; p and Benjamini–Hochberg q across the candidates. */
+  contribution: Interval & { p: number; q: number };
+  /** contribution ÷ total (0 when the total is 0). */
+  share: number;
+  /** "accounts": a clear part in the direction of the change; "offsets": a clear part against it; "unclear": the interval includes no part. */
+  role: "accounts" | "offsets" | "unclear";
+  /** The same exposure from matched days (each exposed day against similar unexposed days, matched_days) and the contribution it implies; null for a measure or with no pairs. */
+  matched: { effect: Interval; contribution: Interval; pairs: number; exposedDays: number } | null;
+  /** This explanation in one plain sentence. */
+  summary: string;
+}
+
+/**
+ * Competing explanations of a change (A78), side by side. `total` (after − before, on the days
+ * every kept candidate could be judged) is split exactly into each candidate's contribution, the
+ * part from a changed share of weekend days (`weekdayMix`) and what the candidates leave
+ * (`unexplained`). `decomposition` is decompose_change on the same windows (all days with the
+ * metric): where in the week the change happened, which is bookkeeping, not a cause.
+ */
+export interface CompetingExplanationsResult {
+  metric: string;
+  label: string;
+  unit: CanonicalUnit;
+  before: { from: IsoDate; to: IsoDate; value: number; days: number };
+  after: { from: IsoDate; to: IsoDate; value: number; days: number };
+  total: number;
+  /** Where the effects were estimated: days with the metric and every kept candidate, and their weeks. */
+  reference: { from: IsoDate; to: IsoDate; days: number; weeks: number };
+  /** Largest contribution first. */
+  explanations: CompetingExplanation[];
+  weekdayMix: Interval;
+  unexplained: Interval;
+  decomposition: { total: number; parts: { id: string; factor: string; label: string; contribution: number; share: number }[]; residual: number; maturity: Extract<Maturity, "exact_arithmetic" | "calculated"> } | null;
+  /** Candidates left out, and why ("known on only 40 of 180 days"). */
+  skipped: { driver: string; why: string }[];
+  maturity: Extract<Maturity, "association">;
+}
+
 // ───────────────────────────────────────────────────────────── forecasts and normals (A20, A57, A85, 19.2)
 
 export interface BacktestParams extends WindowParams {
@@ -304,6 +494,93 @@ export interface TrendResult {
   method: string;
 }
 
+// ───────────────────────────────────────────────────────────── relationship map (A10, A49)
+
+export interface RelationshipMapParams extends WindowParams {
+  /** The selected metric (a day-table column), default "sleep.deep". */
+  metric?: string;
+  /** Variables to compare it with; default: the main daily measures and every log column, leaving out the metric's own group. */
+  variables?: string[];
+  /** Lags in days, 0 to 14 (default 7); each variable is compared at every lag in both orders. */
+  maxLag?: number;
+}
+
+/** The matched days behind an edge: days high in the earlier variable against matched days low in it. */
+export interface RelationshipMatched {
+  /** In words, e.g. "time in daylight in its top third (61 min or more)". */
+  exposure: string;
+  /** In words, e.g. "its bottom third (35 min or less)". */
+  comparison: string;
+  exposedDays: number;
+  comparisonDays: number;
+  /** Exposed days that found at least one match. */
+  matchedDays: number;
+  /** Each pair by its later day (y's row); x values are from `lag` days before each. */
+  pairs: { treated: IsoDate; control: IsoDate; distance: number; xTreated: number; xControl: number; yTreated: number; yControl: number }[];
+  /** Mean of (treated − control) of the later variable, with a week-block bootstrap interval. */
+  difference: Interval & { unit: CanonicalUnit };
+  /** Pairs that went the other way, out of all pairs. */
+  against: number;
+  of: number;
+  /** The interval excludes zero in the direction of the correlation, with enough matched days. */
+  supports: boolean;
+  /** The pair that went furthest the other way. */
+  counterexample: { treated: IsoDate; control: IsoDate; yTreated: number; yControl: number; why: string } | null;
+  /** Leave-one-week-out check on the difference; null with fewer than 3 weeks. */
+  influence: { week: IsoDate; estimateAll: number; estimateWithout: number; driven: boolean } | null;
+}
+
+export interface RelationshipEdge {
+  /** Stable key, "<x>><y>@<lag>". */
+  key: string;
+  /** The other variable (x or y). */
+  variable: string;
+  /** x on day d goes with y on day d + lag (a night's row is the morning it ends). */
+  x: string;
+  y: string;
+  lag: number;
+  /** Weekday-adjusted Spearman correlation with a 95% interval, its p-value and its Benjamini–Hochberg q within the map. */
+  rho: number;
+  low: number;
+  high: number;
+  p: number;
+  q: number;
+  n: number;
+  nEff: number;
+  matched: RelationshipMatched;
+  /** Exploratory until it reproduces on weeks it was not found on; then replicated. */
+  status: "exploratory" | "replicated";
+  /** The data it was first found on (the end of that calendar week). */
+  found: { from: IsoDate; to: IsoDate; weeks: number };
+  /** The look at the later weeks that promoted it, or else the latest; null before the first look. */
+  holdout: { from: IsoDate; to: IsoDate; weeks: number; days: number; rho: number; pOneSided: number; level: number; look: number } | null;
+  /** The promotion gate's sentence. */
+  promotion: string;
+  /** One plain paragraph for the edge, never worded as a cause. */
+  words: string;
+}
+
+export interface RelationshipMapResult {
+  metric: string;
+  unit: CanonicalUnit;
+  window: { from: IsoDate; to: IsoDate };
+  maxLag: number;
+  /** The Benjamini–Hochberg family: every comparison of this map. */
+  family: string;
+  /** Comparisons made (the family's size). */
+  tests: number;
+  fdr: number;
+  /** Every variable compared, with its strongest comparison and whether it has an edge. */
+  nodes: { variable: string; label: string; group: string; days: number; strongest: { x: string; y: string; lag: number; rho: number; q: number } | null; edge: "none" | "exploratory" | "replicated" }[];
+  skipped: { variable: string; reason: string }[];
+  /** Associations that clear the false-discovery threshold and have matched-day support, replicated first. */
+  edges: RelationshipEdge[];
+  /** Associations that cleared the threshold but lacked matched-day support (not drawn). */
+  unsupported: { key: string; x: string; y: string; lag: number; rho: number; q: number; difference: (Interval & { unit: CanonicalUnit }) | null; reason: string }[];
+  replication: { fdr: number; level: number; minHoldoutWeeks: number; rule: string };
+  maturity: Extract<Maturity, "association">;
+}
+
 // ───────────────────────────────────────────────────────────── the map
 
 export interface EngineResultMap {
@@ -322,6 +599,10 @@ export interface EngineResultMap {
   baseline: BaselineResult;
   trend: TrendResult;
   lookalikes: LookalikesResult;
+  relationship_map: RelationshipMapResult;
+  subgroups: SubgroupsResult;
+  overlap: OverlapResult;
+  competing_explanations: CompetingExplanationsResult;
 }
 
 export interface EngineParamsMap {
@@ -340,5 +621,9 @@ export interface EngineParamsMap {
   baseline: BaselineParams;
   trend: TrendParams;
   lookalikes: LookalikesParams;
+  relationship_map: RelationshipMapParams;
+  subgroups: SubgroupsParams;
+  overlap: OverlapParams;
+  competing_explanations: CompetingExplanationsParams;
 }
 

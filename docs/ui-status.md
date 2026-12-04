@@ -11,10 +11,13 @@ Last updated: 4 Dec 2026, 05:20 UTC.
   was used up. Landed: the quick check-in's global key and "Back up after each import" (pull
   request 72, NOTES U42 and U43: wiring that reuses existing controls and words, no new
   styling) and the core side of CSV import with column mapping (pull request 73, NOTES S32 to
-  S37; the mapping screen is yours). Still with a helper on branch `opus/ui-a11y`: the semantic
-  half of the accessibility pass with an automated axe check (names, roles, focus and keyboard
-  order, no change to how anything looks; its visual findings, such as contrast, will be listed
-  for you). Everything visual, the motion pass and the unbuilt screens stay with the interface
+  S37; the mapping screen is yours), and the semantic half of the accessibility pass with an
+  automated axe check (pull request 75, NOTES U44 to U47: names, roles, focus and keyboard order,
+  no change to how anything looks; its visual findings are listed under Accessibility below).
+  Paused with work saved on its branch, to be finished at normal pace: `opus/mac-tray` (menu bar
+  item, Sunday reminder and scheduled rating prompts, today's experiment, Reveal Vault in Finder;
+  touches `src/platform`, `src/app/main.tsx`, `views/prefs/MacApp.tsx` and `mac-rules.ts`, NOTES
+  U50 to U59). Everything visual, the motion pass and the unbuilt screens stay with the interface
   thread.
 - On main from the core thread and not used yet: personal experiments (F5, PLAN.md 22, NOTES T1
   to T7, shapes in `src/contracts/experiments.ts`) on `core.experiments`, in the mock core too:
@@ -191,6 +194,22 @@ Last updated: 4 Dec 2026, 05:20 UTC.
 - A screen's keys (`useHotkeys`) are bound as the screen is put on the page, not a frame
   later. `overlayOpen()` in `src/app/overlays.ts` says whether a panel sits over the screen;
   a screen's own Escape should check it.
+- Accessibility, the non-visual half (NOTES U44 to U46, done by a core-thread helper on 4 Dec
+  2026): axe-core audited every screen, the seven Evidence sections and the panels (drawer,
+  search, shortcuts, quick check-in, Log form, importer states, receipts, Ask, a record sent
+  to Claude, soreness, backups, the six setup steps) at desktop and 400 px, and a Tab walk
+  went through each screen and panel. Names, landmarks, heading levels, the page language
+  and the tooltip were fixed with markup only; screenshots before and after match.
+  `npm run e2e -- tests/e2e/a11y` (36 states, both widths) fails on any serious or critical
+  axe finding except colour contrast, and prints moderate ones. Focus now goes back to the
+  opener when search, the shortcuts sheet or the evidence drawer closes
+  (`useFocusReturn` in `src/ui/kit/focus-return.ts`; the same test checks five panels). Left for this thread, as
+  visual questions: (1) the Log journal's row actions are dimmed to `opacity: 0.55` until
+  hover or focus (`.lg-row-actions` in `log.css`), so "Change" is 3.44:1 in Night and
+  2.68:1 in Daylight against 4.5:1 needed, and the icon buttons beside it are as faint;
+  (2) axe cannot judge text on glass and gradient surfaces, so those need a look by eye;
+  (3) the focus ring, sizes and motion were not reviewed. Only the Night theme was audited
+  for everything; Daylight was audited for contrast at desktop width.
 - Also on main and not used yet: `core.planner` for What if? (pull requests 55, 57 and 58,
   NOTES L1 onward, shapes in `src/contracts/planner.ts`): `usualWeek(week)`,
   `arithmetic({ week, blocks, base?, constraints?, zone? })`, `history(q)` and

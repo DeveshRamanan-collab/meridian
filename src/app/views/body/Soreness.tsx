@@ -181,7 +181,7 @@ function SoreRow(props: { entry: SoreEntry; zone: string }) {
       ) : null}
       {open ? <Versions entry={e} zone={zone} /> : null}
       <p class="body-sore-actions">
-        <Button size="sm" variant="ghost" icon="plus" aria-label={`Log this spot again: ${words}, ${when(e, zone)}`} data-tip="A new entry at the same spot: how it is now" onClick={() => logAgainAt(e)}>
+        <Button size="sm" variant="ghost" icon="plus" aria-label={`Log again at this spot: ${words}, ${when(e, zone)}`} data-tip="A new entry at the same spot: how it is now" onClick={() => logAgainAt(e)}>
           Log again
         </Button>
         <Button size="sm" variant="ghost" aria-label={`Change this entry: ${words}, ${when(e, zone)}`} onClick={() => changePin(e)}>

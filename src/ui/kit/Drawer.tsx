@@ -10,6 +10,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { IconButton } from "./basics";
+import { useFocusReturn } from "./focus-return";
 
 export interface DrawerProps {
   open: boolean;
@@ -28,21 +29,14 @@ export interface DrawerProps {
 
 export function Drawer(props: DrawerProps) {
   const ref = useRef<HTMLElement>(null);
-  const returnTo = useRef<HTMLElement | null>(null);
+  useFocusReturn(props.open, ref);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    if (props.open) {
-      returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      // Focus after the slide starts, so the browser does not scroll the page to an off-screen element.
-      const id = setTimeout(() => el.focus({ preventScroll: true }), 30);
-      return () => clearTimeout(id);
-    }
-    const back = returnTo.current;
-    returnTo.current = null;
-    if (back && back.isConnected && el.contains(document.activeElement)) back.focus({ preventScroll: true });
-    return undefined;
+    if (!el || !props.open) return;
+    // Focus after the slide starts, so the browser does not scroll the page to an off-screen element.
+    const id = setTimeout(() => el.focus({ preventScroll: true }), 30);
+    return () => clearTimeout(id);
   }, [props.open]);
 
   return (
