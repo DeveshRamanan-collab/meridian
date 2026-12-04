@@ -22,13 +22,14 @@ const snaps = [
   { label: "before", day: 202, clock: "21:00:00" },
   { label: "after", day: 209, clock: "21:00:00", previous: 0 },
 ];
-const world = new World(p.options);
-const first = renderToBytes(world, snaps, 0, { format: "zip", seed: 7 });
-const second = renderToBytes(world, snaps, 1, { format: "zip", seed: 7 });
+/** Rendered in `beforeAll`, yielding between the two, so the test worker stays responsive. */
+let first: ReturnType<typeof renderToBytes>;
+let second: ReturnType<typeof renderToBytes>;
+const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("a plan saved for next week", () => {
   const fs = new MemoryFs();
-  let clock = first.truth.snapshot.exportDate + 3600;
+  let clock = 0;
   let core: MeridianCore;
   let week: string;
   let scenario: Scenario;
@@ -42,6 +43,13 @@ describe("a plan saved for next week", () => {
   }
 
   beforeAll(async () => {
+    const world = new World(p.options);
+    await tick();
+    first = renderToBytes(world, snaps, 0, { format: "zip", seed: 7 });
+    await tick();
+    second = renderToBytes(world, snaps, 1, { format: "zip", seed: 7 });
+    await tick();
+    clock = first.truth.snapshot.exportDate + 3600;
     core = await openMeridian({ fs, now: () => clock, zone: ZONE });
     const r = await core.ingest.importArchive({ kind: "file", file: new Blob([new Uint8Array(first.bytes)]), name: "export.zip" }).done;
     expect(r.outcome).toBe("published");
