@@ -90,6 +90,37 @@ export function format(fmt: Fmt, v: number): string {
   }
 }
 
+/**
+ * A value as its written form shows it, as a number (minutes, a fraction, metres): the rounding
+ * `format` applies, so a change can be worked out from the two numbers a reader sees (NOTES V15).
+ */
+export function shown(fmt: Fmt, v: number): number {
+  switch (fmt) {
+    case "duration":
+      return Math.sign(v) * Math.round(Math.abs(v));
+    case "clock":
+    case "pct":
+    case "int":
+    case "ml":
+      return Math.round(v);
+    case "frac":
+      return Math.round(v * 100) / 100;
+    case "dec1":
+      return Math.sign(v) * Number(Math.abs(v).toFixed(1));
+    case "temp":
+      return Math.sign(v) * Number(Math.abs(v).toFixed(2));
+    case "rating":
+      return Math.round(v * 2) / 2;
+    case "km":
+      return Math.sign(v) * Number((Math.abs(v) / 1000).toFixed(1)) * 1000;
+  }
+}
+
+/** The written week value minus the written usual value, free of floating-point residue. */
+export function shownChange(fmt: Fmt, value: number, baseline: number): number {
+  return Math.round((shown(fmt, value) - shown(fmt, baseline)) * 1e6) / 1e6;
+}
+
 export function formatDelta(fmt: Fmt, d: number): string {
   if (fmt === "duration" || fmt === "clock") return signed(formatDuration(d), Math.round(d));
   if (fmt === "pct") return signed(`${Math.abs(Math.round(d))} points`, Math.round(d));

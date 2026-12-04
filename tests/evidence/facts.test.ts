@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Derived } from "@/derive/derive";
 import type { Evidence } from "@/evidence/facts";
 import { evidenceInputFromDerived, type FromDerivedOptions } from "@/evidence/fromDerived";
-import { format, formatDelta, WEEK_FACTS } from "@/evidence/defs";
+import { format, formatDelta, shown, WEEK_FACTS } from "@/evidence/defs";
 import { numbersIn } from "../contracts/suite";
 import { loadPatterns, type PatternsWorld } from "./fixture";
 
@@ -97,6 +97,24 @@ describe("evidence on the real day table", () => {
       if (def && info) expect(f.kind, f.id).toBe(info.maturity);
     }
     expect(set.facts.find((f) => f.id === `f:weight.week.median:${week}`)?.kind ?? "recorded_event").toBe("recorded_event");
+  });
+
+  it("writes each change as the written week value minus the written usual one, and clock times as people read them (NOTES V15)", () => {
+    for (const week of ev.weeks().slice(0, 8)) {
+      for (const f of ev.weekFacts(week).facts) {
+        const def = WEEK_FACTS.find((d) => f.id === `f:${d.column}.week.median:${week}` || f.id === `f:${d.column}.week.total:${week}`);
+        if (!def || !f.comparison || f.raw === null) continue;
+        const written = shown(def.fmt, f.raw) - shown(def.fmt, f.comparison.baselineRaw!);
+        expect(f.comparison.delta, f.id).toBe(formatDelta(def.fmt, written));
+        expect(ev.fact(`f:${def.column}.week.delta:${week}`).fact.value, f.id).toBe(f.comparison.delta);
+        if (def.fmt === "clock") expect(f.value, f.id).toMatch(/^(1[0-2]|[1-9]):[0-5]\d\u2009(am|pm)$/);
+      }
+    }
+    // a median of 76.5 against 84 reads 77 and 84, so the change reads −7, not −8
+    expect(formatDelta("int", shown("int", 76.5) - shown("int", 84))).toBe("−7");
+    expect(format("clock", 194)).toBe("3:14\u2009am");
+    expect(format("clock", 1440 + 52)).toBe("12:52\u2009am");
+    expect(format("clock", 683)).toBe("11:23\u2009am");
   });
 
   it("reproduces a fact from a fresh read with the same value", () => {

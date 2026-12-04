@@ -73,7 +73,9 @@ function stateLabel(f: Fact, deviation: number | null): string {
   const base = `${f.label} ${f.value}${u.value}`;
   if (deviation === null || !f.meaningful || !f.comparison?.delta) return `${base}, about your normal`;
   const size = f.comparison.delta.replace(/^[+−-]\s*/, "");
-  return `${base}, ${size}${u.change} ${deviation > 0 ? "above" : "below"} your normal`;
+  const clock = WEEK_FACT_BY_COLUMN.get(/^f:(.+?)\.week\./.exec(f.id)?.[1] ?? "")?.fmt === "clock";
+  const way = clock ? (deviation > 0 ? "later than" : "earlier than") : deviation > 0 ? "above" : "below";
+  return `${base}, ${size}${u.change} ${way} your normal`;
 }
 
 // ───────────────────────────────────────────────────────────── ask

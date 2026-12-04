@@ -18,7 +18,7 @@ import { MAD_TO_SD, mad, median } from "../util/num";
 import { coreError } from "../util/errors";
 import { formatDuration, isoWeekLabel, parseIsoWeek, shortDate } from "../util/format";
 import { dayStartUtc, daysFromCivil, isoDate, isoWeekOf, parseIsoDate, weekdayOf, weekStartOf } from "../util/tz";
-import { ASSOC_DAYS, DAY_FACT_COLUMNS, format, formatDelta, SHORT_NIGHT_MIN, THIN, WEEK_FACT_BY_COLUMN, WEEK_FACTS, type Fmt } from "./defs";
+import { ASSOC_DAYS, DAY_FACT_COLUMNS, format, formatDelta, SHORT_NIGHT_MIN, shownChange, THIN, WEEK_FACT_BY_COLUMN, WEEK_FACTS, type Fmt } from "./defs";
 
 export interface SourceCount {
   label: string;
@@ -399,6 +399,8 @@ export class Evidence {
       const baseline = hasBaseline ? median(bvals) : NaN;
       const spread = hasBaseline ? mad(bvals, baseline) * MAD_TO_SD : NaN;
       const delta = value - baseline;
+      // the change as written: the written week value minus the written usual one (NOTES V15)
+      const written = hasBaseline ? shownChange(def.fmt, value, baseline) : NaN;
       const threshold = Math.max(Number.isFinite(spread) ? 0.5 * spread : 0, def.floor);
       const meaningful = hasBaseline && Math.abs(delta) >= threshold && (def.total || used.length >= def.minN);
       const direction: Fact["direction"] = meaningful ? (delta > 0 ? "up" : "down") : "flat";
@@ -431,7 +433,7 @@ export class Evidence {
           per: def.total ? "week" : "day",
           window,
           rule,
-          delta: formatDelta(def.fmt, delta),
+          delta: formatDelta(def.fmt, written),
           z: spread > 0 ? Math.round((delta / spread) * 100) / 100 : 0,
         };
       }
@@ -470,8 +472,8 @@ export class Evidence {
         this.push(set, {
           id: `f:${def.column}.week.delta:${week}`,
           label: `${def.label}, change against your usual`,
-          value: formatDelta(def.fmt, delta),
-          raw: delta,
+          value: formatDelta(def.fmt, written),
+          raw: written,
           unit: def.unit === "clock" ? "min" : def.unit,
           kind: "calculated",
           n,
@@ -484,7 +486,7 @@ export class Evidence {
           metric: def.column,
           meaningful,
           direction,
-        }, { words: `The week's value minus the baseline (${rule}). A change is meaningful when it is at least ${format(def.fmt === "clock" ? "duration" : def.fmt, threshold)} (the larger of half a baseline spread and a fixed floor).`, symbols: "x̃_W − x̃_B", column: def.column, days: used, covColumn: covCol, exclusions: excl, query: { mq: 1, op: "delta", column: def.column, week, baselineDays: B }, title: `Change in ${def.label.toLowerCase()}, ${week}` });
+        }, { words: `The week's value minus the baseline (${rule}), each as it is written. A change is meaningful when it is at least ${format(def.fmt === "clock" ? "duration" : def.fmt, threshold)} (the larger of half a baseline spread and a fixed floor).`, symbols: "x̃_W − x̃_B", column: def.column, days: used, covColumn: covCol, exclusions: excl, query: { mq: 1, op: "delta", column: def.column, week, baselineDays: B }, title: `Change in ${def.label.toLowerCase()}, ${week}` });
       }
     }
 
