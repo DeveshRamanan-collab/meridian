@@ -59,6 +59,12 @@ export function shortDate(day: number): string {
   return `${d} ${monthName(m)}`;
 }
 
+/** "2 Aug 2026" for a day number. */
+export function dayMonthYear(day: number): string {
+  const [y, m, d] = isoDate(day).split("-").map(Number) as [number, number, number];
+  return `${d} ${monthName(m)} ${y}`;
+}
+
 export function dateOf(day: number): IsoDate {
   return isoDate(day);
 }

@@ -1825,6 +1825,22 @@ core runs the same code on its own invented data and the interface sees the same
 Outcomes are read for the trial's days from the chosen snapshot's day table (nightly measures
 masked when sleep was recorded thinly, as everywhere) and from the log in the display zone.
 
+**T13. Release wording of the experiments sentences.** (5 Dec 2026, Sydney; T8 to T12 are kept
+for measurement.) Found by the interface while building the Experiments screens. A difference that
+is a residue of floating-point arithmetic (an interval end of 5e-9 where 0 is meant) is shown as
+zero: `fixed` in `src/engine/format.ts` keeps two significant figures for a small value only down to
+10^-(d+3), and `formatDelta` gives no sign to a difference shown as zero ("0.0 to +0.8"). The
+adherence sentence says "so far" only while the trial runs. Replication lines and the stopped
+trial's line name days as "2 Aug 2026" (`dayMonthYear`), not ISO dates; the audit line reads
+"The audit trail's one record holds" for one record; "1 day to go", and "Today is the trial's last
+day" instead of "0 days to go". `SchedulePreview.warning` is a sentence when fewer than half the
+days count once the days after each switch are left out (likely with weekday pairs and one day
+left out, since about half the days follow a switch); null otherwise. A precision length where no
+simulated trial had two analysed days of each condition keeps `medianWidth` NaN (now documented in
+the contract) and its line says too few days would be recorded, instead of "0% of simulated trials
+could". Not done for v1, as the interface found nothing blocking: an outcome column and stop date
+on `ExperimentSummary`, the day's mark on `today()`, and the outcome's label on `Replication`.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`

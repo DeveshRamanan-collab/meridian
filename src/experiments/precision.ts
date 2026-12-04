@@ -129,6 +129,7 @@ export function precisionPreview(fit: Ar1Fit | null, protocolDays: number, d: Pr
   const lengths = [...new Set([...PREVIEW_LENGTHS, protocolDays])].sort((a, b) => a - b).map((L) => simulateLength(fit, L, d));
   const size = sizeWords(d.column, d.unit, d.m);
   const lines = lengths.map((l) => {
+    if (Number.isNaN(l.medianWidth)) return `With ${lengthWords(l.days)}, too few days would usually be recorded to give a readout at all.`;
     const pct = Math.round(l.detect * 100);
     if (l.detect >= 0.8) return `With ${lengthWords(l.days)} you could usually tell ${size} (${pct}% of simulated trials).`;
     if (l.detect >= 0.5) return `With ${lengthWords(l.days)}, about ${pct}% of the time you could tell ${size}.`;
