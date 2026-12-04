@@ -3,9 +3,38 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 4 Dec 2026, 05:20 UTC.
+Last updated: 4 Dec 2026, 11:30 UTC.
 
 ## How to resume
+
+- **Deadline (Devesh, 4 Dec 2026, 10:13 PM Sydney): a finished, usable Meridian by the night
+  of Saturday 5 Dec, Sydney time. Features may come later if he is told which.** The interface
+  set for that version: every screen already merged, What if? part 1, Experiments, Lab and
+  Canvas taken out of the navigation, and a release pass on Saturday (the contrast, focus and
+  size items under Accessibility below, every screen checked by eye in both themes on the mock
+  and the real core, the built-page suites green). Told to Devesh as coming later: What if?
+  part 2, Lab, Canvas, the Timeline's day replay, event alignment, clock versus body time and
+  calendar lens, the CSV mapping screen, scheduled prompts and the inbox, raw sample tables
+  and the device bridge, saved Ask conversations, units and the Pro lane key, reading aloud,
+  and the full motion pass. The core thread coordinates the cut and the publishing.
+- What if? (NOTES U60) is `--hash whatif`: `views/whatif/WhatIf.tsx` (toolbar, the row that
+  adds blocks, the chosen block's controls, where the plan started, saved scenarios),
+  `Calendar.tsx` (nine columns, blocks, drags), `Answers.tsx` (Arithmetic, History, Forecast),
+  with the rules in `plan-rules.ts` and `answer-rules.ts` and the plan on screen in
+  `plan-state.ts` (undo, drags, scenarios). Preview states: `window.demo.plan(state)` with
+  `usual`, `example` (the plan's four nights 45 minutes earlier), `chosen`, `conflict`,
+  `saved`, `away` (an empty usual week, every week left out as travel) and `outside` (a
+  night like none recorded). Part 1 is done: the calendar, the three answers, scenarios
+  saved, opened, copied and archived. Part 2 is not built and comes after the Saturday
+  version: `planner.minimumChange`, `substitute`, `frontier`, scenarios side by side,
+  `calendarWeek` and `calendarRules`, `saveForWeek`, `savedPlans` and `versusActual`. Known
+  gaps in part 1: on a phone the sums sit below the calendar with nothing pinned in view; the
+  three answers share one column at every width; the frame rate of a drag has not been
+  measured on a real GPU (one update is about 6 ms of work in headless Chromium).
+- Experiments is being built by a helper in a second worktree, `/home/user/meridian-exp` on
+  branch `fable/experiments` (files under `src/app/views/experiments/`, tests in
+  `tests/ui/experiments.test.ts`). The helper does not run git; this thread reviews, commits
+  and merges its work, then removes the worktree.
 
 - Taken by the core thread (Opus) on 4 Dec 2026, while the interface thread's weekly allowance
   was used up. Landed: the quick check-in's global key and "Back up after each import" (pull
@@ -200,7 +229,7 @@ Last updated: 4 Dec 2026, 05:20 UTC.
   to Claude, soreness, backups, the six setup steps) at desktop and 400 px, and a Tab walk
   went through each screen and panel. Names, landmarks, heading levels, the page language
   and the tooltip were fixed with markup only; screenshots before and after match.
-  `npm run e2e -- tests/e2e/a11y` (36 states, both widths) fails on any serious or critical
+  `npm run e2e -- tests/e2e/a11y` (41 states, six of them What if?, both widths) fails on any serious or critical
   axe finding except colour contrast, and prints moderate ones. Focus now goes back to the
   opener when search, the shortcuts sheet or the evidence drawer closes
   (`useFocusReturn` in `src/ui/kit/focus-return.ts`; the same test checks five panels). Left for this thread, as
@@ -210,7 +239,8 @@ Last updated: 4 Dec 2026, 05:20 UTC.
   (2) axe cannot judge text on glass and gradient surfaces, so those need a look by eye;
   (3) the focus ring, sizes and motion were not reviewed. Only the Night theme was audited
   for everything; Daylight was audited for contrast at desktop width.
-- Also on main and not used yet: `core.planner` for What if? (pull requests 55, 57 and 58,
+- `core.planner` for What if? (part 1 uses `usualWeek`, `arithmetic`, `history`, `forecast`,
+  `scenarios`, `scenario`, `save` and `archive`; the rest waits for part 2; pull requests 55, 57 and 58,
   NOTES L1 onward, shapes in `src/contracts/planner.ts`): `usualWeek(week)`,
   `arithmetic({ week, blocks, base?, constraints?, zone? })`, `history(q)` and
   `forecast(q)` (call them when a drag ends, they take 10 to 40 ms), `minimumChange(...)`,
@@ -225,8 +255,9 @@ Last updated: 4 Dec 2026, 05:20 UTC.
 - The real import's progress now reports stage, derive, facts, publish, done in that order
   and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
   been checked against it yet.
-- Next in order: What if? on `core.planner`, then Experiments, Lab and Canvas, then the
-  motion pass.
+- Next in order, for the Saturday version: merge Experiments, take Lab and Canvas out of the
+  navigation, then the release pass. After that version: What if? part 2, Lab, Canvas, the
+  Timeline's remaining lenses, the CSV mapping screen and the motion pass.
 
 ## Progress, weighted
 
@@ -242,11 +273,11 @@ Last updated: 4 Dec 2026, 05:20 UTC.
 | Body screen (Atlas plus region panels) | 4 | 3.95 | Checked in both themes, with soreness pins, each region's episodes from the core with the sessions near them, and its list of entries; the body shown in a vault with nothing imported |
 | Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections, the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
 | Log | 4 | 3.2 | The form for seven kinds of entry, the journal with changes and every earlier version, withdrawing an entry and putting it back, the quick check-in on N and soreness pins placed on the body, checked in both themes at desktop and phone width and on the real core; scheduled prompts, the inbox and CSV mapping are not built |
-| What if? | 7 | 0 | |
+| What if? | 7 | 4 | Part 1: the week calendar with blocks that drag, resize, copy and lock, the exact sums following the hand, similar past nights, a forecast only where earned, and saved scenarios, checked in both themes at desktop and phone width and on the built page with the real core; part 2 (smallest change, substitution, trade-off chart, scenarios side by side, calendar import, plan versus actual) is not built |
 | Experiments | 5 | 0 | |
 | Lab | 5 | 0 | |
 | Canvas | 3 | 0 | |
 | Ask | 3 | 2.8 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; each answer opens its own record of what Claude was given; saved conversations list not built |
 | Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; the offer to install the Mac app; units and the Pro lane key are not built |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **71** | About 71 finished and checked |
+| **Total** | **100** | **75** | About 75 finished and checked |
