@@ -566,6 +566,7 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         forecast: (q) => ask(() => p.forecast(q)),
         minimumChange: (q) => ask(() => p.minimumChange(q)),
         substitute: (q) => ask(() => p.substitute(q)),
+        frontier: (q) => ask(() => p.frontier(q)),
       };
     })(),
   };
