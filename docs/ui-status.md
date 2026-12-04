@@ -8,14 +8,24 @@ Last updated: 4 Dec 2026, 05:20 UTC.
 ## How to resume
 
 - Taken by the core thread (Opus) on 4 Dec 2026, while the interface thread's weekly allowance
-  was used up; each lands through its own pull request: the quick check-in's global key outside
-  the window and automatic backup after an import (branch `opus/ui-mac-wiring`: wiring that
-  reuses existing controls and words, no new styling); the semantic half of the accessibility
-  pass with an automated axe check (branch `opus/ui-a11y`: names, roles, focus and keyboard
-  order, with no change to how anything looks; its visual findings, such as contrast, are listed
-  for you); and the core side of CSV import with column mapping (branch `opus/csv-mapping`: the
-  mapping screen is yours). Everything visual, the motion pass and the unbuilt screens stay with
-  the interface thread. The bullets below say what landed.
+  was used up. Landed: the quick check-in's global key and "Back up after each import" (pull
+  request 72, NOTES U42 and U43: wiring that reuses existing controls and words, no new
+  styling) and the core side of CSV import with column mapping (pull request 73, NOTES S32 to
+  S37; the mapping screen is yours). Still with a helper on branch `opus/ui-a11y`: the semantic
+  half of the accessibility pass with an automated axe check (names, roles, focus and keyboard
+  order, no change to how anything looks; its visual findings, such as contrast, will be listed
+  for you). Everything visual, the motion pass and the unbuilt screens stay with the interface
+  thread.
+- On main from the core thread and not used yet: personal experiments (F5, PLAN.md 22, NOTES T1
+  to T7, shapes in `src/contracts/experiments.ts`) on `core.experiments`, in the mock core too:
+  `check(protocol)` (the refusal sentence for medicines and the like, and each problem as a
+  sentence), `schedule(protocol)` (the seed's allocation and the weekday balance),
+  `precision(protocol)` (lines like "With 2 weeks you would usually be unable to tell a 1-point
+  difference"), `lock`, `list`, `get`, `today({ date? })` (each running trial's condition for
+  the day, for the tray and Week), `shown`, `mark({ id, date, adherence })`, `stop`,
+  `readout({ id })` (verdict, interval, every observation, carryover rows, adherence and the
+  busy-day warning, and plain `lines`), `audit(id)` and `replication({ ids })`. The designer,
+  the trial view and the readout are yours to draw.
 - Branch `fable/interface` holds finished, checked work and is merged into main one pull
   request at a time (Devesh approved merging interface pull requests once tests pass).
 - No helpers are running. The chart kit (`src/ui/charts`) and the 3D Atlas (`src/ui/atlas`)
