@@ -3306,3 +3306,41 @@ The core thread's part (its pull request 87): the day columns for sleep, overnig
 heart rate asleep, overnight breathing and oxygen, and workouts are also metrics on the real
 core, with day and week series and a usual range, so the Timeline's Time asleep lane works
 there with no further change here.
+
+**U66. Evidence lists what was recorded, and writes a day's totals as the core counts
+them** (5 Dec 2026, interface)
+
+With the day columns listed as metrics (the core's pull request 87), `query.metrics()` on the
+real core returns 76 entries: 61 recorded kinds and 15 worked out by the day table. The
+Evidence screen had been built on that list, so its Inventory tab said "76" beside the
+import's "61 kinds", and Coverage and Duplicates offered Time asleep and its siblings, for
+which the core answers `coverage`, `resolution` and `raw` with "Unknown metric".
+
+- *Evidence reads recorded metrics only.* `recordedMetrics` (in
+  `views/evidence/evidence-rules.ts`) keeps a metric that has a level finer than a day. A
+  day-table metric has day and week levels only, in both cores, so no list of ids is kept
+  here. Inventory, Coverage, Sources and Duplicates all read that one list. The Timeline and
+  the Body still read every metric: a worked-out column is something to look at, and not
+  something that was recorded.
+- *A day's total is written as the core counted it.* `query.resolution()` gives an amount in
+  the metric's unit only for a cumulative metric (steps, energy). For every other kind its
+  totals count samples, and its rule sentence ends "Totals here count samples." The
+  Duplicates section wrote them with the metric's unit, so a night read "Sleep · 29 min".
+  `totalsCountSamples` now decides, and the row reads "29 samples", under a caption that
+  says what was counted.
+- *A source with no records has no dates.* A source named only on workouts has a record
+  count of zero and no first or last day, and was dated "1 Jan 1970 to 1 Jan 1970". It now
+  reads "No records. It is named only on other entries, such as workouts."
+- *A source's rank is written in words.* "Number 7 choice" reads "seventh choice"; words to
+  tenth, then figures.
+- *A ratio lane reads as a percentage.* Sleep efficiency arrives as a ratio with the display
+  unit "%" (unit "none"), and its lane's axis and readout showed "0.9" on every tick.
+  `laneFormat` (in `views/timeline/timeline-rules.ts`) writes such a lane as a percentage,
+  with a decimal only when the value has one. This is the Timeline's side of the rule U65
+  set for the Body's rows.
+
+Left as it is for the Saturday version: at the Day zoom a day-table lane has one value for
+the day, so it draws one wide bar or a line between two days. Reported to the core thread,
+whose files they are: the Ask answer's button that reads "Open 2026-W32"
+(`src/evidence/states.ts`), and the label "HK data type sleep duration goal" for an Apple
+type the catalogue does not know.
