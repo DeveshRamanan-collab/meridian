@@ -411,7 +411,8 @@ export class Evidence {
         value: format(def.fmt, value),
         raw: value,
         unit: def.unit,
-        kind: def.kind,
+        // the catalogue's kind for a measured column, so a week fact and the metric's state agree
+        kind: this.input.frame.info[def.column]?.maturity ?? def.kind,
         n,
         coverage: used.length / 7,
         sources: srcs,

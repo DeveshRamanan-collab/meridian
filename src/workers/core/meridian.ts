@@ -43,6 +43,7 @@ import { DERIVE_VERSION, deriveSnapshot, metricInfo, type Derived, type DeriveSe
 import { thinCoverageDays } from "../../derive/thin";
 import { loadMetricDetail, readDerivedCache, writeDerivedCache } from "../../derive/cache";
 import { bandQueryProblem, bandsTotals, baselineBand, wideStart } from "../../derive/band";
+import { DAY_METRICS, DAY_STEPS, dayMetricIds, dayMetricInfo, daySeries, isDayMetric } from "../../derive/daymetrics";
 import { compareSides, PREVIEW_COLUMNS, type PreviewSide } from "../../derive/preview";
 import * as Q from "../../derive/query";
 import { buildBriefing, FABLE_MODEL } from "../../evidence/briefing";
@@ -418,6 +419,15 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
     if (!q || typeof q !== "object") throw coreError("invalid_query", "A series query is an object.");
     const id = await snapshotFor(q.snapshot);
     const d0 = await derived(id);
+    if (typeof q.metric === "string" && isDayMetric(d0, q.metric)) {
+      // a day-table column: day and week bins only, from the day table
+      const range = rangeOf(q.range);
+      if (q.step !== undefined && !(DAY_STEPS as readonly number[]).includes(q.step)) throw coreError("invalid_query", `${q.metric} has no level of ${String(q.step)} seconds; available: ${DAY_STEPS.join(", ")}.`);
+      if (q.targetBins !== undefined && !(typeof q.targetBins === "number" && q.targetBins >= 1)) throw coreError("invalid_query", "targetBins must be a positive number.");
+      const s = daySeries(d0, { metric: q.metric, range, ...(q.step !== undefined ? { step: q.step } : {}), ...(q.targetBins !== undefined ? { targetBins: q.targetBins } : {}) });
+      if (s.count.length > MAX_BINS) throw coreError("invalid_query", `That is more than ${MAX_BINS} bins; use a coarser step.`);
+      return s;
+    }
     const metric = metricIn(d0, q.metric);
     const range = rangeOf(q.range);
     const info = metricInfo(d0, metric)!;
@@ -432,7 +442,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
 
   const metricInfos = async (id: SnapshotId): Promise<MetricInfo[]> => {
     const d = await derived(id);
-    return [...d.metrics.keys()].map((m) => metricInfo(d, m)!).filter(Boolean);
+    return [...[...d.metrics.keys()].map((m) => metricInfo(d, m)!).filter(Boolean), ...dayMetricIds(d).map((m) => dayMetricInfo(d, m))];
   };
 
   // ───────────────────────────────────────────────────────── stored JSON (reactions, conversations)
@@ -623,7 +633,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           const days = q.baselineDays ?? settings.baselineDays;
           const asked = await seriesOf({ metric: q.metric, range, step: q.step, snapshot: q.snapshot });
           const wide = await seriesOf({ metric: q.metric, range: { start: wideStart(range.start, q.step, days), end: range.end }, step: q.step, snapshot: asked.snapshot });
-          const total = bandsTotals((await derived(asked.snapshot)).metrics.get(asked.metric)!.def.kind);
+          const dd = await derived(asked.snapshot);
+          const total = bandsTotals(dd.metrics.get(asked.metric)?.def.kind ?? DAY_METRICS[asked.metric]!.kind);
           return baselineBand(asked, wide, { total, baselineDays: days });
         }),
       seriesBatch: (qs) =>
