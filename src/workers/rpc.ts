@@ -38,7 +38,7 @@ type Msg =
   | { t: "progress"; id: number; p: unknown }
   | { t: "event"; id: number; value: unknown }
   | { t: "hello"; mode: MeridianCore["mode"] }
-  | { t: "fatal"; message: string };
+  | { t: "fatal"; message: string; detail?: unknown };
 
 const isMsg = (x: unknown): x is Msg => typeof x === "object" && x !== null && typeof (x as { t?: unknown }).t === "string";
 
@@ -277,6 +277,8 @@ export function waitForHello(port: Port, timeoutMs = 30_000): Promise<MeridianCo
       clearTimeout(timer);
       port.removeEventListener?.("message", on);
       if (m.t === "hello") resolve(m.mode);
+      // A refusal with a detail (a vault saved by a newer Meridian, NOTES.md S50) is already a whole sentence for the person.
+      else if (m.detail !== undefined) reject(coreError("storage_unavailable", m.message, m.detail));
       else reject(coreError("storage_unavailable", `The core could not open the vault: ${m.message}`));
     };
     port.addEventListener("message", on);
