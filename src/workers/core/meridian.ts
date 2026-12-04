@@ -52,6 +52,7 @@ import { metricStates, planAnswer, type StatesSource } from "../../evidence/stat
 import type { ByteSource } from "../../ingest/zip";
 import { MemoryFs, readJson, writeAtomic, type VaultFs } from "../../store/fs";
 import { decideStaged, discardStaged as discardStagedImport, importArchive as runImport, IMPORTER_VERSION } from "../../store/importer";
+import { csvLogService } from "../../store/csv-logs";
 import { LogStore } from "../../store/logs";
 import type { SnapshotManifest } from "../../store/manifest";
 import { applySettingsPatch, deriveSettingsOf, loadSettings, rederives, saveSettings } from "../../store/settings";
@@ -160,6 +161,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   await vault.recover();
   let settings: Settings = await loadSettings(o.fs, o.zone ?? "Australia/Sydney");
   let logs = await LogStore.open(o.fs, now);
+  // CSV import into the log (NOTES S32 to S37); `logs` is read on each call, so a restore's new store is used
+  const csv = csvLogService({ fs: o.fs, logs: () => logs, zone: () => settings.displayZone, now });
   const backupFs: VaultFs = o.backups ?? new MemoryFs();
   let viewSnapshot: SnapshotId | null = null;
   const changeSubs = new Set<(i: VaultInfo) => void>();
@@ -915,6 +918,10 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           const logSessions = span ? logs.list(span, ["strength", "climb"]) : [];
           return regionHistory({ ...asked, zone: settings.displayZone, pins, logSessions, workouts });
         }),
+      csvInspect: (q) => guard(() => csv.inspect(q)),
+      csvImport: (q) => guard(() => csv.import(q)),
+      csvMappings: () => guard(() => csv.mappings()),
+      csvRemoveMapping: (id) => guard(() => csv.removeMapping(id)),
     },
 
     engine,
