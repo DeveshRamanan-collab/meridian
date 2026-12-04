@@ -64,6 +64,8 @@ export interface IconButtonProps extends ButtonBase {
   icon: IconName;
   /** Required: the accessible name, also shown as the tooltip. */
   label: string;
+  /** A tooltip that says more than the name, for a control whose name is long or specific to one row. */
+  tip?: string;
   keys?: string;
   size?: "sm" | "md" | "lg";
   variant?: "ghost" | "secondary";
@@ -72,7 +74,7 @@ export interface IconButtonProps extends ButtonBase {
 }
 
 export function IconButton(props: IconButtonProps) {
-  const { icon, label, keys, size = "md", variant = "ghost", pressed, class: cls, ...rest } = props;
+  const { icon, label, tip, keys, size = "md", variant = "ghost", pressed, class: cls, ...rest } = props;
   return (
     <button
       type="button"
@@ -80,7 +82,7 @@ export function IconButton(props: IconButtonProps) {
       class={cx("btn", "btn-icon", `btn-${variant}`, size !== "md" && `btn-${size}`, cls as string)}
       aria-label={label}
       aria-pressed={pressed}
-      data-tip={label}
+      data-tip={tip ?? label}
       data-keys={keys}
     >
       <Icon name={icon} size={size === "sm" ? 16 : 20} />

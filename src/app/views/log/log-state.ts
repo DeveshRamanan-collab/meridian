@@ -73,12 +73,22 @@ export function cancelEdit(): void {
   problem.value = null;
 }
 
+/** What one write to the log does. Each has the word that is said when it went through and when it did not. */
+export type LogWrite = "saved" | "changed" | "withdrawn" | "restored";
+
+const WRITE_WORDS: Record<LogWrite, { done: string; failed: string }> = {
+  saved: { done: "Saved", failed: "Not saved" },
+  changed: { done: "Changed", failed: "Not saved" },
+  withdrawn: { done: "Withdrawn", failed: "Not withdrawn" },
+  restored: { done: "Put back", failed: "Not put back" },
+};
+
 /**
  * One write to the log, the same way from every screen that writes one: the form and the
  * quick check-in here, and the soreness pins on the Body screen, which pass their own
- * `saving` and `problem`. Resolves to the entry, or null when nothing was saved.
+ * `saving` and `problem`. Resolves to the entry, or null when nothing was written.
  */
-export async function writeLog(c: MeridianCore, run: () => Promise<LogEntry>, changed: boolean, state: { saving: Signal<boolean>; problem: Signal<string | null> } = { saving, problem }): Promise<LogEntry | null> {
+export async function writeLog(c: MeridianCore, run: () => Promise<LogEntry>, kind: LogWrite, state: { saving: Signal<boolean>; problem: Signal<string | null> } = { saving, problem }): Promise<LogEntry | null> {
   state.saving.value = true;
   state.problem.value = null;
   try {
@@ -87,10 +97,10 @@ export async function writeLog(c: MeridianCore, run: () => Promise<LogEntry>, ch
     if (core.peek() !== c) return null;
     // A log entry changes the day's columns and every fact built on them, so every cached read is dropped.
     invalidateResources();
-    announce(`${changed ? "Changed" : "Saved"}. ${entryLine(entry, displayZone.peek(), regionName)}.`);
+    announce(`${WRITE_WORDS[kind].done}. ${entryLine(entry, displayZone.peek(), regionName)}.`);
     return entry;
   } catch (e) {
-    if (core.peek() === c) state.problem.value = `Not saved. ${toCoreError(e).message}`;
+    if (core.peek() === c) state.problem.value = `${WRITE_WORDS[kind].failed}. ${toCoreError(e).message}`;
     return null;
   } finally {
     state.saving.value = false;
@@ -99,7 +109,7 @@ export async function writeLog(c: MeridianCore, run: () => Promise<LogEntry>, ch
 
 /** A write from the form or the quick check-in, which also shows what was saved under the form. */
 async function write(c: MeridianCore, run: () => Promise<LogEntry>, changed: boolean): Promise<LogEntry | null> {
-  const entry = await writeLog(c, run, changed);
+  const entry = await writeLog(c, run, changed ? "changed" : "saved");
   if (entry) saved.value = { entry, changed };
   return entry;
 }
@@ -189,6 +199,45 @@ export async function saveQuick(value: number, note = "", c: MeridianCore | null
   return write(c, () => c.logs.add(entryFromDraft(d, now, zone)), false);
 }
 
+// ───────────────────────────────────────────────────────────── withdrawing an entry
+
+/**
+ * Entries withdrawn in this visit, newest first, each as it was just before, so each can be
+ * put back. A withdrawn entry leaves `logs.list`, and the core has no list of withdrawn
+ * entries yet, so this is the only place they can be reached from.
+ */
+export const withdrawnNow = signal<LogEntry[]>([]);
+export const withdrawBusy = signal(false);
+/** Why the last withdrawal or putting back did not go through, in plain words. */
+export const withdrawTrouble = signal<string | null>(null);
+
+const withdrawState = { saving: withdrawBusy, problem: withdrawTrouble };
+
+/**
+ * Takes an entry out of lists and of everything worked out from the log. The core keeps it,
+ * with a new version that carries the mark. Resolves to that version, or null when nothing
+ * was written.
+ */
+export async function withdrawEntry(entry: LogEntry, c: MeridianCore | null = core.peek()): Promise<LogEntry | null> {
+  if (!c || withdrawBusy.peek()) return null;
+  const gone = await writeLog(c, () => c.logs.withdraw(entry.id), "withdrawn", withdrawState);
+  if (!gone) return null;
+  withdrawnNow.value = [entry, ...withdrawnNow.peek().filter((e) => e.id !== entry.id)];
+  // A withdrawn entry cannot be changed: a form that was changing it starts again, and the line that said it was saved goes.
+  if (draft.peek().editing === entry.id) cancelEdit();
+  if (saved.peek()?.entry.id === entry.id) saved.value = null;
+  return gone;
+}
+
+/** Puts a withdrawn entry back: a new version without the mark. */
+export async function restoreEntry(entry: LogEntry, c: MeridianCore | null = core.peek()): Promise<LogEntry | null> {
+  if (!c || withdrawBusy.peek()) return null;
+  const back = await writeLog(c, () => c.logs.restore(entry.id), "restored", withdrawState);
+  if (!back) return null;
+  withdrawnNow.value = withdrawnNow.peek().filter((e) => e.id !== entry.id);
+  return back;
+}
+
 // ───────────────────────────────────────────────────────────── the journal
 
 /** "recent" is the last two weeks up to today; "week" is the week in the top bar. */
@@ -205,6 +254,9 @@ export function resetLog(): void {
   quickValue.value = null;
   quickNote.value = "";
   quickDone.value = false;
+  withdrawnNow.value = [];
+  withdrawBusy.value = false;
+  withdrawTrouble.value = null;
   journalSpan.value = "recent";
   journalFilter.value = "all";
 }

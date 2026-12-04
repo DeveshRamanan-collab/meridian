@@ -5,12 +5,15 @@
  * "it has gone" is written down.
  *
  * Plain TypeScript with no DOM. Nothing here is a statistic: which pins the body draws is a
- * display rule (the newest entry at each spot), and how soreness relates to sessions or how
- * long it lasted is for the core to work out.
+ * display rule (the newest entry at each spot). How a region's entries group into episodes,
+ * which sessions were near one and how long it lasted come from the core
+ * (`logs.regionHistory`); the last part of this file only puts the core's answer into words.
  */
-import type { LogEntry, SorenessPin, TimeRange } from "@/contracts";
+import type { LogEntry, RegionEpisode, RegionSession, SorenessPin, TimeRange } from "@/contracts";
 import { isRegionId, type RegionId } from "@/ui/atlas/regions";
 import type { AtlasPin } from "@/ui/atlas/values";
+import { formatDay } from "@/ui/format";
+import { isoDate, localDayOf } from "@/util/tz";
 import { RATING_MAX, TEXT_MAX, entryWords, inRange, type NewLogEntry, type Scale } from "../log/log-rules";
 
 /** The end words of the soreness scale for one place on the body. */
@@ -179,4 +182,81 @@ export function atlasPins(spots: readonly SoreEntry[], positionOf: (region: Regi
 /** "6 of 10 · tight", or "0 of 10". */
 export function soreWords(e: SoreEntry): string {
   return entryWords(e).value;
+}
+
+// ───────────────────────────────────────────────────────────── a region's episodes, from the core
+
+/** A count of days as the core gives it, to one decimal: "3 days", "1 day", "2.5 days". */
+function dayCount(days: number): string {
+  return `${days === Math.round(days) ? String(days) : days.toFixed(1)} ${days === 1 ? "day" : "days"}`;
+}
+
+function dayOf(t: number, zone: string): string {
+  return formatDay(isoDate(localDayOf(zone, t)));
+}
+
+export interface EpisodeEnd {
+  /** True when an entry of 0 closed the episode. */
+  gone: boolean;
+  label: string;
+  tip: string;
+}
+
+/** How an episode ended, around the core's own count of days. A count of 0 is under about an hour. */
+export function episodeEnd(e: Pick<RegionEpisode, "resolvedAt" | "daysToSymptomFree">): EpisodeEnd {
+  if (e.resolvedAt === null || e.daysToSymptomFree === null) return { gone: false, label: "Not marked as gone", tip: "No entry of 0 was logged here to close it. Log 0 when it has gone." };
+  const label = e.daysToSymptomFree === 0 ? "Gone within about an hour" : `Gone after ${dayCount(e.daysToSymptomFree)}`;
+  return { gone: true, label, tip: "From the first entry to the first entry of 0." };
+}
+
+/** The days an episode covers: "Mon 30 Nov to Thu 3 Dec", or from its first entry to its last while it is open. */
+export function episodeSpan(e: Pick<RegionEpisode, "start" | "resolvedAt" | "entries">, zone: string): string {
+  const first = dayOf(e.start, zone);
+  const lastEntry = e.entries[e.entries.length - 1];
+  const last = dayOf(e.resolvedAt ?? lastEntry?.refersTo.start ?? e.start, zone);
+  if (last === first) return first;
+  return e.resolvedAt === null ? `${first}, last entry ${last}` : `${first} to ${last}`;
+}
+
+/** The strength of each entry in an episode, in order, for the small bars. */
+export function episodeLevels(e: Pick<RegionEpisode, "entries">): number[] {
+  return e.entries.map((x) => x.pin?.intensity ?? 0);
+}
+
+/** "3 entries in order: 6, 3, 0 of 10", the bars in words. */
+export function episodeLevelWords(levels: readonly number[]): string {
+  return levels.length === 1 ? `1 entry: ${levels[0]} of ${RATING_MAX}` : `${levels.length} entries in order: ${levels.join(", ")} of ${RATING_MAX}`;
+}
+
+/** Sessions that started before the episode's first entry, and those that started during it: the split the core's own text makes. */
+export function sessionGroups(sessions: readonly RegionSession[]): { before: RegionSession[]; during: RegionSession[] } {
+  return { before: sessions.filter((s) => s.hoursBefore > 0), during: sessions.filter((s) => s.hoursBefore <= 0) };
+}
+
+/** A span of hours in words: "under an hour", "22 hours", "3 days". */
+function hourSpan(hours: number): string {
+  if (hours < 1) return "under an hour";
+  if (hours < 36) {
+    const h = Math.round(hours);
+    return `${h} ${h === 1 ? "hour" : "hours"}`;
+  }
+  const d = Math.round(hours / 24);
+  return `${d} ${d === 1 ? "day" : "days"}`;
+}
+
+/** When a session started against the episode's first entry, from the core's hours: "22 hours before", "2 days after the first entry". */
+export function sessionOffset(hoursBefore: number): string {
+  if (hoursBefore > 0) return `${hourSpan(hoursBefore)} before`;
+  return hoursBefore === 0 ? "at the first entry" : `${hourSpan(-hoursBefore)} after the first entry`;
+}
+
+/** The span the Timeline opens on for a session: its own time, or an hour from its start when it has no length. */
+export function sessionRange(s: Pick<RegionSession, "start" | "end">): TimeRange {
+  return { start: s.start, end: s.end > s.start ? s.end : s.start + 3600 };
+}
+
+/** The span the Timeline opens on for an episode: from the earliest session listed with it, or its first entry, to its last entry. */
+export function episodeRange(e: Pick<RegionEpisode, "start" | "end" | "sessions">): TimeRange {
+  const start = e.sessions.reduce((t, s) => Math.min(t, s.start), e.start);
+  return { start, end: Math.max(e.end, e.start + 3600) };
 }

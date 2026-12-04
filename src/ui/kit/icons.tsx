@@ -162,6 +162,8 @@ const shapes = {
     </>
   ),
   undo: <path d="M7 4L3.5 7.5 7 11M3.5 7.5h8a4.5 4.5 0 0 1 0 9H8" />,
+  // Put away but kept: a box with its lid. Not the trash, which is for things that go.
+  archive: <path d="M3.25 4.5h13.5v3.25H3.25zM4.75 7.75v6.5A1.75 1.75 0 0 0 6.5 16h7a1.75 1.75 0 0 0 1.75-1.75v-6.5M8 11h4" />,
   info: (
     <>
       <circle cx="10" cy="10" r="7" />
