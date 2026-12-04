@@ -121,7 +121,7 @@ export function regionHistory(q: RegionHistoryInput): RegionHistory {
     if (during.length) parts.push(`During: ${list(during)}.`);
     return { start, end, entries: entries.map((e) => structuredClone(e)), peak, resolvedAt, daysToSymptomFree, sessions: near, text: parts.join(" ") };
   });
-  return { region: q.region, episodes, note: REGION_NOTE };
+  return { region: q.region, episodes, windowHours: REGION_SESSION_WINDOW_H, gapDays: REGION_EPISODE_GAP_DAYS, note: REGION_NOTE };
 }
 
 /** Checks a `logs.regionHistory` query; both cores call it so they refuse the same queries. */

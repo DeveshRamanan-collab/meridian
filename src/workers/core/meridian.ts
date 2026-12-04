@@ -848,6 +848,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
       history: (id) => guard(() => logs.history(id)),
       withdraw: (id) => guard(() => logs.withdraw(id)),
       restore: (id) => guard(() => logs.restore(id)),
+      withdrawn: (q) => guard(() => logs.withdrawnList(q?.range === undefined ? undefined : rangeOf(q.range))),
       regionHistory: (q) =>
         guard(async () => {
           let asked: { region: string; label?: string };

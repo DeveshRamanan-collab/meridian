@@ -722,11 +722,20 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       const w = await c.logs.withdraw(e.id);
       expect(w.withdrawn).toBe(true);
       expect((await c.logs.list({ range })).map((x) => x.id)).not.toContain(e.id);
+      // a later visit lists it to put back
+      const e2 = await c.logs.add({ kind: "rating", key: "fog", value: 4, refersTo: { start: at + 3600, end: at + 3600 }, lane: "app" });
+      await c.logs.withdraw(e2.id);
+      expect((await c.logs.withdrawn()).map((x) => [x.id, x.version, x.withdrawn])).toEqual([
+        [e2.id, 2, true],
+        [e.id, 2, true],
+      ]);
+      expect((await c.logs.withdrawn({ range })).map((x) => x.id)).toEqual([e.id]);
       expect((await errorOf(c.logs.edit(e.id, { note: "too late" }))).code).toBe("invalid_query");
       const r = await c.logs.restore(e.id);
       expect(r.version).toBe(3);
       expect((await c.logs.list({ range })).map((x) => x.id)).toContain(e.id);
       expect((await c.logs.history(e.id)).map((x) => x.withdrawn === true)).toEqual([false, true, false]);
+      expect((await c.logs.withdrawn()).map((x) => x.id)).toEqual([e2.id]);
       expect((await errorOf(c.logs.withdraw("log:nope"))).code).toBe("not_found");
     });
 
@@ -743,6 +752,7 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       await add(t + 2 * 86400, 0);
       const h = await c.logs.regionHistory({ region: "forearm.left", label: "left forearm" });
       expect(h.note).toBe("A workout label cannot tell which muscle was loaded.");
+      expect([h.windowHours, h.gapDays]).toEqual([72, 7]);
       expect(h.episodes).toHaveLength(1);
       const e = h.episodes[0]!;
       expect([e.peak, e.daysToSymptomFree, e.resolvedAt]).toEqual([6, 2, t + 2 * 86400]);

@@ -640,6 +640,13 @@ cannot drift:
 - Rating and symptom labels name every rating the Log asks for ("Sleep quality (0–10)") and turn
   a key's hyphens into spaces, as tag labels already did.
 
+**S31. Withdrawn entries are listed by the time they are about.** (4 Dec 2026, interface ask.)
+`logs.withdrawn({ range? })` returns the current version of every withdrawn entry, newest
+`refersTo.start` first, so the Log can offer them back in a later visit; a range keeps what
+`list` would keep for it. A version records no time of its own, so "most recently withdrawn" is
+not available; the order is the one the Log already uses. `RegionHistory` now carries the two
+numbers its cards need, `windowHours` (72) and `gapDays` (7), so the interface does not copy them.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types

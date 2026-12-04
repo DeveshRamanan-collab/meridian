@@ -476,6 +476,10 @@ export interface RegionHistory {
   region: BodyRegionId;
   /** Oldest first. */
   episodes: RegionEpisode[];
+  /** Sessions that started this many hours before an episode's first pin, or during it, are listed beside it (72). */
+  windowHours: number;
+  /** A week without a pin for the region ends an episode that no symptom-free pin closed: this many days (7). */
+  gapDays: number;
   /** Always "A workout label cannot tell which muscle was loaded.": show it beside the sessions. */
   note: string;
 }

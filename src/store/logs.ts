@@ -95,6 +95,16 @@ export class LogStore {
     return out;
   }
 
+  /** The current version of every withdrawn entry (in `range` by `logInRange` when given), newest `refersTo.start` first. */
+  withdrawnList(range?: TimeRange): LogEntry[] {
+    const out: LogEntry[] = [];
+    for (const vs of this.versions.values()) {
+      const e = vs[vs.length - 1]!;
+      if (e.withdrawn && (!range || logInRange(e, range))) out.push(structuredClone(e));
+    }
+    return out.sort((a, b) => b.refersTo.start - a.refersTo.start || b.recordedAt - a.recordedAt || (a.id < b.id ? -1 : 1));
+  }
+
   /** Every current, not withdrawn entry, for the day frame. */
   all(): LogEntry[] {
     return [...this.versions.values()].map((vs) => vs[vs.length - 1]!).filter((e) => !e.withdrawn);
