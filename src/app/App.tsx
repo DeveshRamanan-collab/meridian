@@ -8,7 +8,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { IsoWeek, VaultInfo } from "@/contracts";
 import { installAura, installTooltips } from "@/ui/kit";
 import { core, invalidateResources, startProblem } from "./core";
-import { backUpNow, backupsOn } from "./backups";
+import { backUpNow, backupsOn, installBackupAfterImport } from "./backups";
 import { downloadsWatched, importLatest } from "./downloads";
 import { bindKeys, installHotkeys, useHotkeys, type Binding } from "./hotkeys";
 import { installMacWindow } from "./mac-app";
@@ -142,7 +142,7 @@ export function App() {
   const first = useRef(true);
 
   useEffect(() => {
-    const stops = [installAppearance(), installHotkeys(), installAura(), installTooltips(), installWindowDrop(), installMacWindow(), installBriefAfterImport(), bindKeys(globalKeys())];
+    const stops = [installAppearance(), installHotkeys(), installAura(), installTooltips(), installWindowDrop(), installMacWindow(), installBriefAfterImport(), installBackupAfterImport(), bindKeys(globalKeys())];
     return () => stops.forEach((stop) => stop());
   }, []);
   // PLAN.md 13 gives the File menu's "Import latest from Downloads" this key; it exists only where Downloads is looked at.

@@ -2352,3 +2352,56 @@ back** (4 Dec 2026, interface; PLAN.md 10.9, 15 and 23, FEATURES A3 and B10)
   returns both. In the preview, `window.demo.soreStory()` writes an invented run of
   soreness in the left forearm (one closed episode, one open, a climbing session in the Log
   the evening before).
+
+**U42. Option-Shift-L opens the quick check-in from any app, in the installed app's window.**
+(4 Dec 2026, core thread's helper, non-visual wiring left by the interface thread; PLAN.md 13
+and 14, FEATURES B10; uses the platform layer's `registerShortcut`.)
+- *When it is registered.* The page's entry point calls `startQuickLogKey` once per load, after
+  the window's options are set and only when the page is not about to reload, and only in the
+  app's own window (`macApp` is "window"). The registration never asks for the permission, so
+  it can run at start-up; shortcuts end by themselves when the page reloads.
+- *What a press does.* The window is brought up (`showWindow`, new in `src/platform/desktop.ts`;
+  macOS gives it the keyboard right after a press of the app's own shortcut), and the same
+  floating panel as N opens in it, with the same rule as N: not over the import layer or the
+  first-run setup. There is no panel of its own over other apps: that needs the overlay
+  permission and an overlay window, and PLAN.md 14's fallback without it is this one ("Quick
+  log opens inside the main window instead").
+- *Settings says how it went,* in a row "Quick check-in from any app" after the Mac app offer
+  in "Vault and privacy", shown only in the app's own window and only where the window has
+  global shortcuts. When shortcuts are not allowed yet the row offers "Allow shortcuts", which
+  asks in the same step as the click (Claude asks only from a click); after a no it offers
+  "Open permissions" (`managePermissions`, also new), since a request after a no does not ask
+  again; when another app holds the key, every shared slot is in use, or the key was refused,
+  it says so and offers "Try again". Each case ends with "Inside this window, N opens the quick
+  check-in." The row reuses the install row's markup and classes; the words are
+  `quickKeyWords` in `mac-rules.ts`.
+- *Not built.* Option-Shift-M (bring Meridian forward with search open), the overlay panel
+  over other apps, and a Permissions panel in Settings for all five permissions.
+- *Tests.* `tests/ui/mac-app.test.ts` (8 more): registered once per load and a press brings the
+  window up with the panel; nothing outside the window or without shortcuts; the request made
+  from the press itself; "Open permissions" after a no; a key held by another app, then free;
+  no free slot and a refused key.
+
+**U43. "Back up after each import" is off until turned on, is remembered by the window, and
+never starts a second backup while one runs.** (4 Dec 2026, core thread's helper; PLAN.md 14,
+FEATURES B12; changes U35's "Not built".)
+- *Off by default.* PLAN.md 14 backs up after each published import "if turned on". Every image
+  is still a full copy of the vault and nothing removes old ones, so on by default would add
+  a full image to the folder every week without the person having chosen it, on the same disk
+  by default. The row says what each backup costs. Revisit when backups become incremental
+  and old ones are pruned.
+- *Remembered by the window, like the folder (U35).* It is a choice about this Mac's backups,
+  so it is in `localStorage` (`meridian.backup-after-import`), not in the vault's settings: a
+  restored vault does not bring another Mac's choice, and the core's settings are unchanged.
+- *One at a time.* `installBackupAfterImport` (installed by the frame next to Claude's briefing
+  after an import) listens to `onImportPublished`. When the setting is on and backups are
+  offered for that vault, it calls the same `backUpNow`. If a backup or a restore has the
+  vault at that moment, one backup is owed and starts once the vault is free; a second import
+  meanwhile adds none. Imports are held while it runs, as for any backup.
+- *What it says.* The run is the same as "Back up now", on the same line; only "done" and
+  "failed" say "after the import" so a backup nobody pressed for is explained. A failure shows
+  there in red and never as a dialog. Settings does not jump to the backups block when such a
+  backup starts, as it does for one started from the keyboard.
+- *Tests.* `tests/ui/backups.test.ts` (5 more, stand-in Mac and real core): off by default, one
+  backup after a published import with the line saying so, an owed backup and none extra, a
+  failure on the line, nothing where backups are not offered.

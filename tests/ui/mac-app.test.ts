@@ -8,8 +8,8 @@
  * stand-in `desktop` object that records what it is asked.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { closeReopen, installMeridian, installRun, installShown, installWanted, macApp, macWindow, pointAtInstall, reopenAsked, resetMacApp, setMacAppDeps, showMacApp, startMacApp } from "@/app/mac-app";
-import { MAC_APP_LINE, installWords, reopenWords, showsMacAppLine } from "@/app/views/prefs/mac-rules";
+import { QUICK_LOG_KEY, closeReopen, installMeridian, installRun, installShown, installWanted, macApp, macWindow, pointAtInstall, quickKey, quickKeyRun, reopenAsked, resetMacApp, setMacAppDeps, showMacApp, startMacApp, startQuickLogKey, stopQuickLogKey, turnOnQuickLogKey } from "@/app/mac-app";
+import { MAC_APP_LINE, installWords, quickKeyWords, reopenWords, showsMacAppLine } from "@/app/views/prefs/mac-rules";
 import { WINDOW_OPTIONS, type Desktop } from "@/platform/desktop";
 
 type Answer = "installed" | "cancelled" | "unavailable" | "failed";
@@ -229,5 +229,188 @@ describe("the words", () => {
     expect(installWanted.value).toBe(true);
     installShown();
     expect(installWanted.value).toBe(false);
+  });
+});
+
+/**
+ * The app's own window with global shortcuts: `permission` is the shortcuts permission,
+ * `holder` another app holding the chord (register resolves false), `refuse` an error code the
+ * register call rejects with. Records every call in order.
+ */
+function withShortcuts(o: { permission: "granted" | "prompt" | "denied" | "unavailable"; holder?: boolean; refuse?: string; answer?: "granted" | "denied" }) {
+  const calls: string[] = [];
+  let callback: (() => void) | null = null;
+  const st = { permission: o.permission, holder: o.holder ?? false, answer: o.answer ?? "granted" };
+  const desktop = {
+    install: { state: async () => "installed", request: async () => "installed" },
+    window: {
+      setOptions: async (opt: unknown) => ({ applied: "now", reloading: false, options: opt }),
+      show: async () => void calls.push("show"),
+    },
+    permissions: {
+      state: async (name: string) => (name === "shortcuts" ? st.permission : "granted"),
+      request: (names: string[]) => {
+        calls.push(`request:${names.join(",")}`);
+        if (st.permission === "prompt") st.permission = st.answer;
+        return Promise.resolve({ shortcuts: st.permission });
+      },
+      manage: () => {
+        calls.push("manage");
+        st.permission = st.answer;
+        return Promise.resolve();
+      },
+    },
+    globalShortcut: {
+      register: async (accelerator: string, cb: () => void) => {
+        calls.push(`register:${accelerator}`);
+        if (o.refuse) throw new Error(`${o.refuse}: refused`);
+        if (st.holder) return false;
+        callback = cb;
+        return true;
+      },
+      unregister: async (accelerator: string) => {
+        calls.push(`unregister:${accelerator}`);
+        callback = null;
+      },
+    },
+  } as unknown as Desktop;
+  return { desktop, calls, st, press: () => callback?.() };
+}
+
+const settled = async () => {
+  for (let i = 0; i < 5; i++) await tick();
+};
+
+describe("the quick check-in's global key", () => {
+  afterEach(async () => {
+    await stopQuickLogKey();
+  });
+
+  it("is registered once per load in the app's own window, and brings the window up with the panel open when pressed", async () => {
+    const d = withShortcuts({ permission: "granted" });
+    setMacAppDeps({ openDesktop: async () => d.desktop });
+    let opened = 0;
+    expect(await startQuickLogKey(() => opened++)).toEqual({ kind: "on" });
+    // A second call on the same load registers nothing more.
+    await startQuickLogKey(() => opened++);
+    expect(d.calls).toEqual([`register:${QUICK_LOG_KEY}`]);
+    expect(QUICK_LOG_KEY).toBe("Alt+Shift+L");
+    expect(quickKey.value).toEqual({ kind: "on" });
+
+    d.press();
+    expect(opened).toBe(1);
+    expect(d.calls.at(-1)).toBe("show");
+    d.press();
+    expect(opened).toBe(2);
+
+    const w = quickKeyWords(quickKey.value, quickKeyRun.value)!;
+    expect(w.note).toBe("Press Option-Shift-L in any app to bring Meridian forward with the quick check-in open.");
+    expect(w.button).toBeNull();
+    await stopQuickLogKey();
+    expect(d.calls.at(-1)).toBe(`unregister:${QUICK_LOG_KEY}`);
+    expect(quickKey.value).toEqual({ kind: "none" });
+  });
+
+  it("is not registered outside the app's own window, and Settings says nothing about it there", async () => {
+    const o = outside("available");
+    setMacAppDeps({ openDesktop: async () => o.desktop });
+    expect(await startQuickLogKey(() => undefined)).toEqual({ kind: "none" });
+    expect(quickKeyWords(quickKey.value, quickKeyRun.value)).toBeNull();
+  });
+
+  it("says nothing where the window has no global shortcuts", async () => {
+    const d = withShortcuts({ permission: "unavailable" });
+    setMacAppDeps({ openDesktop: async () => d.desktop });
+    expect(await startQuickLogKey(() => undefined)).toEqual({ kind: "none" });
+    expect(quickKeyWords(quickKey.value, quickKeyRun.value)).toBeNull();
+  });
+
+  it("asks for shortcuts only from the press in Settings, in the same step, and then works", async () => {
+    const d = withShortcuts({ permission: "prompt" });
+    setMacAppDeps({ openDesktop: async () => d.desktop });
+    let opened = 0;
+    expect(await startQuickLogKey(() => opened++)).toEqual({ kind: "ask", denied: false });
+    // Nothing was asked at start-up: the register call never asks by itself.
+    expect(d.calls).toEqual([]);
+    const before = quickKeyWords(quickKey.value, quickKeyRun.value)!;
+    expect(before.button).toBe("Allow shortcuts");
+    expect(before.note).toMatch(/Claude asks you first\. Inside this window, N opens the quick check-in\.$/);
+
+    turnOnQuickLogKey();
+    // The request was made before anything else could run: Claude asks only from a click.
+    expect(d.calls).toEqual(["request:shortcuts"]);
+    expect(quickKeyWords(quickKey.value, quickKeyRun.value)).toMatchObject({ button: "Waiting for your answer", waiting: true });
+    // A second press while the question is open asks nothing more.
+    turnOnQuickLogKey();
+    expect(d.calls).toEqual(["request:shortcuts"]);
+
+    await settled();
+    expect(d.calls).toEqual(["request:shortcuts", `register:${QUICK_LOG_KEY}`]);
+    expect(quickKey.value).toEqual({ kind: "on" });
+    expect(quickKeyWords(quickKey.value, quickKeyRun.value)?.result).toEqual({ text: "Option-Shift-L now opens the quick check-in from any app.", tone: "good" });
+    d.press();
+    expect(opened).toBe(1);
+  });
+
+  it("after a no, offers Meridian's permissions instead of asking again", async () => {
+    const d = withShortcuts({ permission: "prompt", answer: "denied" });
+    setMacAppDeps({ openDesktop: async () => d.desktop });
+    await startQuickLogKey(() => undefined);
+    turnOnQuickLogKey();
+    await settled();
+    expect(quickKey.value).toEqual({ kind: "ask", denied: true });
+    const w = quickKeyWords(quickKey.value, quickKeyRun.value)!;
+    expect(w.button).toBe("Open permissions");
+    expect(w.result).toEqual({ text: "Global shortcuts were not turned on.", tone: "plain" });
+    expect(w.note).toMatch(/^Global shortcuts are turned off for Meridian/);
+
+    // The press opens the Permissions dialog, in the same step; the person turns shortcuts on there.
+    d.st.answer = "granted";
+    d.calls.length = 0;
+    turnOnQuickLogKey();
+    expect(d.calls).toEqual(["manage"]);
+    await settled();
+    expect(d.calls).toEqual(["manage", `register:${QUICK_LOG_KEY}`]);
+    expect(quickKey.value).toEqual({ kind: "on" });
+  });
+
+  it("says when another app holds the key, and takes it on a later try once it is free", async () => {
+    const d = withShortcuts({ permission: "granted", holder: true });
+    setMacAppDeps({ openDesktop: async () => d.desktop });
+    expect(await startQuickLogKey(() => undefined)).toEqual({ kind: "taken" });
+    const w = quickKeyWords(quickKey.value, quickKeyRun.value)!;
+    expect(w.note).toMatch(/^Another app already uses Option-Shift-L/);
+    expect(w.button).toBe("Try again");
+
+    turnOnQuickLogKey();
+    await settled();
+    expect(quickKey.value).toEqual({ kind: "taken" });
+    expect(quickKeyWords(quickKey.value, quickKeyRun.value)?.result).toEqual({ text: "Option-Shift-L is still in use by another app.", tone: "bad" });
+
+    d.st.holder = false;
+    turnOnQuickLogKey();
+    await settled();
+    expect(quickKey.value).toEqual({ kind: "on" });
+    // Trying again asked for no permission: only the key was registered again.
+    expect(d.calls.filter((c) => !c.startsWith("register"))).toEqual([]);
+  });
+
+  it("says when every shared slot is in use, and when the key was refused for another reason", async () => {
+    const full = withShortcuts({ permission: "granted", refuse: "EAGAIN" });
+    setMacAppDeps({ openDesktop: async () => full.desktop });
+    expect(await startQuickLogKey(() => undefined)).toEqual({ kind: "full" });
+    expect(quickKeyWords(quickKey.value, quickKeyRun.value)?.button).toBe("Try again");
+    await stopQuickLogKey();
+    resetMacApp();
+
+    const bad = withShortcuts({ permission: "granted", refuse: "EINVAL" });
+    setMacAppDeps({ openDesktop: async () => bad.desktop });
+    expect(await startQuickLogKey(() => undefined)).toEqual({ kind: "failed" });
+    expect(quickKeyWords(quickKey.value, quickKeyRun.value)?.note).toBe("Option-Shift-L could not be turned on. Inside this window, N opens the quick check-in.");
+  });
+
+  it("shows each state's words for the preview without a Mac", () => {
+    showMacApp({ key: { kind: "ask", denied: false }, keyRun: "asking" });
+    expect(quickKeyWords(quickKey.value, quickKeyRun.value)).toMatchObject({ title: "Quick check-in from any app", button: "Waiting for your answer", waiting: true });
   });
 });

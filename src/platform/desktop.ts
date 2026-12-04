@@ -95,6 +95,37 @@ export async function requestShortcuts(desktop: Desktop | null): Promise<AccessS
   return states?.shortcuts ?? "unavailable";
 }
 
+/** The shortcuts permission as it stands, without asking: "prompt" can be asked for from a click, "denied" only changed in `managePermissions`. */
+export async function shortcutsState(desktop: Desktop | null): Promise<AccessState> {
+  if (!desktop?.globalShortcut || !desktop.permissions) return "unavailable";
+  return desktop.permissions.state("shortcuts").catch(() => "unavailable" as const);
+}
+
+/**
+ * Opens the app's Permissions dialog, where the person turns each permission on or off, and
+ * resolves when it closes (false where it could not open). Call it from the person's click.
+ */
+export async function managePermissions(desktop: Desktop | null): Promise<boolean> {
+  if (!desktop?.permissions) return false;
+  return desktop.permissions.manage().then(
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * Brings the app's window up. It takes the keyboard only right after the person pressed one of
+ * the app's own things (its global shortcut, a menu item), once per press. False where there is
+ * no window to bring up or the call was refused.
+ */
+export async function showWindow(desktop: Desktop | null): Promise<boolean> {
+  if (!desktop?.window) return false;
+  return desktop.window.show().then(
+    () => true,
+    () => false,
+  );
+}
+
 /** Gives a chord back (and its shared slot). Needs no permission; quiet if it was not registered. */
 export async function unregisterShortcut(desktop: Desktop | null, accelerator: string): Promise<void> {
   await desktop?.globalShortcut?.unregister(accelerator).catch(() => undefined);
