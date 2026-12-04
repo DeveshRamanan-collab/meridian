@@ -129,6 +129,27 @@ always fill them; the type marks them optional so stand-ins written before them 
 The demo vault's two seeded Claude briefings now have ledger rows of their own, recorded at
 the briefing's time, so its "Sent to Claude" list is not empty; the list is newest first by time.
 
+**W15. A first release on Saturday 5 December, by cutting scope, not polish** (4 Dec 2026, asked
+by Devesh: "Change something about the project to get it done by tomorrow night. If you need to
+add certain features later that's fine."). The ledger then had 19 features built, 49 in progress
+and 80 planned, and the full plan needed two to three more weeks. The two threads agreed a v1 that
+each can finish, check and package by Saturday night within the usage limits, preferring screens
+on calculations that already exist over anything new (FEATURES.md, "v1 release"):
+- *What ships.* Import, vault, backups; Week, Body, Timeline, Log, Evidence, Ask, Settings and
+  setup; What if? part 1; personal experiments. The Lab and the Canvas leave the navigation, so
+  nothing half-built is shown.
+- *What waits, and where it waits.* Finished core work that no v1 screen uses stays on its branch
+  until after the release (insights on `opus/f5-insights`), so the import path in v1 is the one
+  already tested; paused work keeps its branch (`opus/f5-measure`, `opus/mac-tray`). The helper
+  queue resumes after the release.
+- *Freeze.* Feature merges stop at 6 PM Sydney on Saturday; afterwards only fixes found by the
+  release checks, each merged with the full suite and the browser tests. The core thread then
+  builds the page and publishes it to the app's artifact, which Devesh installs once.
+- *Release checks that are new.* A run of the built page on Devesh's real export in the cloud
+  (kept out of the repository, NOTES P14's rule), with timings against PLAN.md 26; and a vault
+  format stamp so a later version can upgrade a v1 vault after a backup, while v1 refuses a vault
+  written by a later version without touching it.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
