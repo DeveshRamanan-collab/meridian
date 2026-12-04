@@ -8,14 +8,14 @@
 import { useState } from "preact/hooks";
 import type { LogEntry } from "@/contracts";
 import { formatDay } from "@/ui/format";
-import { Button, Chip, IconButton, Skeleton } from "@/ui/kit";
+import { Button, Chip, Icon, IconButton, Skeleton } from "@/ui/kit";
 import { core, useResource } from "../../core";
 import { go } from "../../routes";
 import { propose } from "../../selection";
 import { isSoreEntry, type SoreEntry } from "../body/soreness-rules";
 import { pinChosen } from "../body/soreness-state";
-import { RATING_MAX, canEdit, entryLine, entryTimeParts, entryWords, laneWords, timingWords, versionLines, type JournalDay } from "./log-rules";
-import { draft, regionName, startEdit } from "./log-state";
+import { RATING_MAX, canEdit, entryLine, entryLineDated, entryTimeParts, entryWords, laneWords, timingWords, versionLines, type JournalDay } from "./log-rules";
+import { draft, regionName, restoreEntry, startEdit, withdrawBusy, withdrawEntry, withdrawTrouble, withdrawnNow } from "./log-state";
 
 /** A rating's number as a short bar beside it. The number is always written next to it. */
 export function Meter(props: { value: number }) {
@@ -59,6 +59,53 @@ export function Versions(props: { entry: LogEntry; zone: string }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** What withdrawing does, said wherever it is offered. */
+export const WITHDRAW_TIP = "Withdraw: takes this entry out of lists and of everything worked out from the log. It is kept, and can be put back.";
+
+/**
+ * Entries withdrawn in this visit, each with a way to put it back, and why the last
+ * withdrawal did not go through when it did not. `only` narrows the list to the entries a
+ * screen is about.
+ */
+export function Withdrawn(props: { zone: string; only?: (e: LogEntry) => boolean }) {
+  const all = withdrawnNow.value;
+  const list = props.only ? all.filter(props.only) : all;
+  const why = withdrawTrouble.value;
+  const busy = withdrawBusy.value;
+  if (!list.length && !why) return null;
+  return (
+    <div class="lg-withdrawn" role="group" aria-label="Withdrawn just now">
+      {list.length ? (
+        <>
+          <p class="eyebrow">Withdrawn just now</p>
+          <ul class="lg-withdrawn-rows">
+            {list.map((e) => {
+              const line = entryLineDated(e, props.zone, regionName);
+              return (
+                <li key={e.id}>
+                  <span class="t-13 c-2">{line}</span>
+                  <Button size="sm" variant="ghost" icon="undo" disabled={busy} aria-label={`Put back: ${line}`} onClick={() => void restoreEntry(e)}>
+                    Put back
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+          <p class="t-12 c-3">A withdrawn entry stays in the vault with its history. It is left out of lists and of everything worked out from the log.</p>
+        </>
+      ) : null}
+      <p class="lg-problem t-13" role="alert">
+        {why ? (
+          <>
+            <Icon name="warning" size={16} />
+            <span>{why}</span>
+          </>
+        ) : null}
+      </p>
+    </div>
   );
 }
 
@@ -114,6 +161,7 @@ function Row(props: { entry: LogEntry; zone: string }) {
             On the body
           </Button>
         ) : null}
+        <IconButton size="sm" icon="archive" label={`Withdraw this entry: ${entryLine(e, zone, regionName)}`} tip={WITHDRAW_TIP} disabled={beingChanged || withdrawBusy.value} onClick={() => void withdrawEntry(e)} />
       </div>
     </li>
   );

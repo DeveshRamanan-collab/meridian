@@ -9,7 +9,8 @@
  * plain text for a text node.
  */
 import type { IsoDate, LogEntry, LogKind, LogService, TimeRange } from "@/contracts";
-import { formatClock, formatDuration, formatNumber, formatRange } from "@/ui/format";
+import { logTiming } from "@/contracts/log-rules";
+import { formatClock, formatDay, formatDuration, formatNumber, formatRange } from "@/ui/format";
 import { dayStartUtc, isoDate, localDayOf, localToUtc, utcToLocal } from "@/util/tz";
 
 export type NewLogEntry = Parameters<LogService["add"]>[0];
@@ -320,17 +321,7 @@ export function draftFromEntry(e: LogEntry, zone: string): Draft {
 
 // ───────────────────────────────────────────────────────────── written down later
 
-/** PLAN.md 23.1: an entry written down more than this long after the time it is about rests on memory. */
-export const RETROSPECTIVE_AFTER = 2 * 3600;
-
-export type Timing = "at_the_time" | "later" | "ahead";
-
-/** Whether an entry was written down at the time, more than two hours after it ended, or more than two hours before it began. */
-export function timingOf(e: Pick<LogEntry, "recordedAt" | "refersTo">): Timing {
-  if (e.recordedAt > e.refersTo.end + RETROSPECTIVE_AFTER) return "later";
-  if (e.recordedAt < e.refersTo.start - RETROSPECTIVE_AFTER) return "ahead";
-  return "at_the_time";
-}
+// Whether an entry was written down at the time is the core's rule (`logTiming`, PLAN.md 23.1), shared with the store and the engine.
 
 /** A short time span in words: "3 hours", "2 days". */
 function spanWords(seconds: number): string {
@@ -350,7 +341,7 @@ export interface TimingWords {
 
 /** The mark an entry carries when it was not written down at the time, or null. */
 export function timingWords(e: Pick<LogEntry, "recordedAt" | "refersTo">): TimingWords | null {
-  const timing = timingOf(e);
+  const timing = logTiming(e);
   if (timing === "later") return { label: "Written later", tip: `Written down ${spanWords(e.recordedAt - e.refersTo.end)} after the time it is about, so it rests on memory.` };
   if (timing === "ahead") return { label: "Written ahead", tip: `Written down ${spanWords(e.refersTo.start - e.recordedAt)} before it happened.` };
   return null;
@@ -362,7 +353,7 @@ export function draftTimingNote(d: Draft, now: number, zone: string): string | n
   if (start === null || d.editing) return null;
   const minutes = lasts(d.form) ? minutesOf(d) : null;
   const end = minutes ? start + Math.round(minutes * 60) : start;
-  const timing = timingOf({ recordedAt: now, refersTo: { start, end } });
+  const timing = logTiming({ recordedAt: now, refersTo: { start, end } });
   if (timing === "later") return "This is about a time more than 2 hours ago, so it will be marked “Written later”.";
   if (timing === "ahead") return "This has not happened yet, so it will be marked “Written ahead”.";
   return null;
@@ -459,6 +450,15 @@ export function entryTime(e: Pick<LogEntry, "refersTo">, zone: string): string {
 export function entryLine(e: LogEntry, zone: string, regionName?: (id: string) => string | undefined): string {
   const w = entryWords(e, regionName);
   return [w.title, w.value, entryTime(e, zone)].filter(Boolean).join(", ");
+}
+
+/** The same line with the day it is about, for a place that is not under a day's heading: "Energy, 6 of 10, Sun 29 Nov, 3:02 pm". */
+export function entryLineDated(e: LogEntry, zone: string, regionName?: (id: string) => string | undefined): string {
+  const w = entryWords(e, regionName);
+  const { start, end } = e.refersTo;
+  // A time that crosses midnight already names both of its days.
+  const oneDay = end - start <= MOMENT || localDayOf(zone, start) === localDayOf(zone, end);
+  return [w.title, w.value, oneDay ? formatDay(isoDate(localDayOf(zone, start))) : null, entryTime(e, zone)].filter(Boolean).join(", ");
 }
 
 // ───────────────────────────────────────────────────────────── the journal

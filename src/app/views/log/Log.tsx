@@ -14,7 +14,7 @@ import { dayStartUtc, isoDate, localDayOf } from "@/util/tz";
 import { core, useResource } from "../../core";
 import { NO_WEEK, displayZone, week, weekRange } from "../../selection";
 import { Composer } from "./Composer";
-import { Journal } from "./Journal";
+import { Journal, Withdrawn } from "./Journal";
 import { openQuickLog } from "./QuickLog";
 import { FILTERS, RECENT_DAYS, filterCounts, filterEntries, journalDays, recentRange } from "./log-rules";
 import { draft, journalFilter, journalSpan, logClock } from "./log-state";
@@ -100,6 +100,8 @@ export function Log() {
               ))}
             </div>
           ) : null}
+
+          <Withdrawn zone={zone} />
 
           {listed.error ? (
             <EmptyState title="The journal could not be read" icon="warning">

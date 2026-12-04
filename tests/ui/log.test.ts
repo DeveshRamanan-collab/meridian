@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { LogEntry, MeridianCore } from "@/contracts";
+import { logTiming } from "@/contracts/log-rules";
 import { createMockMeridian } from "@/contracts/mock";
 import { DEFAULT_NOW } from "@/contracts/mock/truth";
 import { switchCore } from "@/app/core";
@@ -23,6 +24,7 @@ import {
   emptyDraft,
   entryFromDraft,
   entryLine,
+  entryLineDated,
   entryTime,
   entryTimeParts,
   entryWords,
@@ -41,12 +43,11 @@ import {
   scaleOf,
   switchForm,
   tagAmount,
-  timingOf,
   timingWords,
   versionLines,
   type Draft,
 } from "@/app/views/log/log-rules";
-import { cancelEdit, chooseForm, chooseQuickScale, chooseWhen, draft, editing, journalFilter, journalSpan, logClock, patchDraft, problem, quickScale, regionName, resetLog, saveDraft, saveQuick, saved, saving, startEdit } from "@/app/views/log/log-state";
+import { cancelEdit, chooseForm, chooseQuickScale, chooseWhen, draft, editing, journalFilter, journalSpan, logClock, patchDraft, problem, quickScale, regionName, resetLog, restoreEntry, saveDraft, saveQuick, saved, saving, startEdit, withdrawEntry, withdrawnNow } from "@/app/views/log/log-state";
 import { MemoryFs } from "@/store/fs";
 import { localToUtc } from "@/util/tz";
 import { openMeridian } from "@/workers/core/meridian";
@@ -233,10 +234,10 @@ describe("Log: changing an entry", () => {
 describe("Log: written down later", () => {
   it("marks an entry written more than two hours after the time it is about, or before it", () => {
     const about = { start: at(30, 13), end: at(30, 17) };
-    expect(timingOf({ recordedAt: at(30, 16), refersTo: about })).toBe("at_the_time");
-    expect(timingOf({ recordedAt: at(30, 19), refersTo: about })).toBe("at_the_time");
-    expect(timingOf({ recordedAt: at(30, 19, 1), refersTo: about })).toBe("later");
-    expect(timingOf({ recordedAt: at(30, 10, 59), refersTo: about })).toBe("ahead");
+    expect(logTiming({ recordedAt: at(30, 16), refersTo: about })).toBe("at_the_time");
+    expect(logTiming({ recordedAt: at(30, 19), refersTo: about })).toBe("at_the_time");
+    expect(logTiming({ recordedAt: at(30, 19, 1), refersTo: about })).toBe("later");
+    expect(logTiming({ recordedAt: at(30, 10, 59), refersTo: about })).toBe("ahead");
     expect(timingWords({ recordedAt: at(30, 16), refersTo: about })).toBeNull();
     expect(timingWords({ recordedAt: at(30, 22), refersTo: about })).toEqual({ label: "Written later", tip: "Written down 5 hours after the time it is about, so it rests on memory." });
     expect(timingWords({ recordedAt: at(30, 18) + 3 * 86400, refersTo: about })!.tip).toMatch(/^Written down 3 days after/);
@@ -296,6 +297,9 @@ describe("Log: an entry in words", () => {
     expect(plain(entryTime({ refersTo: { start: at(30, 13), end: at(30, 17) } }, ZONE))).toBe("1:00 pm–5:00 pm (4h)");
     expect(plain(entryTimeParts({ refersTo: { start: at(29, 23), end: at(30, 1, 30) } }, ZONE).at)).toMatch(/^Sun 29 Nov, 11:00 pm–Mon 30 Nov, 1:30 am$/);
     expect(plain(entryLine(entry({ kind: "rating", key: "fog", value: 6, refersTo: { start: at(30, 14), end: at(30, 14) } }), ZONE))).toBe("Fog, 6 of 10, 2:00 pm");
+    // Away from a day's heading the line names its day; a time that crosses midnight names both already.
+    expect(plain(entryLineDated(entry({ kind: "rating", key: "fog", value: 6, refersTo: { start: at(29, 14), end: at(29, 14) } }), ZONE))).toBe("Fog, 6 of 10, Sun 29 Nov, 2:00 pm");
+    expect(plain(entryLineDated(entry({ kind: "strength", key: "strength", value: "Squats", refersTo: { start: at(29, 23), end: at(30, 1, 30) } }), ZONE))).toBe("Strength session, Squats, Sun 29 Nov, 11:00 pm–Mon 30 Nov, 1:30 am (2h 30m)");
     expect(laneWords("app")).toBeNull();
     expect(laneWords("shortcut")).toBe("From a Shortcut");
     expect(laneWords("csv")).toBe("From a CSV file");
@@ -485,6 +489,37 @@ describe("Log: saving on the mock core", () => {
     expect(journalSpan.value).toBe("recent");
     expect(journalFilter.value).toBe("all");
     expect(saved.value).toBeNull();
+  });
+});
+
+describe("Log: withdrawing an entry", () => {
+  it("takes an entry out of the journal, clears the line that said it was saved, and puts it back when asked", async () => {
+    const c = await onScreen(mock());
+    chooseForm("note");
+    patchDraft({ text: "Short night, but felt sharp." });
+    const e = (await saveDraft())!;
+    expect(saved.value?.entry.id).toBe(e.id);
+    expect(await withdrawEntry(e)).toMatchObject({ id: e.id, version: 2, withdrawn: true });
+    expect(saved.value).toBeNull();
+    expect((await c.logs.list({ range: today })).map((x) => x.id)).not.toContain(e.id);
+    expect(withdrawnNow.value).toEqual([e]);
+    expect(await restoreEntry(e)).toMatchObject({ id: e.id, version: 3, value: "Short night, but felt sharp." });
+    expect((await c.logs.list({ range: today })).map((x) => x.id)).toContain(e.id);
+    expect(withdrawnNow.value).toEqual([]);
+  });
+
+  it("starts the form again when the entry it was changing is withdrawn", async () => {
+    const c = await onScreen(mock());
+    chooseForm("note");
+    patchDraft({ text: "Felt flat after lunch." });
+    const e = (await saveDraft())!;
+    startEdit(e);
+    patchDraft({ text: "Felt flat after lunch and dinner." });
+    expect(draft.value.editing).toBe(e.id);
+    await withdrawEntry(e, c);
+    expect(draft.value.editing).toBeNull();
+    expect(editing.value).toBeNull();
+    expect(draft.value).toMatchObject({ form: "note", text: "" });
   });
 });
 

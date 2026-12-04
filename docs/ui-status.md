@@ -3,7 +3,7 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 1 Dec 2026, 03:40 UTC.
+Last updated: 4 Dec 2026, 05:20 UTC.
 
 ## How to resume
 
@@ -139,15 +139,17 @@ Last updated: 1 Dec 2026, 03:40 UTC.
   for the back) and `window.demo.soreSave()`. Tests: `tests/ui/soreness.test.ts` and
   "soreness pins on the real core" in `tests/e2e/app-start.e2e.ts`. The mock core has no
   soreness entries, so previews start with none.
-- On main from the core's pull request 61 and not used yet: `core.logs.regionHistory({
-  region, label?, range?, snapshot? })` gives `{ region, episodes, note }` for a region's
-  panel (an episode has `entries`, `peak`, `resolvedAt`, `daysToSymptomFree`, `sessions`
-  and `text`; show `note` beside the sessions; `label` is the Atlas's name for the region);
-  `core.logs.withdraw(id)` and `restore(id)`; `logTiming`, `isRetrospective` and
-  `RETROSPECTIVE_AFTER_S` in `@/contracts/log-rules`, to replace the copy in
-  `views/log/log-rules.ts`; `registerShortcut(desktop, "Alt+Shift+L", onFire)` in
-  `src/platform/desktop.ts` for the quick check-in's global key; `MacPlatform.speech`
-  (`speak`, `stop`, `voices`) for reading a briefing aloud.
+- A region's panel on the Body screen shows the core's episodes
+  (`core.logs.regionHistory`), each with its sessions, how it ended and links to the
+  Timeline; journal rows and soreness rows can be withdrawn and put back in the same visit
+  (NOTES U41). In the preview, `window.demo.soreStory()` writes an invented run of soreness
+  in the left forearm so the episodes can be seen. Asked of the core thread and not there
+  yet: the session window (72 hours) and the episode gap (7 days) in the contract, and a
+  way to list entries withdrawn earlier.
+- On main from the core's pull request 61 and not used yet:
+  `registerShortcut(desktop, "Alt+Shift+L", onFire)` in `src/platform/desktop.ts` for the
+  quick check-in's global key; `MacPlatform.speech` (`speak`, `stop`, `voices`) for reading
+  a briefing aloud; `isRetrospective` in `@/contracts/log-rules` for A77's toggle.
 - A screen's keys (`useHotkeys`) are bound as the screen is put on the page, not a frame
   later. `overlayOpen()` in `src/app/overlays.ts` says whether a panel sits over the screen;
   a screen's own Escape should check it.
@@ -155,16 +157,19 @@ Last updated: 1 Dec 2026, 03:40 UTC.
   NOTES L1 onward, shapes in `src/contracts/planner.ts`): `usualWeek(week)`,
   `arithmetic({ week, blocks, base?, constraints?, zone? })`, `history(q)` and
   `forecast(q)` (call them when a drag ends, they take 10 to 40 ms), `minimumChange(...)`,
-  `substitute(...)`, `scenarios()`, `scenario(id)`, `save(input)`, `archive(id)`. `planArithmetic` in `src/planner/arithmetic.ts` is the same sum as a plain
+  `substitute(...)`, `scenarios()`, `scenario(id)`, `save(input)`, `archive(id)`, and from
+  pull request 63 `frontier({ week, blocks, priorities?, constraints?, zone? })`, which gives
+  the trade-off chart its points (`points[0]` is the plan as it is; draw the ids in `shown`,
+  list the rest; `exhaustive` false means some weeks may be missing, and `lines` says so). A
+  `PlanEdit.change` can now be "removed", with `to` null. `planArithmetic` in `src/planner/arithmetic.ts` is the same sum as a plain
   function, for redrawing while a block is dragged; call `planner.arithmetic` when the drag
   ends. Block times are wall-clock minutes from 00:00 on the plan week's Monday, and a
   block's label is the person's own text.
 - The real import's progress now reports stage, derive, facts, publish, done in that order
   and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
   been checked against it yet.
-- Next in order: the region's history from `logs.regionHistory` in the Body screen's
-  panel, withdrawing an entry, and the shared timing rule; then What if? on
-  `core.planner`, then Experiments, Lab and Canvas, then the motion pass.
+- Next in order: What if? on `core.planner`, then Experiments, Lab and Canvas, then the
+  motion pass.
 
 ## Progress, weighted
 
@@ -177,9 +182,9 @@ Last updated: 1 Dec 2026, 03:40 UTC.
 | Import animation (Portal) | 4 | 4 | Merged |
 | Week screen and evidence drawer | 9 | 9 | Charts in cards and drawer (daily or weekly bins), card reactions, Claude's briefing when asked for |
 | Timeline | 8 | 5 | Lanes, seven lenses, zoom from all history to minutes, chosen-range actions and your usual range behind each lane at day and week bins, checked in both themes at desktop and phone width and on the real core; day replay, event alignment, clock versus body time and the calendar lens are not built |
-| Body screen (Atlas plus region panels) | 4 | 3.8 | Checked in both themes, with soreness pins and each region's list of entries, and the body shown in a vault with nothing imported; the region's history from `logs.regionHistory` is not shown yet |
+| Body screen (Atlas plus region panels) | 4 | 3.95 | Checked in both themes, with soreness pins, each region's episodes from the core with the sessions near them, and its list of entries; the body shown in a vault with nothing imported |
 | Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections, the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
-| Log | 4 | 3 | The form for seven kinds of entry, the journal with changes and every earlier version, the quick check-in on N and soreness pins placed on the body, checked in both themes at desktop and phone width and on the real core; scheduled prompts, the inbox and CSV mapping are not built |
+| Log | 4 | 3.2 | The form for seven kinds of entry, the journal with changes and every earlier version, withdrawing an entry and putting it back, the quick check-in on N and soreness pins placed on the body, checked in both themes at desktop and phone width and on the real core; scheduled prompts, the inbox and CSV mapping are not built |
 | What if? | 7 | 0 | |
 | Experiments | 5 | 0 | |
 | Lab | 5 | 0 | |
@@ -187,4 +192,4 @@ Last updated: 1 Dec 2026, 03:40 UTC.
 | Ask | 3 | 2.8 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; each answer opens its own record of what Claude was given; saved conversations list not built |
 | Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; the offer to install the Mac app; units and the Pro lane key are not built |
 | Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **70** | About 70 finished and checked |
+| **Total** | **100** | **71** | About 71 finished and checked |

@@ -379,15 +379,42 @@ describe("soreness pins on the real core", () => {
     await p.locator(".body-sore-row").getByRole("button", { name: "Show the earlier versions" }).click();
     await expect.poll(() => p.locator(".body-sore-row .lg-history li").count(), { timeout: 30_000 }).toBe(2);
 
+    // The core makes an episode of the region's entries: one, still open, with no session near it in a vault with no workouts.
+    const episode = p.locator(".body-ep");
+    const episodeText = async () => ((await episode.count()) === 1 ? (await episode.innerText()).replace(/\s+/g, " ") : "");
+    await expect.poll(episodeText, { timeout: 30_000 }).toMatch(/Not marked as gone .*Peak 3 of 10 .*No session recorded just before it\./);
+
+    // An entry of 0 at the same spot closes the episode.
+    await p.locator(".body-sore-row").getByRole("button", { name: /^Log this spot again: 3 of 10 · tight/ }).click();
+    await form.waitFor({ timeout: 30_000 });
+    await expect.poll(() => p.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("radio");
+    await p.keyboard.press("0");
+    await form.getByRole("button", { name: /Save pin/ }).click();
+    await expect.poll(rows, { timeout: 30_000 }).toHaveLength(2);
+    await expect.poll(episodeText, { timeout: 30_000 }).toMatch(/Gone within about an hour .*Peak 3 of 10/);
+
     // The journal lists the pin with its region's name and leads back to it on the body.
     await p.evaluate(() => (location.hash = "log"));
-    const journal = p.locator(".lg-row", { hasText: `Soreness, ${where.toLowerCase()}` });
+    const journal = p.locator(".lg-row", { hasText: `Soreness, ${where.toLowerCase()}` }).filter({ hasText: "3 of 10" });
     await journal.waitFor({ timeout: 30_000 });
     expect((await journal.innerText()).replace(/\s+/g, " ")).toMatch(/3 of 10 · tight/);
     await journal.getByRole("button", { name: /^Show on the body/ }).click();
     await expect.poll(() => p.evaluate(() => location.hash)).toBe("#body");
     await expect.poll(() => p.locator(".body-sore-row[data-on]").count(), { timeout: 30_000 }).toBe(1);
     expect(await p.locator(".body-panel h2").innerText()).toBe(where);
+
+    // Withdrawing that entry takes its row away, and its episode with it: the entry of 0 that is left has nothing to close.
+    await p.locator(".body-sore-row[data-on]").getByRole("button", { name: /^Withdraw this entry: 3 of 10 · tight/ }).click();
+    await expect.poll(rows, { timeout: 30_000 }).toHaveLength(1);
+    await expect.poll(() => episode.count(), { timeout: 30_000 }).toBe(0);
+    const withdrawn = p.locator(".body-sore .lg-withdrawn");
+    expect((await withdrawn.innerText()).replace(/\s+/g, " ")).toContain(`Soreness, ${where.toLowerCase()}, 3 of 10 · tight`);
+
+    // Putting it back returns the row and the episode.
+    await withdrawn.getByRole("button", { name: /^Put back/ }).click();
+    await expect.poll(rows, { timeout: 30_000 }).toHaveLength(2);
+    await expect.poll(episodeText, { timeout: 30_000 }).toMatch(/Gone within about an hour/);
+    expect(await withdrawn.count()).toBe(0);
   }, 240_000);
 
   it("logs no errors along the way", () => {
