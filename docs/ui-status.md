@@ -34,10 +34,11 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   gaps in part 1: on a phone the sums sit below the calendar with nothing pinned in view; the
   three answers share one column at every width; the frame rate of a drag has not been
   measured on a real GPU (one update is about 6 ms of work in headless Chromium).
-- Experiments is being built by a helper in a second worktree, `/home/user/meridian-exp` on
-  branch `fable/experiments` (files under `src/app/views/experiments/`, tests in
-  `tests/ui/experiments.test.ts`). The helper does not run git; this thread reviews, commits
-  and merges its work, then removes the worktree.
+- Experiments (NOTES U62) is `src/app/views/experiments/`, with rules tests in
+  `tests/ui/experiments.test.ts`, 21 states in the accessibility check and a built-page test
+  on the real core. Preview states: `window.demo.experiment(step, variant)`,
+  `window.demo.trial(state)`, `window.demo.readout(kind)` and `window.demo.replication()`.
+  Today's routine also shows on the Week, on the newest week.
 
 - Taken by the core thread (Opus) on 4 Dec 2026, while the interface thread's weekly allowance
   was used up. Landed: the quick check-in's global key and "Back up after each import" (pull
@@ -258,9 +259,10 @@ Last updated: 4 Dec 2026, 11:30 UTC.
 - The real import's progress now reports stage, derive, facts, publish, done in that order
   and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
   been checked against it yet.
-- Next in order, for the Saturday version: merge Experiments, take Lab and Canvas out of the
-  navigation, then the release pass. After that version: What if? part 2, Lab, Canvas, the
-  Timeline's remaining lenses, the CSV mapping screen and the motion pass.
+- Next in order, for the Saturday version: the rest of the release pass (every screen read by
+  eye in both themes, then the built page from import to every screen). After that version:
+  What if? part 2, Lab, Canvas, the Timeline's remaining lenses, the CSV mapping screen and
+  the motion pass.
 
 ## Progress, weighted
 
@@ -277,10 +279,10 @@ Last updated: 4 Dec 2026, 11:30 UTC.
 | Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections, the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
 | Log | 4 | 3.2 | The form for seven kinds of entry, the journal with changes and every earlier version, withdrawing an entry and putting it back, the quick check-in on N and soreness pins placed on the body, checked in both themes at desktop and phone width and on the real core; scheduled prompts, the inbox and CSV mapping are not built |
 | What if? | 7 | 4 | Part 1: the week calendar with blocks that drag, resize, copy and lock, the exact sums following the hand, similar past nights, a forecast only where earned, and saved scenarios, checked in both themes at desktop and phone width and on the built page with the real core; part 2 (smallest change, substitution, trade-off chart, scenarios side by side, calendar import, plan versus actual) is not built |
-| Experiments | 5 | 0 | |
+| Experiments | 5 | 4.5 | The designer in seven steps, the list, the trial page with its calendar and record check, the readout with four verdicts, the comparison of repeats and today's routine on the Week, checked in both themes at desktop and phone width on invented trials and by a built-page test on the real core (NOTES U62). No one-tap rating on the today card; value-of-information prompts (A70) not built |
 | Lab | 5 | 0 | |
 | Canvas | 3 | 0 | |
 | Ask | 3 | 2.8 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; each answer opens its own record of what Claude was given; saved conversations list not built |
 | Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; the offer to install the Mac app; units and the Pro lane key are not built |
 | Motion pass, accessibility and visual checks | 3 | 1 | Release pass (NOTES U63): 41 screen states pass the automated accessibility check, quiet buttons no longer dimmed by opacity, the Timeline's event marks have a key, Body region words wrap, and one investigation runs by keyboard alone on the real core. The motion pass comes after v1 |
-| **Total** | **100** | **76** | About 76 finished and checked |
+| **Total** | **100** | **80.5** | About 80 finished and checked |

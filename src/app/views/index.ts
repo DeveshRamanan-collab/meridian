@@ -6,6 +6,7 @@ import type { ComponentType } from "preact";
 import type { RouteId } from "../routes";
 import { Body } from "./body/Body";
 import { Evidence } from "./evidence/Evidence";
+import { Experiments } from "./experiments/Experiments";
 import { Log } from "./log/Log";
 import { Prefs } from "./prefs/Prefs";
 import { Timeline } from "./timeline/Timeline";
@@ -17,6 +18,7 @@ export const views: Partial<Record<RouteId, ComponentType>> = {
   body: Body,
   timeline: Timeline,
   whatif: WhatIf,
+  experiments: Experiments,
   evidence: Evidence,
   log: Log,
   prefs: Prefs,

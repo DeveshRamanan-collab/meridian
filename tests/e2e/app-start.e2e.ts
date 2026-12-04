@@ -745,3 +745,101 @@ describe("one investigation by keyboard alone, on the real core", () => {
     expect(errors).toEqual([]);
   });
 });
+
+// ───────────────────────────────────────────── Experiments (PLAN.md 10.6, A61 to A68)
+
+describe("Experiments on the real core", () => {
+  afterEach(closePage);
+
+  it("designs a trial on an imported measure, locks the schedule that was shown, shows today's routine on the Week, takes the day's mark, and has nothing to read on day one", async () => {
+    const page = await open();
+    const p = page.page;
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    await p.keyboard.press("Escape");
+    const title = () => p.evaluate(() => document.querySelector(".hud-title")?.textContent ?? "");
+    const main = () => p.evaluate(() => (document.querySelector("main") as HTMLElement).innerText.replace(/\s+/g, " "));
+    const next = () => p.getByRole("button", { name: "Continue", exact: true }).click();
+
+    // No trial yet: how one works, and a way in.
+    await p.keyboard.press("5");
+    await expect.poll(title).toBe("Experiments");
+    await p.waitForSelector(".ex-first", { timeout: 30_000 });
+    await p.getByRole("button", { name: "Design a trial" }).click();
+
+    // 1. A medicine is turned down in the core's words, and the plan cannot go on.
+    await p.locator("textarea.ex-words").fill("Does 0.5 mg of melatonin help me fall asleep sooner?");
+    await next();
+    await p.waitForSelector(".ex-problems", { timeout: 15_000 });
+    expect(await p.evaluate(() => (document.querySelector(".ex-problems") as HTMLElement).innerText)).toMatch(/Meridian will not run this one/);
+    expect(await p.evaluate(() => document.querySelectorAll(".ex-conds input").length)).toBe(0);
+
+    // 2. An everyday routine goes through: the question, the two routines, an outcome the export has, and the smallest difference that matters.
+    const question = "Does a ten-minute walk after lunch change how long I sleep?";
+    await p.locator("textarea.ex-words").fill(question);
+    await next();
+    await p.waitForSelector(".ex-conds input", { timeout: 15_000 });
+    await p.locator(".ex-conds input").nth(0).fill("Walk after lunch");
+    await p.locator(".ex-conds input").nth(1).fill("No walk");
+    await next();
+    await p.getByLabel("Find a rating or a measure").fill("asleep");
+    await p.locator(".ex-outcome", { hasText: /^Time asleep$/ }).click();
+    await p.locator('[aria-label="Which way is better"] [role="radio"]').first().click();
+    await next();
+    await p.waitForSelector(".ex-input-number", { timeout: 15_000 });
+    await p.locator(".ex-input-number").fill("30");
+    await next();
+
+    // 3. The precision preview is the core's, from this vault's own nights; then the schedule, starting today.
+    await p.waitForSelector(".ex-prec", { timeout: 60_000 });
+    console.log(`experiments on the real core, precision step: ${(await main()).slice(0, 400)}`);
+    await next();
+    await p.waitForSelector('input[type="date"]', { timeout: 30_000 });
+    const today: string = await p.evaluate(() => (document.querySelector('input[type="date"]') as HTMLInputElement).min);
+    expect(today).toMatch(/^\d{4}-\d\d-\d\d$/);
+    await p.locator('input[type="date"]').fill(today);
+    await p.waitForSelector(".ex-cal", { timeout: 30_000 });
+    /** Which routine each day has, in day order, as the calendar on screen draws it. */
+    const days = (): Promise<string> => p.evaluate(() => [...document.querySelectorAll(".ex-cal .ex-day")].map((d) => /ex-day-(a|b)/.exec(d.className)?.[1] ?? "?").join(""));
+    await expect.poll(async () => (await days()).length, { timeout: 30_000 }).toBe(28);
+    // The first day was moved to today, so the days were drawn again; wait for that draw before reading them.
+    await p.waitForFunction(() => !document.querySelector(".ex-cal-box.is-busy"), undefined, { timeout: 30_000 });
+    const drawn = await days();
+    expect(drawn).toMatch(/^[ab]{28}$/);
+    console.log(`experiments on the real core, the schedule drawn: ${drawn}`);
+    await next();
+
+    // 4. Locked: the trial runs from today with the days that were on screen, and its record holds.
+    await p.getByRole("button", { name: "Lock and start" }).click();
+    await p.waitForSelector(".ex-today", { timeout: 30_000 });
+    expect(await p.evaluate(() => document.querySelector("h1.ex-title")?.textContent)).toBe(question);
+    expect(await main()).toMatch(/Day 1 of 28/);
+    await expect.poll(main, { timeout: 15_000 }).toMatch(/The record holds/);
+    const routine: string = await p.evaluate(() => (document.querySelector(".ex-today-label") as HTMLElement).innerText);
+    expect(["Walk after lunch", "No walk"]).toContain(routine);
+    expect(await days()).toBe(drawn);
+
+    // 5. The Week carries today's routine; marking it there is the trial's mark.
+    await p.keyboard.press("1");
+    await expect.poll(title).toBe("Week");
+    await p.waitForSelector(".week .ex-today", { timeout: 30_000 });
+    expect(await p.evaluate(() => (document.querySelector(".week .ex-today-label") as HTMLElement).innerText)).toBe(routine);
+    await p.locator(".week .ex-markbtn-done").click();
+    await expect.poll(() => p.evaluate(() => document.querySelector(".week .ex-markbtn-done")?.getAttribute("aria-pressed"))).toBe("true");
+    expect(await p.evaluate(() => (document.querySelector(".week .ex-today-state") as HTMLElement).innerText)).toMatch(/^Marked done/);
+
+    // 6. The list has it as running, and its readout says in the core's words that there is nothing to read yet.
+    await p.keyboard.press("5");
+    await p.waitForSelector(".ex-trials", { timeout: 15_000 });
+    expect(await main()).toMatch(/Running.*Day 1 of 28/);
+    await p.getByRole("button", { name: "Readout so far" }).click();
+    await p.waitForSelector(".ex .empty", { timeout: 30_000 });
+    const readout = await main();
+    console.log(`experiments on the real core, readout on day one: ${readout.slice(0, 300)}`);
+    expect(readout).toMatch(/Nothing to read yet/);
+  }, 240_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});

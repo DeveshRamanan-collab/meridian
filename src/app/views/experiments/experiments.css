@@ -1,0 +1,2516 @@
+/* Experiments: the trial designer, a trial's days, the readout and the repeat. */
+
+/* A is teal and round, B is amber and square, everywhere. Today's card can be mounted on another screen, so it carries the colours too. */
+.ex,
+.ex-today-list {
+  --ex-a: var(--recover);
+  --ex-b: var(--body);
+  --ex-better: var(--good);
+  --ex-worse: var(--worse);
+  --ex-small: var(--neutral);
+}
+
+.ex {
+  display: grid;
+  gap: var(--s-6);
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+/* ─────────────────────────────────────────────── headings and the way back */
+
+.ex-hero,
+.ex-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.ex-head {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.ex-head-titles {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-width: 780px;
+}
+
+.ex-head-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.ex-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.ex-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.6vw, 32px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.14;
+  text-wrap: balance;
+}
+
+/* The person's own words can be one long run without a space. */
+.ex-own,
+.ex-cond-label {
+  overflow-wrap: anywhere;
+}
+
+.ex-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  height: 28px;
+  margin-left: -6px;
+  padding: 0 10px 0 4px;
+  border-radius: var(--r-1);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  transition:
+    color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out);
+}
+
+.ex-back:hover {
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--text-1) 7%, transparent);
+}
+
+.ex-back:focus-visible {
+  border-radius: var(--r-1);
+}
+
+.ex-link {
+  color: var(--text-1);
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  border-radius: 4px;
+}
+
+.ex-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ─────────────────────────────────────────────── a routine's letter, a status, a term */
+
+.ex-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--text-on-bright);
+  font-size: var(--fs-12);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ex-badge-a {
+  border-radius: 50%;
+  background: var(--ex-a);
+}
+
+.ex-badge-b {
+  border-radius: 5px;
+  background: var(--ex-b);
+}
+
+.ex-badge-sm {
+  width: 18px;
+  height: 18px;
+  font-size: var(--fs-11);
+}
+
+.ex-badge-sm.ex-badge-b {
+  border-radius: 4px;
+}
+
+.ex-badge-lg {
+  width: 48px;
+  height: 48px;
+  font-family: var(--font-display);
+  font-size: 24px;
+}
+
+.ex-badge-lg.ex-badge-b {
+  border-radius: 11px;
+}
+
+.ex-cond {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ex-status,
+.ex-interim {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px 0 5px;
+  border: 1px solid color-mix(in srgb, var(--tone, var(--neutral)) 55%, var(--line-strong));
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--tone, var(--neutral)) 12%, transparent);
+  color: var(--text-1);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ex-status-running {
+  --tone: var(--good);
+}
+
+.ex-status-scheduled {
+  --tone: var(--plan);
+}
+
+.ex-status-stopped,
+.ex-interim {
+  --tone: var(--watch);
+}
+
+.ex-interim {
+  border-style: dashed;
+}
+
+.ex-interim:focus-visible {
+  border-radius: var(--r-pill);
+}
+
+.ex-info {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  border-radius: 50%;
+  color: var(--text-3);
+  vertical-align: -4px;
+  transition: color var(--dur-2) var(--ease-out);
+}
+
+.ex-info:hover {
+  color: var(--text-1);
+}
+
+.ex-info:focus-visible {
+  border-radius: 50%;
+  outline-offset: 0;
+}
+
+/* ─────────────────────────────────────────────── notices */
+
+.ex-notice {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 14px 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--tone, var(--neutral)) 42%, var(--line));
+  border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--tone, var(--neutral)) 9%, transparent);
+}
+
+.ex-notice > .icon {
+  margin-top: 2px;
+  color: color-mix(in srgb, var(--tone, var(--neutral)) 70%, var(--text-1));
+}
+
+.ex-notice-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ex-notice-body > .prose {
+  max-width: 78ch;
+}
+
+.ex-notice-stop {
+  --tone: var(--danger);
+}
+
+.ex-notice-problem,
+.ex-notice-warn {
+  --tone: var(--watch);
+}
+
+.ex-notice-good {
+  --tone: var(--good);
+}
+
+/* ─────────────────────────────────────────────── the list of trials */
+
+.ex-groups {
+  display: grid;
+  gap: var(--s-6);
+}
+
+.ex-group {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.ex-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.ex-trials {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ex-trial {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-2);
+}
+
+.ex-trial-open {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+  border-radius: var(--r-1);
+  text-align: left;
+}
+
+button.ex-trial-open:hover .ex-trial-q {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+button.ex-trial-open:focus-visible {
+  border-radius: var(--r-1);
+  outline-offset: 4px;
+}
+
+.ex-trial-q {
+  font-size: var(--fs-15);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ex-trial-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.ex-trial-meta > .icon {
+  color: var(--text-3);
+}
+
+/* Nothing tried yet: how a trial works, and questions to start from. */
+.ex-first {
+  display: grid;
+  gap: var(--s-6);
+  padding: var(--s-6);
+  border-radius: var(--r-3);
+}
+
+.ex-how {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ex-how > li {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.ex-how-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--focus) 14%, transparent);
+  color: var(--text-1);
+}
+
+.ex-examples {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.ex-examples ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ex-example {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  background: color-mix(in srgb, var(--bg-2) 70%, transparent);
+  color: var(--text-1);
+  font-size: var(--fs-13);
+  text-align: left;
+  transition: border-color var(--dur-2) var(--ease-out);
+}
+
+.ex-example:hover {
+  border-color: color-mix(in srgb, var(--focus) 45%, var(--line-strong));
+}
+
+.ex-example:focus-visible {
+  border-radius: var(--r-1);
+}
+
+.ex-example > .icon {
+  flex: none;
+  color: var(--text-3);
+}
+
+/* ─────────────────────────────────────────────── today's routine */
+
+.ex-today-list {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.ex-today {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3) var(--s-6);
+  padding: var(--s-5) var(--s-5) var(--s-5) var(--s-6);
+  border-radius: var(--r-3);
+  overflow: hidden;
+}
+
+.ex-today::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--ex-tone);
+}
+
+.ex-today-a {
+  --ex-tone: var(--ex-a);
+}
+
+.ex-today-b {
+  --ex-tone: var(--ex-b);
+}
+
+.ex-today-main {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.ex-today-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ex-today-label {
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 650;
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.ex-today-q {
+  overflow-wrap: anywhere;
+}
+
+.ex-today-side {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+
+.ex-today-problem {
+  grid-column: 1 / -1;
+}
+
+.ex-marks {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.ex-markbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 108px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-1);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out);
+}
+
+.ex-markbtn-done {
+  --mark: var(--good);
+}
+
+.ex-markbtn-notdone {
+  --mark: var(--watch);
+}
+
+.ex-markbtn > .icon {
+  color: var(--text-3);
+}
+
+.ex-markbtn:hover {
+  border-color: color-mix(in srgb, var(--mark) 60%, var(--line-strong));
+}
+
+.ex-markbtn[aria-pressed="true"] {
+  border-color: var(--mark);
+  background: color-mix(in srgb, var(--mark) 16%, var(--bg-2));
+  box-shadow: inset 0 0 0 1px var(--mark);
+}
+
+.ex-markbtn[aria-pressed="true"] > .icon {
+  color: color-mix(in srgb, var(--mark) 75%, var(--text-1));
+}
+
+.ex-markbtn:focus-visible {
+  border-radius: var(--r-1);
+}
+
+.ex-markbtn[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ─────────────────────────────────────────────── the designer */
+
+.ex-design {
+  display: grid;
+  gap: var(--s-5);
+}
+
+.ex-design-body {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-6);
+}
+
+.ex-steps {
+  position: sticky;
+  top: calc(var(--hud-h) + var(--s-4));
+}
+
+.ex-steps ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ex-stepbtn {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--r-1);
+  color: var(--text-2);
+  text-align: left;
+  transition:
+    color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out);
+}
+
+.ex-stepbtn:not([disabled]):hover {
+  background: color-mix(in srgb, var(--text-1) 6%, transparent);
+  color: var(--text-1);
+}
+
+.ex-stepbtn[disabled] {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.ex-stepbtn.is-current {
+  background: color-mix(in srgb, var(--focus) 13%, transparent);
+  color: var(--text-1);
+}
+
+.ex-stepbtn:focus-visible {
+  border-radius: var(--r-1);
+}
+
+.ex-stepnum {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.is-current > .ex-stepnum {
+  border-color: var(--focus);
+  background: var(--focus);
+  color: var(--text-on-bright);
+}
+
+.is-done > .ex-stepnum {
+  border-color: color-mix(in srgb, var(--good) 60%, var(--line-strong));
+  color: color-mix(in srgb, var(--good) 75%, var(--text-1));
+}
+
+.is-blocked > .ex-stepnum {
+  border-color: var(--watch);
+  background: transparent;
+  color: color-mix(in srgb, var(--watch) 75%, var(--text-1));
+}
+
+.ex-steptext {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.ex-steplabel {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.ex-stepsum {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ex-step {
+  display: grid;
+  gap: var(--s-5);
+  min-width: 0;
+  padding: var(--s-6);
+  border-radius: var(--r-3);
+  scroll-margin-top: calc(var(--hud-h) + var(--s-4));
+}
+
+.ex-step-head {
+  display: grid;
+  gap: 6px;
+}
+
+.ex-step-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+/* The heading takes the keyboard when a step has no field, so a screen reader starts there; it is not a control and shows no ring. */
+.ex-step-title:focus-visible {
+  outline: none;
+}
+
+.ex-step-body {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.ex-problems {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.ex-step-foot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+
+.ex-step-wait {
+  text-align: right;
+}
+
+/* Fields */
+
+.ex-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ex-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ex-picked {
+  text-align: right;
+}
+
+.ex-field > .segmented {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.ex-input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-1);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: var(--fs-13);
+  transition: border-color var(--dur-2) var(--ease-out);
+}
+
+.ex-input::placeholder {
+  color: var(--text-3);
+}
+
+.ex-input:hover {
+  border-color: color-mix(in srgb, var(--focus) 40%, var(--line-strong));
+}
+
+.ex-input:focus-visible {
+  border-radius: var(--r-1);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Date, number and choice fields follow the theme the page is in, not the system's. */
+:root[data-theme="dark"] .ex-input,
+:root:not([data-theme]) .ex-input {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] .ex-input {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .ex-input {
+    color-scheme: light;
+  }
+}
+
+textarea.ex-words {
+  height: auto;
+  min-height: 68px;
+  max-height: 40vh;
+  padding: 10px 12px;
+  font-size: var(--fs-15);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.ex-input-short {
+  max-width: 280px;
+}
+
+.ex-input-number {
+  width: 104px;
+  font-size: var(--fs-15);
+}
+
+.ex-input-date {
+  width: 170px;
+}
+
+.ex-input-days {
+  width: 72px;
+  text-align: center;
+}
+
+.ex-select {
+  max-width: 320px;
+}
+
+.ex-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ex-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ex-chips > .chip {
+  height: 28px;
+  padding: 0 12px;
+}
+
+.ex-conds {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.ex-search {
+  position: relative;
+}
+
+.ex-search > .icon {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.ex-search > .ex-input {
+  padding-left: 34px;
+}
+
+.ex-outcomes {
+  display: grid;
+  gap: var(--s-4);
+  max-height: 268px;
+  padding: var(--s-3);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--bg-2) 55%, transparent);
+}
+
+.ex-outcome-group {
+  display: grid;
+  gap: 6px;
+}
+
+.ex-outcome-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 2px 6px;
+}
+
+.ex-outcome {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+
+.ex-outcome:hover {
+  background: color-mix(in srgb, var(--text-1) 6%, transparent);
+}
+
+.ex-outcome.is-chosen {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 12%, transparent);
+}
+
+.ex-outcome > input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--focus);
+}
+
+.ex-outcome > input:focus-visible {
+  border-radius: 50%;
+}
+
+.ex-outcome-none {
+  padding: var(--s-2);
+}
+
+.ex-figure {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+}
+
+.ex-wait {
+  display: grid;
+  gap: var(--s-2);
+}
+
+/* The schedule step */
+
+.ex-sched-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--s-4) var(--s-6);
+}
+
+.ex-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ex-stepper-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-1);
+  background: var(--bg-2);
+  color: var(--text-1);
+  transition: border-color var(--dur-2) var(--ease-out);
+}
+
+.ex-stepper-btn:hover:not([disabled]) {
+  border-color: color-mix(in srgb, var(--focus) 45%, var(--line-strong));
+}
+
+.ex-stepper-btn[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ex-stepper-btn:focus-visible {
+  border-radius: var(--r-1);
+}
+
+.ex-sched {
+  display: grid;
+  grid-template-columns: minmax(0, 520px) minmax(220px, 1fr);
+  align-items: start;
+  gap: var(--s-4) var(--s-6);
+}
+
+.ex-sched-side {
+  display: grid;
+  gap: var(--s-3);
+  padding-top: 22px;
+}
+
+.ex-sched-side > .ex-legend {
+  display: grid;
+  gap: 8px;
+}
+
+.ex-draw {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+/* The last step */
+
+.ex-summary {
+  display: grid;
+  margin: 0;
+}
+
+.ex-summary-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.42fr) minmax(0, 1fr);
+  gap: var(--s-3);
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.ex-summary-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.ex-summary-row:last-child {
+  padding-bottom: 0;
+}
+
+.ex-summary dd {
+  margin: 0;
+}
+
+.ex-lock-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-5);
+}
+
+.ex-lock-lists h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+
+.ex-lock-lists h3 > .icon {
+  color: var(--text-3);
+}
+
+.ex-ticks {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 22px;
+}
+
+/* ─────────────────────────────────────────────── the calendar of days */
+
+.ex-cal-box {
+  max-width: 100%;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.ex-cal-box.is-busy {
+  opacity: 0.55;
+}
+
+.ex-cal {
+  width: 100%;
+  max-width: 520px;
+  margin: -4px;
+  border-collapse: separate;
+  border-spacing: 4px;
+  table-layout: fixed;
+}
+
+.ex-cal th {
+  padding: 0 0 2px;
+  color: var(--text-3);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  text-align: center;
+}
+
+.ex-cal abbr {
+  text-decoration: none;
+}
+
+.ex-cal td {
+  padding: 0;
+}
+
+.ex-day {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  height: 54px;
+  padding: 5px 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--day) 30%, transparent);
+  border-radius: var(--r-1);
+  background: color-mix(in srgb, var(--day) 17%, var(--bg-2));
+  color: var(--text-1);
+}
+
+/* The wrapper is only there to hide the drawing from screen readers: its children lay out as the cell's own. */
+.ex-day-face {
+  display: contents;
+}
+
+.ex-day-a {
+  --day: var(--ex-a);
+}
+
+.ex-day-b {
+  --day: var(--ex-b);
+}
+
+.ex-day-date {
+  color: var(--text-2);
+  font-size: var(--fs-11);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.ex-day-month {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.ex-day-letter {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  background: var(--day);
+  color: var(--text-on-bright);
+  font-size: var(--fs-12);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ex-day-a .ex-day-letter {
+  border-radius: 50%;
+}
+
+.ex-day-b .ex-day-letter {
+  border-radius: 5px;
+}
+
+/* A day left out after a switch is drawn apart: no fill, a dashed edge, a hatch, a hollow letter. */
+.ex-day.is-out {
+  border: 1px dashed var(--line-strong);
+  background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 6px);
+}
+
+.ex-day.is-out .ex-day-letter {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--day);
+  color: var(--text-1);
+}
+
+.ex-day.is-today {
+  box-shadow:
+    0 0 0 2px var(--bg-2),
+    0 0 0 4px var(--text-1);
+}
+
+.ex-day.is-gone {
+  opacity: 0.4;
+}
+
+button.ex-day {
+  cursor: pointer;
+  transition: border-color var(--dur-2) var(--ease-out);
+}
+
+button.ex-day:hover {
+  border-color: color-mix(in srgb, var(--day) 80%, var(--text-1));
+  border-style: solid;
+}
+
+button.ex-day:focus-visible {
+  border-radius: var(--r-1);
+}
+
+.ex-day.is-chosen {
+  border: 1px solid var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
+}
+
+.ex-day.is-chosen.is-today {
+  box-shadow:
+    0 0 0 1px var(--focus),
+    0 0 0 2px var(--bg-2),
+    0 0 0 4px var(--text-1);
+}
+
+.ex-day-mark {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--bg-2);
+  color: var(--text-on-bright);
+}
+
+.ex-day-mark-done {
+  background: var(--good);
+}
+
+.ex-day-mark-not_done {
+  background: var(--watch);
+}
+
+.ex-day-mark-none {
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid var(--text-3);
+  background: transparent;
+  box-shadow: none;
+}
+
+.ex-cal-balance {
+  padding-top: 2px;
+  color: var(--text-2);
+  font-size: var(--fs-11);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ex-balance-a,
+.ex-balance-b {
+  display: inline-block;
+  min-width: 12px;
+  padding-bottom: 1px;
+  border-bottom: 2px solid var(--ex-a);
+}
+
+.ex-balance-b {
+  border-bottom-color: var(--ex-b);
+}
+
+.ex-balance-sep {
+  margin: 0 2px;
+  color: var(--text-3);
+}
+
+.ex-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--s-4);
+  margin: 0;
+  padding: 0;
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  list-style: none;
+}
+
+.ex-legend > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ex-key {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: var(--text-on-bright);
+}
+
+.ex-key-out {
+  border: 1px dashed var(--line-strong);
+  border-radius: 4px;
+  background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 5px);
+}
+
+.ex-key-done {
+  background: var(--good);
+}
+
+.ex-key-notdone {
+  background: var(--watch);
+}
+
+.ex-key-none {
+  width: 8px;
+  height: 8px;
+  margin: 0 4px;
+  border: 1.5px solid var(--text-3);
+}
+
+.ex-key-today {
+  width: 12px;
+  height: 12px;
+  margin: 0 2px;
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px var(--bg-2),
+    0 0 0 3px var(--text-1);
+}
+
+.ex-key-count {
+  color: var(--text-1);
+  font-size: var(--fs-11);
+  font-weight: 600;
+}
+
+/* ─────────────────────────────────────────────── an estimate on an axis */
+
+.ex-axis {
+  --ex-name-w: 196px;
+  --ex-value-w: 188px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ex-axis-bare {
+  --ex-name-w: 0px;
+  --ex-value-w: 0px;
+}
+
+.ex-axis-row {
+  display: grid;
+  grid-template-columns: var(--ex-name-w) minmax(0, 1fr) var(--ex-value-w);
+  align-items: center;
+  gap: 0 var(--s-4);
+}
+
+.ex-axis-head,
+.ex-axis-ticks {
+  position: relative;
+  margin: 0 calc(var(--ex-value-w) + var(--s-4)) 0 calc(var(--ex-name-w) + var(--s-4));
+}
+
+.ex-axis-bare > .ex-axis-head,
+.ex-axis-bare > .ex-axis-ticks {
+  margin: 0;
+}
+
+.ex-axis-head {
+  height: 20px;
+}
+
+.ex-axis-bare > .ex-axis-head {
+  height: 34px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.ex-axis-name {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ex-axis-title {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ex-axis-note {
+  color: var(--text-3);
+  font-size: var(--fs-11);
+}
+
+.ex-axis-value {
+  display: grid;
+  order: 3;
+  justify-items: end;
+  gap: 1px;
+  min-width: 0;
+  text-align: right;
+}
+
+.ex-axis-number {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.ex-axis-detail {
+  color: var(--text-2);
+  font-size: var(--fs-11);
+}
+
+.ex-track {
+  position: relative;
+  order: 2;
+  height: 32px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.ex-track.is-empty {
+  border: 1px dashed var(--line-strong);
+}
+
+.is-strong > .ex-track {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-1) 38%, transparent);
+}
+
+.ex-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  container-type: inline-size;
+}
+
+.ex-zone-better {
+  background: color-mix(in srgb, var(--ex-better) 17%, transparent);
+}
+
+.ex-zone-worse {
+  background: color-mix(in srgb, var(--ex-worse) 20%, transparent);
+}
+
+.ex-zone-small {
+  border-inline: 1px dashed color-mix(in srgb, var(--text-1) 40%, transparent);
+  background: color-mix(in srgb, var(--ex-small) 8%, transparent);
+}
+
+/* Above the rows the stretches carry their names and no fill. */
+.ex-axis:not(.ex-axis-bare) > .ex-axis-head > .ex-zone {
+  border: 0;
+  background: none;
+}
+
+.ex-zone-name {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ex-zone-short {
+  display: none;
+}
+
+@container (max-width: 116px) {
+  .ex-zone-long {
+    display: none;
+  }
+
+  .ex-zone-short {
+    display: inline;
+  }
+}
+
+@container (max-width: 56px) {
+  .ex-zone-short {
+    display: none;
+  }
+}
+
+.ex-track-zero {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+  background: color-mix(in srgb, var(--text-1) 55%, transparent);
+}
+
+.ex-bar {
+  --ex-ink: var(--text-2);
+  position: absolute;
+  top: 50%;
+  min-width: 2px;
+  height: calc(4px + 6px * var(--ex-heft, 0.5));
+  border-radius: 999px;
+  background: var(--ex-ink);
+  transform: translateY(-50%);
+}
+
+.ex-axis-main .ex-bar {
+  --ex-ink: var(--text-1);
+  height: 10px;
+}
+
+.ex-axis-combined .ex-bar {
+  --ex-ink: var(--text-1);
+  height: 12px;
+}
+
+.ex-axis-check .ex-bar {
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--ex-ink) 0 6px, transparent 6px 10px);
+}
+
+/* A side the trial has not bounded runs to the edge and ends in an arrow. */
+.ex-bar.is-open-low {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.ex-bar.is-open-high {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.ex-bar.is-open-low::before,
+.ex-bar.is-open-high::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 18px;
+  background: var(--ex-ink);
+  transform: translateY(-50%);
+}
+
+.ex-bar.is-open-low::before {
+  left: 0;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.ex-bar.is-open-high::after {
+  right: 0;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.ex-point {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border: 2px solid var(--text-2);
+  border-radius: 50%;
+  background: var(--bg-2);
+  transform: translateY(-50%);
+}
+
+.ex-axis-main .ex-point {
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border: 3px solid var(--text-1);
+}
+
+.ex-axis-check .ex-point {
+  display: none;
+}
+
+.ex-axis-combined .ex-point {
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--text-1);
+  box-shadow: 0 0 0 2px var(--bg-2);
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.ex-axis-ticks {
+  height: 18px;
+  color: var(--text-3);
+  font-size: var(--fs-11);
+}
+
+.ex-tick {
+  position: absolute;
+  top: 5px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.ex-tick::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 1px;
+  height: 4px;
+  background: var(--line-strong);
+}
+
+.ex-tick.is-zero {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+/* ─────────────────────────────────────────────── the precision preview */
+
+.ex-prec {
+  display: grid;
+  gap: 6px;
+}
+
+.ex-prec-head,
+.ex-prec-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 96px 72px;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 0 var(--s-3);
+}
+
+.ex-prec-head > :nth-child(n + 3),
+.ex-prec-width,
+.ex-prec-detect {
+  text-align: right;
+}
+
+.ex-prec-scale {
+  position: relative;
+  height: 16px;
+}
+
+.ex-prec-band-name {
+  position: absolute;
+  top: 0;
+  overflow: visible;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ex-prec-row {
+  height: 46px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  color: var(--text-1);
+  font-size: var(--fs-13);
+  text-align: left;
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out);
+}
+
+.ex-prec-row:hover {
+  border-color: color-mix(in srgb, var(--focus) 45%, var(--line-strong));
+}
+
+.ex-prec-row.is-chosen {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 10%, transparent);
+}
+
+.ex-prec-row:focus-visible {
+  border-radius: var(--r-2);
+}
+
+.ex-prec-length {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ex-prec-radio {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+.is-chosen .ex-prec-radio {
+  border-color: var(--focus);
+  background: radial-gradient(circle, var(--focus) 0 3.5px, transparent 4px);
+}
+
+.ex-prec-track {
+  position: relative;
+  height: 24px;
+}
+
+.ex-prec-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-inline: 1px dashed color-mix(in srgb, var(--text-1) 40%, transparent);
+  background: color-mix(in srgb, var(--ex-small) 20%, transparent);
+}
+
+.ex-prec-zero {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  margin-left: -0.5px;
+  background: color-mix(in srgb, var(--text-1) 55%, transparent);
+}
+
+.ex-prec-bar {
+  position: absolute;
+  top: 50%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--text-1);
+  transform: translateY(-50%);
+}
+
+.ex-prec-bar.is-open {
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, var(--text-1) 0 6px, transparent 6px 10px);
+}
+
+.ex-prec-detect {
+  color: var(--text-2);
+}
+
+.ex-only-narrow {
+  display: none;
+}
+
+/* ─────────────────────────────────────────────── panels of a trial and its readout */
+
+.ex-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--s-4);
+  min-width: 0;
+  padding: var(--s-5);
+  border-radius: var(--r-3);
+}
+
+.ex-panel-head {
+  display: grid;
+  gap: 4px;
+}
+
+.ex-panel-head h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.ex-panel-head h2 > .icon {
+  color: var(--text-3);
+}
+
+.ex-panel-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.ex-panel-head-row > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ex-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-5);
+}
+
+.ex-cols-even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.ex-side {
+  display: grid;
+  gap: var(--s-5);
+  min-width: 0;
+}
+
+.ex-dayline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--bg-2) 55%, transparent);
+}
+
+.ex-dayline-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* How the days of each routine went */
+
+.ex-adh {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.ex-adh-row {
+  display: grid;
+  gap: 6px;
+}
+
+.ex-adh-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.ex-adh-bar.is-empty {
+  border: 1px dashed var(--line-strong);
+}
+
+.ex-adh-done {
+  background: var(--good);
+}
+
+.ex-adh-notdone {
+  background: var(--watch);
+}
+
+.ex-adh-unknown {
+  background-color: color-mix(in srgb, var(--text-3) 26%, transparent);
+}
+
+.ex-adh-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.ex-adh-counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ex-adh-key {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.ex-adh-of {
+  color: var(--text-3);
+}
+
+/* The record and stopping */
+
+.ex-record.is-broken {
+  border-color: color-mix(in srgb, var(--danger) 60%, var(--line));
+}
+
+.ex-record.is-broken h2 > .icon {
+  color: var(--danger);
+}
+
+.ex-record-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.ex-stop {
+  display: grid;
+  gap: var(--s-3);
+  max-width: 680px;
+  padding: var(--s-5);
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--line));
+  border-radius: var(--r-3);
+}
+
+.ex-stop h2 {
+  margin: 0;
+}
+
+.ex-stop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+/* ─────────────────────────────────────────────── the readout */
+
+.ex-verdict {
+  position: relative;
+  display: grid;
+  gap: var(--s-5);
+  padding: var(--s-6);
+  border-radius: var(--r-3);
+  overflow: hidden;
+}
+
+.ex-verdict::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--ex-v);
+}
+
+.ex-verdict-better,
+.ex-glyph-better {
+  --ex-v: var(--good);
+}
+
+.ex-verdict-worse,
+.ex-glyph-worse {
+  --ex-v: var(--worse);
+}
+
+.ex-verdict-same,
+.ex-glyph-same {
+  --ex-v: var(--neutral);
+}
+
+.ex-verdict-unclear,
+.ex-glyph-unclear {
+  --ex-v: var(--watch);
+}
+
+.ex-verdict-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-4) var(--s-5);
+}
+
+.ex-verdict-words {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ex-verdict-head {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.6vw, 30px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+
+.ex-verdict-number {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  text-align: right;
+}
+
+.ex-big {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 650;
+  letter-spacing: -0.024em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ex-glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ex-v) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ex-v) 75%, transparent);
+  color: color-mix(in srgb, var(--ex-v) 70%, var(--text-1));
+}
+
+.ex-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-4);
+  margin: 0;
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+
+.ex-facts > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+
+.ex-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ex-lines {
+  display: grid;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ex-lines > li {
+  position: relative;
+  max-width: 78ch;
+  padding-left: 16px;
+}
+
+.ex-lines > li::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+/* Exploratory outcomes stand apart: a dashed edge, their own axes, no verdict. */
+.ex-explore {
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+
+/* These rows have no thresholds to shade, so the track gets a plain ground to sit on. */
+.ex-explore .ex-track {
+  background: color-mix(in srgb, var(--text-1) 5%, transparent);
+}
+
+.ex-explore-list {
+  display: grid;
+  gap: var(--s-5);
+}
+
+/* Every day's value */
+
+.ex-obs {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-rows: 220px 22px auto;
+  gap: 8px 10px;
+  padding-right: 6px;
+}
+
+.ex-obs-y {
+  position: relative;
+  color: var(--text-3);
+  font-size: var(--fs-11);
+}
+
+.ex-obs-y > span {
+  position: absolute;
+  right: 0;
+  white-space: nowrap;
+  transform: translateY(50%);
+}
+
+.ex-obs-plot {
+  position: relative;
+}
+
+.ex-obs-grid {
+  position: absolute;
+  right: -6px;
+  left: -6px;
+  height: 1px;
+  margin-bottom: -0.5px;
+  background: var(--line);
+}
+
+.ex-obs-week {
+  position: absolute;
+  top: 0;
+  bottom: -30px;
+  width: 1px;
+  background: color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.ex-obs-today {
+  position: absolute;
+  top: -4px;
+  bottom: -30px;
+  border-left: 1px dashed var(--text-2);
+}
+
+.ex-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: 0 0 -5px -5px;
+  border: 1.5px solid var(--dot);
+  background: var(--dot);
+}
+
+.ex-dot-a {
+  --dot: var(--ex-a);
+  border-radius: 50%;
+}
+
+.ex-dot-b {
+  --dot: var(--ex-b);
+  border-radius: 2px;
+}
+
+.ex-dot.is-out {
+  background: var(--bg-2);
+}
+
+.ex-dot.is-notdone::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 1px dashed var(--text-2);
+  border-radius: inherit;
+}
+
+.ex-dot-key {
+  position: static;
+  flex: none;
+  margin: 0;
+}
+
+.ex-dot-key.is-notdone {
+  position: relative;
+  margin: 0 4px;
+}
+
+.ex-obs-lane-name {
+  align-self: center;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ex-obs-lane {
+  position: relative;
+  margin: 0 -6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.ex-obs-lane > .ex-miss {
+  position: absolute;
+  top: 50%;
+  margin: -5px 0 0 1px;
+}
+
+.ex-miss {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+
+.ex-miss::before,
+.ex-miss::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 4px;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--miss, var(--text-2));
+  transform: rotate(45deg);
+}
+
+.ex-miss::after {
+  transform: rotate(-45deg);
+}
+
+.ex-miss-a {
+  --miss: var(--ex-a);
+}
+
+.ex-miss-b {
+  --miss: var(--ex-b);
+}
+
+.ex-miss.is-ahead::before {
+  top: 2px;
+  height: 6px;
+  background: var(--text-3);
+  transform: none;
+}
+
+.ex-miss.is-ahead::after {
+  display: none;
+}
+
+.ex-obs-x {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+}
+
+/* The repeat */
+
+.ex-rep-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ex-rep-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.ex-rep-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.ex-rep-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ex-rep-conds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--s-4);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+
+/* ─────────────────────────────────────────────── narrower windows */
+
+@media (max-width: 979.98px) {
+  .ex-design-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-4);
+  }
+
+  /* The steps become one row of numbers; the step on screen keeps its name. */
+  .ex-steps {
+    position: static;
+  }
+
+  .ex-steps ol {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 2px;
+  }
+
+  .ex-stepbtn {
+    display: flex;
+    align-items: center;
+    width: auto;
+    padding: 6px;
+  }
+
+  .ex-steptext {
+    padding-top: 0;
+  }
+
+  .ex-stepbtn:not(.is-current) .ex-steptext {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .ex-stepbtn.is-current {
+    padding-right: 12px;
+  }
+
+  .ex-cols,
+  .ex-cols-even,
+  .ex-sched {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ex-sched-side {
+    padding-top: 0;
+  }
+
+  .ex-sched-side > .ex-legend {
+    display: flex;
+  }
+
+  .ex-axis {
+    --ex-name-w: 150px;
+    --ex-value-w: 150px;
+  }
+
+  .ex-axis-bare {
+    --ex-name-w: 0px;
+    --ex-value-w: 0px;
+  }
+}
+
+@media (max-width: 719.98px) {
+  .ex {
+    gap: var(--s-5);
+  }
+
+  .ex-hero > .btn,
+  .ex-head-actions > .btn {
+    flex: 1 1 auto;
+  }
+
+  .ex-head-actions {
+    width: 100%;
+  }
+
+  .ex-step,
+  .ex-verdict,
+  .ex-first {
+    padding: var(--s-4);
+  }
+
+  .ex-panel,
+  .ex-stop {
+    padding: var(--s-4);
+  }
+
+  .ex-how,
+  .ex-lock-lists {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-4);
+  }
+
+  .ex-trial {
+    flex-wrap: wrap;
+  }
+
+  .ex-today {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s-4) var(--s-4) var(--s-4) var(--s-5);
+  }
+
+  .ex-today-side {
+    justify-items: stretch;
+  }
+
+  .ex-today-side > .btn {
+    justify-self: start;
+  }
+
+  .ex-marks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ex-markbtn {
+    min-width: 0;
+    height: 44px;
+  }
+
+  .ex-dayline > .ex-marks {
+    width: 100%;
+  }
+
+  .ex-summary-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .ex-sched-controls {
+    gap: var(--s-4);
+  }
+
+  .ex-day {
+    height: 50px;
+  }
+
+  /* Narrow cells: the mark sits further out so it does not cover the date. */
+  .ex-day-mark-done,
+  .ex-day-mark-not_done {
+    top: -7px;
+    right: -6px;
+    width: 14px;
+    height: 14px;
+  }
+
+  .ex-step-foot {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ex-step-wait {
+    display: none;
+  }
+
+  .ex-step-foot > .btn-primary {
+    justify-self: end;
+  }
+
+  /* An estimate's name and numbers sit on one line, its bar on the next; the names of the stretches sit right above the first bar. */
+  .ex-axis {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px var(--s-3);
+  }
+
+  .ex-axis-row {
+    display: contents;
+  }
+
+  .ex-axis-row > * {
+    order: 3;
+  }
+
+  .ex-axis-head,
+  .ex-axis-ticks,
+  .ex-track {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .ex-axis-head {
+    order: 1;
+  }
+
+  .ex-axis-head + .ex-axis-row > .ex-axis-name,
+  .ex-axis-head + .ex-axis-row > .ex-axis-value {
+    order: 0;
+  }
+
+  .ex-axis-head + .ex-axis-row > .ex-track {
+    order: 2;
+  }
+
+  .ex-axis-row:not(:first-child) > .ex-axis-name,
+  .ex-axis-row:not(:first-child) > .ex-axis-value {
+    margin-top: var(--s-2);
+  }
+
+  .ex-axis-head + .ex-axis-row > .ex-axis-name,
+  .ex-axis-head + .ex-axis-row > .ex-axis-value {
+    margin-top: 0;
+  }
+
+  .ex-axis-ticks {
+    order: 4;
+  }
+
+  .ex-axis-value {
+    align-self: end;
+  }
+
+  .ex-verdict-top {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ex-verdict-number {
+    grid-column: 1 / -1;
+    justify-items: start;
+    text-align: left;
+  }
+
+  .ex-big {
+    font-size: 34px;
+  }
+
+  .ex-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-3);
+  }
+
+  .ex-facts > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--s-3);
+  }
+
+  /* The preview: length and numbers on one line, the bar under them. */
+  .ex-prec-head {
+    display: none;
+  }
+
+  .ex-prec-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "length width detect"
+      "track track track";
+    gap: 6px var(--s-3);
+    height: auto;
+    padding: 10px var(--s-3);
+  }
+
+  .ex-prec-length {
+    grid-area: length;
+  }
+
+  .ex-prec-track {
+    grid-area: track;
+  }
+
+  .ex-prec-width {
+    grid-area: width;
+  }
+
+  .ex-prec-detect {
+    grid-area: detect;
+  }
+
+  .ex-only-narrow {
+    display: inline;
+  }
+
+  .ex-obs {
+    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-rows: 180px 22px auto;
+    gap: 8px;
+  }
+
+  .ex-dot {
+    width: 8px;
+    height: 8px;
+    margin: 0 0 -4px -4px;
+  }
+
+  .ex-rep-item {
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+}
