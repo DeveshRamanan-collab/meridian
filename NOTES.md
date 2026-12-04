@@ -1501,6 +1501,17 @@ reply reader accepted only derived columns; it now accepts the log columns too. 
 run needs a page with `sample` on Devesh's Mac, and the P lane plugs into `runEval` once it
 exists.
 
+**A15. Every error code of `sample` has words of its own.** (5 Dec 2026, from the v1 review of
+PLAN.md 30, F2 test 6: "every `sample` error code [is] handled"; A7 to A14 are kept for the
+Claude-lane work after v1.) `failure` in `src/ai/fable.ts` already sent the six "unavailable"
+codes to the version made without Claude and stopped quietly on `cancelled`, but six of the other
+twelve codes read as "a connection or service problem". Each now has its own reason, following
+the platform's grouping in `sample.d.ts`: Meridian's own malformed or unprepared request
+(`invalid_request`, `transform_error`, `queue_overflow`), a failed connection to try again
+(`upstream_error`, and any code the platform adds later, as it asks), and the image and JSON codes,
+which Meridian should never meet because it sends no images and never calls `json`. Nothing is
+retried by itself. `tests/ai/fable-errors.test.ts` runs all nineteen codes.
+
 ## Planner
 
 **L1. A plan is a week of blocks in wall-clock minutes from its Monday.** (1 Dec 2026, PLAN.md
