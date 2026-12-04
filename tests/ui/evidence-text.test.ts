@@ -32,6 +32,7 @@ describe("sample counts", () => {
 
   it("falls back to samples, then to nothing", () => {
     expect(sampleLabel({ samples: 1200 })).toBe("1,200 samples");
+    expect(sampleLabel({ samples: 1 })).toBe("1 sample");
     expect(sampleLabel({})).toBeNull();
   });
 });

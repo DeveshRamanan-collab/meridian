@@ -206,7 +206,8 @@ export function Ask() {
   // Focused in the same task as the opening, so a question typed straight after the shortcut lands in the box and not on the page's own keys.
   useLayoutEffect(() => {
     if (!open) {
-      lastFocus.current?.focus?.();
+      // Without a scroll: the page stays where it was read, as with the other panels (NOTES U47).
+      lastFocus.current?.focus?.({ preventScroll: true });
       lastFocus.current = null;
       return;
     }

@@ -75,7 +75,7 @@ export function ImportOverlay() {
     root.style.overflow = "hidden";
     return () => {
       root.style.overflow = before;
-      if (returnTo.current instanceof HTMLElement) returnTo.current.focus();
+      if (returnTo.current instanceof HTMLElement) returnTo.current.focus({ preventScroll: true });
     };
   }, [open]);
 

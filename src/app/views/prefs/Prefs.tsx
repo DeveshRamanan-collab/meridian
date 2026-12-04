@@ -433,7 +433,7 @@ export function Prefs() {
               </Chip>
             </Row>
             <DiskVault info={v} demo={demo} />
-            <Row title={`${formatInt(v.snapshots.length)} snapshots kept`} note={head ? `The latest was imported ${formatInstant(head.importedAt, zone)}. Earlier ones are never deleted, so any import can be looked at again.` : "A snapshot is kept after every import."}>
+            <Row title={`${formatInt(v.snapshots.length)} ${v.snapshots.length === 1 ? "snapshot" : "snapshots"} kept`} note={head ? `The latest was imported ${formatInstant(head.importedAt, zone)}. Earlier ones are never deleted, so any import can be looked at again.` : "A snapshot is kept after every import."}>
               <Button size="sm" variant="ghost" iconRight="arrowRight" onClick={() => openEvidenceSection("snapshots")}>
                 Snapshots
               </Button>
