@@ -1,6 +1,6 @@
 /**
  * The engine's entry point: `runEngine(frame, method, params, ctx)` validates the parameters,
- * runs one of the 15 methods on the day frame, reports progress steps through
+ * runs one of the engine methods on the day frame, reports progress steps through
  * `ctx.onProgress`, and returns the typed result, a one-sentence summary and the method's
  * version stamp. Synchronous and deterministic: the same frame, method, parameters and context
  * give the same output, bootstrap included. Runs in the engine worker and under Node.
@@ -19,12 +19,16 @@ import { changepoints } from "./methods/changepoints";
 import { cohortCount } from "./methods/cohort";
 import { counterexamples } from "./methods/counterexamples";
 import { decomposeChange } from "./methods/decompose";
+import { competingExplanations } from "./methods/explanations";
 import { lagScan } from "./methods/lagscan";
 import { matchedDays } from "./methods/matched";
+import { overlap } from "./methods/overlap";
 import { patternSearch } from "./methods/patternsearch";
+import { relationshipMap } from "./methods/relationships";
 import { responseCurve } from "./methods/responsecurve";
 import { robustness } from "./methods/robustness";
 import { analogues, lookalikes } from "./methods/similar";
+import { subgroups } from "./methods/subgroups";
 import { trend } from "./methods/trend";
 import { withinBetween } from "./methods/withinbetween";
 
@@ -48,6 +52,10 @@ const METHODS: Registry = {
   backtest,
   analogues,
   lookalikes,
+  relationship_map: relationshipMap,
+  subgroups,
+  overlap,
+  competing_explanations: competingExplanations,
 };
 
 export const ENGINE_METHOD_NAMES: EngineMethod[] = [
@@ -66,6 +74,10 @@ export const ENGINE_METHOD_NAMES: EngineMethod[] = [
   "baseline",
   "trend",
   "lookalikes",
+  "relationship_map",
+  "subgroups",
+  "overlap",
+  "competing_explanations",
 ];
 
 export interface EngineOutput<M extends EngineMethod = EngineMethod> {

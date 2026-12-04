@@ -129,6 +129,27 @@ always fill them; the type marks them optional so stand-ins written before them 
 The demo vault's two seeded Claude briefings now have ledger rows of their own, recorded at
 the briefing's time, so its "Sent to Claude" list is not empty; the list is newest first by time.
 
+**W15. A first release on Saturday 5 December, by cutting scope, not polish** (4 Dec 2026, asked
+by Devesh: "Change something about the project to get it done by tomorrow night. If you need to
+add certain features later that's fine."). The ledger then had 19 features built, 49 in progress
+and 80 planned, and the full plan needed two to three more weeks. The two threads agreed a v1 that
+each can finish, check and package by Saturday night within the usage limits, preferring screens
+on calculations that already exist over anything new (FEATURES.md, "v1 release"):
+- *What ships.* Import, vault, backups; Week, Body, Timeline, Log, Evidence, Ask, Settings and
+  setup; What if? part 1; personal experiments. The Lab and the Canvas leave the navigation, so
+  nothing half-built is shown.
+- *What waits, and where it waits.* Finished core work that no v1 screen uses stays on its branch
+  until after the release (insights on `opus/f5-insights`), so the import path in v1 is the one
+  already tested; paused work keeps its branch (`opus/f5-measure`, `opus/mac-tray`). The helper
+  queue resumes after the release.
+- *Freeze.* Feature merges stop at 6 PM Sydney on Saturday; afterwards only fixes found by the
+  release checks, each merged with the full suite and the browser tests. The core thread then
+  builds the page and publishes it to the app's artifact, which Devesh installs once.
+- *Release checks that are new.* A run of the built page on Devesh's real export in the cloud
+  (kept out of the repository, NOTES P14's rule), with timings against PLAN.md 26; and a vault
+  format stamp so a later version can upgrade a v1 vault after a backup, while v1 refuses a vault
+  written by a later version without touching it.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
@@ -1120,6 +1141,224 @@ the nearest rising or falling one, weighted by the days near each point. Values 
 farthest of a fit's nearest days all join it, so the curve never depends on row order. Fewer than
 20 days give an empty `curve` while the bins still show. The summary now gives the outcome's
 averages in their own units.
+
+**N27. The interaction explorer compares exposed and unexposed days inside two subgroups.**
+(4 Dec 2026.) `subgroups` (A46, PLAN.md 19.7) takes an exposure and an outcome with the timing of
+matched days (N6) and one to six splits. Each split makes exactly two subgroups: weekday or
+weekend by the outcome's date (for a night, the morning it ends, which is also what matched days
+match on), or a day-table column read on the exposure's day, so the split is already in place at
+the exposure and cannot be a consequence of the outcome. A log tag splits logged or not; a count
+that is sometimes zero splits with or without (workouts); any other measure splits above a cut,
+by default its median, moved down to the next lower value when many days tie at the top so that
+neither group is empty by construction. Within each subgroup the estimate is the plain difference
+of means between exposed and unexposed days, and the interaction is the second subgroup's
+difference minus the first's (the reference is listed first: weekdays, without, at or below the
+cut). Plain differences rather than matched pairs, because matching inside a subgroup leaves too
+few pairs, and a drift that touches both subgroups cancels in the interaction. More than two
+subgroups per split were left out: every extra group thins the others, and an interaction between
+two groups is one number with one interval that a person can read.
+
+**N28. Thin subgroups are shown but not tested; intervals are bootstrap-t over weeks.**
+(4 Dec 2026.) A subgroup is thin with fewer than 5 exposed or 5 unexposed days, with those days
+from fewer than 3 distinct weeks on either side, or when more than a tenth of the bootstrap
+replicates left one side empty. Its counts and means are always shown, and its difference too when
+each side has at least 2 days, with a note that it is too thin; its split's interaction is not
+tested (null), and the summary says how many splits could not be. Every statistic of a run comes
+from the same 1,000 week-block replicates, so the two subgroups keep their dependence and the
+interaction's interval is right. Intervals and p-values are bootstrap-t (`stats/weekt.ts`): the
+replicates' standard deviation scaled by √(G/(G−1)), with Student's t on G − 1 degrees of freedom
+for the G weeks behind the statistic (for an interaction, the smaller subgroup's). That is N4's
+widening written as a test, so an interval excludes zero exactly when p < 0.05. On 1,000 invented
+null worlds of 26 weeks (alcohol lowering overnight HRV by 6 ms with or without a workout, with
+weekly levels, autocorrelated noise and a slow drift), 5.8% showed an interaction. On 500 planted
+worlds (−10 ms after a workout day, 0 otherwise) the interval held the true −10 ms 95.8% of the
+time and the interaction was found 98.2% of the time; the subgroup differences' intervals held
+their truth 93.5% of the time.
+
+**N29. Multiple comparisons in the explorer.** (4 Dec 2026.) Each run corrects two families with
+Benjamini–Hochberg: all subgroup differences, and all tested interactions. `detected` needs
+q < 0.05. An interaction detected while more than one split was tested is marked exploratory, and
+the summary says it stays exploratory until later weeks repeat it (PLAN.md 19.8); checking that
+it repeats belongs to the insight lifecycle (A73). Without `by`, the run tries the two standard
+splits the data has (weekday or weekend, and workouts), not every column: each extra split costs
+the others power, and a person exploring adds splits on purpose. With both default splits on the
+null worlds of N28, 5.8% of runs flagged either one, no more than with one split. The correction
+covers one run; trying split after split across runs is a search of the person's own, which the
+exploratory label and A73's holdout weeks are there for.
+
+**N30. The overlap diagram places every day exactly once, and leaves out what it cannot judge.**
+(4 Dec 2026.) `overlap` (A95, PLAN.md 12.7) takes one to six conditions, each a list of
+cohort_count filters that must all pass, optionally judged up to 7 days before the day (alcohol
+the evening before a night). Its intersections are exclusive, as in an UpSet matrix: a day
+belongs to the one intersection of exactly the conditions it met (or to "None of these"), so the
+bars partition the days and clicking one selects a set of dates no other bar holds. A condition is
+judged with three values: it fails as soon as one filter fails on a known value, passes when every
+filter passes, and otherwise cannot be judged (a value it needs is missing, such as a night
+recorded under 60%). A day with a condition that cannot be judged goes to `undetermined`, listed
+with its dates, rather than into a guess: counting a missing value as "not met", as cohort_count's
+own count does, would file every unrecorded night among the long ones. A condition's own `days`
+are still exactly cohort_count's (met means every filter passed), so the bars and the set sizes
+agree with the cohort builder (A94). Only non-empty intersections are listed, largest first. Each
+summarises an outcome on its days (by default afternoon fog when it is logged): its mean with a
+bootstrap-t interval over weeks (N28) from 5 days and 3 weeks, and its median; under 5 days the
+intersection is thin. The defaults are a short night, a workout and alcohol the evening before,
+those the data has.
+
+**N31. Competing explanations estimate each candidate's effect within weeks.** (4 Dec 2026.)
+`competing_explanations` (A78, PLAN.md 24.2) explains a change in a metric between two windows (by
+default those of decompose_change: the last complete week against the 28 days before) through
+candidate drivers: exposures (alcohol the evening before, a short night, any log tag, with the
+timing of N6) and measures (any other column, per unit, read the day before for a night metric).
+The effects come from one least-squares fit over a reference window (by default the 180 days
+ending with the later window, reaching back to cover the earlier one) in which every value is
+taken against its own Monday-to-Sunday week's mean, with weekday or weekend as a further term.
+Within weeks, because the change being explained is itself a movement between weeks: a pooled
+comparison credits any driver that became more common with the whole shift. In the test world
+where alcohol became common in the last two weeks while a 2.5 bpm shift with no cause raised
+resting heart rate, alcohol days sat more than 0.5 bpm above other days, but the within-week
+effect stayed under 0.5 bpm and its part in the change was unclear. The candidates are fitted
+together, so two that changed together are not both credited with the same part. A candidate's
+contribution is its effect times how much it changed between the windows (the share of days it
+was on, or its average). The change splits exactly: the total equals the contributions, plus the
+weekend term times the change in the share of weekend days (`weekdayMix`), plus what is left
+(`unexplained`); the rounded parts add up to the rounded total, the unexplained part taking the
+rounding. The windows use the days with the metric and every kept candidate, so `total` can differ
+a little from decompose_change's, which uses every day with the metric. A candidate known on fewer
+than half the reference days with the metric is skipped, and so is one that never changes within
+a week (its effect cannot be told from other week-to-week change); `skipped` says why.
+
+**N32. What a contribution's interval means, and when a candidate accounts for the change.**
+(4 Dec 2026.) How much a candidate changed between the windows is observed, not estimated, so a
+contribution's interval is the effect's interval times that change: it says how sure the engine is
+about how much of this observed change the candidate accounts for, not whether the metric would
+change again. The same holds for the unexplained rest. Intervals are bootstrap-t over 1,000
+week-block replicates of the whole fit (N28). The contributions are one Benjamini–Hochberg family:
+a candidate "accounts" for part of the change with q < 0.05 in the change's direction, "offsets" it
+in the other, and is otherwise "unclear"; when its own interval excludes zero but q does not reach
+0.05, its sentence says the part is not clear once the candidates tried are allowed for. On 1,000
+invented worlds of 28 weeks (alcohol +3 bpm the next morning and a short night +2 bpm, both more
+common in the last two weeks, a +1 bpm shift that nothing explains, and a decoy tag that also
+became more common with no effect) the intervals held the true contribution 93.6% of the time for
+alcohol and 95.7% for short nights, and the true unexplained rest 94.5%; the decoy was called a
+part of the change in 6.8% of worlds, and the alcohol effect was off by −0.0003 bpm on average.
+Slightly under 95% for alcohol: a week-cluster bootstrap of a slope from 26 weeks is a little
+narrow. That is measured and recorded here rather than tuned away.
+
+**N33. Matched days and the decomposition sit beside the fit as second views.** (4 Dec 2026.)
+For each exposure, the matched-days estimate (N6, on the reference window) and the contribution it
+implies (its effect times the change in the share of exposed days) are given beside the
+within-week one. They compare with similar days nearby rather than days of the same week, so
+agreement is evidence and disagreement a reason for care; the Claude lane narrates both. Across
+the worlds of N32 the matched alcohol effect's interval held the true 3 bpm 93.8% of the time.
+Measures get no matched view: matched days would split them at the median, a different question.
+decompose_change on the same windows is attached as bookkeeping (where in the week the change
+happened, not a cause). Explanations have ids `driver:<candidate>` and decomposition parts
+`part:<factor>`, so Claude can name each; the whole result is one receipt.
+
+**N34. Relationship-map links are weekday-adjusted rank correlations with Bartlett's effective
+size.** (4 Dec 2026.) `lagAssociation` in `engine/stats/association.ts` pairs one variable on day
+d with another on day d + lag, ranks each series once over the window, centres the ranks on their
+weekday mean within the pairs (a rank correlation that allows for the weekday, PLAN.md 19.6), and
+tests ρ with a t test on n_eff − 1 − g degrees of freedom. Here n_eff = n / (1 + 2 Σ r_x(k) r_y(k))
+over lags k = 1 to 10 (Bartlett's formula, from the autocorrelations of the weekday-centred ranks,
+capped at n) and g is the number of weekdays present; the interval is Fisher's z with standard
+error 1 / √(n_eff − 2 − g). On 2,000 simulated pairs of unrelated 180-day series with a tenth of
+days missing, it rejected at the 5% level 5.4% of the time when both rose by 1.5 standard
+deviations at weekends (which a plain rank correlation turns into a strong link), and 3.9%, 2.2%
+and 0.4% when both had day-to-day autocorrelation 0.5, 0.8 and 0.95, where treating days as
+independent rejected 10.6%, 29.5% and 58.3%. Being conservative under strong autocorrelation is
+accepted: a missed weak link costs less than a false one. A lag needs 30 pairs in a scan (fewer
+gives p = 1) and 20 in a reproduction check. N5's `lag_scan` is unchanged.
+
+**N35. A map is one family, without parts of the same measurement.** (4 Dec 2026.)
+`relationship_map` compares the chosen metric (default deep sleep, else time asleep) with each
+default variable (`MAP_VARIABLES`: sleep, heart, breathing, activity, daylight, caffeine, water,
+mindful minutes, weight) and every log column, at lags 0 to 7 days (`maxLag` up to 14), in both
+orders (the variable first, then the metric first), over the last 365 days. All comparisons of one
+map, 255 to 330 of them, are one Benjamini–Hochberg family (`map:<metric>`) at q ≤ 0.05. Variables
+in the metric's own group of measures are left out (deep sleep against time asleep, steps against
+active energy, HRV against resting heart rate): they are parts of one measurement, and they filled
+the patterns preset's maps with true but uninformative links. Each log rating and tag is a group of
+its own. Fewer than 56 days in the window, or fewer than 30 days of the metric, give an empty map
+whose summary says so.
+
+**N36. A link needs matched-day support, and is worded as an association.** (4 Dec 2026.) A
+comparison that clears q ≤ 0.05 becomes an edge only when matched days agree (PLAN.md 19.6): days
+in the top third of the earlier variable (a logged tag against not logged; a median split when
+ties make thirds uneven) are matched with days in its bottom third on the same weekday, nearest on
+calendar date and on the later variable the day before the exposure (Gower distance, caliper 0.2,
+up to three per day), and the mean paired difference needs a 95% week-block bootstrap interval
+(N4, 1,000 resamples) that excludes zero in ρ's direction, from at least 8 matched exposed days.
+The edge carries its pairs, the difference in the metric's unit, the pair that went furthest the
+other way as its counterexample, and the week whose removal moves the difference most. A
+comparison that cleared q but not matched days is listed under `unsupported` with the reason.
+Edge words say "went with", never "caused", and end "it is an association, not a proven cause."
+
+**N37. One promotion gate: false-discovery control, then reproduction on unseen weeks.** (4 Dec
+2026.) `promotionGate(candidates, options)` in `engine/promotion.ts` is the gate both the map and
+the insight lifecycle (A73) call. Each candidate gives its key, family and family size, its
+estimate, interval and two-sided p on the weeks it was found on (or a q the caller worked out over
+the whole family), those weeks, whether a second line of evidence the caller requires agreed, an
+optional smallest size that matters, and the holdout at each weekly look. Each decision gives q,
+found, promoted, a status (`replicated`, `exploratory` or `not_found`), a reason code, the look
+that decided it, the holdout weeks so far, and one sentence. Found means q ≤ 0.05 within the family
+(tests not passed in count as p = 1), supported and big enough. Promoted means the same test, run
+only on the complete weeks after the week it was first found, went the same way with a one-sided
+p at or below that look's level. Looks start at 4 holdout weeks and come weekly; look k is held to
+0.025 × 6 / (π² k²), that is 1.5%, 0.38%, 0.17%, 0.095% and so on, which add up to 2.5%. So
+however long the weekly checks run, a finding with nothing behind it is promoted with a chance of
+at most 2.5% (a union bound, whatever the dependence between looks); on 20,000 simulated noise
+holdouts checked weekly for 53 looks, 1.7% were promoted. Promotion is final: the first passing
+look decides, so later weeks give the same answer; weakening and retiring belong to the lifecycle.
+Rejected: a fixed split (the weeks after it are wasted) and a 2.5% test every week (the chance of
+a false promotion climbs towards one as weeks pass).
+
+**N38. The map finds each link's first week again on every run.** (4 Dec 2026.) Rather than
+store when a link was first found, the map re-runs the same scan and matched-day check at the end
+of every earlier calendar week, on the data up to that Sunday only (its window starting 365 days
+earlier, or at the map's `from`, and needing 56 days), and takes the first week it was found; the
+holdout is the complete weeks after that week, up to the snapshot's last day. So a snapshot's map
+is a pure function of its day table, the same in the worker, in tests and after a re-derive, and
+the weeks that found a link never confirm it. The extra scans run only for maps that have links:
+on the 220-day patterns preset the slowest map took 110 ms (walking heart rate, six links). A link
+found now but in no earlier week has an empty holdout and stays exploratory.
+
+**N39. The discovery acceptance test imports the null world every week, and cuts the patterns
+world.** (4 Dec 2026.) `tests/acceptance/f5-discovery.test.ts` imports the null world as the app
+would for 52 weeks: a full export every Monday at 07:30, imported into one vault, derived, the log
+added, and every discovery map run with the last complete day set to the Sunday before (as the
+engine worker does). Real weekly imports cost time that grows with the year: on 4 Dec 2026
+rendering the 52 exports took 47 s and importing and deriving them 49 s, against 5 s for the
+engine; the whole file runs in about 2 minutes. Three choices keep the file near two minutes without weakening it. Exports are plain
+XML, since the archive format is the F1 tests' concern and made each import about four times
+slower. The same year checks that each week's snapshot gives exactly the maps that the last
+snapshot gives when cut at that week (all 52 weeks, every map, compared as JSON), and that one
+import of the last export builds the same day table as the 52 imports. That makes cutting a single
+snapshot an exact stand-in for weekly imports, so the patterns world is imported once, at its 31st
+Monday, and walked through its weeks by cutting. And the planted truths are worked out on the
+very matched days each estimate used, from the generator's day model (`World.zDaylight`,
+`World.alcohol`, `World.night`), so an interval is checked against what was planted on those days
+rather than against a population value it need not contain.
+
+**N40. What the two worlds showed, and three limits of the acceptance test.** (4 Dec 2026.) In the
+null world's 52 weekly imports, 468 maps promoted nothing; five links were exploratory for a while
+and never reproduced: weight and time falling asleep 3 days later (26 weeks from week 24, from 57
+weigh-in pairs), active energy and time falling asleep 3 days later (5 weeks), and three for a
+single week each (night HRV and breathing rate 2 nights later, mindful minutes and steps 7 days
+later, alcohol and time falling asleep 4 days later). A wider simulation, 23 null worlds each cut
+at 52 weekly last days, gave 86 exploratory links (0 to 12 a world) and none promoted. Exploratory
+links are expected noise and are shown as exploratory, so the A10 null check uses the deep-sleep
+map, where the lag-2 link is planted, instead of asking for no link anywhere. In the patterns
+world, daylight and deep sleep two nights later was first found in week 16 and reproduced from
+week 22; alcohol and the next night's HRV in week 7 and from week 17. Limits: (1) the planted
+recording bias (ratings logged only on bad days) changes which days have a rating, not a
+relationship between measures, so it is left to the recording-bias diagnostic (A86) and not
+checked here; (2) the planted afternoon fog rises only after short nights, a threshold shape that a
+rank correlation does not show, so the test checks fog with matched short nights, which do; (3) the
+planted walking heart rate follows the generator's step target, while the method sees recorded
+steps that scatter around it, so the slope per recorded step is diluted (regression towards zero
+when the explaining measure is noisy); the test compares the within-week slope with the planted
+heart rate regressed on the recorded steps, and the method's words speak of recorded steps only.
 
 ## Claude (lane R)
 
