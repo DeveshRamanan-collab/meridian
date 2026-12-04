@@ -1121,6 +1121,119 @@ farthest of a fit's nearest days all join it, so the curve never depends on row 
 20 days give an empty `curve` while the bins still show. The summary now gives the outcome's
 averages in their own units.
 
+**N27. The interaction explorer compares exposed and unexposed days inside two subgroups.**
+(4 Dec 2026.) `subgroups` (A46, PLAN.md 19.7) takes an exposure and an outcome with the timing of
+matched days (N6) and one to six splits. Each split makes exactly two subgroups: weekday or
+weekend by the outcome's date (for a night, the morning it ends, which is also what matched days
+match on), or a day-table column read on the exposure's day, so the split is already in place at
+the exposure and cannot be a consequence of the outcome. A log tag splits logged or not; a count
+that is sometimes zero splits with or without (workouts); any other measure splits above a cut,
+by default its median, moved down to the next lower value when many days tie at the top so that
+neither group is empty by construction. Within each subgroup the estimate is the plain difference
+of means between exposed and unexposed days, and the interaction is the second subgroup's
+difference minus the first's (the reference is listed first: weekdays, without, at or below the
+cut). Plain differences rather than matched pairs, because matching inside a subgroup leaves too
+few pairs, and a drift that touches both subgroups cancels in the interaction. More than two
+subgroups per split were left out: every extra group thins the others, and an interaction between
+two groups is one number with one interval that a person can read.
+
+**N28. Thin subgroups are shown but not tested; intervals are bootstrap-t over weeks.**
+(4 Dec 2026.) A subgroup is thin with fewer than 5 exposed or 5 unexposed days, with those days
+from fewer than 3 distinct weeks on either side, or when more than a tenth of the bootstrap
+replicates left one side empty. Its counts and means are always shown, and its difference too when
+each side has at least 2 days, with a note that it is too thin; its split's interaction is not
+tested (null), and the summary says how many splits could not be. Every statistic of a run comes
+from the same 1,000 week-block replicates, so the two subgroups keep their dependence and the
+interaction's interval is right. Intervals and p-values are bootstrap-t (`stats/weekt.ts`): the
+replicates' standard deviation scaled by √(G/(G−1)), with Student's t on G − 1 degrees of freedom
+for the G weeks behind the statistic (for an interaction, the smaller subgroup's). That is N4's
+widening written as a test, so an interval excludes zero exactly when p < 0.05. On 1,000 invented
+null worlds of 26 weeks (alcohol lowering overnight HRV by 6 ms with or without a workout, with
+weekly levels, autocorrelated noise and a slow drift), 5.8% showed an interaction. On 500 planted
+worlds (−10 ms after a workout day, 0 otherwise) the interval held the true −10 ms 95.8% of the
+time and the interaction was found 98.2% of the time; the subgroup differences' intervals held
+their truth 93.5% of the time.
+
+**N29. Multiple comparisons in the explorer.** (4 Dec 2026.) Each run corrects two families with
+Benjamini–Hochberg: all subgroup differences, and all tested interactions. `detected` needs
+q < 0.05. An interaction detected while more than one split was tested is marked exploratory, and
+the summary says it stays exploratory until later weeks repeat it (PLAN.md 19.8); checking that
+it repeats belongs to the insight lifecycle (A73). Without `by`, the run tries the two standard
+splits the data has (weekday or weekend, and workouts), not every column: each extra split costs
+the others power, and a person exploring adds splits on purpose. With both default splits on the
+null worlds of N28, 5.8% of runs flagged either one, no more than with one split. The correction
+covers one run; trying split after split across runs is a search of the person's own, which the
+exploratory label and A73's holdout weeks are there for.
+
+**N30. The overlap diagram places every day exactly once, and leaves out what it cannot judge.**
+(4 Dec 2026.) `overlap` (A95, PLAN.md 12.7) takes one to six conditions, each a list of
+cohort_count filters that must all pass, optionally judged up to 7 days before the day (alcohol
+the evening before a night). Its intersections are exclusive, as in an UpSet matrix: a day
+belongs to the one intersection of exactly the conditions it met (or to "None of these"), so the
+bars partition the days and clicking one selects a set of dates no other bar holds. A condition is
+judged with three values: it fails as soon as one filter fails on a known value, passes when every
+filter passes, and otherwise cannot be judged (a value it needs is missing, such as a night
+recorded under 60%). A day with a condition that cannot be judged goes to `undetermined`, listed
+with its dates, rather than into a guess: counting a missing value as "not met", as cohort_count's
+own count does, would file every unrecorded night among the long ones. A condition's own `days`
+are still exactly cohort_count's (met means every filter passed), so the bars and the set sizes
+agree with the cohort builder (A94). Only non-empty intersections are listed, largest first. Each
+summarises an outcome on its days (by default afternoon fog when it is logged): its mean with a
+bootstrap-t interval over weeks (N28) from 5 days and 3 weeks, and its median; under 5 days the
+intersection is thin. The defaults are a short night, a workout and alcohol the evening before,
+those the data has.
+
+**N31. Competing explanations estimate each candidate's effect within weeks.** (4 Dec 2026.)
+`competing_explanations` (A78, PLAN.md 24.2) explains a change in a metric between two windows (by
+default those of decompose_change: the last complete week against the 28 days before) through
+candidate drivers: exposures (alcohol the evening before, a short night, any log tag, with the
+timing of N6) and measures (any other column, per unit, read the day before for a night metric).
+The effects come from one least-squares fit over a reference window (by default the 180 days
+ending with the later window, reaching back to cover the earlier one) in which every value is
+taken against its own Monday-to-Sunday week's mean, with weekday or weekend as a further term.
+Within weeks, because the change being explained is itself a movement between weeks: a pooled
+comparison credits any driver that became more common with the whole shift. In the test world
+where alcohol became common in the last two weeks while a 2.5 bpm shift with no cause raised
+resting heart rate, alcohol days sat more than 0.5 bpm above other days, but the within-week
+effect stayed under 0.5 bpm and its part in the change was unclear. The candidates are fitted
+together, so two that changed together are not both credited with the same part. A candidate's
+contribution is its effect times how much it changed between the windows (the share of days it
+was on, or its average). The change splits exactly: the total equals the contributions, plus the
+weekend term times the change in the share of weekend days (`weekdayMix`), plus what is left
+(`unexplained`); the rounded parts add up to the rounded total, the unexplained part taking the
+rounding. The windows use the days with the metric and every kept candidate, so `total` can differ
+a little from decompose_change's, which uses every day with the metric. A candidate known on fewer
+than half the reference days with the metric is skipped, and so is one that never changes within
+a week (its effect cannot be told from other week-to-week change); `skipped` says why.
+
+**N32. What a contribution's interval means, and when a candidate accounts for the change.**
+(4 Dec 2026.) How much a candidate changed between the windows is observed, not estimated, so a
+contribution's interval is the effect's interval times that change: it says how sure the engine is
+about how much of this observed change the candidate accounts for, not whether the metric would
+change again. The same holds for the unexplained rest. Intervals are bootstrap-t over 1,000
+week-block replicates of the whole fit (N28). The contributions are one Benjamini–Hochberg family:
+a candidate "accounts" for part of the change with q < 0.05 in the change's direction, "offsets" it
+in the other, and is otherwise "unclear"; when its own interval excludes zero but q does not reach
+0.05, its sentence says the part is not clear once the candidates tried are allowed for. On 1,000
+invented worlds of 28 weeks (alcohol +3 bpm the next morning and a short night +2 bpm, both more
+common in the last two weeks, a +1 bpm shift that nothing explains, and a decoy tag that also
+became more common with no effect) the intervals held the true contribution 93.6% of the time for
+alcohol and 95.7% for short nights, and the true unexplained rest 94.5%; the decoy was called a
+part of the change in 6.8% of worlds, and the alcohol effect was off by −0.0003 bpm on average.
+Slightly under 95% for alcohol: a week-cluster bootstrap of a slope from 26 weeks is a little
+narrow. That is measured and recorded here rather than tuned away.
+
+**N33. Matched days and the decomposition sit beside the fit as second views.** (4 Dec 2026.)
+For each exposure, the matched-days estimate (N6, on the reference window) and the contribution it
+implies (its effect times the change in the share of exposed days) are given beside the
+within-week one. They compare with similar days nearby rather than days of the same week, so
+agreement is evidence and disagreement a reason for care; the Claude lane narrates both. Across
+the worlds of N32 the matched alcohol effect's interval held the true 3 bpm 93.8% of the time.
+Measures get no matched view: matched days would split them at the median, a different question.
+decompose_change on the same windows is attached as bookkeeping (where in the week the change
+happened, not a cause). Explanations have ids `driver:<candidate>` and decomposition parts
+`part:<factor>`, so Claude can name each; the whole result is one receipt.
+
 **N34. Relationship-map links are weekday-adjusted rank correlations with Bartlett's effective
 size.** (4 Dec 2026.) `lagAssociation` in `engine/stats/association.ts` pairs one variable on day
 d with another on day d + lag, ranks each series once over the window, centres the ranks on their
@@ -2670,3 +2783,81 @@ FEATURES B12; changes U35's "Not built".)
 - *Tests.* `tests/ui/backups.test.ts` (5 more, stand-in Mac and real core): off by default, one
   backup after a published import with the line saying so, an owed backup and none extra, a
   failure on the line, nothing where backups are not offered.
+
+**U44. Accessibility is checked by axe-core in a browser, and serious findings fail the
+build's browser tests** (4 Dec 2026, core thread helper; PLAN.md 27)
+
+- *What runs.* `tests/e2e/a11y.e2e.ts` (`npm run e2e -- tests/e2e/a11y`) builds the `app`
+  preview, opens 36 states in headless Chromium at 1280 px and at 400 px (every screen, the
+  seven Evidence sections, and the panels: evidence drawer, search, shortcuts, quick
+  check-in, Log form, importer while idle, running and refusing a file, the export found in
+  Downloads, both receipts, Ask with an answer, a record sent to Claude, soreness in a
+  region and the pin form, backups in Settings, and the six first-run steps), injects
+  axe-core and fails on any serious or critical violation. Moderate and minor findings are
+  printed, not failed, so a new heading or landmark slip shows up without blocking.
+- *Colour contrast is excluded.* Contrast is a visual decision for the interface thread;
+  the findings are listed in docs/ui-status.md for it. Everything else axe checks
+  (names, roles, ARIA attributes, landmarks, language, labels) is guarded.
+- *Why a devDependency.* `axe-core` has no dependencies of its own and is only read by the
+  test (its `axe.min.js` is injected into the page); it is never bundled into the artifact.
+- *What the first run found* (dark theme, both widths, every impact level): serious:
+  tooltip without a name (every state), page without a language (every state), names that
+  did not contain the visible words (search button, onboarding steps, "Log again" on a
+  soreness row); moderate: no level-one heading at phone width on Body and the
+  placeholder screens, headings skipping a level in four Evidence views, a second page
+  banner in three panels; minor: `role="status"` on a heading, `role="dialog"` on an
+  `aside`. All are fixed (U45, U46). Tabbing through every screen found no unnamed or
+  invisible stop; groups of choices, tabs and the region list use arrow keys within one
+  stop, as designed.
+
+**U45. Accessibility fixes change markup only, never the look** (4 Dec 2026, core thread
+helper)
+
+- The page sets `lang="en"` on `<html>` in `boot()` when the host left it empty: the
+  artifact host writes the `<html>` element, and a screen reader needs the language to pick
+  a voice.
+- A button's name starts with, or contains, the words it shows (WCAG 2.5.3, so speech
+  control can say what it sees): "Log again at this spot: …" (was "Log this spot again");
+  the onboarding steps get a space between number and name (not drawn, the button is a
+  grid). The top bar's key cap "⌘K" is drawn from a `data-cap` attribute by CSS, hidden from
+  screen readers, and the shortcut is given as `aria-keyshortcuts="Meta+K"`: the cap is a
+  hint, not part of the button's name.
+- A panel's header row is a `div`, not `<header>`: inside a dialog `<header>` counts as a
+  second page banner. Ask's panel is a `div` with `role="dialog"` (was an `aside`, which may
+  not take that role).
+- Heading levels follow the page's one `h1`: the top items of Inventory, Sources and
+  Snapshots, and the blocks of a record sent to Claude, are `h2` (were `h3` and `h4`). The
+  CSS selectors moved with them; all heading levels share one base style.
+- At phone width the top bar's title is visually hidden instead of `display: none`, so every
+  screen keeps a level-one heading.
+- The Log's entry count keeps its `h2` and announces from a `role="status"` span inside it.
+- Checked by screenshots of 14 states at both widths before and after: identical except a
+  clock on Settings and three pixels of WebGL noise on Body, which differ between two
+  runs of the unchanged page too.
+
+**U46. The tooltip is hidden from screen readers until shown, then describes its element**
+(4 Dec 2026, core thread helper)
+
+- The single tooltip (`src/ui/kit/tooltip.ts`) carries `aria-hidden="true"` while hidden: an
+  empty `role="tooltip"` element had no name in every state.
+- While shown, it is linked to the element it belongs to with `aria-describedby`, unless
+  that element already has a description or the tip repeats its name; the link is removed
+  when the tip hides. A keyboard user hears the tip as the element's description on focus.
+
+**U47. A closing panel gives focus back to what opened it, unless focus has moved on**
+(4 Dec 2026, core thread helper; PLAN.md 27)
+
+- *What was wrong.* Search, the keyboard shortcuts sheet and the evidence drawer left focus
+  on the page body when Escape closed them, so a keyboard user started again from the top.
+  The drawer meant to give it back, but checked that focus was still inside it, and a
+  closing drawer turns inert first, which moves focus to the body. The quick check-in, Ask
+  and the importer already gave focus back.
+- *The rule.* `useFocusReturn(open, panelRef)` in `src/ui/kit/focus-return.ts` records the
+  element that had focus as the panel opens and, as it closes, focuses it again only if
+  focus is inside the panel or was dropped to the body. A search command that changes
+  screen leaves focus on the new screen (App moves it there after the route changes), and
+  a command that opens another panel leaves it in that panel. Used by `Drawer`, the
+  palette and the shortcuts sheet; the quick check-in, Ask and the importer keep their own.
+- *Guarded by* "focus goes back where it was when a panel closes" in
+  `tests/e2e/a11y.e2e.ts`: five panels opened from the keyboard, and a search command that
+  goes to Body.

@@ -280,7 +280,10 @@ export type EngineMethod =
   | "baseline"
   | "trend"
   | "lookalikes"
-  | "relationship_map";
+  | "relationship_map"
+  | "subgroups"
+  | "overlap"
+  | "competing_explanations";
 
 export interface EngineResult<T = unknown> {
   id: ReceiptId; // tool-result id, citable as [r:…]

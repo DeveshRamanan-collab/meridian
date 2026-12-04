@@ -1,5 +1,5 @@
 /**
- * The 15 engine methods, computed on the mock's day table. The statistics are simple but
+ * The engine methods, computed on the mock's day table. The statistics are simple but
  * honest: they run on the same columns the facts use, so the planted patterns show up (the
  * resting-HR change point, short nights and fog, alcohol and HRV). Results are stored by id so
  * `evidence.receipt("r:engine:…")` resolves and `reproduce` can recompute them.
@@ -12,6 +12,8 @@ import type {
   ChangepointsResult,
   CohortCountResult,
   CohortFilter,
+  CompetingExplanation,
+  CompetingExplanationsResult,
   CounterexamplesResult,
   DecomposeChangeResult,
   EngineResultMap,
@@ -19,11 +21,14 @@ import type {
   LagScanResult,
   LookalikesResult,
   MatchedDaysResult,
+  OverlapResult,
   PatternSearchResult,
   RelationshipEdge,
   RelationshipMapResult,
   ResponseCurveResult,
   RobustnessResult,
+  SubgroupGroup,
+  SubgroupsResult,
   TrendResult,
   WithinBetweenResult,
 } from "../engine";
@@ -57,6 +62,9 @@ export const ENGINE_METHODS: EngineMethod[] = [
   "trend",
   "lookalikes",
   "relationship_map",
+  "subgroups",
+  "overlap",
+  "competing_explanations",
 ];
 
 const STEPS: Record<EngineMethod, string[]> = {
@@ -76,6 +84,9 @@ const STEPS: Record<EngineMethod, string[]> = {
   trend: ["Reading the day table", "Fitting the Theil–Sen slope", "Testing for a monotone trend"],
   lookalikes: ["Reading the day table", "Scaling the features", "Ranking look-alikes"],
   relationship_map: ["Reading the day table", "Comparing each variable at each lag", "Checking the strongest links on matched days", "Checking each link on later weeks"],
+  subgroups: ["Reading the day table", "Splitting the days into subgroups", "Estimating each subgroup and the interactions"],
+  overlap: ["Reading the day table", "Judging each condition on each day", "Summarising the outcome in each intersection"],
+  competing_explanations: ["Reading the day table", "Estimating each candidate's effect", "Splitting the change"],
 };
 
 const METHOD_WORDS: Record<EngineMethod, string> = {
@@ -96,6 +107,9 @@ const METHOD_WORDS: Record<EngineMethod, string> = {
   lookalikes: "Nights, days or workouts compared on scaled features; similarity is 1 / (1 + distance).",
   relationship_map:
     "The chosen measure is compared with each other measure at each lag by Spearman correlation, corrected across all the map's comparisons with Benjamini–Hochberg; a link needs a clear matched difference too. The mock checks reproduction on the last third of the window only.",
+  subgroups: "The outcome after the exposure against other days within each subgroup, and how much that difference changes between the two subgroups.",
+  overlap: "Each day is placed in exactly one combination of the chosen conditions; days where a condition cannot be judged are listed apart.",
+  competing_explanations: "Each candidate's effect times how much it changed between the windows; the parts and the unexplained rest add up to the change.",
 };
 
 interface Table {
@@ -373,6 +387,12 @@ export class MockEngine implements EngineClient {
         return lookalikes(p, c, this.ev);
       case "relationship_map":
         return relationshipMap(p, c);
+      case "subgroups":
+        return subgroups(p, c);
+      case "overlap":
+        return overlapDays(p, c);
+      case "competing_explanations":
+        return competingExplanations(p, c);
     }
   }
 }
@@ -1169,6 +1189,254 @@ function cohortCount(p: Record<string, unknown>, c: Ctx) {
   const ofDays = b - a + 1;
   const result: CohortCountResult = { where, days: dates.length, ofDays, dates, byWeekday };
   return { result, summary: `${dates.length} of ${ofDays} days matched the filters.`, days: ofDays };
+}
+
+// ───────────────────────────────────────────────────────────── interactions, overlaps and explanations
+
+/** Mean difference with a normal-approximation interval (days treated as independent: the mock is simpler than the engine). */
+function meanDiff(xs: number[], ys: number[]): { estimate: number; low: number; high: number; level: number; p: number } | null {
+  if (xs.length < 2 || ys.length < 2) return null;
+  const est = meanOf(xs) - meanOf(ys);
+  const se = Math.sqrt((sdOf(xs) ** 2) / xs.length + (sdOf(ys) ** 2) / ys.length);
+  if (!Number.isFinite(se)) return null;
+  const p = se > 0 ? 2 * (1 - normCdf(Math.abs(est / se))) : est === 0 ? 1 : 0;
+  return { estimate: round(est), low: round(est - 1.96 * se), high: round(est + 1.96 * se), level: 0.95, p: round(p, 6) };
+}
+
+function subgroups(p: Record<string, unknown>, c: Ctx) {
+  const exposure = str(p, "exposure", "alcohol");
+  const outcome = column(c, p, "outcome", exposure === "short_sleep" ? "log.fog" : "hrv.night");
+  const byRaw = p.by === undefined ? ["weekday", "workout.count"] : typeof p.by === "string" ? [p.by] : p.by;
+  if (!Array.isArray(byRaw) || !byRaw.length || byRaw.length > 6 || byRaw.some((x) => typeof x !== "string")) throw coreError("invalid_query", "by must be a split or a list of 1 to 6 splits.");
+  const by = byRaw as string[];
+  for (const x of by) if (x !== "weekday") c.col(x);
+  const { a, b } = c.window(p);
+  const ex = exposureOf(c, exposure);
+  const off = exposure === "alcohol" ? 1 : 0;
+  const days: number[] = [];
+  for (let d = a; d <= b; d++) if (Number.isFinite(c.v(outcome, d)) && ex.on(d) !== null) days.push(d);
+  const exposed = days.filter((d) => ex.on(d));
+  const other = days.filter((d) => !ex.on(d));
+  const ys = (ds: number[]) => ds.map((d) => c.v(outcome, d));
+  const weeks = (ds: number[]) => new Set(ds.map((d) => weekStartOf(d))).size;
+  const all = meanDiff(ys(exposed), ys(other));
+  if (!all) throw coreError("not_found", "Too few exposed or unexposed days to compare.");
+  const splits = by.map((name) => {
+    let groupOf: (d: number) => number;
+    let labels: [string, string];
+    let cut: number | null = null;
+    if (name === "weekday") {
+      groupOf = (d) => (weekdayOf(d) >= 5 ? 1 : 0);
+      labels = ["Weekdays", "Weekend days"];
+    } else {
+      const med = median(finiteVals(days.map((d) => c.v(name, d - off))));
+      cut = Number.isFinite(med) ? round(med) : null;
+      groupOf = (d) => {
+        const v = c.v(name, d - off);
+        return Number.isFinite(v) && Number.isFinite(med) ? (v > med ? 1 : 0) : -1;
+      };
+      labels = [`Days with ${labelOf(name).toLowerCase()} at or below the median`, `Days with ${labelOf(name).toLowerCase()} above the median`];
+    }
+    const groups: SubgroupGroup[] = [0, 1].map((g) => {
+      const e = exposed.filter((d) => groupOf(d) === g);
+      const u = other.filter((d) => groupOf(d) === g);
+      const md = meanDiff(ys(e), ys(u));
+      return {
+        label: labels[g]!,
+        exposedDays: e.length,
+        unexposedDays: u.length,
+        weeks: weeks([...e, ...u]),
+        exposedMean: e.length ? round(meanOf(ys(e))) : null,
+        unexposedMean: u.length ? round(meanOf(ys(u))) : null,
+        effect: md ? { ...md, q: md.p } : null,
+        thin: e.length < 5 || u.length < 5 || weeks(e) < 3 || weeks(u) < 3,
+      };
+    });
+    const [g0, g1] = groups as [SubgroupGroup, SubgroupGroup];
+    let interaction: SubgroupsResult["splits"][number]["interaction"] = null;
+    if (g0.effect && g1.effect && !g0.thin && !g1.thin) {
+      const est = g1.effect.estimate - g0.effect.estimate;
+      const se = Math.hypot((g1.effect.high - g1.effect.low) / 3.92, (g0.effect.high - g0.effect.low) / 3.92);
+      const pv = se > 0 ? 2 * (1 - normCdf(Math.abs(est / se))) : 1;
+      interaction = { estimate: round(est), low: round(est - 1.96 * se), high: round(est + 1.96 * se), level: 0.95, p: round(pv, 6), q: round(pv, 6), detected: false };
+    }
+    const note = g0.thin || g1.thin ? "One of the groups has too few days for a reliable estimate, so the two groups were not compared." : null;
+    return { by: name, rule: name === "weekday" ? "weekday or weekend, by the outcome's date" : `${labelOf(name).toLowerCase()} above its median or not`, cut, groups, interaction, exploratory: false, note };
+  });
+  const tested = splits.filter((x) => x.interaction);
+  const q = bh(tested.map((x) => x.interaction!.p));
+  tested.forEach((x, i) => {
+    x.interaction!.q = round(q[i]!, 6);
+    x.interaction!.detected = q[i]! < 0.05;
+    x.exploratory = x.interaction!.detected && tested.length > 1;
+  });
+  const effs = splits.flatMap((x) => x.groups.filter((g) => g.effect));
+  const qe = bh(effs.map((g) => g.effect!.p));
+  effs.forEach((g, i) => (g.effect!.q = round(qe[i]!, 6)));
+  const result: SubgroupsResult = {
+    exposure,
+    exposureRule: ex.rule,
+    outcome,
+    unit: unitOf(outcome),
+    overall: { ...all, exposedDays: exposed.length, unexposedDays: other.length, weeks: weeks(days) },
+    splits,
+    tested: tested.length,
+    maturity: "association",
+  };
+  const found = tested.filter((x) => x.interaction!.detected).length;
+  const summary = `After ${ex.rule}, ${labelOf(outcome).toLowerCase()} differed by ${showDelta(c.ev, outcome, all.estimate)} overall, and ${found ? `${found} of ${tested.length} splits showed it differing clearly between groups` : "no split showed it differing clearly between groups"}.`;
+  return { result, summary: summary[0]!.toUpperCase() + summary.slice(1), days: days.length };
+}
+
+function overlapDays(p: Record<string, unknown>, c: Ctx) {
+  const { a, b } = c.window(p);
+  const dflt = [
+    { label: "Short night", where: [{ column: "sleep.asleep", op: "<", value: SHORT_NIGHT_MIN }], lag: 0 },
+    { label: "Workout", where: [{ column: "workout.count", op: ">", value: 0 }], lag: 0 },
+    { label: "Alcohol the evening before", where: [{ column: "log.alcohol", op: ">", value: 0 }], lag: 1 },
+  ];
+  const raw = p.sets === undefined ? dflt.filter((x) => x.where.every((f) => c.t.cols[f.column])) : p.sets;
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 6) throw coreError("invalid_query", "sets must be a list of 1 to 6 conditions.");
+  const sets = raw.map((x: unknown, i: number) => {
+    const o = x as { label?: unknown; where?: unknown; lag?: unknown };
+    if (!o || !Array.isArray(o.where) || !o.where.length) throw coreError("invalid_query", `Condition ${i + 1} needs a where list.`);
+    const where = (o.where as CohortFilter[]).map((f) => {
+      if (!f || typeof f.column !== "string") throw coreError("invalid_query", "Each filter needs a column and an operator.");
+      c.col(f.column);
+      return { column: f.column, op: f.op, ...(f.value !== undefined ? { value: f.value } : {}) };
+    });
+    const lag = typeof o.lag === "number" ? o.lag : 0;
+    return { label: typeof o.label === "string" && o.label ? o.label : where.map((f) => `${labelOf(f.column)} ${f.op} ${f.value ?? ""}`.trim()).join(" and "), where, lag };
+  });
+  const outcome = p.outcome === null ? null : typeof p.outcome === "string" ? (c.col(p.outcome), p.outcome) : c.t.cols["log.fog"] ? "log.fog" : null;
+  const state = (k: number, d: number): number => {
+    let unknown = false;
+    for (const f of sets[k]!.where) {
+      const v = c.v(f.column, d - sets[k]!.lag);
+      if (f.op !== "present" && f.op !== "missing" && !Number.isFinite(v)) unknown = true;
+      else if (!passes(c, f, d - sets[k]!.lag)) return 0;
+    }
+    return unknown ? -1 : 1;
+  };
+  const setDates: IsoDate[][] = sets.map(() => []);
+  const byMask = new Map<number, number[]>();
+  const undetermined: IsoDate[] = [];
+  const weekdays = Array.isArray(p.weekdays) ? p.weekdays.map(Number) : null;
+  let ofDays = 0;
+  for (let d = a; d <= b; d++) {
+    if (weekdays && !weekdays.includes(weekdayOf(d))) continue;
+    ofDays++;
+    let mask = 0;
+    let open = false;
+    sets.forEach((_, k) => {
+      const st = state(k, d);
+      if (st === 1) {
+        mask |= 1 << k;
+        setDates[k]!.push(isoDate(d));
+      } else if (st < 0) open = true;
+    });
+    if (open) undetermined.push(isoDate(d));
+    else byMask.set(mask, [...(byMask.get(mask) ?? []), d]);
+  }
+  const intersections: OverlapResult["intersections"] = [...byMask.entries()]
+    .sort((x, y) => y[1].length - x[1].length || x[0] - y[0])
+    .map(([mask, ds]) => {
+      const members = sets.map((_, k) => k).filter((k) => mask & (1 << k));
+      const vals = outcome ? finiteVals(ds.map((d) => c.v(outcome, d))) : [];
+      const sd = sdOf(vals);
+      const o = outcome
+        ? { days: vals.length, mean: vals.length ? round(meanOf(vals)) : 0, median: vals.length ? round(median(vals)) : 0, interval: vals.length >= 5 && Number.isFinite(sd) ? { low: round(meanOf(vals) - (1.96 * sd) / Math.sqrt(vals.length)), high: round(meanOf(vals) + (1.96 * sd) / Math.sqrt(vals.length)), level: 0.95 } : null }
+        : null;
+      return { members, label: members.length ? members.map((k) => sets[k]!.label).join(" and ") : "None of these", days: ds.length, dates: ds.map(isoDate), outcome: o, thin: o ? o.days < 5 : ds.length < 5 };
+    });
+  const result: OverlapResult = { sets: sets.map((x, k) => ({ ...x, days: setDates[k]!.length, dates: setDates[k]! })), outcome, unit: outcome ? unitOf(outcome) : "none", ofDays, intersections, undetermined: { days: undetermined.length, dates: undetermined } };
+  return { result, summary: `Of ${ofDays} days, ${sets.map((x, k) => `${x.label.toLowerCase()} held on ${setDates[k]!.length}`).join(", ")}, in ${intersections.length} combinations.`, days: ofDays };
+}
+
+function competingExplanations(p: Record<string, unknown>, c: Ctx) {
+  const metric = column(c, p, "metric", "hr.resting");
+  const dc = decomposeChange({ metric, ...(p.before !== undefined ? { before: p.before } : {}), ...(p.after !== undefined ? { after: p.after } : {}) }, c).result;
+  const [ba, bb, aa, ab] = [dc.before.from, dc.before.to, dc.after.from, dc.after.to].map((x) => parseDateOrThrow(x, "window"));
+  const ref = c.window({ to: dc.after.to }, 180);
+  const rawC = p.candidates === undefined ? ["alcohol", "short_sleep", "workout.count", "steps"].filter((x) => (x === "alcohol" ? c.t.cols["log.alcohol"] : x === "short_sleep" ? c.t.cols["sleep.asleep"] : c.t.cols[x]) && x !== metric) : p.candidates;
+  if (!Array.isArray(rawC) || rawC.some((x) => typeof x !== "string")) throw coreError("invalid_query", "candidates must be a list of names.");
+  const value = (name: string, d: number): number => {
+    if (name === "alcohol") return c.v("log.alcohol", d - 1) > 0 ? 1 : 0;
+    if (name === "short_sleep") {
+      const v = c.v("sleep.asleep", d);
+      return Number.isFinite(v) ? (v < SHORT_NIGHT_MIN ? 1 : 0) : NaN;
+    }
+    return c.v(name, d);
+  };
+  for (const x of rawC as string[]) if (x !== "alcohol" && x !== "short_sleep") c.col(x);
+  const mean = (name: string, a: number, b: number) => {
+    const vals: number[] = [];
+    for (let d = a; d <= b; d++) if (Number.isFinite(c.v(metric, d))) vals.push(name === metric ? c.v(metric, d) : value(name, d));
+    return meanOf(finiteVals(vals));
+  };
+  const total = mean(metric, aa, ab) - mean(metric, ba, bb);
+  const raws = (rawC as string[]).map((name) => {
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let d = ref.a; d <= ref.b; d++) {
+      const x = value(name, d);
+      const y = c.v(metric, d);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        xs.push(x);
+        ys.push(y);
+      }
+    }
+    const slope = xs.length > 2 ? ols(xs, ys) : { estimate: 0, low: 0, high: 0, level: 0.95 };
+    const change = mean(name, aa, ab) - mean(name, ba, bb);
+    const se = (slope.high - slope.low) / 3.92;
+    const pv = se > 0 ? 2 * (1 - normCdf(Math.abs(slope.estimate / se))) : 1;
+    return { name, xs, slope, change: Number.isFinite(change) ? change : 0, pv };
+  });
+  const q = bh(raws.map((r) => r.pv));
+  const explanations: CompetingExplanation[] = raws.map((r, k) => {
+    const kind = r.name === "alcohol" || r.name === "short_sleep" || r.name.startsWith("log.") ? "exposure" : "measure";
+    const lo = r.slope.low * r.change;
+    const hi = r.slope.high * r.change;
+    const contribution = { estimate: round(r.slope.estimate * r.change), low: round(Math.min(lo, hi)), high: round(Math.max(lo, hi)), level: 0.95, p: round(r.pv, 6), q: round(q[k]!, 6) };
+    const role = q[k]! < 0.05 && contribution.estimate !== 0 ? (contribution.estimate * total > 0 ? "accounts" : "offsets") : "unclear";
+    return {
+      id: `driver:${r.name}`,
+      driver: r.name,
+      label: r.name === "alcohol" ? "Alcohol the evening before" : r.name === "short_sleep" ? "Short night" : labelOf(r.name),
+      rule: r.name,
+      kind,
+      before: round(mean(r.name, ba, bb)) || 0,
+      after: round(mean(r.name, aa, ab)) || 0,
+      change: round(r.change),
+      days: r.xs.length,
+      exposedDays: kind === "exposure" ? r.xs.filter((x) => x > 0).length : null,
+      effect: { estimate: round(r.slope.estimate), low: round(r.slope.low), high: round(r.slope.high), level: 0.95 },
+      contribution,
+      share: round(total !== 0 ? contribution.estimate / total : 0),
+      role,
+      matched: null,
+      summary: `${labelOf(r.name)} changed by ${fixed(r.change, 2)} between the windows.`,
+    };
+  });
+  const totalR = Number.isFinite(total) ? round(total) : 0;
+  const rest = round(totalR - explanations.reduce((s, e) => s + e.contribution.estimate, 0));
+  const result: CompetingExplanationsResult = {
+    metric,
+    label: labelOf(metric),
+    unit: unitOf(metric),
+    before: { ...dc.before, value: Number.isFinite(dc.before.value) ? dc.before.value : 0 },
+    after: { ...dc.after, value: Number.isFinite(dc.after.value) ? dc.after.value : 0 },
+    total: totalR,
+    reference: { from: isoDate(ref.a), to: isoDate(ref.b), days: ref.b - ref.a + 1, weeks: Math.ceil((ref.b - ref.a + 1) / 7) },
+    explanations,
+    weekdayMix: { estimate: 0, low: 0, high: 0, level: 0.95 },
+    unexplained: { estimate: rest, low: rest, high: rest, level: 0.95 },
+    decomposition: { total: dc.total, parts: dc.parts.map((x) => ({ id: `part:${x.factor}`, ...x })), residual: dc.residual, maturity: dc.maturity },
+    skipped: [],
+    maturity: "association",
+  };
+  const summary = `${labelOf(metric)} changed by ${showDelta(c.ev, metric, totalR)} between the two windows; ${explanations.filter((e) => e.role === "accounts").length} of ${explanations.length} candidates clearly account for part of it.`;
+  return { result, summary, days: ba <= aa ? ab - ba + 1 : 0 };
 }
 
 // ───────────────────────────────────────────────────────────── forecasts and normals
