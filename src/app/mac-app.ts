@@ -246,6 +246,20 @@ export async function stopQuickLogKey(): Promise<void> {
   await deps.unregisterShortcut(desktop, QUICK_LOG_KEY).catch(() => undefined);
 }
 
+/**
+ * The window's `desktop`, for the menu bar item and the reminders (src/app/menu-bar.ts,
+ * src/app/reminders.ts), which run only in the app's own window: null anywhere else, and before
+ * `startMacApp` has looked. Their calls still go through `src/platform`.
+ */
+export function windowDesktop(): Desktop | null {
+  return stateSignal.peek().kind === "window" ? desktop : null;
+}
+
+/** Brings the window up after a pick in the menu bar item; it takes the keyboard after that pick. */
+export function bringWindowUp(): void {
+  void deps.showWindow(desktop).catch(() => false);
+}
+
 /** Sets what is on screen directly. For tests and previews only. */
 export function showMacApp(o: { state?: MacApp; run?: InstallRun; reopenClosed?: boolean; key?: QuickKey; keyRun?: QuickKeyRun }): void {
   if (o.state) stateSignal.value = o.state;
