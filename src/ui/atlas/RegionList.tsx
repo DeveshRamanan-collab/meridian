@@ -113,7 +113,7 @@ export function RegionList(props: RegionListProps) {
                     {directionGlyph(v)}
                   </span>
                   <span class="atlas-list-name t-13 w-500">{regionById[r.id].label}</span>
-                  <span class="atlas-list-value t-12 c-2">{state === "empty" ? "" : valueText(v)}</span>
+                  {state === "empty" ? null : <span class="atlas-list-value t-12 c-2">{valueText(v)}</span>}
                   {note ? <span class="atlas-list-note t-11 c-3">{note}</span> : null}
                 </div>
               );

@@ -3028,3 +3028,59 @@ U59 are left for the core thread's paused menu bar work.)
   chart, scenarios side by side, calendar import, "Save for next week" and plan versus
   actual. On a phone the sums sit below the calendar with no summary pinned in view, and the
   three answers share one column on every width.
+
+**U61. The Lab and the Canvas are in no list the person sees in the first release, and their
+keys are held for them** (5 Dec 2026, interface; FEATURES "v1 release", NOTES W15)
+
+- *What was wrong for a release.* Both were in the rail, the phone's More sheet, search and
+  on the keys 6 and 7, and opened a card headed "Not built yet". A finished version should
+  not offer a screen that is not there.
+- *The rule.* `src/app/routes.ts` lists the destinations of this version in `destinations`
+  and the two that come later in `laterDestinations`. Everything the person can navigate
+  with is built from `destinations` alone (the rail, the tab bar and its More sheet, search,
+  the number keys), so a destination that comes later cannot be forgotten in one of them. An
+  address of one (`#lab`, `#canvas`) opens the Week, and `go()` ignores it.
+- *Keys.* 6 and 7 do nothing in this version. Evidence and Log stay on 8 and 9, as in
+  PLAN.md 13 (Week to Log on 1 to 9), so no key changes when the Lab and the Canvas arrive.
+  Renumbering Evidence and Log to 6 and 7 was the alternative; it would have closed the gap
+  now and moved two keys later.
+- *Links into them.* None existed: search, Ask's "go to" chips, the evidence drawer and the
+  core's sentences were searched for both names.
+- *To bring one back,* move its line from `laterDestinations` into `destinations` before
+  Evidence, and register its component in `src/app/views/index.ts`.
+- *Guarded by* `tests/ui/routes.test.ts` and "screens that come later" in
+  `tests/e2e/app-start.e2e.ts` (the rail, both addresses, the keys 6, 7 and 8, and search).
+
+**U63. The release pass: nothing is dimmed by opacity, the event marks have a key, a region's
+words wrap, and one investigation is tested by keyboard alone** (5 Dec 2026, interface;
+FEATURES "v1 release"; U62 is the Experiments screen)
+
+- *Quiet controls rest in a colour, not an opacity.* The journal's row buttons (55%) and the
+  Timeline's move and remove buttons (45%) were dimmed until their row was pointed at, which
+  put the icons under 3 to 1 on every surface. They now rest in `--text-3`, the weakest text
+  colour that still holds 4.5 to 1, step to `--text-2` when the row is pointed at or holds
+  focus, and to `--text-1` on the button itself. Touch screens show them in full. Opacity is
+  kept only for things that are meant to read as not current: stale content, disabled
+  controls and decoration.
+- *The marks along the top of the Timeline's first lane have a key.* A workout, life event,
+  trip, change of device, experiment or heart notification is drawn there as a small triangle
+  (a bar when it lasts longer than 8 px). On the real export these read as a stray rule. The
+  first lane's label now has an "Events" entry with the same triangle and a tooltip that
+  lists what is marked. It is shown only when the window has events in it.
+- *A body region's words wrap under its name.* The core's label is a whole sentence and
+  carries units since V13 ("Resting heart rate, weekly median 52 bpm, 2 bpm below your
+  normal"). Beside the name on one line it was cut with an ellipsis, usually just before
+  "above" or "below". Every row is now the name with its words on the next line, so measured
+  and unmeasured regions share one rhythm and nothing is cut.
+- *A vault from a newer Meridian is refused in the core's words alone* (S49 to S52). The
+  start-up message shows the core's sentence, offers the demo, and has no "Try again",
+  because trying again cannot help until Meridian is updated.
+- *One investigation by keyboard alone* (PLAN.md 30, F2 test 3) is a built-page test on the
+  real core, `tests/e2e/app-start.e2e.ts`: a sentence on the Week, its evidence, "Open in
+  Timeline", a range chosen with Shift and the arrow keys, "Focus every screen", a region
+  from the Body list, the evidence behind its value, Escape back to the value, Backspace out
+  of the selection. It counts pointer presses on the page and expects none.
+- *Known and left for after this version.* In the Body screen the chosen region's panel
+  comes before the region list in the tab order, so it is reached with Shift+Tab from the
+  list. Each week under the body and each layer is its own tab stop. An arrow key on a chart
+  moves one bin, so crossing a long window hour by hour takes zooming out first.

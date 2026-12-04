@@ -43,11 +43,13 @@ const claude = !new URLSearchParams(location.search).has("noclaude");
 boot(host, createMockMeridian({ empty, claude }));
 // As on the real page, "Look around with demo data" in the first-run setup swaps the vault the
 // preview started with for the invented one, and "Leave demo" brings the first one back.
-// `?fail` makes the own vault refuse to open, to show what the app says then.
-const fail = new URLSearchParams(location.search).has("fail");
+// `?fail` makes the own vault refuse to open, to show what the app says then; `?fail=newer`
+// is a vault saved by a newer Meridian, in the core's words (NOTES S49).
+const fail = new URLSearchParams(location.search).get("fail");
 setVaultStarters({
   own: async () => {
-    if (fail) throw { code: "storage_unavailable", message: "The vault folder could not be read (preview)." };
+    if (fail === "newer") throw { code: "storage_unavailable", message: "This vault was saved by a newer version of Meridian. Update Meridian to open it; nothing in the vault was changed.", detail: { kind: "newer_format", found: 2, supported: 1 } };
+    if (fail !== null) throw { code: "storage_unavailable", message: "The vault folder could not be read (preview)." };
     return createMockMeridian({ empty, claude });
   },
   demo: async () => createMockMeridian(),
