@@ -11,18 +11,13 @@
  * before them calibrate the first intervals. Errors are in the metric's unit.
  */
 import type { BacktestResult } from "../../contracts/engine";
-import { median } from "../../util/num";
 import { isoDate } from "../../util/tz";
 import { checkParams, engineError, int, rd, str, type EngineData } from "../data";
 import { formatAmount, lowerFirst, num } from "../format";
-import { conformalOffsets } from "../stats/conformal";
-import { fitRidge, predictRidge, type RidgeModel } from "../stats/regression";
+import { ROLLING_MIN_TRAIN, rollingForecast } from "../stats/rolling";
 import type { MethodDef } from "./common";
 
 export const GATE_SKILL = 0.1;
-const TRAIN_DAYS = 180;
-const CALIBRATION_DAYS = 56;
-const MIN_TRAIN = 28;
 
 export const backtest: MethodDef<BacktestResult> = {
   version: "backtest-ridge-conformal@1",
@@ -35,92 +30,25 @@ export const backtest: MethodDef<BacktestResult> = {
     const [, end] = d.window(p, 365);
     const s = d.series(target);
     const testStart = end - folds * 7 + 1;
-    const warmStart = Math.max(d.firstDay + MIN_TRAIN + h, testStart - CALIBRATION_DAYS);
-    if (testStart <= d.firstDay + MIN_TRAIN + h) throw engineError("not_found", `A ${folds}-week backtest needs at least ${MIN_TRAIN} days of history before ${isoDate(testStart)}.`);
-
-    // features known at origin t − h
-    const weekdayMedian = (t: number): number => {
-      const v: number[] = [];
-      for (let k = 1; v.length < 4 && k <= 12; k++) {
-        const day = t - 7 * k;
-        if (day > t - h) continue;
-        const x = s(day);
-        if (Number.isFinite(x)) v.push(x);
-      }
-      return v.length >= 2 ? median(v) : NaN;
-    };
-    const features = (t: number): number[] | null => {
-      const o = t - h;
-      const last28: number[] = [];
-      for (let day = o - 27; day <= o; day++) {
-        const x = s(day);
-        if (Number.isFinite(x)) last28.push(x);
-      }
-      if (last28.length < 5) return null;
-      const med28 = median(last28);
-      let latest = NaN;
-      for (let day = o; day >= o - 2 && !Number.isFinite(latest); day--) latest = s(day);
-      const week: number[] = [];
-      for (let day = o - 6; day <= o; day++) if (Number.isFinite(s(day))) week.push(s(day));
-      const wd = weekdayMedian(t);
-      return [Number.isFinite(wd) ? wd : med28, med28, Number.isFinite(latest) ? latest : med28, week.length ? week.reduce((u, v) => u + v, 0) / week.length : med28];
-    };
+    if (testStart <= d.firstDay + ROLLING_MIN_TRAIN + h) throw engineError("not_found", `A ${folds}-week backtest needs at least ${ROLLING_MIN_TRAIN} days of history before ${isoDate(testStart)}.`);
 
     step("Forecasting each held-out day");
-    const pred = new Map<number, { model: number; base: number }>();
-    let model: RidgeModel | null = null;
-    for (let blockStart = warmStart; blockStart <= end + h; blockStart += 7) {
-      const trainEnd = blockStart - h;
-      const X: number[][] = [];
-      const Y: number[] = [];
-      for (let t = Math.max(d.firstDay, trainEnd - TRAIN_DAYS + 1); t <= trainEnd; t++) {
-        const yv = s(t);
-        if (!Number.isFinite(yv)) continue;
-        const f = features(t);
-        if (!f) continue;
-        X.push(f);
-        Y.push(yv);
-      }
-      if (Y.length >= MIN_TRAIN) model = fitRidge(X, Y, 0.1 * Y.length);
-      for (let t = blockStart; t < blockStart + 7 && t <= end + h; t++) {
-        const f = features(t);
-        if (!f) continue;
-        const base = weekdayMedian(t);
-        const m = model ? predictRidge(model, f) : f[0];
-        pred.set(t, { model: m, base: Number.isFinite(base) ? base : f[1] });
-      }
-    }
-
+    const days = rollingForecast(s, { firstDay: d.firstDay, end, h, from: testStart });
     step("Scoring against the simple baseline");
-    const residualsBefore = (origin: number): number[] => {
-      const out: number[] = [];
-      for (let t = origin; t >= warmStart && out.length < CALIBRATION_DAYS; t--) {
-        const pr = pred.get(t);
-        const a = s(t);
-        if (pr && Number.isFinite(a)) out.push(a - pr.model);
-      }
-      return out;
-    };
     const points: BacktestResult["points"] = [];
     let ae = 0;
     let be = 0;
     let n = 0;
     let inside = 0;
-    for (let t = testStart; t <= end + h; t++) {
-      const pr = pred.get(t);
-      if (!pr) continue;
-      const off = conformalOffsets(residualsBefore(t - h), 0.8);
-      if (!Number.isFinite(off.low)) continue;
-      const low = pr.model + off.low;
-      const high = pr.model + off.high;
-      const actual = t <= end ? s(t) : NaN;
-      if (Number.isFinite(actual)) {
-        ae += Math.abs(actual - pr.model);
-        be += Math.abs(actual - pr.base);
+    for (const x of days) {
+      if (!Number.isFinite(x.low)) continue;
+      if (Number.isFinite(x.actual)) {
+        ae += Math.abs(x.actual - x.model);
+        be += Math.abs(x.actual - x.base);
         n++;
-        if (actual >= low && actual <= high) inside++;
+        if (x.actual >= x.low && x.actual <= x.high) inside++;
       }
-      points.push({ date: isoDate(t), predicted: rd(pr.model, 2), low: rd(low, 2), high: rd(high, 2), actual: Number.isFinite(actual) ? rd(actual, 2) : null });
+      points.push({ date: isoDate(x.day), predicted: rd(x.model, 2), low: rd(x.low, 2), high: rd(x.high, 2), actual: Number.isFinite(x.actual) ? rd(x.actual, 2) : null });
     }
     if (!n) throw engineError("not_found", `No held-out day from ${isoDate(testStart)} to ${isoDate(end)} had both a forecast and a recorded ${lowerFirst(d.label(target))}.`);
     const mae = ae / n;

@@ -56,6 +56,7 @@ import type {
   ChangeGroup,
 } from "./types";
 import type { PlannerClient } from "./planner";
+import type { ForecastClient } from "./forecast";
 
 export type Unsubscribe = () => void;
 
@@ -284,4 +285,6 @@ export interface MeridianCore {
   ai: AiClient;
   /** The What if? planner (F3, `contracts/planner.ts`). */
   planner: PlannerClient;
+  /** Next-night forecasts, the fan and their calibration (F4, `contracts/forecast.ts`). */
+  forecasts: ForecastClient;
 }

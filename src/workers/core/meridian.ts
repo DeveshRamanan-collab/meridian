@@ -7,6 +7,7 @@
  * Plain TypeScript with no DOM: everything it touches comes in through `CoreOptions` (a vault
  * file system, a backup folder, a clock), so `src/platform/` decides where those live.
  */
+import { forecastClient } from "../../forecast/client";
 import { loadActualWeek, planVersusActual } from "../../planner/actual";
 import { plannerClient } from "../../planner/client";
 import { FORECAST_VERSION } from "../../planner/forecast";
@@ -88,6 +89,8 @@ export interface CoreOptions {
   openPath?: (path: string) => Promise<{ source: ByteSource; name: string }>;
   /** Claude through the artifact's `sample` capability (lane R); without it Fable's briefing and Ask reject and Ask answers offline. */
   sample?: Sampler;
+  /** The model versions stamped on saved plans and forecast records (a test acts out a model update by changing them). */
+  models?: { planner?: string; forecast?: string; nightForecast?: string };
 }
 
 /** What the engine sees of the core: the derived snapshot and evidence it runs on. */
@@ -162,6 +165,9 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   const changeSubs = new Set<(i: VaultInfo) => void>();
   const importSubs = new Set<(r: ImportReceipt) => void>();
   let seq = 0;
+  /** Next-night forecasts and their records (F4); built on the contract like the planner. */
+  const models = { planner: o.models?.planner ?? PLANNER_VERSION, forecast: o.models?.forecast ?? FORECAST_VERSION };
+  const forecasts = forecastClient({ core: () => core, fs: o.fs, now, version: o.models?.nightForecast });
   /** Bumped by each "Save for next week", so the weekly facts read the new saved plan. */
   let plansVersion = 0;
 
@@ -251,7 +257,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
       try {
         const p = await store.get(savedId);
         const actual = await loadActualWeek(core, { week: p.week, zone: p.zone, snapshot: id, exportDate });
-        out.set(week, planWeekCheck(planVersusActual(p, actual, { planner: PLANNER_VERSION, forecast: FORECAST_VERSION })));
+        out.set(week, planWeekCheck(planVersusActual(p, actual, models)));
       } catch {
         // left out: see above
       }
@@ -362,6 +368,10 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
 
   const afterPublish = async (r: ImportReceipt) => {
     if (r.outcome !== "published") return;
+    // record what this import forecasts, for later imports to score (NOTES K3), before anyone is
+    // told of the new snapshot, so the reads that news sets off do not hold it up; a forecast
+    // that cannot be made never fails the import
+    if (r.snapshot) await forecasts.record(r.snapshot).catch(() => null);
     viewSnapshot = null;
     for (const cb of [...importSubs]) {
       try {
@@ -909,8 +919,15 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
 
     engine,
 
+    forecasts: {
+      next: (q) => guard(() => forecasts.next(q)),
+      fan: (q) => guard(() => forecasts.fan(q)),
+      calibration: (q) => guard(() => forecasts.calibration(q)),
+      records: () => guard(() => forecasts.records()),
+    },
+
     planner: (() => {
-      const p = plannerClient({ core: () => core, fs: o.fs, now });
+      const p = plannerClient({ core: () => core, fs: o.fs, now, versions: models });
       return {
         usualWeek: (week, opts) => guard(() => p.usualWeek(week, opts)),
         arithmetic: (q) => guard(() => p.arithmetic(q)),

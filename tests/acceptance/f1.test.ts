@@ -4,8 +4,8 @@
  * generator writes alongside them. The interface thread checks the same flows on screen.
  *
  * Where the contract does not reach (what the vault stores on disk) a test opens the same files
- * with the store's own reader, read-only. Test 11 needs ten daily totals from Devesh's own Health
- * app and stays a todo until they arrive.
+ * with the store's own reader, read-only. Test 11 compares ten days against Devesh's own Health
+ * app, so it is checked by hand on his real export, which never enters the tests (NOTES D17).
  */
 import { describe, expect, it } from "vitest";
 import type { Fact, ImportReceipt, IsoWeek, MeridianCore, SleepStage, SnapshotId } from "@/contracts";
@@ -577,7 +577,8 @@ describe("F1 acceptance: interruptions, backup and restore", () => {
     expect((await again.vault.info()).snapshots.length).toBe(info.snapshots.length + 1);
   });
 
-  it.todo("11. selected day totals match Health within 1% on ten days Devesh picks, and every difference is explained in the duplicate inspector (needs his ten daily step totals)");
+  // checked by hand on 4 Dec 2026 on Devesh's real export: all ten days within 1%, every gap in the inspector (NOTES D17)
+  it.todo("11. selected day totals match Health within 1% on ten days Devesh picks, and every difference is explained in the duplicate inspector (a manual check on real data)");
 
   it("12. backup, wipe and restore onto a clean install reproduces identical facts", async () => {
     const g = gen("patterns", 0);

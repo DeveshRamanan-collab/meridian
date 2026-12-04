@@ -1028,6 +1028,87 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await errorOf(c.planner.calendarWeek({ week, source: { kind: "ics", text: ics }, zone: "Mars/Olympus" }))).code).toBe("invalid_query");
     });
 
+    it("forecasts the next night only where it beats the weekday median, with a fan that stops where its skill ends", async () => {
+      const n = await core.forecasts.next();
+      expect(n).toMatchObject({ snapshot: headId, zone, level: 0.8 });
+      const through = parseIsoDate(n.through);
+      // the export's own day counts once its night is over
+      expect([lastDay, lastDay + 1]).toContain(through);
+      expect(n.outcomes.length).toBeGreaterThan(0);
+      expect(n.lines).toEqual(n.outcomes.map((o) => o.text));
+      for (const o of n.outcomes) {
+        expect(["sleep.onset", "sleep.asleep"]).toContain(o.outcome);
+        expect(o.status).toBe(o.retired ? "retired" : o.gate.passed ? "shown" : "hidden");
+        expect(o.gate.passed).toBe(o.gate.reason === "passed");
+        expect(o.history.length).toBeGreaterThan(0);
+        expect(o.history.length).toBeLessThanOrEqual(16);
+        expect(o.history.at(-1)).toMatchObject({ passed: o.gate.passed, skill: o.gate.skill, testDays: o.gate.testDays });
+        const end = parseIsoDate(o.history.at(-1)!.through);
+        expect(end).toBeLessThanOrEqual(through);
+        if (o.next) {
+          expect(o.next.date).toBe(isoDate(end + 1));
+          expect(o.next.estimate === null).toBe(o.status !== "shown");
+          if (o.next.estimate !== null) expect(o.next.low! <= o.next.estimate && o.next.estimate <= o.next.high!).toBe(true);
+        }
+        const f = await core.forecasts.fan({ outcome: o.outcome });
+        expect(f).toMatchObject({ snapshot: headId, outcome: o.outcome, label: o.label, level: 0.8, status: o.status });
+        expect(f.horizons.map((p) => [p.horizonDays, p.date])).toEqual([1, 7, 14, 28].map((h) => [h, isoDate(end + h)]));
+        expect(f.horizons[0]!.gate).toEqual(o.gate);
+        expect(f.horizons[0]!.estimate).toBe(o.next?.estimate ?? null);
+        // nothing is drawn past the first horizon without skill, nor at all unless shown
+        const cut = o.status === "shown" ? f.horizons.findIndex((p) => !p.gate.passed) : 0;
+        if (cut >= 0) for (const p of f.horizons.slice(cut)) expect(p.estimate).toBeNull();
+        const drawn = f.horizons.filter((p) => p.estimate !== null);
+        expect(f.reachDays).toBe(drawn.length ? drawn.at(-1)!.horizonDays : null);
+        expect(f.text.length).toBeGreaterThan(0);
+      }
+      expect((await core.forecasts.next({ snapshot: headId })).outcomes).toEqual(n.outcomes);
+      expect((await errorOf(core.forecasts.fan({ outcome: "steps" as never }))).code).toBe("invalid_query");
+      expect((await errorOf(core.forecasts.next({ snapshot: "s_2001-01-01T00:00:00Z_none" }))).code).toBe("not_found");
+      if (caps.makeEmpty) expect((await errorOf((await caps.makeEmpty()).forecasts.next())).code).toBe("no_snapshot");
+    });
+
+    it("records what each import forecast, once, and scores the shown forecasts at later imports", async () => {
+      const c = await makeCore({ seed: 7 });
+      const head = (await c.vault.info()).head!;
+      const records = await c.forecasts.records();
+      expect(records.map((r) => r.madeAt)).toEqual(records.map((r) => r.madeAt).sort((a, b) => b - a));
+      const mine = records.find((r) => r.snapshot === head)!;
+      expect(mine.id).toMatch(/^fc-/);
+      // the record keeps what was shown
+      const n = await c.forecasts.next();
+      for (const o of n.outcomes) {
+        const p = mine.points.find((x) => x.outcome === o.outcome && x.horizonDays === 1);
+        if (o.next?.estimate != null) expect(p).toMatchObject({ date: o.next.date, shown: true, estimate: o.next.estimate, low: o.next.low, high: o.next.high });
+        else if (p) expect(p.shown).toBe(false);
+      }
+      for (const r of records) for (const p of r.points) expect([p.estimate, p.low, p.high, p.baseline].every(Number.isFinite)).toBe(true);
+      // reading never records
+      expect(await c.forecasts.records()).toEqual(records);
+      const cal = await c.forecasts.calibration();
+      expect(cal.snapshot).toBe(head);
+      expect(cal.records).toBe(records.length - 1);
+      if (!cal.records) expect(cal.lines[0]).toMatch(/^No import has recorded forecasts yet/);
+      for (const o of cal.outcomes) {
+        expect(o.level).toBe(0.8);
+        expect(o.live.scored).toBeLessThanOrEqual(o.live.recorded);
+        expect(o.live.inside).toBeLessThanOrEqual(o.live.scored);
+        expect(o.live.coverage === null).toBe(o.live.scored === 0);
+        expect(o.live.byHorizon.reduce((u, h) => u + h.scored, 0)).toBe(o.live.scored);
+        expect(cal.lines).toContain(o.text);
+      }
+      if (caps.importsAnyFile) {
+        const r = await c.ingest.importArchive({ kind: "file", file: new Blob(["a later export"]), name: "export.zip" }).done;
+        expect(r.outcome).toBe("published");
+        const after = await c.forecasts.records();
+        expect(after.length).toBe(records.length + 1);
+        expect(after[0]!.snapshot).toBe(r.snapshot);
+        // earlier records are never changed
+        expect(after.slice(1)).toEqual(records);
+        expect((await c.forecasts.calibration()).records).toBe(records.length);
+      }
+    });
+
     it("brings a new rating into the history panel without a new import", async () => {
       const c = await makeCore({ seed: 7 });
       const week = planWeek();

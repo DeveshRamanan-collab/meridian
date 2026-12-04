@@ -1304,6 +1304,58 @@ bumps, so a new save shows at once; the snapshot being prepared during an import
 export date, because it is not listed yet. A saved plan that cannot be read is left out of the
 facts rather than failing them.
 
+## Forecasts
+
+**K1. A forecast is shown only while its next-night backtest beats the weekday median by 10%.** (4
+Dec 2026, PLAN.md 19.9, A20.) The model is the engine backtest's own: a ridge regression on the
+weekday median of the last 4 comparable weeks, the 28-day median, the latest value and the 7-day
+mean, refitted every week on the 180 days before, with split-conformal 80% ranges from its own
+out-of-sample residuals over the 56 days before each origin. It moved from the backtest method to
+`src/engine/stats/rolling.ts`, which both now call; the backtest's results are unchanged. The gate:
+over the last 8 weeks, at least 20 held-out days with a forecast and a recorded value, a mean
+absolute error at least 10% below the weekday median's, and the outcome recorded on at least 10 of
+the last 28 days. Each failure has its own reason and sentence, in the outcome's units. Nights
+recorded on under 60% of their span count as missing, as everywhere in the engine. The first
+outcomes are sleep onset and time asleep. An export made at or after noon local time holds the
+night that ended that morning, so that day is the last the forecast reads. On synthetic data onset
+fails the gate (the generator's bedtimes depend only on the weekday and chance, so the weekday
+median is as good as anything) and passes in a world whose late nights come in runs; F4's
+acceptance tests use both.
+
+**K2. A forecast that passed and then fails four weekly gates running is retired; four passing
+weeks in a row bring it back.** (4 Dec 2026, PLAN.md 19.9.) The next-night gate is read again at
+the end of each of the last 16 weeks. A forecast that has never passed in that time is hidden, not
+retired, so its note says why it is not shown rather than that it stopped. Weeks before the data
+could be tested are left out rather than counted as failures. The four-week return keeps a
+borderline model from appearing and disappearing week by week. While retired, the forecast and its
+fan disappear and a note says when it retired and how many passing weeks bring it back.
+
+**K3. Each import records what it forecast, once, when it is published, and later imports score the
+shown forecasts.** (4 Dec 2026, A88.) A record is `stores/forecasts/records/fc-<snapshot>.json`,
+written once and refused if it exists, with the model version, every horizon's estimate, range and
+weekday median, and whether it was shown. Hidden numbers are kept so the record says what the model
+computed, but calibration scores only shown forecasts, since those are the ones that were
+advertised. The real core records after each publish, including a staged import's, and never
+backfills an earlier snapshot: a record made later would not be a forecast made before the outcome.
+The record is written before anyone is told of the new snapshot. Written after that, it queued
+behind the reads the news sets off in the page, so the installed app still showed an import running
+and refused a backup for many seconds (the disk-vault e2e caught it). Written in the background
+instead, the vault would still change after an import said it was done, which F1's tests rightly
+refuse. The mock records every snapshot it holds on first use, so the interface has a calibration
+report to draw. Reading never records. Calibration scores against a snapshot's own series (thin
+nights missing) up to its last day, leaves out that snapshot's own record, and reports coverage
+against the nominal 80%, the error beside the weekday median's on the same days, both by horizon,
+and the next-night backtest's last 8 weeks beside them. `CoreOptions.models` sets the versions
+stamped on records and saved plans, so a test can act out a model update (F4 test 3).
+
+**K4. The fan reaches 1, 2 and 4 weeks ahead and stops at the first horizon whose own backtest
+fails the gate.** (4 Dec 2026, A57.) Each horizon has its own rolling-origin backtest made that
+many days ahead and its own gate over the last 8 weeks. The fan draws horizons in order until the
+first that fails, even when a later one passes by chance, and draws nothing while the next-night
+forecast is hidden or retired. Its first point is the next-night forecast itself, not a second run,
+because the weekly refit depends on where a run starts and the two could otherwise differ. The
+weekday median is given at every horizon.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`
