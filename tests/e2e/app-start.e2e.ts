@@ -623,3 +623,125 @@ describe("What if? on the real core", () => {
     expect(errors).toEqual([]);
   });
 });
+
+// ───────────────────────────────────────────── one investigation, keys only (PLAN.md 30, F2 test 3)
+
+describe("one investigation by keyboard alone, on the real core", () => {
+  afterEach(closePage);
+
+  it("follows a sentence on the Week to its evidence, to the Timeline with a range chosen by arrow keys, to a body region and its evidence, and back, with no pointer press", async () => {
+    const page = await open();
+    const p = page.page;
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    await p.keyboard.press("Escape");
+    // From here on only keys are pressed. Every pointer press on the page is counted, and none is expected.
+    await p.evaluate(() => {
+      const w = window as unknown as { presses: number };
+      w.presses = 0;
+      for (const type of ["pointerdown", "mousedown", "touchstart"]) window.addEventListener(type, () => w.presses++, true);
+    });
+    /** What has focus: its class, its name as a screen reader says it (the label, else the text), and whether it sits in the open drawer. */
+    const focused = (): Promise<{ cls: string; name: string; drawer: boolean }> =>
+      p.evaluate(() => {
+        const e = document.activeElement as HTMLElement | null;
+        return { cls: e ? String(e.className) : "", name: (e?.getAttribute("aria-label") || e?.innerText || "").replace(/\s+/g, " ").trim(), drawer: !!e?.closest("aside.drawer[data-open='1']") };
+      });
+    /** Tab, or Shift+Tab, until the element with focus matches by class or by name. */
+    const tabTo = async (what: RegExp, o: { back?: boolean; limit?: number } = {}) => {
+      const limit = o.limit ?? 120;
+      for (let i = 0; i < limit; i++) {
+        await p.keyboard.press(o.back ? "Shift+Tab" : "Tab");
+        const f = await focused();
+        if (what.test(f.cls) || what.test(f.name)) return f;
+      }
+      throw new Error(`Nothing matching ${what} took focus within ${limit} presses of ${o.back ? "Shift+Tab" : "Tab"}`);
+    };
+    const title = () => p.evaluate(() => document.querySelector(".hud-title")?.textContent ?? "");
+    const trail = (): Promise<string[]> => p.evaluate(() => [...document.querySelectorAll(".crumbs .crumb")].map((c) => (c.textContent ?? "").trim()));
+    const chosen = () => p.evaluate(() => document.querySelector(".tl-chosen .num")?.textContent ?? null);
+    const drawerHead = () => p.evaluate(() => (document.querySelector("aside.drawer[data-open='1'] .drawer-head") as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? null);
+
+    // 1. The Week: the first thing that changed, opened where it stands.
+    await p.keyboard.press("1");
+    await expect.poll(title).toBe("Week");
+    await p.waitForSelector(".claim-open", { timeout: 60_000 });
+    const claim = await tabTo(/\bclaim-open\b/);
+    expect(claim.name).not.toBe("");
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => (await focused()).drawer).toBe(true);
+    const fact = (await drawerHead())!.replace(/^Evidence\s+/i, "");
+    expect(fact).not.toBe("");
+
+    // 2. From its evidence to the Timeline: the selection trail names the fact, and its week is the chosen range.
+    // The drawer's own buttons arrive with the evidence; a person waits for them before tabbing on.
+    await p.waitForFunction(() => [...document.querySelectorAll("aside.drawer[data-open='1'] button")].some((b) => b.textContent?.trim() === "Open in Timeline"), undefined, { timeout: 30_000 });
+    await tabTo(/^Open in Timeline$/, { limit: 40 });
+    await p.keyboard.press("Enter");
+    await expect.poll(title).toBe("Timeline");
+    await p.waitForSelector(".tl-lane[data-lane]", { timeout: 60_000 });
+    await expect.poll(async () => (await trail()).length).toBeGreaterThan(1);
+    expect(await drawerHead()).toBeNull();
+
+    // 3. A range chosen on a lane with Shift and the arrow keys.
+    // The window glides to the fact's week on arrival; a person reaches the lane after it has stopped.
+    const hero = () => p.evaluate(() => (document.querySelector(".tl-hero-text") as HTMLElement | null)?.innerText.replace(/\s+/g, " ") ?? "");
+    for (let same = 0, last = ""; same < 3; ) {
+      await p.waitForTimeout(300);
+      const now = await hero();
+      same = now === last ? same + 1 : 0;
+      last = now;
+    }
+    await tabTo(/ over time$/);
+    const before = await chosen();
+    // Each press widens the range by one bin of the lane. The first presses are let go while the lane's bins are still being read.
+    await expect.poll(async () => (await p.keyboard.press("Shift+ArrowRight"), chosen()), { timeout: 20_000, interval: 250 }).not.toBe(before);
+    for (let i = 0; i < 2; i++) await p.keyboard.press("Shift+ArrowRight");
+    const range = (await chosen())!;
+    expect(range).toMatch(/\d/);
+
+    // 4. That range sent to every screen: the trail gains it as a step, and the Body screen opens with the same trail.
+    await tabTo(/^Focus every screen$/, { back: true, limit: 60 });
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => (await trail()).join(" › ")).toContain(range);
+    const kept = await trail();
+    await p.keyboard.press("2");
+    await expect.poll(title).toBe("Body");
+    expect(await trail()).toEqual(kept);
+
+    // 5. Down the region list to the first region whose value has a fact behind it, and into that fact's evidence.
+    await tabTo(/\batlas-list\b/, { limit: 200 });
+    let opened = false;
+    for (let i = 0; i < 40 && !opened; i++) {
+      await p.keyboard.press("ArrowDown");
+      await p.keyboard.press("Enter");
+      // The region's panel reads its values from the core; give each one a moment to arrive.
+      opened = await p
+        .waitForFunction(() => [...document.querySelectorAll(".body-metric-open")].some((b) => /Open the evidence\.$/.test(b.getAttribute("aria-label") ?? "")), undefined, { timeout: 1_500 })
+        .then(() => true, () => false);
+    }
+    expect(opened, "a region with a week fact").toBe(true);
+    const value = await tabTo(/Open the evidence\.$/, { back: true, limit: 12 });
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => (await focused()).drawer).toBe(true);
+    expect(await drawerHead()).toMatch(/^Evidence \S/i);
+    // Escape closes the drawer and puts focus back on the value it was opened from.
+    await p.keyboard.press("Escape");
+    await expect.poll(async () => (await focused()).name).toBe(value.name);
+    expect(await drawerHead()).toBeNull();
+
+    // 6. Back out of the selection a step at a time, then to the whole week, and home to the Week.
+    const deep = (await trail()).length;
+    await p.keyboard.press("Backspace");
+    await expect.poll(async () => (await trail()).length).toBeLessThan(deep);
+    await p.keyboard.press("Shift+Backspace");
+    await expect.poll(async () => (await trail()).length).toBeLessThanOrEqual(1);
+    await p.keyboard.press("1");
+    await expect.poll(title).toBe("Week");
+    expect(await p.evaluate(() => (window as unknown as { presses: number }).presses)).toBe(0);
+  }, 240_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});
