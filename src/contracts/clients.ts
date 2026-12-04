@@ -279,7 +279,9 @@ export type EngineMethod =
   | "backtest"
   | "baseline"
   | "trend"
-  | "lookalikes";
+  | "lookalikes"
+  | "recording_bias"
+  | "value_of_information";
 
 export interface EngineResult<T = unknown> {
   id: ReceiptId; // tool-result id, citable as [r:…]

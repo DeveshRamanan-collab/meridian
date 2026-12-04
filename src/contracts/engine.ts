@@ -304,6 +304,141 @@ export interface TrendResult {
   method: string;
 }
 
+// ───────────────────────────────────────────────────────────── recording (A86, A70, X12)
+
+export interface RecordingBiasParams extends WindowParams {
+  /** The rating or measure whose recording is checked, e.g. "log.fog" (default), "log.mood" or "weight". */
+  column?: string;
+  /**
+   * Day-table columns describing each day's context. Default: time asleep, bedtime, steps,
+   * resting heart rate, overnight HRV and exercise minutes, where recorded; weekend or weekday is
+   * always added. Columns recorded on fewer than half the eligible days are left out.
+   */
+  context?: string[];
+}
+
+/**
+ * A86 (PLAN.md 19.15): whether a rating (or a measure) was recorded mostly on certain kinds of
+ * day. The days from the first recorded value in the window to its end are eligible; the value
+ * is predicted from the day's context on the recorded days and imputed on the others, so the
+ * recorded days' average can be set against an estimate for all eligible days. Only what the
+ * context shows can be seen: a rating chosen for reasons no measure reflects cannot.
+ */
+export interface RecordingBiasResult {
+  column: string;
+  unit: CanonicalUnit;
+  /** Which way is worse for the column ("higher" for fog, "lower" for mood); null when neither is (weight). */
+  worse: "higher" | "lower" | null;
+  /** The eligible days: from the first recorded value in the window to the window's end. */
+  window: { from: IsoDate; to: IsoDate };
+  eligibleDays: number;
+  /** Eligible days with too little context (under half the context columns) are left out of the comparison. */
+  thinDays: number;
+  /** Compared days with a value, and without. */
+  recordedDays: number;
+  unrecordedDays: number;
+  /** recordedDays / (recordedDays + unrecordedDays). */
+  coverage: number;
+  /**
+   * Each context column used: its mean on recorded and on unrecorded days, their standardised
+   * difference, and its exact share of `shift` (the parts add up to the shift).
+   */
+  context: { column: string; recorded: number | null; unrecorded: number | null; smd: number; contribution: number }[];
+  /** Mean of the recorded values. */
+  recordedMean: number;
+  /** The estimated mean over all compared days: recorded values, plus values predicted from context on the other days. */
+  allDaysMean: number;
+  /** recordedMean − allDaysMean, with a 95% week-block bootstrap interval (the model refitted in each replicate). */
+  shift: Interval;
+  /**
+   * The compared days in three equal bands by the value their context predicts (lowest first),
+   * with the share of each band that was recorded: equal shares mean recording did not follow
+   * the kind of day.
+   */
+  bands: { low: number; high: number; days: number; recorded: number; rate: number }[];
+  /** "mostly_bad_days" when the interval for the shift lies on the worse side of zero and the shift is at least a fifth of the recorded values' spread. */
+  verdict: "mostly_bad_days" | "mostly_good_days" | "mostly_high_days" | "mostly_low_days" | "no_clear_bias";
+  flagged: boolean;
+  maturity: Extract<Maturity, "association">;
+}
+
+export interface ValueOfInformationParams extends WindowParams {
+  /** The outcome in question: a rating or measure; default "log.fog". */
+  outcome?: string;
+  /**
+   * What might explain it, compared as exposed against other days with matched_days's rules:
+   * "short_sleep" (default), "alcohol", a tag, or a day-table column (above its median). "none"
+   * asks about the outcome's own trend over the coming days instead (X12).
+   */
+  driver?: string;
+  /** The coming days each plan is projected over; default 28, 7 to 84. */
+  horizonDays?: number;
+  /** The smallest difference that would matter, in the outcome's unit; default its meaningful-change floor. */
+  meaningful?: number;
+}
+
+export type VoiPlanId = "as_now" | "days_1" | "days_2" | "days_3" | "days_4" | "days_5" | "days_6" | "days_7" | "record_driver";
+
+export interface VoiPlan {
+  id: VoiPlanId;
+  /** The extra input in plain words, e.g. "Rate afternoon fog at 3 pm every day, on ordinary days as well as difficult ones". */
+  label: string;
+  /** The days of the week a fixed plan records on (0 Monday … 6 Sunday); empty for "as_now" and "record_driver". */
+  weekdays: number[];
+  /** Expected entries a week. */
+  entriesPerWeek: number;
+  /** Expected share of the coming days with a usable value (recorded, and the driver known). */
+  coverage: number;
+  /** Median 95% half-width of the question's estimate after `horizonDays`, in the outcome's unit; null when it could not be estimated. */
+  halfWidth: number | null;
+  /** Share of simulated futures whose half-width reaches `target` by `horizonDays`. */
+  chance: number;
+  /** Days (whole weeks, up to 84) until the median half-width reaches `target`; null when not within 84 days, and always for a trend. */
+  daysToAnswer: number | null;
+  /** True for plans whose days are fixed in advance, so ordinary days are recorded as well as difficult ones. */
+  removesBias: boolean;
+  /** X12: what this plan's last weekly entry adds over the plan with one entry fewer (coverage up, half-width down); null for the first and for "as_now". */
+  marginal: { coverage: number; halfWidth: number | null } | null;
+}
+
+/**
+ * A70 and X12 (PLAN.md 22.6): which extra input would most narrow the uncertainty of an open
+ * question, with its expected effect on precision. Each plan's future is simulated from your own
+ * past weeks (which days had the exposure, and when you recorded), and the 95% half-width of the
+ * question's estimate is worked out exactly for each simulated future under an AR(1) model of
+ * the outcome's day-to-day noise.
+ */
+export interface ValueOfInformationResult {
+  outcome: string;
+  unit: CanonicalUnit;
+  driver: string;
+  /** How the driver splits the days ("a night under 6 h asleep (well-recorded nights only)"), or "none". */
+  driverRule: string;
+  /** "difference": exposed days minus other days. "trend": the outcome's change across the coming `horizonDays`. */
+  estimand: "difference" | "trend";
+  /** The question in plain words. */
+  question: string;
+  meaningful: number;
+  /** The half-width that answers the question: half the meaningful difference, so the interval is no wider than the difference that matters. */
+  target: number;
+  horizonDays: number;
+  /** What the records say now: the estimate and its 95% interval (difference: the window; trend: its last `horizonDays`), null when there are too few values. */
+  now: { estimate: number; low: number; high: number; halfWidth: number; n: number; answered: boolean } | null;
+  /** Share of eligible days with the outcome recorded, overall and (difference) on exposed and other days. */
+  recording: { overall: number; exposed: number | null; other: number | null };
+  /** The outcome's day-to-day noise: its spread around the group means (or the level) and its lag-1 autocorrelation. */
+  noise: { sd: number; phi: number };
+  /** The recording-bias check on the outcome (A86), when it could run. */
+  recordingBias: { verdict: RecordingBiasResult["verdict"]; shift: number; low: number; high: number } | null;
+  plans: VoiPlan[];
+  /** The plan recommended: the smallest input that answers the question by `horizonDays`; null when nothing more is needed. */
+  best: VoiPlanId | null;
+  /** For Week's "measure next" (Briefing.measureNext): the question, the smallest input and why. */
+  measureNext: { question: string; smallestInput: string; why: string };
+  /** Plain sentences: the question now, any recording bias, the recommendation and what each extra entry adds. */
+  lines: string[];
+}
+
 // ───────────────────────────────────────────────────────────── the map
 
 export interface EngineResultMap {
@@ -322,6 +457,8 @@ export interface EngineResultMap {
   baseline: BaselineResult;
   trend: TrendResult;
   lookalikes: LookalikesResult;
+  recording_bias: RecordingBiasResult;
+  value_of_information: ValueOfInformationResult;
 }
 
 export interface EngineParamsMap {
@@ -340,5 +477,7 @@ export interface EngineParamsMap {
   baseline: BaselineParams;
   trend: TrendParams;
   lookalikes: LookalikesParams;
+  recording_bias: RecordingBiasParams;
+  value_of_information: ValueOfInformationParams;
 }
 
