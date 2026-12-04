@@ -161,7 +161,15 @@ export function ReadoutView({ id }: { id: ExperimentId }) {
     note: x.locked ? "The rule you locked" : undefined,
     mark: x.estimate ? intervalMark(x.estimate, axis) : null,
     value: x.difference,
-    detail: x.estimate ? `${x.interval} · ${x.counted}` : "Not enough counted days of both routines",
+    detail: x.estimate ? (
+      <>
+        {x.interval}
+        <br />
+        {x.counted}
+      </>
+    ) : (
+      "Not enough counted days of both routines"
+    ),
     tone: "plain",
     strong: x.locked,
     tip: x.estimate ? `${x.label}: ${x.difference}, range ${x.interval}` : `${x.label}: too few days`,

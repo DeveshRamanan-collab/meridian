@@ -50,6 +50,12 @@ const states: State[] = [
   { name: "soreness pin form", hash: "body", open: "demo.soreMode(), demo.sorePin(0.275, 1.08, { intensity: 7, type: 'tight' })", settle: 900 },
   { name: "backups in Settings", hash: "prefs", open: "demo.backups('list')", settle: 700 },
   ...["welcome", "vault", "time", "goals", "claude", "ready"].map((step) => ({ name: `first-run setup, ${step}`, query: "empty", open: `demo.onboarding('${step}')` })),
+  { name: "experiments, no trial yet", hash: "experiments" },
+  ...["question", "conditions", "outcome", "difference", "precision", "schedule", "lock"].map((step) => ({ name: `experiments designer, ${step}`, hash: "experiments", open: `demo.experiment('${step}')` })),
+  { name: "experiments designer, refused", hash: "experiments", open: "demo.experiment('question', 'refused')" },
+  ...["list", "running", "day", "stopping", "stopped", "scheduled", "broken"].map((s) => ({ name: `experiments trial, ${s}`, hash: "experiments", open: `demo.trial('${s}')` })),
+  ...["better", "interim", "early", "notyet"].map((s) => ({ name: `experiments readout, ${s}`, hash: "experiments", open: `demo.readout('${s}')` })),
+  { name: "experiments, repeated trials", hash: "experiments", open: "demo.replication()" },
 ];
 
 const widths = { desktop: { width: 1280, height: 860 }, phone: { width: 400, height: 860 } } as const;

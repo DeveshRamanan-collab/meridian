@@ -104,7 +104,20 @@ export interface CalendarProps {
   after?: string | null;
 }
 
-function DayFace(props: { d: CalendarDay; marks?: boolean }) {
+/** What a day cell draws. It is hidden from screen readers, which get the day in words instead (the date and letter alone say too little). */
+function DayFace(props: { d: CalendarDay; marks?: boolean; words: string }) {
+  const { d } = props;
+  return (
+    <>
+      <span class="ex-day-face" aria-hidden="true">
+        <DayDrawn d={d} marks={props.marks} />
+      </span>
+      <span class="visually-hidden">{props.words}</span>
+    </>
+  );
+}
+
+function DayDrawn(props: { d: CalendarDay; marks?: boolean }) {
   const { d } = props;
   return (
     <>
@@ -154,13 +167,12 @@ export function Calendar(props: CalendarProps) {
                 return (
                   <td key={i}>
                     {props.onChoose ? (
-                      <button type="button" class={cls} aria-pressed={props.chosen === d.date} aria-label={words} data-tip={words} onClick={() => props.onChoose!(d)}>
-                        <DayFace d={d} marks={props.marks && !gone} />
+                      <button type="button" class={cls} aria-pressed={props.chosen === d.date} data-tip={words} onClick={() => props.onChoose!(d)}>
+                        <DayFace d={d} marks={props.marks && !gone} words={words} />
                       </button>
                     ) : (
                       <span class={cls} data-tip={words}>
-                        <DayFace d={d} marks={props.marks} />
-                        <span class="visually-hidden">{words}</span>
+                        <DayFace d={d} marks={props.marks} words={words} />
                       </span>
                     )}
                   </td>

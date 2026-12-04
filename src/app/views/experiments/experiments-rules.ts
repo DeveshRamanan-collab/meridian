@@ -872,9 +872,11 @@ export function place(v: number, axis: Axis): number {
 /** A tick's label: a signed number in the outcome's unit, short enough to sit under the axis. */
 export function tickText(v: number, unit: CanonicalUnit, signed = true): string {
   const a = Math.abs(v);
+  if (a === 0) return "0";
   const sign = v < 0 ? MINUS : signed && v > 0 ? "+" : "";
   if (unit === "min" || unit === "clock") return `${sign}${a >= 60 ? formatDuration(a, { short: true }) : `${formatNumber(a, Number.isInteger(a) ? 0 : 1)}m`}`;
-  return `${sign}${formatNumber(a, Number.isInteger(a) ? 0 : a < 1 ? 2 : 1)}`;
+  const tenths = Math.abs(a * 10 - Math.round(a * 10)) < 1e-9;
+  return `${sign}${formatNumber(a, Number.isInteger(a) ? 0 : tenths ? 1 : 2)}`;
 }
 
 export interface IntervalMark {

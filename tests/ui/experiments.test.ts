@@ -447,6 +447,9 @@ describe("Experiments: an estimate on an axis", () => {
 
   it("labels a tick with a sign and nothing longer than it needs", () => {
     expect(tickText(0, "score")).toBe("0");
+    expect(tickText(0, "min")).toBe("0");
+    expect(tickText(-0.5, "count/min")).toBe("−0.5");
+    expect(tickText(0.25, "count/min")).toBe("+0.25");
     expect(tickText(1.5, "score")).toBe("+1.5");
     expect(tickText(-2, "score")).toBe("−2");
     expect(tickText(30, "min")).toBe("+30m");
@@ -985,6 +988,8 @@ describe("Experiments: the readout of a finished trial", () => {
   it("lives through six weeks: every past day shown, most marked, some ratings missing", async () => {
     await finished();
     expect(e.status).toBe("finished");
+    // Asked again, the core gives the same reading of the same trial, so the screen can re-read it freely.
+    expect(await m.core.experiments.readout({ id: e.id })).toEqual(r);
     expect(e.assignments).toHaveLength(42);
     expect(e.assignments.every((a) => a.shown)).toBe(true);
     expect(e.assignments.filter((a) => a.adherence === "not_done").length).toBeGreaterThan(0);

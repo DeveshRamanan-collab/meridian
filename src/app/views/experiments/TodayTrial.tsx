@@ -13,6 +13,8 @@ import { core, useResource } from "../../core";
 import { EX, markDay, marking, noteShown, openTrial, today, trialProblem } from "./experiments-state";
 import { Notice } from "./parts";
 import { ConditionBadge } from "./plots";
+// Its own styles come with it, so it looks the same wherever it is mounted.
+import "./experiments.css";
 
 export interface TodayTrialProps {
   /** Show only this trial's day. */
