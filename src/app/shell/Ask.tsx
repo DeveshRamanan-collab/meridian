@@ -231,7 +231,7 @@ export function Ask() {
   };
 
   return (
-    <aside
+    <div
       class="ask surface-float"
       data-open={open ? "1" : "0"}
       {...(open ? {} : { inert: true })}
@@ -244,7 +244,7 @@ export function Ask() {
         }
       }}
     >
-      <header class="ask-head">
+      <div class="ask-head">
         <div>
           <p class="eyebrow">Ask</p>
           <h2 class="t-15 w-600">Questions in plain English</h2>
@@ -253,7 +253,7 @@ export function Ask() {
           {list.length ? <IconButton icon="plus" label="Start a new conversation" onClick={newConversation} /> : null}
           <IconButton icon="close" label="Close" keys="Esc" onClick={() => (askOpen.value = false)} />
         </span>
-      </header>
+      </div>
       <div class="ask-mode">
         {canChoose ? (
           <Segmented<AskMode>
@@ -325,6 +325,6 @@ export function Ask() {
           <Button variant="primary" size="sm" icon="arrowUp" type="submit" aria-label="Ask" data-tip="Ask" data-keys="↩" disabled={text.trim() === ""} />
         )}
       </form>
-    </aside>
+    </div>
   );
 }

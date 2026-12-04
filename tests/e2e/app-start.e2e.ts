@@ -385,7 +385,7 @@ describe("soreness pins on the real core", () => {
     await expect.poll(episodeText, { timeout: 30_000 }).toMatch(/Not marked as gone .*Peak 3 of 10 .*No session recorded just before it\./);
 
     // An entry of 0 at the same spot closes the episode.
-    await p.locator(".body-sore-row").getByRole("button", { name: /^Log this spot again: 3 of 10 · tight/ }).click();
+    await p.locator(".body-sore-row").getByRole("button", { name: /^Log again at this spot: 3 of 10 · tight/ }).click();
     await form.waitFor({ timeout: 30_000 });
     await expect.poll(() => p.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("radio");
     await p.keyboard.press("0");

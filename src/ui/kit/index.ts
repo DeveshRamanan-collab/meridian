@@ -27,6 +27,7 @@ export { MaturityGlyph, MaturityBadge, maturityInfo } from "./Maturity";
 export { RollingNumber } from "./RollingNumber";
 export { Skeleton } from "./Skeleton";
 export { Drawer, type DrawerProps } from "./Drawer";
+export { useFocusReturn } from "./focus-return";
 export { Mark, drawAppIcon } from "./Mark";
 export { installAura } from "./aura";
 export { installTooltips } from "./tooltip";

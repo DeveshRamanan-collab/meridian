@@ -1,0 +1,172 @@
+/**
+ * Accessibility of the interface, checked by axe-core in a browser: every screen of the `app`
+ * preview (the mock core's invented data) and the panels that open over it, at desktop width
+ * and at phone width (400 px). The test fails on any serious or critical axe violation except
+ * colour contrast, which is a visual question kept for the interface thread (docs/ui-status.md).
+ * Moderate and minor findings are printed, not failed. NOTES U44. It also checks that focus
+ * moves into each panel opened from the keyboard and back to its opener when Escape closes
+ * it (NOTES U47).
+ *
+ *   npm run e2e -- tests/e2e/a11y
+ */
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { launchBrowser } from "../harness";
+import type { Browser, Page } from "../harness/types";
+// @ts-expect-error: a plain JavaScript build helper shared with the screenshot script, without types.
+import { buildPreview } from "../ui/lib/build-preview.mjs";
+
+interface State {
+  name: string;
+  /** The address after `#`: a screen, or an Evidence section such as `evidence/coverage`. */
+  hash?: string;
+  query?: string;
+  /** Script run in the page once it is ready, through the preview's `window.demo` handles. */
+  open?: string;
+  /** How long the opened state needs to settle, in milliseconds. */
+  settle?: number;
+}
+
+const states: State[] = [
+  ...["week", "timeline", "body", "log", "whatif", "prefs"].map((hash) => ({ name: hash, hash })),
+  ...["inventory", "coverage", "sources", "duplicates", "snapshots", "imports", "claude"].map((s) => ({ name: `evidence ${s}`, hash: `evidence/${s}` })),
+  { name: "evidence drawer", hash: "week", open: "demo.evidence()", settle: 700 },
+  { name: "narrowed selection", hash: "week", open: "demo.narrow()" },
+  { name: "search palette", hash: "week", open: "demo.palette('sleep')" },
+  { name: "keyboard shortcuts", hash: "week", open: "demo.shortcuts()" },
+  { name: "quick check-in", hash: "week", open: "demo.quickLog()" },
+  { name: "log form", hash: "log", open: "demo.logForm('symptom', { key: 'headache', amount: 4 })" },
+  { name: "importer", hash: "week", open: "demo.importer()" },
+  { name: "import running", hash: "week", open: "demo.importing()", settle: 1500 },
+  { name: "not an export", hash: "week", open: "demo.notExport()", settle: 800 },
+  { name: "export found in Downloads", hash: "week", open: "demo.found('new')" },
+  { name: "receipt", hash: "week", open: "demo.receipt('published')", settle: 900 },
+  { name: "receipt for review", hash: "week", open: "demo.receipt('staged_for_review')", settle: 900 },
+  { name: "ask", hash: "week", open: "demo.ask('How did I sleep?')", settle: 2500 },
+  { name: "record sent to Claude", hash: "evidence/claude", open: "demo.ledger()", settle: 900 },
+  { name: "region with soreness", hash: "body", open: "demo.soreStory()", settle: 1500 },
+  { name: "soreness pin form", hash: "body", open: "demo.soreMode(), demo.sorePin(0.275, 1.08, { intensity: 7, type: 'tight' })", settle: 900 },
+  { name: "backups in Settings", hash: "prefs", open: "demo.backups('list')", settle: 700 },
+  ...["welcome", "vault", "time", "goals", "claude", "ready"].map((step) => ({ name: `first-run setup, ${step}`, query: "empty", open: `demo.onboarding('${step}')` })),
+];
+
+const widths = { desktop: { width: 1280, height: 860 }, phone: { width: 400, height: 860 } } as const;
+const require = createRequire(import.meta.url);
+const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+
+interface Finding {
+  rule: string;
+  impact: string;
+  help: string;
+  targets: string[];
+}
+
+let browser: Browser;
+let pageUrl: string;
+
+beforeAll(async () => {
+  const built = await buildPreview("app");
+  pageUrl = pathToFileURL(built.file).href;
+  browser = await launchBrowser();
+});
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+async function audit(page: Page, state: State): Promise<Finding[]> {
+  await page.goto(pageUrl + (state.query ? `?${state.query}` : "") + (state.hash ? `#${state.hash}` : ""));
+  await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 10_000 });
+  await page.waitForTimeout(700);
+  if (state.open) {
+    await page.evaluate(state.open);
+    await page.waitForTimeout(state.settle ?? 500);
+  }
+  await page.addScriptTag({ content: axeSource });
+  return page.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run(ctx: Document, options: object): Promise<{ violations: { id: string; impact: string; help: string; nodes: { target: string[] }[] }[] }> } }).axe;
+    const result = await axe.run(document, { resultTypes: ["violations"], rules: { "color-contrast": { enabled: false } } });
+    return result.violations.map((v) => ({ rule: v.id, impact: v.impact, help: v.help, targets: v.nodes.map((n) => n.target.join(" ")) }));
+  });
+}
+
+describe("accessibility of every screen and panel (axe-core)", () => {
+  for (const state of states) {
+    it(state.name, async () => {
+      const found = await Promise.all(
+        (Object.keys(widths) as (keyof typeof widths)[]).map(async (width) => {
+          const context = await browser.newContext({ viewport: widths[width], colorScheme: "dark", hasTouch: width === "phone", isMobile: width === "phone" });
+          try {
+            const page = await context.newPage();
+            const errors: string[] = [];
+            page.on("pageerror", (e: unknown) => errors.push(String(e)));
+            const findings = await audit(page, state);
+            expect(errors, `page errors at ${width} width`).toEqual([]);
+            return findings.map((f) => ({ ...f, width }));
+          } finally {
+            await context.close();
+          }
+        }),
+      );
+      const all = found.flat();
+      const minor = all.filter((f) => f.impact !== "serious" && f.impact !== "critical");
+      for (const f of minor) console.log(`[${state.name}, ${f.width}] ${f.impact}: ${f.rule} (${f.help}) at ${f.targets.slice(0, 3).join(", ")}`);
+      const failing = all.filter((f) => f.impact === "serious" || f.impact === "critical").map((f) => `${f.width}: ${f.rule} (${f.impact}): ${f.help}, at ${f.targets.slice(0, 5).join(", ")}`);
+      expect(failing).toEqual([]);
+    });
+  }
+});
+
+describe("focus goes back where it was when a panel closes (NOTES U47)", () => {
+  const panels = [
+    { name: "search", trigger: ".hud-search", open: "Enter" },
+    { name: "keyboard shortcuts", trigger: ".hud-search", open: "Shift+?" },
+    { name: "quick check-in", trigger: ".hud-search", open: "n" },
+    { name: "ask", trigger: ".hud-search", open: "/" },
+    { name: "evidence drawer", trigger: ".claim-open", open: "Enter" },
+  ];
+  const focused = (page: Page) => page.evaluate(() => (document.activeElement && document.activeElement !== document.body ? document.activeElement.className || document.activeElement.tagName : "body"));
+
+  for (const panel of panels) {
+    it(`${panel.name}: focus moves in when it opens and back to the opener when Escape closes it`, async () => {
+      const context = await browser.newContext({ viewport: widths.desktop, colorScheme: "dark" });
+      try {
+        const page = await context.newPage();
+        await page.goto(pageUrl + "#week");
+        await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 10_000 });
+        await page.waitForSelector(panel.trigger);
+        await page.focus(panel.trigger);
+        const opener = await focused(page);
+        await page.keyboard.press(panel.open);
+        await page.waitForTimeout(600);
+        expect(await page.evaluate((t: string) => document.activeElement !== document.body && !document.activeElement?.matches(t), panel.trigger)).toBe(true);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(600);
+        expect(await focused(page)).toBe(opener);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  it("a search command that changes screen leaves focus on the new screen", async () => {
+    const context = await browser.newContext({ viewport: widths.desktop, colorScheme: "dark" });
+    try {
+      const page = await context.newPage();
+      await page.goto(pageUrl + "#week");
+      await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 10_000 });
+      await page.focus(".hud-search");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(400);
+      await page.keyboard.type("Body");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(800);
+      expect(await page.evaluate(() => location.hash)).toBe("#body");
+      expect(await page.evaluate(() => document.activeElement?.matches("main.view") ?? false)).toBe(true);
+    } finally {
+      await context.close();
+    }
+  });
+});

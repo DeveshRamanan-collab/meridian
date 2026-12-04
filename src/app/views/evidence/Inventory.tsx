@@ -138,9 +138,9 @@ export function Inventory(props: { metrics: MetricInfo[]; sources: SourceInfo[] 
         ) : null}
         {groups.map((g) => (
           <section key={g.family} class="ev-family" aria-label={g.label}>
-            <h3 class="eyebrow">
+            <h2 class="eyebrow">
               {g.label} <span class="count num">{g.metrics.length}</span>
-            </h3>
+            </h2>
             <ul class="ev-rows surface-glass lit">
               {g.metrics.map((m) => {
                 const tone = colorForMetric(m.id, m.family);
