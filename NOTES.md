@@ -2352,3 +2352,63 @@ back** (4 Dec 2026, interface; PLAN.md 10.9, 15 and 23, FEATURES A3 and B10)
   returns both. In the preview, `window.demo.soreStory()` writes an invented run of
   soreness in the left forearm (one closed episode, one open, a climbing session in the Log
   the evening before).
+
+**U44. Accessibility is checked by axe-core in a browser, and serious findings fail the
+build's browser tests** (4 Dec 2026, core thread helper; PLAN.md 27)
+
+- *What runs.* `tests/e2e/a11y.e2e.ts` (`npm run e2e -- tests/e2e/a11y`) builds the `app`
+  preview, opens 36 states in headless Chromium at 1280 px and at 400 px (every screen, the
+  seven Evidence sections, and the panels: evidence drawer, search, shortcuts, quick
+  check-in, Log form, importer while idle, running and refusing a file, the export found in
+  Downloads, both receipts, Ask with an answer, a record sent to Claude, soreness in a
+  region and the pin form, backups in Settings, and the six first-run steps), injects
+  axe-core and fails on any serious or critical violation. Moderate and minor findings are
+  printed, not failed, so a new heading or landmark slip shows up without blocking.
+- *Colour contrast is excluded.* Contrast is a visual decision for the interface thread;
+  the findings are listed in docs/ui-status.md for it. Everything else axe checks
+  (names, roles, ARIA attributes, landmarks, language, labels) is guarded.
+- *Why a devDependency.* `axe-core` has no dependencies of its own and is only read by the
+  test (its `axe.min.js` is injected into the page); it is never bundled into the artifact.
+- *What the first run found* (dark theme, both widths, every impact level): serious:
+  tooltip without a name (every state), page without a language (every state), names that
+  did not contain the visible words (search button, onboarding steps, "Log again" on a
+  soreness row); moderate: no level-one heading at phone width on Body and the
+  placeholder screens, headings skipping a level in four Evidence views, a second page
+  banner in three panels; minor: `role="status"` on a heading, `role="dialog"` on an
+  `aside`. All are fixed (U45, U46). Tabbing through every screen found no unnamed or
+  invisible stop; groups of choices, tabs and the region list use arrow keys within one
+  stop, as designed.
+
+**U45. Accessibility fixes change markup only, never the look** (4 Dec 2026, core thread
+helper)
+
+- The page sets `lang="en"` on `<html>` in `boot()` when the host left it empty: the
+  artifact host writes the `<html>` element, and a screen reader needs the language to pick
+  a voice.
+- A button's name starts with, or contains, the words it shows (WCAG 2.5.3, so speech
+  control can say what it sees): "Log again at this spot: …" (was "Log this spot again");
+  the onboarding steps get a space between number and name (not drawn, the button is a
+  grid). The top bar's key cap "⌘K" is drawn from a `data-cap` attribute by CSS, hidden from
+  screen readers, and the shortcut is given as `aria-keyshortcuts="Meta+K"`: the cap is a
+  hint, not part of the button's name.
+- A panel's header row is a `div`, not `<header>`: inside a dialog `<header>` counts as a
+  second page banner. Ask's panel is a `div` with `role="dialog"` (was an `aside`, which may
+  not take that role).
+- Heading levels follow the page's one `h1`: the top items of Inventory, Sources and
+  Snapshots, and the blocks of a record sent to Claude, are `h2` (were `h3` and `h4`). The
+  CSS selectors moved with them; all heading levels share one base style.
+- At phone width the top bar's title is visually hidden instead of `display: none`, so every
+  screen keeps a level-one heading.
+- The Log's entry count keeps its `h2` and announces from a `role="status"` span inside it.
+- Checked by screenshots of 14 states at both widths before and after: identical except a
+  clock on Settings and three pixels of WebGL noise on Body, which differ between two
+  runs of the unchanged page too.
+
+**U46. The tooltip is hidden from screen readers until shown, then describes its element**
+(4 Dec 2026, core thread helper)
+
+- The single tooltip (`src/ui/kit/tooltip.ts`) carries `aria-hidden="true"` while hidden: an
+  empty `role="tooltip"` element had no name in every state.
+- While shown, it is linked to the element it belongs to with `aria-describedby`, unless
+  that element already has a description or the tip repeats its name; the link is removed
+  when the tip hides. A keyboard user hears the tip as the element's description on focus.

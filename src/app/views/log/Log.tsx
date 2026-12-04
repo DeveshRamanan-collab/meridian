@@ -75,8 +75,8 @@ export function Log() {
           <header class="lg-journal-head">
             <div>
               <p class="eyebrow">Journal</p>
-              <h2 class="t-20 w-600" role="status">
-                {listed.data ? `${all.length} ${all.length === 1 ? "entry" : "entries"} in ${where}` : `Entries in ${where}`}
+              <h2 class="t-20 w-600">
+                <span role="status">{listed.data ? `${all.length} ${all.length === 1 ? "entry" : "entries"} in ${where}` : `Entries in ${where}`}</span>
               </h2>
             </div>
             <Segmented<"recent" | "week">

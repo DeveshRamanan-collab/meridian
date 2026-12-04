@@ -34,13 +34,13 @@ export function Shortcuts() {
           }
         }}
       >
-        <header class="shortcuts-head">
+        <div class="shortcuts-head">
           <div>
             <p class="eyebrow">Keyboard</p>
             <h2 class="t-20">Everything works without a pointer</h2>
           </div>
           <IconButton icon="close" label="Close" keys="Esc" onClick={() => (shortcutsOpen.value = false)} />
-        </header>
+        </div>
         <div class="shortcuts-grid">
           {order.map((group) => {
             const rows = list.filter((b) => b.group === group);

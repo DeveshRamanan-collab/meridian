@@ -43,7 +43,7 @@ export function Sources(props: { metrics: MetricInfo[]; sources: SourceInfo[] })
                   {i + 1}
                 </span>
                 <div>
-                  <h3 class="t-15 w-600">{s.label}</h3>
+                  <h2 class="t-15 w-600">{s.label}</h2>
                   <p class="t-12 c-3">
                     {s.name}
                     {s.device && s.device !== s.label ? ` · ${s.device}` : ""}
