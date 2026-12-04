@@ -1285,9 +1285,11 @@ button.ex-day:focus-visible {
 }
 
 .ex-key-count {
+  flex: none;
   color: var(--text-1);
   font-size: var(--fs-11);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 /* ─────────────────────────────────────────────── an estimate on an axis */

@@ -33,6 +33,11 @@ export function CoverageBar(props: { value: number; tone: Parameters<typeof tone
   );
 }
 
+/** Apple's name for a type is one long word. It may break before a capital, so a narrow panel does not cut a word in two. */
+function atCapitals(type: string) {
+  return type.split(/(?=[A-Z][a-z])/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]));
+}
+
 function Detail(props: { m: MetricInfo; sources: SourceInfo[] }) {
   const { m } = props;
   const zone = displayZone.value;
@@ -77,7 +82,7 @@ function Detail(props: { m: MetricInfo; sources: SourceInfo[] }) {
           <Field label={m.appleTypes.length === 1 ? "Apple's record type" : "Apple's record types"} mono>
             <ul class="ev-types t-12">
               {m.appleTypes.map((t) => (
-                <li key={t}>{t}</li>
+                <li key={t}>{atCapitals(t)}</li>
               ))}
             </ul>
           </Field>
