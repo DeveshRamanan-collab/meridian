@@ -49,5 +49,7 @@ describe("metric states say the unit with every number", () => {
   it("puts the unit on both numbers of an offline answer", () => {
     const plan = planAnswer(source, { question: "How was my resting heart rate?", mode: "offline" } as never, WEEK, { answer: "a1", conversation: "c1" }, 0, { model: "m", baselineDays: 28 });
     expect(plan.answer.body).toBe(`Resting heart rate, weekly median was 77 bpm this week [f:hr.resting.week.median:${WEEK}], lower than your normal of 85 bpm.`);
+    // The button names the week as the top bar does, not by its ISO code.
+    expect(plan.answer.goTo[0]!.label).toBe("Open week 48 (23–29 Nov)");
   });
 });
