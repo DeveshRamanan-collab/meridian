@@ -6,6 +6,7 @@
 
 import { betterDirection } from "../derive/catalog";
 import { isoDate } from "../util/tz";
+import { WEEK_FACT_BY_COLUMN } from "./defs";
 import type { AskAnswer, AskDefinition, AskDelta, AskRequest, Fact, IsoWeek, MetricId, MetricState } from "../contracts/types";
 
 /** What states and answers read: the real `Evidence` and the mock's evidence both provide it. */
@@ -54,11 +55,24 @@ export function metricStates(ev: StatesSource, week: IsoWeek, metrics: MetricId[
   });
 }
 
+/**
+ * The unit words that follow a week fact's value and its change: " bpm" and " bpm", or for a
+ * 0 to 10 rating " out of ten" and " points". Values whose format already carries the unit
+ * (durations, clock times, kilometres) have none. From the fact's id, `f:<column>.week.<stat>:…`.
+ */
+function unitWords(f: Fact): { value: string; change: string } {
+  const column = /^f:(.+?)\.week\.(?:median|total):/.exec(f.id)?.[1];
+  const def = column === undefined ? undefined : WEEK_FACT_BY_COLUMN.get(column);
+  if (!def) return { value: "", change: "" };
+  return { value: def.unitWord, change: def.fmt === "rating" ? " points" : def.unitWord };
+}
+
 function stateLabel(f: Fact, deviation: number | null): string {
-  const base = `${f.label} ${f.value}`;
+  const u = unitWords(f);
+  const base = `${f.label} ${f.value}${u.value}`;
   if (deviation === null || !f.meaningful || !f.comparison?.delta) return `${base}, about your normal`;
   const size = f.comparison.delta.replace(/^[+−-]\s*/, "");
-  return `${base}, ${size} ${deviation > 0 ? "above" : "below"} your normal`;
+  return `${base}, ${size}${u.change} ${deviation > 0 ? "above" : "below"} your normal`;
 }
 
 // ───────────────────────────────────────────────────────────── ask
@@ -106,7 +120,8 @@ export function planAnswer(ev: StatesSource, q: AskRequest, week: IsoWeek, ids: 
       continue;
     }
     const where = f.meaningful ? (f.direction === "up" ? "higher than" : "lower than") : "about the same as";
-    sentences.push(`${f.label} was ${f.value} this week [${f.id}], ${where} your normal of ${f.comparison.baseline}.`);
+    const u = unitWords(f).value;
+    sentences.push(`${f.label} was ${f.value}${u} this week [${f.id}], ${where} your normal of ${f.comparison.baseline}${u}.`);
     cited.push(f.id);
     charts.push({ metric: m, from: isoDate(monday - o.baselineDays), to: isoDate(monday + 6), overlay: "baseline", step: f.comparison.per });
   }

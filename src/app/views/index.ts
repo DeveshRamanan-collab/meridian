@@ -11,11 +11,13 @@ import { Log } from "./log/Log";
 import { Prefs } from "./prefs/Prefs";
 import { Timeline } from "./timeline/Timeline";
 import { Week } from "./week/Week";
+import { WhatIf } from "./whatif/WhatIf";
 
 export const views: Partial<Record<RouteId, ComponentType>> = {
   week: Week,
   body: Body,
   timeline: Timeline,
+  whatif: WhatIf,
   experiments: Experiments,
   evidence: Evidence,
   log: Log,

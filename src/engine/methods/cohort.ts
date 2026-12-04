@@ -11,7 +11,7 @@ import type { MethodDef } from "./common";
 
 const OPS: CohortFilter["op"][] = ["<", "<=", ">", ">=", "==", "!=", "present", "missing"];
 
-function passes(v: number, f: CohortFilter): boolean {
+export function passes(v: number, f: CohortFilter): boolean {
   if (f.op === "present") return Number.isFinite(v);
   if (f.op === "missing") return !Number.isFinite(v);
   if (!Number.isFinite(v)) return false;
@@ -32,31 +32,38 @@ function passes(v: number, f: CohortFilter): boolean {
   }
 }
 
+/** Checks a list of cohort filters (shared with the overlap diagram); `key` names the parameter in messages. */
+export function parseFilters(d: EngineData, raw: unknown, key: string): CohortFilter[] {
+  if (!Array.isArray(raw)) throw engineError("invalid_query", `Parameter ${key} must be a list of filters.`);
+  return raw.map((w: unknown, i: number) => {
+    const f = w as Partial<CohortFilter> | null;
+    if (!f || typeof f !== "object" || typeof f.column !== "string" || !OPS.includes(f.op as CohortFilter["op"])) {
+      throw engineError("invalid_query", `Filter ${i + 1} needs a column and an operator (${OPS.join(", ")}).`);
+    }
+    d.need(f.column, `${key}[${i}].column`);
+    const needsValue = f.op !== "present" && f.op !== "missing";
+    if (needsValue && (typeof f.value !== "number" || !Number.isFinite(f.value))) throw engineError("invalid_query", `Filter on ${f.column} with ${f.op} needs a numeric value.`);
+    return needsValue ? { column: f.column, op: f.op as CohortFilter["op"], value: f.value } : { column: f.column, op: f.op as CohortFilter["op"] };
+  });
+}
+
+/** The weekdays parameter: null when absent, else whole numbers from 0 (Monday) to 6 (Sunday). */
+export function parseWeekdays(v: unknown): number[] | null {
+  if (v === undefined) return null;
+  if (!Array.isArray(v) || v.some((w) => typeof w !== "number" || !Number.isInteger(w) || w < 0 || w > 6)) {
+    throw engineError("invalid_query", "Parameter weekdays must be a list of whole numbers from 0 (Monday) to 6 (Sunday).");
+  }
+  return v as number[];
+}
+
 export const cohortCount: MethodDef<CohortCountResult> = {
   version: "cohort-count@1",
   run(d: EngineData, raw: unknown, step) {
     const p = checkParams("cohort_count", raw, ["where", "weekdays", "from", "to"]);
     step("Reading the day table");
     const [a, b] = d.window(p);
-    const rawWhere = p.where ?? [];
-    if (!Array.isArray(rawWhere)) throw engineError("invalid_query", "Parameter where must be a list of filters.");
-    const where: CohortFilter[] = rawWhere.map((w: unknown, i: number) => {
-      const f = w as Partial<CohortFilter> | null;
-      if (!f || typeof f !== "object" || typeof f.column !== "string" || !OPS.includes(f.op as CohortFilter["op"])) {
-        throw engineError("invalid_query", `Filter ${i + 1} needs a column and an operator (${OPS.join(", ")}).`);
-      }
-      d.need(f.column, `where[${i}].column`);
-      const needsValue = f.op !== "present" && f.op !== "missing";
-      if (needsValue && (typeof f.value !== "number" || !Number.isFinite(f.value))) throw engineError("invalid_query", `Filter on ${f.column} with ${f.op} needs a numeric value.`);
-      return needsValue ? { column: f.column, op: f.op as CohortFilter["op"], value: f.value } : { column: f.column, op: f.op as CohortFilter["op"] };
-    });
-    let weekdays: number[] | null = null;
-    if (p.weekdays !== undefined) {
-      if (!Array.isArray(p.weekdays) || p.weekdays.some((w) => typeof w !== "number" || !Number.isInteger(w) || w < 0 || w > 6)) {
-        throw engineError("invalid_query", "Parameter weekdays must be a list of whole numbers from 0 (Monday) to 6 (Sunday).");
-      }
-      weekdays = p.weekdays as number[];
-    }
+    const where = parseFilters(d, p.where ?? [], "where");
+    const weekdays = parseWeekdays(p.weekdays);
     step("Applying the filters");
     const series = where.map((f) => d.series(f.column));
     const dates: IsoDate[] = [];

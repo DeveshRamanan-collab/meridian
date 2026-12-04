@@ -12,6 +12,7 @@ import type { MeridianCore } from "../contracts/clients";
 import type { VaultInfo } from "../contracts/types";
 import { createMockMeridian } from "../contracts/mock";
 import { MemoryFs, type VaultFs } from "../store/fs";
+import { isCoreError } from "../util/errors";
 import { openMeridian } from "./core/meridian";
 import { PortFs } from "./fsrpc";
 import { serveCore, type Port } from "./rpc";
@@ -59,7 +60,10 @@ const onInit = async (e: { data: unknown }) => {
   try {
     serveCore(await open(m), scope);
   } catch (err) {
-    scope.postMessage({ t: "fatal", message: err instanceof Error ? err.message : String(err) });
+    // A vault refused for its format carries what it found (`detail.kind`), so the page can say why (NOTES.md S50).
+    const detail = isCoreError(err) ? err.detail : undefined;
+    const message = err instanceof Error || isCoreError(err) ? err.message : String(err);
+    scope.postMessage(detail === undefined ? { t: "fatal", message } : { t: "fatal", message, detail });
   }
 };
 

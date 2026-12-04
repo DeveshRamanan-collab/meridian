@@ -33,14 +33,26 @@ export interface FableCall {
 /** Platform codes that mean Claude is not available in this view at all (never retried). */
 const UNAVAILABLE = ["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed", "tools_unavailable"];
 
-/** What the person reads for a platform code that is not "unavailable"; unknown codes read as a passing failure. */
+/**
+ * What the person reads for each platform code that is not "unavailable" or "cancelled", one per
+ * code in the platform's `SampleErrorCode` (src/platform/contract/sample.d.ts), so every code is
+ * handled on purpose (PLAN.md 30, F2 test 6). An unknown code reads as `upstream_error`, as the
+ * platform asks. Meridian sends no images and never calls `json`, so the image and JSON codes
+ * should not occur; they still get words of their own.
+ */
 const REASON: Record<string, string> = {
   rate_limited: "Claude is busy or your usage limit was reached; try again later",
   session_expired: "you need to sign in to Claude again",
   refused: "Claude declined this request",
   prompt_too_large: "the week's data was too large to send",
   empty_completion: "Claude returned no text",
-  invalid_request: "the request was malformed",
+  invalid_request: "Meridian's request was not in a form Claude accepts",
+  transform_error: "Meridian's request could not be prepared",
+  queue_overflow: "too many requests were waiting to start; try again in a moment",
+  upstream_error: "the connection to Claude failed; try again",
+  invalid_json: "Claude's reply could not be read; try again",
+  images_unavailable: "this window cannot send images to Claude",
+  image_rejected: "Claude could not take the image that was sent",
 };
 
 /** The ledger's error code and the contract error for a failed call. */
@@ -49,7 +61,7 @@ export function failure(e: unknown): { code: string; error: CoreError } {
     const code = e.code;
     if (code === "cancelled") return { code, error: coreError("cancelled", "The request to Claude was stopped.") };
     if (UNAVAILABLE.includes(code)) return { code, error: { code: "permission_denied", message: "Claude is not available in this view, or was not allowed. The version made without Claude is shown instead.", detail: { sample: code } } };
-    const why = REASON[code] ?? "a connection or service problem";
+    const why = REASON[code] ?? REASON.upstream_error!;
     return { code, error: { code: "internal", message: `Claude could not answer: ${why}. The version made without Claude is shown instead.`, detail: { sample: code, message: e.message } } };
   }
   if (e && typeof e === "object" && "code" in e && "message" in e) return { code: String((e as CoreError).code), error: e as CoreError };

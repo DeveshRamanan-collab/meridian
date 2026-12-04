@@ -4,7 +4,8 @@
  *
  * Layout under the vault root:
  *
- *   vault.json                     schema and creation time
+ *   format.json                    the vault's format stamp, checked before anything else (format.ts, NOTES.md S49)
+ *   vault.json                     schema
  *   HEAD                           the published snapshot id
  *   snapshots/<id>.json            manifests
  *   objects/packs/<name>.pack      immutable pack files: bucket objects back to back
@@ -22,9 +23,10 @@
 import type { ImportReceipt, SnapshotId } from "../contracts/types";
 import { decodeElementBucket, decodeRecordBucket, type DecodedElementBucket, type DecodedRecordBucket } from "./codec";
 import { readJson, readText, type VaultFs, writeAtomic } from "./fs";
+import { newerFormatError, VAULT_FORMAT, VAULT_JSON_SCHEMA } from "./format";
 import { assertSafeId, type BucketRef, MANIFEST_SCHEMA, type SnapshotManifest } from "./manifest";
 
-export const VAULT_SCHEMA = 2;
+export const VAULT_SCHEMA = VAULT_JSON_SCHEMA;
 const PACK_DIR = "objects/packs";
 const encoder = new TextEncoder();
 
@@ -52,7 +54,8 @@ export class Vault {
     if (meta === null) {
       await writeAtomic(fs, "vault.json", JSON.stringify({ schema: VAULT_SCHEMA, manifestSchema: MANIFEST_SCHEMA }));
     } else if (meta.schema > VAULT_SCHEMA) {
-      throw new Error(`This vault was written by a newer version of Meridian (schema ${meta.schema}).`);
+      // The same refusal as a newer format stamp (NOTES.md S49): nothing has been written.
+      throw newerFormatError(VAULT_FORMAT + 1);
     }
     return new Vault(fs, opts);
   }

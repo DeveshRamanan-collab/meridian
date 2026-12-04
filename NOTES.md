@@ -129,6 +129,27 @@ always fill them; the type marks them optional so stand-ins written before them 
 The demo vault's two seeded Claude briefings now have ledger rows of their own, recorded at
 the briefing's time, so its "Sent to Claude" list is not empty; the list is newest first by time.
 
+**W15. A first release on Saturday 5 December, by cutting scope, not polish** (4 Dec 2026, asked
+by Devesh: "Change something about the project to get it done by tomorrow night. If you need to
+add certain features later that's fine."). The ledger then had 19 features built, 49 in progress
+and 80 planned, and the full plan needed two to three more weeks. The two threads agreed a v1 that
+each can finish, check and package by Saturday night within the usage limits, preferring screens
+on calculations that already exist over anything new (FEATURES.md, "v1 release"):
+- *What ships.* Import, vault, backups; Week, Body, Timeline, Log, Evidence, Ask, Settings and
+  setup; What if? part 1; personal experiments. The Lab and the Canvas leave the navigation, so
+  nothing half-built is shown.
+- *What waits, and where it waits.* Finished core work that no v1 screen uses stays on its branch
+  until after the release (insights on `opus/f5-insights`), so the import path in v1 is the one
+  already tested; paused work keeps its branch (`opus/f5-measure`, `opus/mac-tray`). The helper
+  queue resumes after the release.
+- *Freeze.* Feature merges stop at 6 PM Sydney on Saturday; afterwards only fixes found by the
+  release checks, each merged with the full suite and the browser tests. The core thread then
+  builds the page and publishes it to the app's artifact, which Devesh installs once.
+- *Release checks that are new.* A run of the built page on Devesh's real export in the cloud
+  (kept out of the repository, NOTES P14's rule), with timings against PLAN.md 26; and a vault
+  format stamp so a later version can upgrade a v1 vault after a backup, while v1 refuses a vault
+  written by a later version without touching it.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
@@ -714,6 +735,58 @@ cell too long) is skipped whole and listed by the line it starts on, at most 200
 item whose amount cell is empty makes no entry and is counted in `blank`, as a sensor leaves
 gaps.
 
+### Vault format (4 Dec 2026, before the v1 release)
+
+**S49. One format stamp, `format.json`, checked before anything else.** (4 Dec 2026, PLAN.md
+17.1 and B15.) `src/store/format.ts` writes `{ format, writtenBy, createdAt }` at the vault root,
+atomically. `format` is the one number a later version raises when an older one would misread the
+vault; this build is format 1, and every vault written before the stamp existed is format 1, so an
+unstamped vault gets a format 1 stamp on its first open and nothing else changes. `writtenBy` is
+`meridian <package.json version>`, for diagnostics only and never compared; `createdAt` is when the
+stamp was first written (for an older vault, its first open by this build). The check runs at the
+top of `openMeridian` and after a restore, before `Vault.open` or anything else reads or writes,
+and reads only `format.json` and `vault.json`: a `vault.json` schema above 2 is refused the same
+way, so a later version that raised either one locks this build out. The check sits in the core's
+open, not inside `Vault.open`, so the store's own tests and tools keep opening bare vaults;
+`Vault.open` still refuses a newer `vault.json`, now with the same typed error. A damaged stamp is
+refused, and nothing is written. A stamped vault of the current format opens with no write.
+
+**S50. A newer vault is refused as `storage_unavailable` with `detail.kind` "newer_format".**
+(4 Dec 2026.) The code keeps its meaning (the vault could not be opened) and the contract gains
+nothing new: `detail` is `{ kind: "newer_format", found, supported }` and the message is the
+whole sentence, "This vault was saved by a newer version of Meridian. Update Meridian to open
+it; nothing in the vault was changed." The worker's `fatal` message now carries `detail` when the
+error had one, and `waitForHello` passes such a message on as it is, without the "The core could
+not open the vault:" prefix it keeps for every other failure, so `createCore()` rejects with
+exactly that error. The interface decides what the start screen says for it.
+
+**S51. Upgrades run in order behind copies inside the vault, and stamp only at the end.**
+(4 Dec 2026.) `UPGRADES` is an ordered list of `{ from, to, touches, run }`, empty today. On
+open, a vault stamped lower than this build's format has its whole path worked out first (a gap
+changes nothing and refuses with `internal`); then, before each step, the stamp and every file
+under the step's `touches` are copied into `upgrades/<from>-<to>/files/` with a `files.json`
+list, and the step runs. The stamp is rewritten only after every step succeeded, keeping
+`createdAt` and adding `upgradedAt`, and one line goes to `journal/migrations.jsonl` (PLAN.md
+17.1). If a step fails, the copies of every step so far are written back, newest first, the old
+stamp stays, and the open is refused as `storage_unavailable` with `detail.kind`
+"upgrade_failed" (`restored` says whether putting back worked); the next open tries again, so a
+step must be safe to run twice, and files a step adds are left (the vault removes nothing outside
+`staging/` and `derived/`, D9, so the copies are kept too). The copies live in the vault rather
+than through the backup path: the platform's backups folder holds a plain folder until the page
+seals it in an encrypted image, and the core must not leave one there by itself at open. The
+derived cache needs no step: it is keyed on `CACHE_FORMAT` and `DERIVE_VERSION` and a mismatch
+is a miss (now tested in `tests/store/vault-format.test.ts`).
+
+**S52. Restore checks the backup's stamp, and a backup from before the stamp is format 1.**
+(4 Dec 2026.) After verifying every file and before writing any, `restoreVault` reads the
+backup's `format.json`: a higher format than this build's is refused as `invalid_query`, like a
+newer backup index, with `detail.kind` "newer_format" and the sentence "This backup was saved by a
+newer version of Meridian. Update Meridian to restore it; nothing in the vault was changed." A
+backup without a stamp holds format 1 data, so restore writes a format 1 stamp (the backup's
+creation time) over whatever the vault had, and the core then runs the same open check as at
+start, which upgrades it when a later build has steps. Backups need no change to carry the stamp:
+they copy every file outside the rebuildable folders.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
@@ -979,6 +1052,17 @@ the same time as a workout is the same session and lends it its words (the exerc
 grades). Nothing assigns a muscle: the history carries "A workout label cannot tell which muscle
 was loaded." and the interface shows it beside the sessions.
 
+**V13. Every number in a metric state or an offline answer carries its unit.** (5 Dec 2026, found
+by the v1 run on a real export, W15; V9 to V12 are kept for the Claude-lane work after v1.) The
+Body screen's region list read "Blood oxygen, weekly median 99.0, about your normal" and
+"Resting heart rate, weekly median 77, 8 below your normal", and Ask's offline answer left the
+unit off both numbers, while the weekly briefing already added it. `stateLabel` and the offline
+answer now take the unit from the week fact's definition (`unitWord` in `src/evidence/defs.ts`,
+found from the fact's id): " bpm", "%", " kcal" after the value and after the change; a 0 to 10
+rating changes by "points", not "out of ten"; durations, clock times and distances already carry
+theirs. The validator is unaffected: the fact's `value` string is unchanged and still appears
+whole. `tests/evidence/states.test.ts`.
+
 ## Engine
 
 **N1. One synchronous entry point.** (30 Nov 2026.) `runEngine(frame, method, params, ctx)` in
@@ -1121,6 +1205,224 @@ farthest of a fit's nearest days all join it, so the curve never depends on row 
 20 days give an empty `curve` while the bins still show. The summary now gives the outcome's
 averages in their own units.
 
+**N27. The interaction explorer compares exposed and unexposed days inside two subgroups.**
+(4 Dec 2026.) `subgroups` (A46, PLAN.md 19.7) takes an exposure and an outcome with the timing of
+matched days (N6) and one to six splits. Each split makes exactly two subgroups: weekday or
+weekend by the outcome's date (for a night, the morning it ends, which is also what matched days
+match on), or a day-table column read on the exposure's day, so the split is already in place at
+the exposure and cannot be a consequence of the outcome. A log tag splits logged or not; a count
+that is sometimes zero splits with or without (workouts); any other measure splits above a cut,
+by default its median, moved down to the next lower value when many days tie at the top so that
+neither group is empty by construction. Within each subgroup the estimate is the plain difference
+of means between exposed and unexposed days, and the interaction is the second subgroup's
+difference minus the first's (the reference is listed first: weekdays, without, at or below the
+cut). Plain differences rather than matched pairs, because matching inside a subgroup leaves too
+few pairs, and a drift that touches both subgroups cancels in the interaction. More than two
+subgroups per split were left out: every extra group thins the others, and an interaction between
+two groups is one number with one interval that a person can read.
+
+**N28. Thin subgroups are shown but not tested; intervals are bootstrap-t over weeks.**
+(4 Dec 2026.) A subgroup is thin with fewer than 5 exposed or 5 unexposed days, with those days
+from fewer than 3 distinct weeks on either side, or when more than a tenth of the bootstrap
+replicates left one side empty. Its counts and means are always shown, and its difference too when
+each side has at least 2 days, with a note that it is too thin; its split's interaction is not
+tested (null), and the summary says how many splits could not be. Every statistic of a run comes
+from the same 1,000 week-block replicates, so the two subgroups keep their dependence and the
+interaction's interval is right. Intervals and p-values are bootstrap-t (`stats/weekt.ts`): the
+replicates' standard deviation scaled by √(G/(G−1)), with Student's t on G − 1 degrees of freedom
+for the G weeks behind the statistic (for an interaction, the smaller subgroup's). That is N4's
+widening written as a test, so an interval excludes zero exactly when p < 0.05. On 1,000 invented
+null worlds of 26 weeks (alcohol lowering overnight HRV by 6 ms with or without a workout, with
+weekly levels, autocorrelated noise and a slow drift), 5.8% showed an interaction. On 500 planted
+worlds (−10 ms after a workout day, 0 otherwise) the interval held the true −10 ms 95.8% of the
+time and the interaction was found 98.2% of the time; the subgroup differences' intervals held
+their truth 93.5% of the time.
+
+**N29. Multiple comparisons in the explorer.** (4 Dec 2026.) Each run corrects two families with
+Benjamini–Hochberg: all subgroup differences, and all tested interactions. `detected` needs
+q < 0.05. An interaction detected while more than one split was tested is marked exploratory, and
+the summary says it stays exploratory until later weeks repeat it (PLAN.md 19.8); checking that
+it repeats belongs to the insight lifecycle (A73). Without `by`, the run tries the two standard
+splits the data has (weekday or weekend, and workouts), not every column: each extra split costs
+the others power, and a person exploring adds splits on purpose. With both default splits on the
+null worlds of N28, 5.8% of runs flagged either one, no more than with one split. The correction
+covers one run; trying split after split across runs is a search of the person's own, which the
+exploratory label and A73's holdout weeks are there for.
+
+**N30. The overlap diagram places every day exactly once, and leaves out what it cannot judge.**
+(4 Dec 2026.) `overlap` (A95, PLAN.md 12.7) takes one to six conditions, each a list of
+cohort_count filters that must all pass, optionally judged up to 7 days before the day (alcohol
+the evening before a night). Its intersections are exclusive, as in an UpSet matrix: a day
+belongs to the one intersection of exactly the conditions it met (or to "None of these"), so the
+bars partition the days and clicking one selects a set of dates no other bar holds. A condition is
+judged with three values: it fails as soon as one filter fails on a known value, passes when every
+filter passes, and otherwise cannot be judged (a value it needs is missing, such as a night
+recorded under 60%). A day with a condition that cannot be judged goes to `undetermined`, listed
+with its dates, rather than into a guess: counting a missing value as "not met", as cohort_count's
+own count does, would file every unrecorded night among the long ones. A condition's own `days`
+are still exactly cohort_count's (met means every filter passed), so the bars and the set sizes
+agree with the cohort builder (A94). Only non-empty intersections are listed, largest first. Each
+summarises an outcome on its days (by default afternoon fog when it is logged): its mean with a
+bootstrap-t interval over weeks (N28) from 5 days and 3 weeks, and its median; under 5 days the
+intersection is thin. The defaults are a short night, a workout and alcohol the evening before,
+those the data has.
+
+**N31. Competing explanations estimate each candidate's effect within weeks.** (4 Dec 2026.)
+`competing_explanations` (A78, PLAN.md 24.2) explains a change in a metric between two windows (by
+default those of decompose_change: the last complete week against the 28 days before) through
+candidate drivers: exposures (alcohol the evening before, a short night, any log tag, with the
+timing of N6) and measures (any other column, per unit, read the day before for a night metric).
+The effects come from one least-squares fit over a reference window (by default the 180 days
+ending with the later window, reaching back to cover the earlier one) in which every value is
+taken against its own Monday-to-Sunday week's mean, with weekday or weekend as a further term.
+Within weeks, because the change being explained is itself a movement between weeks: a pooled
+comparison credits any driver that became more common with the whole shift. In the test world
+where alcohol became common in the last two weeks while a 2.5 bpm shift with no cause raised
+resting heart rate, alcohol days sat more than 0.5 bpm above other days, but the within-week
+effect stayed under 0.5 bpm and its part in the change was unclear. The candidates are fitted
+together, so two that changed together are not both credited with the same part. A candidate's
+contribution is its effect times how much it changed between the windows (the share of days it
+was on, or its average). The change splits exactly: the total equals the contributions, plus the
+weekend term times the change in the share of weekend days (`weekdayMix`), plus what is left
+(`unexplained`); the rounded parts add up to the rounded total, the unexplained part taking the
+rounding. The windows use the days with the metric and every kept candidate, so `total` can differ
+a little from decompose_change's, which uses every day with the metric. A candidate known on fewer
+than half the reference days with the metric is skipped, and so is one that never changes within
+a week (its effect cannot be told from other week-to-week change); `skipped` says why.
+
+**N32. What a contribution's interval means, and when a candidate accounts for the change.**
+(4 Dec 2026.) How much a candidate changed between the windows is observed, not estimated, so a
+contribution's interval is the effect's interval times that change: it says how sure the engine is
+about how much of this observed change the candidate accounts for, not whether the metric would
+change again. The same holds for the unexplained rest. Intervals are bootstrap-t over 1,000
+week-block replicates of the whole fit (N28). The contributions are one Benjamini–Hochberg family:
+a candidate "accounts" for part of the change with q < 0.05 in the change's direction, "offsets" it
+in the other, and is otherwise "unclear"; when its own interval excludes zero but q does not reach
+0.05, its sentence says the part is not clear once the candidates tried are allowed for. On 1,000
+invented worlds of 28 weeks (alcohol +3 bpm the next morning and a short night +2 bpm, both more
+common in the last two weeks, a +1 bpm shift that nothing explains, and a decoy tag that also
+became more common with no effect) the intervals held the true contribution 93.6% of the time for
+alcohol and 95.7% for short nights, and the true unexplained rest 94.5%; the decoy was called a
+part of the change in 6.8% of worlds, and the alcohol effect was off by −0.0003 bpm on average.
+Slightly under 95% for alcohol: a week-cluster bootstrap of a slope from 26 weeks is a little
+narrow. That is measured and recorded here rather than tuned away.
+
+**N33. Matched days and the decomposition sit beside the fit as second views.** (4 Dec 2026.)
+For each exposure, the matched-days estimate (N6, on the reference window) and the contribution it
+implies (its effect times the change in the share of exposed days) are given beside the
+within-week one. They compare with similar days nearby rather than days of the same week, so
+agreement is evidence and disagreement a reason for care; the Claude lane narrates both. Across
+the worlds of N32 the matched alcohol effect's interval held the true 3 bpm 93.8% of the time.
+Measures get no matched view: matched days would split them at the median, a different question.
+decompose_change on the same windows is attached as bookkeeping (where in the week the change
+happened, not a cause). Explanations have ids `driver:<candidate>` and decomposition parts
+`part:<factor>`, so Claude can name each; the whole result is one receipt.
+
+**N34. Relationship-map links are weekday-adjusted rank correlations with Bartlett's effective
+size.** (4 Dec 2026.) `lagAssociation` in `engine/stats/association.ts` pairs one variable on day
+d with another on day d + lag, ranks each series once over the window, centres the ranks on their
+weekday mean within the pairs (a rank correlation that allows for the weekday, PLAN.md 19.6), and
+tests ρ with a t test on n_eff − 1 − g degrees of freedom. Here n_eff = n / (1 + 2 Σ r_x(k) r_y(k))
+over lags k = 1 to 10 (Bartlett's formula, from the autocorrelations of the weekday-centred ranks,
+capped at n) and g is the number of weekdays present; the interval is Fisher's z with standard
+error 1 / √(n_eff − 2 − g). On 2,000 simulated pairs of unrelated 180-day series with a tenth of
+days missing, it rejected at the 5% level 5.4% of the time when both rose by 1.5 standard
+deviations at weekends (which a plain rank correlation turns into a strong link), and 3.9%, 2.2%
+and 0.4% when both had day-to-day autocorrelation 0.5, 0.8 and 0.95, where treating days as
+independent rejected 10.6%, 29.5% and 58.3%. Being conservative under strong autocorrelation is
+accepted: a missed weak link costs less than a false one. A lag needs 30 pairs in a scan (fewer
+gives p = 1) and 20 in a reproduction check. N5's `lag_scan` is unchanged.
+
+**N35. A map is one family, without parts of the same measurement.** (4 Dec 2026.)
+`relationship_map` compares the chosen metric (default deep sleep, else time asleep) with each
+default variable (`MAP_VARIABLES`: sleep, heart, breathing, activity, daylight, caffeine, water,
+mindful minutes, weight) and every log column, at lags 0 to 7 days (`maxLag` up to 14), in both
+orders (the variable first, then the metric first), over the last 365 days. All comparisons of one
+map, 255 to 330 of them, are one Benjamini–Hochberg family (`map:<metric>`) at q ≤ 0.05. Variables
+in the metric's own group of measures are left out (deep sleep against time asleep, steps against
+active energy, HRV against resting heart rate): they are parts of one measurement, and they filled
+the patterns preset's maps with true but uninformative links. Each log rating and tag is a group of
+its own. Fewer than 56 days in the window, or fewer than 30 days of the metric, give an empty map
+whose summary says so.
+
+**N36. A link needs matched-day support, and is worded as an association.** (4 Dec 2026.) A
+comparison that clears q ≤ 0.05 becomes an edge only when matched days agree (PLAN.md 19.6): days
+in the top third of the earlier variable (a logged tag against not logged; a median split when
+ties make thirds uneven) are matched with days in its bottom third on the same weekday, nearest on
+calendar date and on the later variable the day before the exposure (Gower distance, caliper 0.2,
+up to three per day), and the mean paired difference needs a 95% week-block bootstrap interval
+(N4, 1,000 resamples) that excludes zero in ρ's direction, from at least 8 matched exposed days.
+The edge carries its pairs, the difference in the metric's unit, the pair that went furthest the
+other way as its counterexample, and the week whose removal moves the difference most. A
+comparison that cleared q but not matched days is listed under `unsupported` with the reason.
+Edge words say "went with", never "caused", and end "it is an association, not a proven cause."
+
+**N37. One promotion gate: false-discovery control, then reproduction on unseen weeks.** (4 Dec
+2026.) `promotionGate(candidates, options)` in `engine/promotion.ts` is the gate both the map and
+the insight lifecycle (A73) call. Each candidate gives its key, family and family size, its
+estimate, interval and two-sided p on the weeks it was found on (or a q the caller worked out over
+the whole family), those weeks, whether a second line of evidence the caller requires agreed, an
+optional smallest size that matters, and the holdout at each weekly look. Each decision gives q,
+found, promoted, a status (`replicated`, `exploratory` or `not_found`), a reason code, the look
+that decided it, the holdout weeks so far, and one sentence. Found means q ≤ 0.05 within the family
+(tests not passed in count as p = 1), supported and big enough. Promoted means the same test, run
+only on the complete weeks after the week it was first found, went the same way with a one-sided
+p at or below that look's level. Looks start at 4 holdout weeks and come weekly; look k is held to
+0.025 × 6 / (π² k²), that is 1.5%, 0.38%, 0.17%, 0.095% and so on, which add up to 2.5%. So
+however long the weekly checks run, a finding with nothing behind it is promoted with a chance of
+at most 2.5% (a union bound, whatever the dependence between looks); on 20,000 simulated noise
+holdouts checked weekly for 53 looks, 1.7% were promoted. Promotion is final: the first passing
+look decides, so later weeks give the same answer; weakening and retiring belong to the lifecycle.
+Rejected: a fixed split (the weeks after it are wasted) and a 2.5% test every week (the chance of
+a false promotion climbs towards one as weeks pass).
+
+**N38. The map finds each link's first week again on every run.** (4 Dec 2026.) Rather than
+store when a link was first found, the map re-runs the same scan and matched-day check at the end
+of every earlier calendar week, on the data up to that Sunday only (its window starting 365 days
+earlier, or at the map's `from`, and needing 56 days), and takes the first week it was found; the
+holdout is the complete weeks after that week, up to the snapshot's last day. So a snapshot's map
+is a pure function of its day table, the same in the worker, in tests and after a re-derive, and
+the weeks that found a link never confirm it. The extra scans run only for maps that have links:
+on the 220-day patterns preset the slowest map took 110 ms (walking heart rate, six links). A link
+found now but in no earlier week has an empty holdout and stays exploratory.
+
+**N39. The discovery acceptance test imports the null world every week, and cuts the patterns
+world.** (4 Dec 2026.) `tests/acceptance/f5-discovery.test.ts` imports the null world as the app
+would for 52 weeks: a full export every Monday at 07:30, imported into one vault, derived, the log
+added, and every discovery map run with the last complete day set to the Sunday before (as the
+engine worker does). Real weekly imports cost time that grows with the year: on 4 Dec 2026
+rendering the 52 exports took 47 s and importing and deriving them 49 s, against 5 s for the
+engine; the whole file runs in about 2 minutes. Three choices keep the file near two minutes without weakening it. Exports are plain
+XML, since the archive format is the F1 tests' concern and made each import about four times
+slower. The same year checks that each week's snapshot gives exactly the maps that the last
+snapshot gives when cut at that week (all 52 weeks, every map, compared as JSON), and that one
+import of the last export builds the same day table as the 52 imports. That makes cutting a single
+snapshot an exact stand-in for weekly imports, so the patterns world is imported once, at its 31st
+Monday, and walked through its weeks by cutting. And the planted truths are worked out on the
+very matched days each estimate used, from the generator's day model (`World.zDaylight`,
+`World.alcohol`, `World.night`), so an interval is checked against what was planted on those days
+rather than against a population value it need not contain.
+
+**N40. What the two worlds showed, and three limits of the acceptance test.** (4 Dec 2026.) In the
+null world's 52 weekly imports, 468 maps promoted nothing; five links were exploratory for a while
+and never reproduced: weight and time falling asleep 3 days later (26 weeks from week 24, from 57
+weigh-in pairs), active energy and time falling asleep 3 days later (5 weeks), and three for a
+single week each (night HRV and breathing rate 2 nights later, mindful minutes and steps 7 days
+later, alcohol and time falling asleep 4 days later). A wider simulation, 23 null worlds each cut
+at 52 weekly last days, gave 86 exploratory links (0 to 12 a world) and none promoted. Exploratory
+links are expected noise and are shown as exploratory, so the A10 null check uses the deep-sleep
+map, where the lag-2 link is planted, instead of asking for no link anywhere. In the patterns
+world, daylight and deep sleep two nights later was first found in week 16 and reproduced from
+week 22; alcohol and the next night's HRV in week 7 and from week 17. Limits: (1) the planted
+recording bias (ratings logged only on bad days) changes which days have a rating, not a
+relationship between measures, so it is left to the recording-bias diagnostic (A86) and not
+checked here; (2) the planted afternoon fog rises only after short nights, a threshold shape that a
+rank correlation does not show, so the test checks fog with matched short nights, which do; (3) the
+planted walking heart rate follows the generator's step target, while the method sees recorded
+steps that scatter around it, so the slope per recorded step is diluted (regression towards zero
+when the explaining measure is noisy); the test compares the within-week slope with the planted
+heart rate regressed on the recorded steps, and the method's words speak of recorded steps only.
+
 ## Claude (lane R)
 
 **A1. Fable's briefing and Ask are one `sample` call each, checked before anything is shown.**
@@ -1198,6 +1500,17 @@ four sentences removed. Running it found that Fable's cards lost their fog chart
 reply reader accepted only derived columns; it now accepts the log columns too. A live R-lane
 run needs a page with `sample` on Devesh's Mac, and the P lane plugs into `runEval` once it
 exists.
+
+**A15. Every error code of `sample` has words of its own.** (5 Dec 2026, from the v1 review of
+PLAN.md 30, F2 test 6: "every `sample` error code [is] handled"; A7 to A14 are kept for the
+Claude-lane work after v1.) `failure` in `src/ai/fable.ts` already sent the six "unavailable"
+codes to the version made without Claude and stopped quietly on `cancelled`, but six of the other
+twelve codes read as "a connection or service problem". Each now has its own reason, following
+the platform's grouping in `sample.d.ts`: Meridian's own malformed or unprepared request
+(`invalid_request`, `transform_error`, `queue_overflow`), a failed connection to try again
+(`upstream_error`, and any code the platform adds later, as it asks), and the image and JSON codes,
+which Meridian should never meet because it sends no images and never calls `json`. Nothing is
+retried by itself. `tests/ai/fable-errors.test.ts` runs all nineteen codes.
 
 ## Planner
 
@@ -2643,3 +2956,75 @@ helper)
 - *Guarded by* "focus goes back where it was when a panel closes" in
   `tests/e2e/a11y.e2e.ts`: five panels opened from the keyboard, and a search command that
   goes to Body.
+
+**U60. What if? is a week calendar with three answers beside it, and only the sums follow the
+hand** (4 Dec 2026, interface; PLAN.md 10.5 and 21, FEATURES A51, A53, A58 and B11. U48 to
+U59 are left for the core thread's paused menu bar work.)
+
+- *The week on screen.* Nine columns: the week's seven days with the evening before and the
+  morning after at half width, because the night that ends on Monday starts on Sunday. Block
+  times are the core's wall-clock minutes from 00:00 on the plan week's Monday. A block that
+  crosses midnight is drawn as one piece in each column; only the piece that holds its start
+  takes focus and carries its name, and the longest piece writes its times when it has room.
+  Blocks that overlap sit side by side, a buffer takes its block's side, the plan the week
+  started from is drawn as outlines, and a conflict is a wash with a bar at the column's edge
+  so the names under it stay readable. Rules: `views/whatif/plan-rules.ts`.
+- *Editing.* Everything lands on a 15-minute grid, or on another block's edge when the pointer
+  is within 7 minutes of one. Dragging a block moves it, its top or bottom edge changes when
+  it starts or ends, Option makes a copy, a double-click on an empty time adds the kind last
+  added, and a locked block does not move and says so. From the keyboard the arrows move the
+  chosen block (a day sideways, 15 minutes up or down), Shift changes its end and Option its
+  start; a run of presses within 1.5 seconds is one undo step, and a drag is one step. Undo
+  holds the whole plan. State: `views/whatif/plan-state.ts`.
+- *Whose numbers.* While a block is being dragged the sums are `planArithmetic`, the core's
+  own function run in the interface, so they follow the hand in the same frame; once it lands
+  they are read from `core.planner.arithmetic`, which is the same sum. The history and the
+  forecast come only from the core and are read again when a block lands (keyed by the
+  plan's blocks without their labels, so renaming a block reads nothing). During a drag
+  those two panels are dimmed and say "Read again when the block lands". The interface works
+  out no statistic: it places bars and marks, and writes the core's numbers in words
+  (`views/whatif/answer-rules.ts`).
+- *Forecast only where earned.* An outcome whose gate passed gets a small chart: each night's
+  estimate, its 80% interval and the estimate for the plan it is compared with, then the
+  core's sentence and how the intervals did in testing. The others are listed under "No
+  forecast" with the core's reason behind "Why not" and what to log to earn one. An outcome
+  that earned a forecast but has no night to estimate (no sleep planned, or every night
+  outside your experience) shows the core's sentence alone, with no chart of dashes.
+- *Outside your experience (A58).* The history panel shows a chip, the core's lines (which
+  name the outcomes no estimate is given for), and the night with "No close night" in place
+  of the match meter; its closest recorded nights are still listed, because they show how
+  far off they are. The forecast's mark for that night is a dotted "no estimate".
+- *An empty usual week is explained, above the calendar.* On the built page in a browser set
+  to UTC, with an export recorded in Sydney, every one of the 26 weeks counted as travel and
+  the calendar opened empty under a sentence that said nothing was recorded. The screen now
+  says how many weeks were left out and why (the core's reasons), offers "Count travel and
+  exam weeks" (`usualWeek(week, { includeMarked: true })`, PLAN.md 21.2 "unless asked for";
+  the plan on screen starts again and undo brings it back), and when every week was left
+  out for travel it says that days recorded outside your time zone count as travel and links
+  to Settings. The core thread will look at inferring the home zone from the export.
+- *A night opens on the Timeline from 6 pm to noon on the clock.* The range was first worked
+  out as midnight plus hours, which ended at 11 am on the night the clocks go back; a test
+  on that night found it. It is now built from local times (`localToUtc`).
+- *The top bar's week is not shown on What if?.* The screen plans a week of its own, named
+  beside its calendar, and `[` and `]` step that week there. The week being read on the other
+  screens is left as it was.
+- *Accessibility, from the axe check.* A block's name for a screen reader is its whole line
+  ("Sleep, Monday 11 pm to Tuesday 7 am, 8 h 00 min, block 2 of 14") in a visually hidden
+  span, with the shortened text that is drawn hidden from it, because a label that does not
+  contain the visible text fails a voice-control rule. A button takes no position-in-set
+  attributes. With no block to tab to, the calendar's scrolling area takes focus itself so a
+  narrow screen can still scroll it from the keyboard.
+- *Guarded by* `tests/ui/whatif.test.ts` (55 tests: the rules, starting, editing, the worked
+  example reading +3 h 00 min with the core's own lines, drags, scenarios, the three answers
+  in words, a night like none recorded, weeks left out); "What if? on the real core" in
+  `tests/e2e/app-start.e2e.ts` (an import, the usual week, the four-night example from the
+  keyboard, a night dragged by its edge with the sums following and the other two answers
+  waiting, undo, save; and the empty usual week in another time zone); six What if? states in
+  `tests/e2e/a11y.e2e.ts`.
+- *Measured.* One drag update (arithmetic, redraw and layout) took about 6 ms at the 95th
+  percentile and 29 ms at worst in headless Chromium with software rendering. The frame rate
+  of a drag on a real GPU has not been measured (PLAN.md 26).
+- *Not built yet.* The smallest change for a goal, time-budget substitution, the trade-off
+  chart, scenarios side by side, calendar import, "Save for next week" and plan versus
+  actual. On a phone the sums sit below the calendar with no summary pinned in view, and the
+  three answers share one column on every width.
