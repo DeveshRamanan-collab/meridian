@@ -10,13 +10,16 @@
  * - the same runs until day 140, then late nights on weekends only, which the weekday median
  *   predicts from a few weeks on and the model fitted to the runs does not.
  *
- * The forecast panel itself (A20, A57, A88 on screen) is the interface thread's to check.
+ * The personal response curve (A54) is drawn on the runs world with an invented morning fog rating
+ * that is worse after late nights.
+ *
+ * The forecast panel and the curve on screen (A20, A54, A57, A88) are the interface thread's to check.
  */
 import { describe, expect, it, vi } from "vitest";
-import type { MeridianCore, OutcomeForecast } from "@/contracts";
+import type { MeridianCore, OutcomeForecast, ResponseCurveResult } from "@/contracts";
 import { WELL_RECORDED } from "@/engine/data";
 import { MemoryFs, type VaultFs } from "@/store/fs";
-import { isoDate, isoWeekOf, localDayOf, parseIsoDate, weekStartOf } from "@/util/tz";
+import { dayStartUtc, isoDate, isoWeekOf, localDayOf, parseIsoDate, weekStartOf } from "@/util/tz";
 import { openMeridian, type CoreOptions } from "@/workers/core/meridian";
 import { buildWorld, generate, preset, renderToBytes, type Generated, type SnapshotSpec } from "../../tools/generate/index";
 import { random } from "../planner/fixture";
@@ -208,5 +211,54 @@ describe("F4 acceptance", () => {
     const records = await core.forecasts.records();
     expect(records[1]!.points.some((p) => p.outcome === "sleep.onset" && p.shown)).toBe(true);
     expect(records[0]!.points.filter((p) => p.outcome === "sleep.onset").every((p) => !p.shown)).toBe(true);
+  });
+
+  it("5. a personal response curve stops at the observed bedtime range, with an 80% band and a rug of the nights", async () => {
+    const late = lateRuns(230, null);
+    const [g] = world(late, [219]);
+    const clock = { now: 0 };
+    const core = await open(new MemoryFs(), clock);
+    await importInto(core, g!, clock);
+    // a fog rating at 9 in the morning on each of 120 days, worse after a late night (invented values; no clock change in this stretch)
+    const day0 = parseIsoDate("2026-01-05");
+    const lateSet = new Set(late);
+    for (let d = 99; d <= 218; d++) {
+      const at = dayStartUtc(ZONE, day0 + d) + 9 * 3600;
+      await core.logs.add({ kind: "rating", key: "fog", value: (lateSet.has(d) ? 6 : 3) + (d % 3), refersTo: { start: at, end: at + 3600 }, lane: "app", recordedAt: at + 600 });
+    }
+    const from = isoDate(day0 + 99);
+    const to = isoDate(day0 + 218);
+    const r = await core.engine.run<ResponseCurveResult>("response_curve", { x: "sleep.onset", y: "log.fog", from, to }).done;
+    const c = r.result;
+
+    // the bedtimes it could use, read independently: well-recorded nights in the window (every day has a rating)
+    const t = await core.query.days({ from, to, columns: ["sleep.onset", "cov.sleep"] });
+    const onsets = t.columns["sleep.onset"]!.filter((v, i) => Number.isFinite(v) && t.columns["cov.sleep"]![i]! >= WELL_RECORDED);
+    expect(onsets.length).toBeGreaterThanOrEqual(60);
+    const min = Math.min(...onsets);
+    const max = Math.max(...onsets);
+    expect(c.range.min).toBeCloseTo(min, 2);
+    expect(c.range.max).toBeCloseTo(max, 2);
+    // the curve starts at the earliest bedtime seen, stops at the latest, and is drawn nowhere else
+    expect(c.curve.length).toBeGreaterThan(2);
+    expect(c.curve[0]!.x).toBe(c.range.min);
+    expect(c.curve.at(-1)!.x).toBe(c.range.max);
+    for (const p of c.curve) {
+      expect(p.x).toBeGreaterThanOrEqual(c.range.min);
+      expect(p.x).toBeLessThanOrEqual(c.range.max);
+      expect(p.low).toBeLessThanOrEqual(p.y);
+      expect(p.high).toBeGreaterThanOrEqual(p.y);
+    }
+    expect(c).toMatchObject({ x: "sleep.onset", y: "log.fog", level: 0.8, monotone: "none", maturity: "association" });
+    // fog is worse after later bedtimes, and the curve says so
+    expect(c.curve.at(-1)!.y - c.curve[0]!.y).toBeGreaterThan(1.5);
+    // the rug: one mark per night used, at its bedtime to the nearest tenth of a minute
+    expect(c.rug.reduce((s, m) => s + m.n, 0)).toBe(onsets.length);
+    const marks = new Map<number, number>();
+    for (const v of onsets) marks.set(Math.round(v * 10) / 10, (marks.get(Math.round(v * 10) / 10) ?? 0) + 1);
+    expect(c.rug.length).toBe(marks.size);
+    for (const m of c.rug) expect(marks.get(m.x), String(m.x)).toBe(m.n);
+    // and the sentence says where it stops
+    expect(r.summary).toMatch(/The curve covers sleep onset from \d{2}:\d{2} to \d{2}:\d{2}, where your days are, and stops there; its shaded band is an 80% range for a single day\.$/);
   });
 });

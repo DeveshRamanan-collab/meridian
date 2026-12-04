@@ -280,6 +280,61 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await c.query.days(q)).snapshot).toBe(info.head);
     });
 
+    it("experiments refuse medicines, draw the schedule from its seed, lock with an audit trail, preview precision and stop on request", async () => {
+      const c = await makeCore({ seed: 7 });
+      // far enough ahead to be in the future on either core's clock (a Monday)
+      const start = "2030-01-07";
+      const p = {
+        question: "Does a walk after lunch clear afternoon fog?",
+        conditions: ["Walk after lunch", "No walk"] as [string, string],
+        outcome: { column: "log.fog", measuredAt: "3 pm" },
+        better: "lower" as const,
+        meaningfulDifference: 1,
+        design: { start, days: 28, blocking: "weekday" as const, carryoverDays: 1 },
+        seed: "suite-1",
+      };
+      const refused = await c.experiments.check({ ...p, question: "Does 1 mg of melatonin help?" });
+      expect(refused).toMatchObject({ ok: false, problems: [] });
+      expect(refused.refused).toMatch(/^Meridian only runs trials of low-risk routines/);
+      expect((await errorOf(c.experiments.lock({ ...p, question: "Does 1 mg of melatonin help?" }))).code).toBe("invalid_query");
+      expect((await c.experiments.check({ ...p, outcome: { column: "no.such" } })).problems).toEqual(['"no.such" is not a measure or rating Meridian knows.']);
+      const s1 = await c.experiments.schedule(p);
+      expect(await c.experiments.schedule(p)).toEqual(s1);
+      expect(s1.assignments).toHaveLength(28);
+      for (const row of s1.balance) expect(row).toMatchObject({ a: 2, b: 2 });
+      const e = await c.experiments.lock(p);
+      expect(e.id).toMatch(/^exp-[0-9a-f]{12}$/);
+      expect(e.protocolHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(e.status).toBe("scheduled");
+      expect(e.assignments.map(({ date, condition, analysed }) => ({ date, condition, analysed }))).toEqual(s1.assignments);
+      expect(e.assignments.every((a) => a.adherence === null && !a.shown)).toBe(true);
+      expect(await c.experiments.list()).toEqual([{ id: e.id, question: p.question, status: "scheduled", start, end: "2030-02-03" }]);
+      const [t] = await c.experiments.today({ date: start });
+      expect(t).toMatchObject({ id: e.id, date: start, condition: s1.assignments[0]!.condition });
+      await c.experiments.shown({ id: e.id, date: start });
+      await c.experiments.shown({ id: e.id, date: start });
+      expect((await c.experiments.get(e.id)).assignments[0]!.shown).toBe(true);
+      expect((await errorOf(c.experiments.mark({ id: e.id, date: start, adherence: "done" }))).code).toBe("invalid_query");
+      expect((await errorOf(c.experiments.shown({ id: e.id, date: "2030-03-01" }))).code).toBe("invalid_query");
+      expect(await c.experiments.audit(e.id)).toMatchObject({ id: e.id, intact: true, records: 2, brokenAt: null });
+      // precision from the synthetic history of time asleep
+      const pre = await c.experiments.precision({ ...p, outcome: { column: "sleep.asleep" }, better: "higher", meaningfulDifference: 30 });
+      expect(pre.fit).not.toBeNull();
+      expect(pre.lengths.map((l) => l.days)).toEqual([14, 28, 42]);
+      for (const l of pre.lengths) {
+        expect(l.medianWidth).toBeGreaterThan(0);
+        expect(l.detect).toBeGreaterThanOrEqual(0);
+        expect(l.detect).toBeLessThanOrEqual(1);
+      }
+      expect(pre.lengths[2]!.medianWidth).toBeLessThan(pre.lengths[0]!.medianWidth);
+      expect(pre.lines[0]).toMatch(/^With 2 weeks /);
+      const stopped = await c.experiments.stop({ id: e.id, reason: "Exams moved" });
+      expect(stopped).toMatchObject({ status: "stopped", stopped: { reason: "Exams moved" } });
+      expect(await c.experiments.today({ date: start })).toEqual([]);
+      expect((await errorOf(c.experiments.get("exp-000000000000"))).code).toBe("not_found");
+      expect((await errorOf(c.experiments.readout({ id: e.id }))).code).toBe("not_found");
+    });
+
     it("log entries keep every version", async () => {
       const c = await makeCore({ seed: 7 });
       const at = dayStartUtc(zone, lastDay) + 15 * 3600;
@@ -761,6 +816,68 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect(e.text.startsWith("Left forearm: sore from ")).toBe(true);
       expect((await c.logs.regionHistory({ region: "calf.right" })).episodes).toEqual([]);
       expect((await errorOf(c.logs.regionHistory({ region: "" }))).code).toBe("invalid_query");
+    });
+
+    // ─────────────────────────────────────────────────── CSV import with column mapping (PLAN.md 23.3, B10)
+
+    it("imports a CSV with a mapping, saves the mapping and reuses it", async () => {
+      const c = await makeCore({ seed: 7 });
+      // an invented sensor export: a date-time with its offset, then two measurements
+      const text = "Time,PM2.5 (µg/m³),Humidity (%)\n2026-11-20T08:00:00+11:00,4.2,48\n2026-11-20T08:05:00+11:00,,49\nyesterday,5.0,50\n";
+      const file = new Blob([text]);
+      const seen = await c.logs.csvInspect({ name: "air.csv", file });
+      expect([seen.delimiter, seen.rows, seen.header]).toEqual([",", 3, ["Time", "PM2.5 (µg/m³)", "Humidity (%)"]]);
+      expect(seen.columns.map((x) => x.type)).toEqual(["datetime", "number", "number"]);
+      expect(seen.columns[0]!.parses).toBeCloseTo(2 / 3, 5);
+      expect(seen.sample[1]).toEqual(["2026-11-20T08:05:00+11:00", "", "49"]);
+      expect(seen.suggested.time.column).toBe(0);
+      expect(seen.suggested.entries.map((e) => [e.key.value, e.amount])).toEqual([
+        ["pm2.5", 1],
+        ["humidity", 2],
+      ]);
+      expect(seen.saved).toBeNull();
+      const at = Date.UTC(2026, 10, 19, 21, 0) / 1000;
+      const dry = await c.logs.csvImport({ name: "air.csv", file, mapping: seen.suggested, dryRun: true });
+      expect([dry.added, dry.blank, dry.skippedCount]).toEqual([3, 1, 1]);
+      expect((await c.logs.list({ range: { start: at - 60, end: at + 3600 } })).filter((e) => e.lane === "csv")).toEqual([]);
+      const r = await c.logs.csvImport({ name: "air.csv", file, mapping: seen.suggested, save: true });
+      expect([r.dryRun, r.rows, r.added, r.present, r.blank, r.first, r.last]).toEqual([false, 3, 3, 0, 1, at, at + 300]);
+      expect(r.skipped).toEqual([{ row: 4, column: 0, reason: "bad_time", text: "“yesterday” is not a date or a date and time." }]);
+      const listed = (await c.logs.list({ range: { start: at - 60, end: at + 3600 } })).filter((e) => e.lane === "csv");
+      expect(listed.map((e) => [e.kind, e.key, e.value, e.refersTo.start, e.refersTo.end])).toEqual([
+        ["tag", "pm2.5", 4.2, at, at],
+        ["tag", "humidity", 48, at, at],
+        ["tag", "humidity", 49, at + 300, at + 300],
+      ]);
+      expect(new Set(listed.map((e) => e.recordedAt)).size).toBe(1); // all recorded at the moment of the import
+      // the next file with these columns opens mapped, and importing it again adds nothing
+      const saved = await c.logs.csvMappings();
+      expect(saved.map((m) => [m.name, m.header])).toEqual([["air.csv", ["Time", "PM2.5 (µg/m³)", "Humidity (%)"]]]);
+      const next = await c.logs.csvInspect({ name: "air (2).csv", text });
+      expect(next.saved).toEqual(saved[0]);
+      const again = await c.logs.csvImport({ name: "air (2).csv", text });
+      expect([again.added, again.present]).toEqual([0, 3]);
+      await c.logs.csvRemoveMapping(saved[0]!.id);
+      expect(await c.logs.csvMappings()).toEqual([]);
+      expect((await errorOf(c.logs.csvRemoveMapping(saved[0]!.id))).code).toBe("not_found");
+    });
+
+    it("reads a semicolon CSV with a byte-order mark and day-first dates in the zone given, and refuses bad mappings", async () => {
+      const c = await makeCore({ seed: 7 });
+      const text = "\uFEFFDate;Energy;Notes\r\n21/11/2026;6;\"Long day; slept late\"\r\n22/11/2026;11;\r\n";
+      const seen = await c.logs.csvInspect({ name: "ratings.csv", text });
+      expect([seen.delimiter, seen.header[0], seen.columns[0]!.type, seen.columns[0]!.order]).toEqual([";", "Date", "date", "dmy"]);
+      expect(seen.suggested.entries).toEqual([{ kind: { value: "rating" }, key: { value: "energy" }, amount: 1, note: 2 }]);
+      const r = await c.logs.csvImport({ name: "ratings.csv", text, mapping: seen.suggested, zone: "Europe/London" });
+      expect([r.added, r.skippedCount, r.skipped[0]!.reason, r.skipped[0]!.row]).toEqual([1, 1, "bad_value", 3]);
+      const day = Date.UTC(2026, 10, 21) / 1000;
+      expect(r.sample.map((e) => [e.kind, e.key, e.value, e.note, e.lane, e.refersTo.start, e.refersTo.end])).toEqual([["rating", "energy", 6, "Long day; slept late", "csv", day, day + 86400]]);
+      const bad = async (mapping: unknown) => (await errorOf(c.logs.csvImport({ name: "ratings.csv", text, mapping: mapping as never }))).code;
+      expect(await bad({ time: { column: 7 }, entries: seen.suggested.entries })).toBe("invalid_query");
+      expect(await bad({ time: { column: 0 }, entries: [] })).toBe("invalid_query");
+      expect(await bad({ time: { column: 0 }, entries: [{ kind: { value: "soreness" }, key: { value: "x" } }] })).toBe("invalid_query");
+      expect((await errorOf(c.logs.csvImport({ name: "ratings.csv", text, mapping: seen.suggested, zone: "Nowhere/Else" }))).code).toBe("invalid_query");
+      expect((await errorOf(c.logs.csvInspect({ name: "empty.csv", text: "" }))).code).toBe("invalid_query");
     });
 
     // ─────────────────────────────────────────────────── the What if? planner (PLAN.md 21)

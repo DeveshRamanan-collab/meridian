@@ -7,6 +7,25 @@ Last updated: 4 Dec 2026, 05:20 UTC.
 
 ## How to resume
 
+- Taken by the core thread (Opus) on 4 Dec 2026, while the interface thread's weekly allowance
+  was used up. Landed: the quick check-in's global key and "Back up after each import" (pull
+  request 72, NOTES U42 and U43: wiring that reuses existing controls and words, no new
+  styling) and the core side of CSV import with column mapping (pull request 73, NOTES S32 to
+  S37; the mapping screen is yours). Still with a helper on branch `opus/ui-a11y`: the semantic
+  half of the accessibility pass with an automated axe check (names, roles, focus and keyboard
+  order, no change to how anything looks; its visual findings, such as contrast, will be listed
+  for you). Everything visual, the motion pass and the unbuilt screens stay with the interface
+  thread.
+- On main from the core thread and not used yet: personal experiments (F5, PLAN.md 22, NOTES T1
+  to T7, shapes in `src/contracts/experiments.ts`) on `core.experiments`, in the mock core too:
+  `check(protocol)` (the refusal sentence for medicines and the like, and each problem as a
+  sentence), `schedule(protocol)` (the seed's allocation and the weekday balance),
+  `precision(protocol)` (lines like "With 2 weeks you would usually be unable to tell a 1-point
+  difference"), `lock`, `list`, `get`, `today({ date? })` (each running trial's condition for
+  the day, for the tray and Week), `shown`, `mark({ id, date, adherence })`, `stop`,
+  `readout({ id })` (verdict, interval, every observation, carryover rows, adherence and the
+  busy-day warning, and plain `lines`), `audit(id)` and `replication({ ids })`. The designer,
+  the trial view and the readout are yours to draw.
 - Branch `fable/interface` holds finished, checked work and is merged into main one pull
   request at a time (Devesh approved merging interface pull requests once tests pass).
 - No helpers are running. The chart kit (`src/ui/charts`) and the 3D Atlas (`src/ui/atlas`)
@@ -108,16 +127,24 @@ Last updated: 4 Dec 2026, 05:20 UTC.
   (`discardPendingBackup`, NOTES U37; preview with `demo.backups('failed')` and
   `demo.backups('discarded')`).
   Tests: `tests/ui/backups.test.ts` and the "backing up and restoring" part of
-  `tests/e2e/disk-vault.e2e.ts`. Not built: automatic backup after an import, a pointer to
+  `tests/e2e/disk-vault.e2e.ts`. "Back up after each import" (NOTES U43) is a switch in the
+  same block, off until turned on and kept in `localStorage`; `installBackupAfterImport` in
+  `backups.ts` starts one backup per published import, never two at once; preview with
+  `demo.backups('done', true)` or `demo.backups('failed', true)`. Not built: a pointer to
   restore in the first-run setup, "Reveal Vault in Finder".
 - Meridian as a Mac app (NOTES U36): `src/app/mac-app.ts` sets the window's options once
   per load from `main.tsx`, before the vault opens, and says where the page is running.
   `html[data-window="mac"]` (rules at the top of `shell/shell.css`) lays the frame out
   around the window's buttons; `shell/WindowNote.tsx` is the request to quit and reopen;
   `views/prefs/MacApp.tsx` with `mac-rules.ts` is the install offer in Settings and the
-  setup. Tests: `tests/ui/mac-app.test.ts` and "Meridian as a Mac app" in
-  `tests/e2e/disk-vault.e2e.ts`. Not checked on a real Mac: the buttons against the layout,
-  the drag strip, and whether the window's material should show through the page.
+  setup. In the app's own window, `main.tsx` calls `startQuickLogKey` so Option-Shift-L brings
+  the window up with the quick check-in open (NOTES U42); Settings' row about it is
+  `QuickLogKey` in `MacApp.tsx` with `quickKeyWords` in `mac-rules.ts` (preview:
+  `demo.quickKey(state, run)`, states on, ask, denied, taken, full, failed). Tests:
+  `tests/ui/mac-app.test.ts`, and "Meridian as a Mac app" and "the quick check-in's global
+  key" in `tests/e2e/disk-vault.e2e.ts`.
+  Not checked on a real Mac: the buttons against the layout, the drag strip, whether the
+  window's material should show through the page, and the global key.
 - The Log (NOTES U39) is `--hash log`: `views/log/Log.tsx` with the form (`Composer.tsx`),
   the journal (`Journal.tsx`), the 0 to 10 picker (`RatingRow.tsx`) and the floating quick
   check-in (`QuickLog.tsx`, mounted in `App.tsx`, opened by `N` and `quickLogOpen` in
@@ -127,8 +154,9 @@ Last updated: 4 Dec 2026, 05:20 UTC.
   data ends. In the preview: `window.demo.quickLog()`,
   `window.demo.logForm('symptom', { key: 'headache', amount: 4 })` and
   `window.demo.logSave()`. Tests: `tests/ui/log.test.ts` and "the Log on the real core" in
-  `tests/e2e/app-start.e2e.ts`. Not built: scheduled prompts, the inbox and CSV mapping,
-  the global key outside the window.
+  `tests/e2e/app-start.e2e.ts`. Option-Shift-L opens the same panel from any app in the
+  installed app (NOTES U42). Not built: scheduled prompts, the inbox and CSV mapping, a
+  panel over other apps (overlay).
 - Soreness pins (NOTES U40) are on the Body screen: `views/body/Soreness.tsx` (the pin form
   and a region's list), `soreness-rules.ts` (every rule: the form, which pins the body
   draws, the words) and `soreness-state.ts` (`pinMode`, `pinDraft`, `placePin`, `savePin`,
@@ -147,9 +175,19 @@ Last updated: 4 Dec 2026, 05:20 UTC.
   yet: the session window (72 hours) and the episode gap (7 days) in the contract, and a
   way to list entries withdrawn earlier.
 - On main from the core's pull request 61 and not used yet:
-  `registerShortcut(desktop, "Alt+Shift+L", onFire)` in `src/platform/desktop.ts` for the
-  quick check-in's global key; `MacPlatform.speech` (`speak`, `stop`, `voices`) for reading
+  `MacPlatform.speech` (`speak`, `stop`, `voices`) for reading
   a briefing aloud; `isRetrospective` in `@/contracts/log-rules` for A77's toggle.
+- On main once the core's branch `opus/csv-mapping` is merged, and not used yet: the CSV
+  import's core (NOTES S32 to S37, shapes and every rule in `src/contracts/csv.ts`).
+  `core.logs.csvInspect({ name, file })` (or `{ name, text }`) gives the delimiter, header, row
+  count, first five rows, each column's type with the share that parses, a `suggested` mapping
+  and the `saved` mapping for this header, if any; `csvImport({ name, file, mapping, save?,
+  zone?, dryRun? })` adds the rows as log entries (`lane: "csv"`) and returns `added`,
+  `present` (already imported), `blank`, `skipped` (line, column, reason and a sentence) and
+  the first and last time; call it with `dryRun: true` as the mapping changes for the preview.
+  `csvMappings()` lists saved mappings and `csvRemoveMapping(id)` forgets one. Header names,
+  sample cells and skip sentences are the file's text: `textContent` only. A column with
+  `orderAmbiguous` needs the person to choose day first or month first.
 - A screen's keys (`useHotkeys`) are bound as the screen is put on the page, not a frame
   later. `overlayOpen()` in `src/app/overlays.ts` says whether a panel sits over the screen;
   a screen's own Escape should check it.

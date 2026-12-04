@@ -6,7 +6,7 @@
 import type { LogEntry, LogKind, TimeRange } from "../types";
 import { isoDate, localDayOf, parseIsoDate } from "../../util/tz";
 import { coreError } from "./util";
-import { editedEntry, validateLogEntry } from "../../store/logs";
+import { editedEntry, newEntry, type NewLogEntry } from "../../store/logs";
 import { logInRange } from "../log-rules";
 import type { World } from "./world";
 
@@ -128,25 +128,30 @@ export class LogStore {
     return out;
   }
 
-  add(e: Omit<LogEntry, "id" | "version" | "recordedAt" | "withdrawn"> & { recordedAt?: number }): LogEntry {
-    validateLogEntry(e);
-    const id = `log:new:${++this.seq}`;
-    const entry: LogEntry = {
-      id,
-      version: 1,
-      kind: e.kind,
-      key: e.key,
-      value: e.value ?? null,
-      recordedAt: e.recordedAt ?? this.clock(),
-      refersTo: { start: e.refersTo.start, end: e.refersTo.end },
-      lane: e.lane,
-    };
-    if (e.note !== undefined) entry.note = e.note;
-    if (e.pin !== undefined) entry.pin = structuredClone(e.pin);
-    this.versions.set(id, [entry]);
-    this.added.push(id);
+  add(e: NewLogEntry): LogEntry {
+    const entry = newEntry(e, `log:new:${this.seq + 1}`, this.clock);
+    this.seq++;
+    this.versions.set(entry.id, [entry]);
+    this.added.push(entry.id);
     this.version++;
     return structuredClone(entry);
+  }
+
+  /** Adds entries in order; all are checked first, so a bad entry adds none (as the store's `addMany`). */
+  addMany(es: NewLogEntry[]): LogEntry[] {
+    const made = es.map((e, i) => newEntry(e, `log:new:${this.seq + 1 + i}`, this.clock));
+    this.seq += made.length;
+    for (const e of made) {
+      this.versions.set(e.id, [e]);
+      this.added.push(e.id);
+    }
+    if (made.length) this.version++;
+    return structuredClone(made);
+  }
+
+  /** The first version of every entry that came from a CSV, withdrawn ones included (NOTES S34). The base entries never do. */
+  csvOrigins(): LogEntry[] {
+    return this.added.map((id) => this.versions.get(id)![0]!).filter((e) => e.lane === "csv");
   }
 
   edit(id: string, patch: Partial<Omit<LogEntry, "id" | "version" | "withdrawn">>): LogEntry {

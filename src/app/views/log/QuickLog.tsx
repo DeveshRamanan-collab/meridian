@@ -4,8 +4,9 @@
  * the panel closes with a short pulse. It floats over the screen without covering it, so
  * what you were looking at stays in view.
  *
- * Only this window's panel is built here. Opening it from outside the app with a global key
- * needs the Mac app's own shortcut, which the platform layer does not offer yet.
+ * In the installed app, Option-Shift-L opens the same panel from any app: `src/app/mac-app.ts`
+ * registers the key and brings the window forward. The panel is this window's; a panel of its
+ * own over other apps would need the overlay permission and is not built.
  */
 import { Button, Chip, IconButton, Keys } from "@/ui/kit";
 import { core } from "../../core";
