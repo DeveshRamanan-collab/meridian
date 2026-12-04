@@ -647,6 +647,73 @@ cannot drift:
 not available; the order is the one the Log already uses. `RegionHistory` now carries the two
 numbers its cards need, `windowHours` (72) and `gapDays` (7), so the interface does not copy them.
 
+**S32. A CSV is read in the core by one shared service.** (4 Dec 2026, PLAN.md 23.3, B10.)
+`src/ingest/csv.ts` reads the file: UTF-8, or UTF-16 when a byte-order mark says so (spreadsheets
+save "Unicode text" that way), the byte-order mark dropped; the delimiter (comma, semicolon or
+tab) that splits the first 50 records most consistently; records as RFC 4180 has them, with
+quoted delimiters, doubled quotes and line breaks inside quotes, any of CRLF, LF or CR, blank
+lines left out. Cells stay strings; the cell readers return numbers or civil times and nothing
+is evaluated, so a cell such as `=HYPERLINK(...)` is kept as text. `src/store/csv-logs.ts` holds
+everything else (the guessed mapping, the mapping's checks, rows to entries, saved mappings) as
+`csvLogService`, which the real core and the mock both serve as `logs.csvInspect`, `csvImport`,
+`csvMappings` and `csvRemoveMapping`, with only the log store underneath differing (S30's rule).
+The contract is `src/contracts/csv.ts`.
+
+**S33. Column types and the guessed mapping.** (4 Dec 2026.) A column takes the first of
+date-time, date, time of day and number that more than half of its non-empty cells read as,
+otherwise text; `parses` gives the share, so a column with a few bad rows keeps its type and
+the screen can say how many rows will be skipped. Dates are read year first, day first or month
+first, whichever reads the most cells; when day first and month first read the same cells
+(every day 12 or less) the column says `orderAmbiguous` and reads day first, and the screen
+should ask. The guess: the first date-time or date column whose header says date or time is
+the time, with a time-of-day column beside a date column as its clock. One text column with at
+most 50 different values and one number column make one item per row, keyed by that text
+("Back squat", 80 kg); otherwise each number column is its own item (a sensor's PM2.5 and
+humidity), a rating when its header names one of the Log's scales ("Energy", "Sleep quality",
+"RPE") and otherwise a tag with an amount, as the log already keeps caffeine and alcohol. A
+column headed note, comment or description becomes every item's note. Units in a header's
+brackets are reported but not stored, because a log entry has no unit; environment lanes (X6)
+and structured sets and reps (A26) will need their own shapes later.
+
+**S34. A row already imported is recognised by what it says, not by the file.** (4 Dec 2026.)
+An entry's identity is its kind, key, the time it is about and its value, taken from the first
+version of every entry that came from a CSV, withdrawn and edited ones included; the note is left
+out, so mapping a note column the second time does not duplicate. The n-th identical row of a
+file is present when earlier imports added at least n such entries, so two identical rows stay
+two entries. Importing the same file again adds nothing, a longer export of the same sensor
+adds only its new rows, and an entry the person withdrew or corrected is not brought back. No
+field is added to `LogEntry` and no index file is kept: the log's versions already hold this.
+A file digest with row numbers was rejected because a sensor's next export repeats the old rows.
+
+**S35. CSV limits, and one write per import.** (4 Dec 2026.) A file is at most 10 MiB, 50,000
+data rows and 100 columns; one import adds at most 50,000 entries; a cell over 4,000 characters
+skips its row; column types are worked out from the first 1,000 rows (`CSV_LIMITS`, also in
+every inspection). Over a limit, the call is refused whole with `invalid_query` and
+`detail.limit` naming it; nothing is imported in part. The log is read whole when the vault
+opens, so the cap keeps `stores/logs.jsonl` within tens of megabytes; a year of five-minute
+sensor readings belongs in environment lanes (X6), not the log. `LogStore.addMany` checks every
+entry first and appends them in one write, so a bad entry adds none and an import is one append.
+
+**S36. CSV times.** (4 Dec 2026.) A date-time that carries an offset ("Z", "+11:00", "+1100")
+is that instant whatever the zone; other wall-clock times are read in the import's `zone`,
+default the display zone, with `localToUtc`'s rules for a skipped or repeated hour. A date alone
+refers to the whole local day; a date with a time-of-day column, or a date-time, to a moment.
+`recordedAt` is the moment of the import, so CSV entries count as written later (retrospective,
+S30) and A77's toggle leaves them out; the file cannot say when a row was written. PLAN.md asks
+the import to infer the time zone: the core reports whether every cell carries its offset
+(`offsets`), and does not guess a zone from offsets, which several zones share.
+
+**S37. Saved mappings are found by the file's header.** (4 Dec 2026.) `stores/csv-mappings.json`
+(so a backup carries it) keeps one mapping per header, matched by its cells trimmed and in lower
+case; the id is `csvmap:` and the first 16 hex digits of the header's SHA-256, so saving again
+for the same header replaces it. `csvInspect` returns the match as `saved`, and `csvImport`
+without a mapping uses it. The zone is not saved: it is the import's, defaulting to the display
+zone. Forgetting a mapping keeps the entries it imported. A row with any problem (empty or
+unreadable time, a kind that is not a log kind, an empty key, a rating that is not 0 to 10, a
+cell too long) is skipped whole and listed by the line it starts on, at most 200 listed; an
+item whose amount cell is empty makes no entry and is counted in `blank`, as a sensor leaves
+gaps.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types

@@ -111,21 +111,31 @@ export class LogStore {
   }
 
   async add(e: NewLogEntry): Promise<LogEntry> {
-    validateLogEntry(e);
-    const entry: LogEntry = {
-      id: `log:${++this.seq}`,
-      version: 1,
-      kind: e.kind,
-      key: e.key,
-      value: e.value ?? null,
-      recordedAt: e.recordedAt ?? this.clock(),
-      refersTo: { start: e.refersTo.start, end: e.refersTo.end },
-      lane: e.lane,
-    };
-    if (e.note !== undefined) entry.note = e.note;
-    if (e.pin !== undefined) entry.pin = structuredClone(e.pin);
+    const entry = newEntry(e, `log:${this.seq + 1}`, this.clock);
+    this.seq++;
     await this.append(entry);
     return structuredClone(entry);
+  }
+
+  /**
+   * Adds entries in order with one write (a CSV import, NOTES S35). All are checked first, so a
+   * bad entry adds none of them.
+   */
+  async addMany(es: NewLogEntry[]): Promise<LogEntry[]> {
+    const made = es.map((e, i) => newEntry(e, `log:${this.seq + 1 + i}`, this.clock));
+    if (!made.length) return [];
+    await this.fs.appendFile(LOGS_PATH, new TextEncoder().encode(made.map((e) => `${JSON.stringify(e)}\n`).join("")));
+    this.seq += made.length;
+    for (const e of made) this.versions.set(e.id, [e]);
+    this.version++;
+    return structuredClone(made);
+  }
+
+  /** The first version of every entry whose first version came from a CSV, withdrawn ones included (NOTES S34). */
+  csvOrigins(): LogEntry[] {
+    const out: LogEntry[] = [];
+    for (const vs of this.versions.values()) if (vs[0]!.lane === "csv") out.push(vs[0]!);
+    return out;
   }
 
   async edit(id: string, patch: Partial<Omit<LogEntry, "id" | "version" | "withdrawn">>): Promise<LogEntry> {
@@ -160,6 +170,24 @@ export class LogStore {
     if (!vs) throw coreError("not_found", `No log entry ${id}.`);
     return structuredClone(vs);
   }
+}
+
+/** A checked first version of a new entry; shared by the store and the mock. */
+export function newEntry(e: NewLogEntry, id: string, clock: () => number): LogEntry {
+  validateLogEntry(e);
+  const entry: LogEntry = {
+    id,
+    version: 1,
+    kind: e.kind,
+    key: e.key,
+    value: e.value ?? null,
+    recordedAt: e.recordedAt ?? clock(),
+    refersTo: { start: e.refersTo.start, end: e.refersTo.end },
+    lane: e.lane,
+  };
+  if (e.note !== undefined) entry.note = e.note;
+  if (e.pin !== undefined) entry.pin = structuredClone(e.pin);
+  return entry;
 }
 
 /** The next version of an entry after an edit; shared by the store and the mock so both refuse the same edits. */

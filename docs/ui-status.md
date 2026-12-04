@@ -167,6 +167,17 @@ Last updated: 4 Dec 2026, 05:20 UTC.
 - On main from the core's pull request 61 and not used yet:
   `MacPlatform.speech` (`speak`, `stop`, `voices`) for reading
   a briefing aloud; `isRetrospective` in `@/contracts/log-rules` for A77's toggle.
+- On main once the core's branch `opus/csv-mapping` is merged, and not used yet: the CSV
+  import's core (NOTES S32 to S37, shapes and every rule in `src/contracts/csv.ts`).
+  `core.logs.csvInspect({ name, file })` (or `{ name, text }`) gives the delimiter, header, row
+  count, first five rows, each column's type with the share that parses, a `suggested` mapping
+  and the `saved` mapping for this header, if any; `csvImport({ name, file, mapping, save?,
+  zone?, dryRun? })` adds the rows as log entries (`lane: "csv"`) and returns `added`,
+  `present` (already imported), `blank`, `skipped` (line, column, reason and a sentence) and
+  the first and last time; call it with `dryRun: true` as the mapping changes for the preview.
+  `csvMappings()` lists saved mappings and `csvRemoveMapping(id)` forgets one. Header names,
+  sample cells and skip sentences are the file's text: `textContent` only. A column with
+  `orderAmbiguous` needs the person to choose day first or month first.
 - A screen's keys (`useHotkeys`) are bound as the screen is put on the page, not a frame
   later. `overlayOpen()` in `src/app/overlays.ts` says whether a panel sits over the screen;
   a screen's own Escape should check it.
