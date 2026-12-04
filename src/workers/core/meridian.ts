@@ -62,6 +62,7 @@ import { coreError, isCoreError } from "../../util/errors";
 import { parseDateOrThrow } from "../../util/format";
 import { createHandle } from "../../util/handle";
 import { dayStartUtc, isoDate, offsetAt } from "../../util/tz";
+import { openVaultFormat } from "../../store/format";
 import { backupVault, restoreVault } from "./backup";
 import { ENGINE_RECEIPT_PREFIX, realEngine, type EngineReceipts } from "./engine";
 import { weekSections, weekWords } from "./payload";
@@ -156,6 +157,10 @@ function snapshotInfo(m: SnapshotManifest): SnapshotInfo {
 
 export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   const now = o.now ?? (() => Math.floor(Date.now() / 1000));
+  // The format stamp first, before anything else reads or writes the vault: a vault saved by a
+  // newer Meridian is refused untouched, an unstamped one is stamped, an older one is upgraded
+  // (NOTES.md S49 to S52).
+  await openVaultFormat(o.fs, { now: now() });
   let vault = await Vault.open(o.fs);
   // Undo what an import left when the app stopped part-way (NOTES.md S29). Nothing else has the
   // vault open yet, so no import is running.
@@ -542,6 +547,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
         createHandle(`restore:${++seq}`, async ({ emit }) => {
           if (typeof source !== "string" || !source) throw coreError("invalid_query", "restore needs the path a backup returned.");
           await restoreVault(backupFs, source.replace(/^memory:\/\//, ""), o.fs, { onProgress: emit });
+          // A backup from before the stamp, or from an older format, is brought up to date like any vault (S52).
+          await openVaultFormat(o.fs, { now: now() });
           vault = await Vault.open(o.fs);
           settings = await loadSettings(o.fs, settings.displayZone);
           logs = await LogStore.open(o.fs, now);

@@ -735,6 +735,58 @@ cell too long) is skipped whole and listed by the line it starts on, at most 200
 item whose amount cell is empty makes no entry and is counted in `blank`, as a sensor leaves
 gaps.
 
+### Vault format (4 Dec 2026, before the v1 release)
+
+**S49. One format stamp, `format.json`, checked before anything else.** (4 Dec 2026, PLAN.md
+17.1 and B15.) `src/store/format.ts` writes `{ format, writtenBy, createdAt }` at the vault root,
+atomically. `format` is the one number a later version raises when an older one would misread the
+vault; this build is format 1, and every vault written before the stamp existed is format 1, so an
+unstamped vault gets a format 1 stamp on its first open and nothing else changes. `writtenBy` is
+`meridian <package.json version>`, for diagnostics only and never compared; `createdAt` is when the
+stamp was first written (for an older vault, its first open by this build). The check runs at the
+top of `openMeridian` and after a restore, before `Vault.open` or anything else reads or writes,
+and reads only `format.json` and `vault.json`: a `vault.json` schema above 2 is refused the same
+way, so a later version that raised either one locks this build out. The check sits in the core's
+open, not inside `Vault.open`, so the store's own tests and tools keep opening bare vaults;
+`Vault.open` still refuses a newer `vault.json`, now with the same typed error. A damaged stamp is
+refused, and nothing is written. A stamped vault of the current format opens with no write.
+
+**S50. A newer vault is refused as `storage_unavailable` with `detail.kind` "newer_format".**
+(4 Dec 2026.) The code keeps its meaning (the vault could not be opened) and the contract gains
+nothing new: `detail` is `{ kind: "newer_format", found, supported }` and the message is the
+whole sentence, "This vault was saved by a newer version of Meridian. Update Meridian to open
+it; nothing in the vault was changed." The worker's `fatal` message now carries `detail` when the
+error had one, and `waitForHello` passes such a message on as it is, without the "The core could
+not open the vault:" prefix it keeps for every other failure, so `createCore()` rejects with
+exactly that error. The interface decides what the start screen says for it.
+
+**S51. Upgrades run in order behind copies inside the vault, and stamp only at the end.**
+(4 Dec 2026.) `UPGRADES` is an ordered list of `{ from, to, touches, run }`, empty today. On
+open, a vault stamped lower than this build's format has its whole path worked out first (a gap
+changes nothing and refuses with `internal`); then, before each step, the stamp and every file
+under the step's `touches` are copied into `upgrades/<from>-<to>/files/` with a `files.json`
+list, and the step runs. The stamp is rewritten only after every step succeeded, keeping
+`createdAt` and adding `upgradedAt`, and one line goes to `journal/migrations.jsonl` (PLAN.md
+17.1). If a step fails, the copies of every step so far are written back, newest first, the old
+stamp stays, and the open is refused as `storage_unavailable` with `detail.kind`
+"upgrade_failed" (`restored` says whether putting back worked); the next open tries again, so a
+step must be safe to run twice, and files a step adds are left (the vault removes nothing outside
+`staging/` and `derived/`, D9, so the copies are kept too). The copies live in the vault rather
+than through the backup path: the platform's backups folder holds a plain folder until the page
+seals it in an encrypted image, and the core must not leave one there by itself at open. The
+derived cache needs no step: it is keyed on `CACHE_FORMAT` and `DERIVE_VERSION` and a mismatch
+is a miss (now tested in `tests/store/vault-format.test.ts`).
+
+**S52. Restore checks the backup's stamp, and a backup from before the stamp is format 1.**
+(4 Dec 2026.) After verifying every file and before writing any, `restoreVault` reads the
+backup's `format.json`: a higher format than this build's is refused as `invalid_query`, like a
+newer backup index, with `detail.kind` "newer_format" and the sentence "This backup was saved by a
+newer version of Meridian. Update Meridian to restore it; nothing in the vault was changed." A
+backup without a stamp holds format 1 data, so restore writes a format 1 stamp (the backup's
+creation time) over whatever the vault had, and the core then runs the same open check as at
+start, which upgrades it when a later build has steps. Backups need no change to carry the stamp:
+they copy every file outside the rebuildable folders.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
