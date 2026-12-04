@@ -1,8 +1,11 @@
 /**
- * The 15 engine methods, computed on the mock's day table. The statistics are simple but
+ * The engine methods, computed on the mock's day table. The statistics are simple but
  * honest: they run on the same columns the facts use, so the planted patterns show up (the
  * resting-HR change point, short nights and fog, alcohol and HRV). Results are stored by id so
  * `evidence.receipt("r:engine:…")` resolves and `reproduce` can recompute them.
+ *
+ * The sleep methods (A12 to A19, M11) run the real engine's code on the mock's day table, sleep
+ * sessions and log (`viaEngine`), so both cores answer them the same way by construction.
  */
 import type { EngineClient, EngineMethod, EngineResult, Handle } from "../clients";
 import type {
@@ -30,6 +33,8 @@ import { dayStartUtc, isoDate, weekdayOf, weekStartOf } from "../../util/tz";
 import { MAD_TO_SD, mad, median, normCdf, quantile } from "../../util/num";
 import { smoothCurve } from "../../engine/stats/loess";
 import { createRng, hash32 } from "../../util/random";
+import { runEngine } from "../../engine/run";
+import type { DayFrame, FrameColumnInfo } from "../../engine/frame";
 import { COLUMN_BY_ID, VERSIONS } from "./catalog";
 import { snapKey, type SnapView } from "./data";
 import { format, formatDelta, SHORT_NIGHT_MIN, type Evidence } from "./facts";
@@ -53,6 +58,7 @@ export const ENGINE_METHODS: EngineMethod[] = [
   "baseline",
   "trend",
   "lookalikes",
+  "sleep_opportunity",
 ];
 
 const STEPS: Record<EngineMethod, string[]> = {
@@ -71,6 +77,7 @@ const STEPS: Record<EngineMethod, string[]> = {
   baseline: ["Reading the day table", "Computing the median and spread"],
   trend: ["Reading the day table", "Fitting the Theil–Sen slope", "Testing for a monotone trend"],
   lookalikes: ["Reading the day table", "Scaling the features", "Ranking look-alikes"],
+  sleep_opportunity: ["Reading the planned and recorded nights", "Splitting each night into planned, recorded and unaccounted time", "Adding up the nights"],
 };
 
 const METHOD_WORDS: Record<EngineMethod, string> = {
@@ -89,6 +96,8 @@ const METHOD_WORDS: Record<EngineMethod, string> = {
   baseline: "Median and 1.4826 × MAD of the daily values in the window.",
   trend: "Theil–Sen slope of the daily values with a Mann–Kendall test.",
   lookalikes: "Nights, days or workouts compared on scaled features; similarity is 1 / (1 + distance).",
+  sleep_opportunity:
+    "Each night's planned time in bed (exact arithmetic) is kept apart from what was recorded: time in bed, time asleep (an estimate) and time awake. Planned time that no asleep or awake record covers is unaccounted, never counted as sleep.",
 };
 
 interface Table {
@@ -364,8 +373,36 @@ export class MockEngine implements EngineClient {
         return trend(p, c);
       case "lookalikes":
         return lookalikes(p, c, this.ev);
+      case "sleep_opportunity":
+        return viaEngine(method, p, c);
     }
   }
+}
+
+/**
+ * Runs the real engine's method on the mock's day table, with the mock's sleep sessions and log
+ * entries as its context: the sleep methods need nights and rating times, not just columns.
+ */
+function viaEngine(method: EngineMethod, p: Record<string, unknown>, c: Ctx): { result: EngineResultMap[EngineMethod]; summary: string; days: number } {
+  const { t, snap, ev } = c;
+  const dates: IsoDate[] = [];
+  for (let d = t.d0; d <= t.d1; d++) dates.push(isoDate(d));
+  const info: Record<string, FrameColumnInfo> = {};
+  for (const id of Object.keys(t.cols)) {
+    const col = COLUMN_BY_ID.get(id);
+    info[id] = { label: col?.label ?? id, unit: col?.unit ?? "none", maturity: col?.maturity ?? "calculated" };
+  }
+  const frame: DayFrame = { firstDay: t.d0, dates, columns: t.cols, info };
+  const zone = ev.data.zone();
+  const range = { start: dayStartUtc(zone, t.d0), end: snap.end };
+  const out = runEngine(frame, method, p, {
+    lastDay: isoDate(c.last),
+    baselineDays: c.baselineDays as 28 | 60 | 90,
+    zone,
+    sleepSessions: () => ev.data.sessions(t.d0, t.d1, snap).map((r) => r.session),
+    logs: ev.data.logs.list(range, undefined, snap.end).map((e) => ({ at: e.refersTo.start, kind: e.kind, key: e.key, value: typeof e.value === "number" ? e.value : null })),
+  });
+  return { result: out.result, summary: out.summary, days: out.days };
 }
 
 function labelMethod(m: EngineMethod): string {

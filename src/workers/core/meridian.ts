@@ -50,6 +50,7 @@ import { Evidence, planWeekCheck, type PlanWeekCheck } from "../../evidence/fact
 import { evidenceInputFromDerived } from "../../evidence/fromDerived";
 import { checkRegionQuery, regionHistory, regionWorkoutRange } from "../../evidence/region";
 import { metricStates, planAnswer, type StatesSource } from "../../evidence/states";
+import type { FrameLog } from "../../engine/frame";
 import type { ByteSource } from "../../ingest/zip";
 import { MemoryFs, readJson, writeAtomic, type VaultFs } from "../../store/fs";
 import { decideStaged, discardStaged as discardStagedImport, importArchive as runImport, IMPORTER_VERSION } from "../../store/importer";
@@ -63,7 +64,7 @@ import { parseDateOrThrow } from "../../util/format";
 import { createHandle } from "../../util/handle";
 import { dayStartUtc, isoDate, offsetAt } from "../../util/tz";
 import { backupVault, restoreVault } from "./backup";
-import { ENGINE_RECEIPT_PREFIX, realEngine, type EngineReceipts } from "./engine";
+import { ENGINE_RECEIPT_PREFIX, realEngine, sessionsOf, type EngineReceipts } from "./engine";
 import { weekSections, weekWords } from "./payload";
 import { fableAsk, fableBriefing, type FableCall } from "../../ai/fable";
 import { Ledger, summaryOf } from "../../ai/ledger";
@@ -104,6 +105,8 @@ export interface EngineContext {
   now(): number;
   /** Bumped on every log write: results built on the log's columns are keyed by it. */
   logsVersion(): number;
+  /** Your log entries with their times, for methods that read when an entry was made (A14). */
+  logs?: () => FrameLog[];
   /** The vault, where the engine keeps its newest results (absent: this session only). */
   fs?: VaultFs;
 }
@@ -462,7 +465,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
     now,
   });
 
-  const engineCtx: EngineContext = { snapshotFor: (id) => snapshotFor(id), derived: (id) => derived(id), evidence, settings: () => settings, now, logsVersion: () => logs.version, fs: o.fs };
+  const engineCtx: EngineContext = { snapshotFor: (id) => snapshotFor(id), derived: (id) => derived(id), evidence, settings: () => settings, now, logsVersion: () => logs.version, logs: frameLogs, fs: o.fs };
   const engine: EngineClient & Partial<EngineReceipts> = (o.engine ?? realEngine)(engineCtx);
   const isEngineReceipt = (id: string) => typeof id === "string" && id.startsWith(ENGINE_RECEIPT_PREFIX) && !!engine.receipt;
 
@@ -749,7 +752,15 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
             return engine.reproduce(id, async (sid) => {
               const fresh = await deriveSnapshot(vault, sid, deriveSettings());
               const ev = await evidenceFrom(sid, fresh);
-              return { frame: ev.input.frame, zone: ev.input.zone, end: ev.input.end, versions: ev.input.versions, workouts: Q.workouts(fresh, { range: { start: -Infinity, end: Infinity } }) };
+              return {
+                frame: ev.input.frame,
+                zone: ev.input.zone,
+                end: ev.input.end,
+                versions: ev.input.versions,
+                workouts: Q.workouts(fresh, { range: { start: -Infinity, end: Infinity } }),
+                sleepSessions: sessionsOf(fresh),
+                logs: frameLogs(),
+              };
             });
           }
           const sid = await snapshotFor();

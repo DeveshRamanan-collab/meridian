@@ -12,7 +12,9 @@
  */
 import type { EngineClient, EngineMethod, EngineResult, Handle } from "../../contracts/clients";
 import type { DayFrame } from "../../engine/frame";
-import type { EvidenceReceipt, ReproduceResult, SnapshotId, WorkoutSummary } from "../../contracts/types";
+import type { EvidenceReceipt, ReproduceResult, SleepSession, SnapshotId, WorkoutSummary } from "../../contracts/types";
+import type { Derived } from "../../derive/derive";
+import type { FrameLog } from "../../engine/frame";
 import { stableJson } from "../../engine/data";
 import { ENGINE_METHOD_NAMES, runEngine } from "../../engine/run";
 import { METHOD_WORDS } from "../../engine/words";
@@ -32,6 +34,21 @@ export interface EngineInput {
   end: number;
   versions: { importer: string; derive: string };
   workouts: WorkoutSummary[];
+  /** The snapshot's sleep sessions with their intervals, built when a method first asks (the sleep methods, A12 and A13). */
+  sleepSessions?: () => SleepSession[];
+  /** Your log entries with their times (A14 reads when each rating was made). */
+  logs?: FrameLog[];
+}
+
+const sessionCache = new WeakMap<Derived, SleepSession[]>();
+
+/** Every sleep session of a derivation, naps included, built once per derivation. */
+export function sessionsOf(d: Derived): () => SleepSession[] {
+  return () => {
+    let s = sessionCache.get(d);
+    if (!s) sessionCache.set(d, (s = Q.sleepSessions(d, { from: "0000-01-01", to: "9999-12-31", includeNaps: true })));
+    return s;
+  };
 }
 
 /** Engine results as evidence: the core routes `r:engine:` receipts here. */
@@ -71,6 +88,8 @@ export async function engineInput(ctx: EngineContext, id: SnapshotId): Promise<E
     end: ev.input.end,
     versions: ev.input.versions,
     workouts: Q.workouts(d, { range: { start: -Infinity, end: Infinity } }),
+    sleepSessions: sessionsOf(d),
+    logs: ctx.logs?.(),
   };
 }
 
@@ -117,7 +136,7 @@ export function realEngine(ctx: EngineContext, o: { keep?: number } = {}): Engin
 
   const compute = (method: EngineMethod, params: Record<string, unknown>, snapshot: SnapshotId, input: EngineInput, baselineDays: 28 | 60 | 90, onStep?: (s: string) => void) => {
     const lastDay = isoDate(localDayOf(input.zone, input.end) - 1);
-    return runEngine(input.frame, method, params, { lastDay, baselineDays, workouts: input.workouts, zone: input.zone, onProgress: onStep });
+    return runEngine(input.frame, method, params, { lastDay, baselineDays, workouts: input.workouts, zone: input.zone, sleepSessions: input.sleepSessions, logs: input.logs, onProgress: onStep });
   };
 
   const run = <T>(method: EngineMethod, params: Record<string, unknown>, opts?: { snapshot?: SnapshotId }): Handle<EngineResult<T>, { step: string }> =>

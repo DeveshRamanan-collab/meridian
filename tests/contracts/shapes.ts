@@ -179,6 +179,36 @@ export const ENGINE_SHAPES: Record<EngineMethod, Spec> = {
     features: { array: "string" },
     matches: { array: { id: "string", date: "date", similarity: num, features: { record: nnum } } },
   },
+  sleep_opportunity: {
+    from: "date",
+    to: "date",
+    nights: {
+      array: {
+        date: "date",
+        status: { oneOf: ["recorded", "not_recorded", "not_yet"] },
+        planned: { nullable: { bedtime: num, wake: num, minutes: num } },
+        recorded: { nullable: { onset: nnum, wake: nnum, inBedMin: num, asleepMin: num, awakeMin: num, gapMin: num } },
+        withinPlan: { nullable: { asleepMin: num, awakeMin: num, unaccountedMin: num } },
+        outsidePlan: { nullable: { asleepMin: num, awakeMin: num } },
+      },
+    },
+    totals: {
+      nights: num,
+      plannedNights: num,
+      plannedMin: num,
+      recordedNights: num,
+      notRecordedNights: num,
+      notYetNights: num,
+      inBedMin: num,
+      asleepMin: num,
+      awakeMin: num,
+      gapMin: num,
+      withinPlan: { nullable: { nights: num, plannedMin: num, asleepMin: num, awakeMin: num, unaccountedMin: num } },
+      outsidePlan: { nullable: { asleepMin: num, awakeMin: num } },
+    },
+    maturity: { planned: { oneOf: ["exact_arithmetic"] }, recorded: { oneOf: ["device_estimate"] } },
+    rule: "string",
+  },
 };
 
 export const SERIES_SHAPE: Spec = {

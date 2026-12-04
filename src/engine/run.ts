@@ -1,6 +1,6 @@
 /**
  * The engine's entry point: `runEngine(frame, method, params, ctx)` validates the parameters,
- * runs one of the 15 methods on the day frame, reports progress steps through
+ * runs one of the methods on the day frame, reports progress steps through
  * `ctx.onProgress`, and returns the typed result, a one-sentence summary and the method's
  * version stamp. Synchronous and deterministic: the same frame, method, parameters and context
  * give the same output, bootstrap included. Runs in the engine worker and under Node.
@@ -24,6 +24,7 @@ import { matchedDays } from "./methods/matched";
 import { patternSearch } from "./methods/patternsearch";
 import { responseCurve } from "./methods/responsecurve";
 import { robustness } from "./methods/robustness";
+import { sleepOpportunity } from "./methods/opportunity";
 import { analogues, lookalikes } from "./methods/similar";
 import { trend } from "./methods/trend";
 import { withinBetween } from "./methods/withinbetween";
@@ -48,6 +49,7 @@ const METHODS: Registry = {
   backtest,
   analogues,
   lookalikes,
+  sleep_opportunity: sleepOpportunity,
 };
 
 export const ENGINE_METHOD_NAMES: EngineMethod[] = [
@@ -66,6 +68,7 @@ export const ENGINE_METHOD_NAMES: EngineMethod[] = [
   "baseline",
   "trend",
   "lookalikes",
+  "sleep_opportunity",
 ];
 
 export interface EngineOutput<M extends EngineMethod = EngineMethod> {

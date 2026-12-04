@@ -3,9 +3,9 @@
  * bad input with a plain message, and `EngineData`, the frame plus the analysis conventions
  * (last complete day, windows, well-recorded nights, labels and units).
  */
-import type { CoreError, CoreErrorCode, IsoDate, WorkoutSummary } from "../contracts/types";
+import type { CoreError, CoreErrorCode, IsoDate, SleepSession, WorkoutSummary } from "../contracts/types";
 import { isoDate, parseIsoDate, weekdayOf } from "../util/tz";
-import type { DayFrame } from "./frame";
+import type { DayFrame, FrameLog } from "./frame";
 
 export function engineError(code: CoreErrorCode, message: string): CoreError {
   return { code, message };
@@ -135,6 +135,15 @@ export interface EngineContext {
   workouts?: WorkoutSummary[];
   /** Display zone (IANA) that dates workouts; default "UTC". */
   zone?: string;
+  /**
+   * The snapshot's sleep sessions (main, split and naps, as `query.sleepSessions` gives them, with
+   * their recorded intervals), for the sleep methods that need more than the day table: the
+   * regularity index (A12) and sleep-opportunity accounting (A13). A function, so the list is
+   * built only when a method asks for it.
+   */
+  sleepSessions?: () => SleepSession[];
+  /** Your log entries with their times, for methods that need the time of day (A14). */
+  logs?: FrameLog[];
   /** Called with each step's plain description as the method runs. */
   onProgress?: (step: string) => void;
 }
@@ -147,6 +156,10 @@ export class EngineData {
   readonly baselineDays: 28 | 60 | 90;
   readonly workouts: WorkoutSummary[] | undefined;
   readonly zone: string;
+  /** Log entries with their times; null when the engine was not given them. */
+  readonly logs: FrameLog[] | null;
+  private readonly sessionSource: (() => SleepSession[]) | undefined;
+  private sessionList: SleepSession[] | null | undefined;
   private readonly cleanCache = new Map<string, Float64Array>();
 
   constructor(frame: DayFrame, ctx: EngineContext = {}) {
@@ -163,6 +176,14 @@ export class EngineData {
     this.baselineDays = ctx.baselineDays ?? 60;
     this.workouts = ctx.workouts;
     this.zone = ctx.zone ?? "UTC";
+    this.logs = ctx.logs ?? null;
+    this.sessionSource = ctx.sleepSessions;
+  }
+
+  /** The sleep sessions with their intervals, oldest first; null when the engine was not given them. */
+  sessions(): SleepSession[] | null {
+    if (this.sessionList === undefined) this.sessionList = this.sessionSource ? [...this.sessionSource()].sort((a, b) => a.start - b.start) : null;
+    return this.sessionList;
   }
 
   has(col: string): boolean {

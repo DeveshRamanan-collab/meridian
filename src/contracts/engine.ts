@@ -304,6 +304,84 @@ export interface TrendResult {
   method: string;
 }
 
+// ───────────────────────────────────────────────────────────── sleep (A12–A19, M11; PLAN.md 19.4 and 19.13)
+
+/**
+ * A planned night in the display zone, in the planner's convention (`PlanNightTiming`): in bed at
+ * `bedtime`, minutes from midnight at the start of the evening (1380 = 11 pm, 1500 = 1:00 am),
+ * until `wake`, minutes from midnight on the wake day (540 = 9:00 am). `date` is the wake date.
+ */
+export interface PlannedNight {
+  date: IsoDate;
+  bedtime: number;
+  wake: number;
+}
+
+export interface SleepOpportunityParams extends WindowParams {
+  /**
+   * Planned nights (a scenario's, or a saved plan's `PlanVersusActual.days[].intended.night`).
+   * Nights without one have no planned time. Default: none. With planned nights and no window,
+   * the window runs from the first planned night to the last.
+   */
+  planned?: PlannedNight[];
+}
+
+/** Minutes of one night, all real (elapsed) minutes. */
+export interface SleepOpportunityNight {
+  /** The wake date. */
+  date: IsoDate;
+  /**
+   * "recorded": a night was recorded. "not_recorded": nothing was (the watch was off, or not
+   * worn); none of it is assumed to be sleep. "not_yet": after the last complete day.
+   */
+  status: "recorded" | "not_recorded" | "not_yet";
+  /** The planned window and its length (exact arithmetic); null when no plan covers the night. */
+  planned: { bedtime: number; wake: number; minutes: number } | null;
+  /**
+   * What was recorded (device estimates); null unless `status` is "recorded". `inBedMin` is the
+   * day table's time in bed (the records' span joined with any in-bed records, NOTES D3) and
+   * equals `asleepMin + awakeMin + gapMin`: `gapMin` is time in bed with no asleep or awake
+   * record. `onset` and `wake` are the main sleep's clock times, as `sleep.onset` and `sleep.wake`.
+   */
+  recorded: { onset: number | null; wake: number | null; inBedMin: number; asleepMin: number; awakeMin: number; gapMin: number } | null;
+  /**
+   * The planned window split by what was recorded in it: `minutes` = asleep + awake +
+   * unaccounted, where unaccounted is planned time no asleep or awake record covers. On a night
+   * not recorded all of it is unaccounted. Null without a plan, on a night not yet come, or when
+   * the engine was not given the night's records.
+   */
+  withinPlan: { asleepMin: number; awakeMin: number; unaccountedMin: number } | null;
+  /** Recorded sleep and recorded awake time outside the planned window; null when `withinPlan` is null or nothing was recorded. */
+  outsidePlan: { asleepMin: number; awakeMin: number } | null;
+}
+
+export interface SleepOpportunityResult {
+  from: IsoDate;
+  to: IsoDate;
+  nights: SleepOpportunityNight[];
+  totals: {
+    nights: number;
+    plannedNights: number;
+    /** Planned time in bed over every planned night in the window, exact. */
+    plannedMin: number;
+    recordedNights: number;
+    notRecordedNights: number;
+    notYetNights: number;
+    /** Sums over recorded nights (device estimates). */
+    inBedMin: number;
+    asleepMin: number;
+    awakeMin: number;
+    gapMin: number;
+    /** Planned nights that have come, and the split of their planned time; null when no night has `withinPlan`. */
+    withinPlan: { nights: number; plannedMin: number; asleepMin: number; awakeMin: number; unaccountedMin: number } | null;
+    outsidePlan: { asleepMin: number; awakeMin: number } | null;
+  };
+  /** Planned time is exact arithmetic; everything recorded is a device estimate. */
+  maturity: { planned: Extract<Maturity, "exact_arithmetic">; recorded: Extract<Maturity, "device_estimate"> };
+  /** The definitions in plain words. */
+  rule: string;
+}
+
 // ───────────────────────────────────────────────────────────── the map
 
 export interface EngineResultMap {
@@ -322,6 +400,7 @@ export interface EngineResultMap {
   baseline: BaselineResult;
   trend: TrendResult;
   lookalikes: LookalikesResult;
+  sleep_opportunity: SleepOpportunityResult;
 }
 
 export interface EngineParamsMap {
@@ -340,5 +419,6 @@ export interface EngineParamsMap {
   baseline: BaselineParams;
   trend: TrendParams;
   lookalikes: LookalikesParams;
+  sleep_opportunity: SleepOpportunityParams;
 }
 

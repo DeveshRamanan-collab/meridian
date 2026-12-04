@@ -1,7 +1,7 @@
 /**
  * How each engine method works, in one plain paragraph: shown on an engine result's receipt
  * (PLAN.md 20.2) and given to Fable with the result. Keep in step with the methods and with
- * NOTES.md N1 to N14.
+ * NOTES.md N1 to N15 and N41 onward.
  */
 import type { EngineMethod } from "../contracts/clients";
 
@@ -26,4 +26,6 @@ export const METHOD_WORDS: Record<EngineMethod, string> = {
   baseline: "The median of the daily values in the window and their spread (1.4826 times the median absolute deviation).",
   trend: "The Theil–Sen slope of the daily values, with a Mann–Kendall test that allows for day-to-day autocorrelation.",
   lookalikes: "Nights, days or workouts compared on scaled features; similarity is one minus the distance.",
+  sleep_opportunity:
+    "Each night's planned time in bed (exact arithmetic) is kept apart from what was recorded: time in bed, time asleep (an estimate) and time awake. Planned time that no asleep or awake record covers is unaccounted, never counted as sleep.",
 };
