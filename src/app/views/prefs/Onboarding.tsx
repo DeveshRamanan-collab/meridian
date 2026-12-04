@@ -134,7 +134,7 @@ function Layer() {
                 <button type="button" class={"ob-step" + (s === step ? " is-on" : k < i ? " is-done" : "")} aria-current={s === step ? "step" : undefined} aria-label={`${k + 1}. ${stepWords[s].short}${k < i ? ", seen" : ""}`} onClick={() => goToStep(s)}>
                   <span class="ob-step-n num" aria-hidden="true">
                     {k < i ? <Icon name="check" size={16} /> : k + 1}
-                  </span>
+                  </span>{" "}
                   <span class="ob-step-name t-13" aria-hidden="true">
                     {stepWords[s].short}
                   </span>

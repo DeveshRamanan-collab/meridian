@@ -20,10 +20,10 @@ import { ledgerOpen } from "./state";
 function Block(props: { title: string; bytes?: number; text: string | null; gone: string }) {
   return (
     <section class="ev-ledger-block">
-      <h4 class="t-12 w-600">
+      <h2 class="t-12 w-600">
         {props.title}
         {props.bytes != null ? <span class="c-3 w-400 num"> · {formatBytes(props.bytes)}</span> : null}
-      </h4>
+      </h2>
       {props.text === null ? (
         <p class="t-12 c-3">{props.gone}</p>
       ) : props.text === "" ? (
@@ -67,9 +67,9 @@ function Entry(props: { id: string; onForgot(): void }) {
       <Block title="Claude's reply, as it arrived" bytes={e.outputBytes} text={e.reply} gone={gone} />
       {e.tools.length > 0 ? (
         <section class="ev-ledger-block">
-          <h4 class="t-12 w-600">
+          <h2 class="t-12 w-600">
             Read-only queries Claude ran <span class="c-3 w-400 num">· {formatInt(e.tools.length)}</span>
-          </h4>
+          </h2>
           <ul class="ev-ledger-tools">
             {e.tools.map((t, i) => (
               <li key={`${t.id}:${i}`}>

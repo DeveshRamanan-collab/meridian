@@ -35,7 +35,7 @@ export function Snapshots(props: { vault: VaultInfo }) {
             <li key={s.id} class={"ev-snap surface-glass lit" + (here ? " is-here" : "")} aria-current={here ? "true" : undefined}>
               <div class="ev-snap-main">
                 <div class="ev-snap-title">
-                  <h3 class="t-15 w-600">Imported {formatInstant(s.importedAt, zone)}</h3>
+                  <h2 class="t-15 w-600">Imported {formatInstant(s.importedAt, zone)}</h2>
                   <Chip tone={snapshotTone[s.status]} dot={!!snapshotTone[s.status]} tip={words.tip}>
                     {words.label}
                   </Chip>

@@ -324,10 +324,10 @@ export function Hud() {
         ) : null}
         <WeekStepper />
         <SnapshotIndicator vault={vault.data} />
-        <button type="button" class="hud-search" onClick={() => (paletteOpen.value = true)} aria-label="Search and commands" data-tip="Search everything" data-keys="⌘ K">
+        <button type="button" class="hud-search" onClick={() => (paletteOpen.value = true)} aria-label="Search and commands" aria-keyshortcuts="Meta+K" data-tip="Search everything" data-keys="⌘ K">
           <Icon name="search" size={16} />
           <span class="t-12">Search</span>
-          <kbd>⌘K</kbd>
+          <kbd aria-hidden="true" data-cap="⌘K" />
         </button>
       </div>
     </header>
