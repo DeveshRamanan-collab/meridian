@@ -24,6 +24,7 @@ import { windowWords } from "../../evidence/text";
 import { openImport, openReceipt } from "../../import/state";
 import { go } from "../../routes";
 import { displayZone, propose, viewSnapshot, week, weekRange, weeks } from "../../selection";
+import { TodayTrial } from "../experiments/TodayTrial";
 import { useMetricName, useTones } from "../../tones";
 import { openEvidence } from "../../ui";
 import { openEvidenceSection } from "../evidence/state";
@@ -435,6 +436,9 @@ export function Week() {
           </div>
         ) : null}
       </header>
+
+      {/* Today's routine of a running trial belongs to today, so it sits on the newest week and not on an older one being read. */}
+      {b.week === weeks.value[weeks.value.length - 1] ? <TodayTrial /> : null}
 
       <div class="week-cols">
         <Column title="Changed enough to investigate" count={b.changed.length} class="week-col-changed">
