@@ -160,7 +160,9 @@ Last updated: 4 Dec 2026, 05:20 UTC.
   went through each screen and panel. Names, landmarks, heading levels, the page language
   and the tooltip were fixed with markup only; screenshots before and after match.
   `npm run e2e -- tests/e2e/a11y` (36 states, both widths) fails on any serious or critical
-  axe finding except colour contrast, and prints moderate ones. Left for this thread, as
+  axe finding except colour contrast, and prints moderate ones. Focus now goes back to the
+  opener when search, the shortcuts sheet or the evidence drawer closes
+  (`useFocusReturn` in `src/ui/kit/focus-return.ts`; the same test checks five panels). Left for this thread, as
   visual questions: (1) the Log journal's row actions are dimmed to `opacity: 0.55` until
   hover or focus (`.lg-row-actions` in `log.css`), so "Change" is 3.44:1 in Night and
   2.68:1 in Daylight against 4.5:1 needed, and the icon buttons beside it are as faint;

@@ -3,7 +3,7 @@
  * hotkey registry, so it can never promise a key that does nothing.
  */
 import { useEffect, useRef } from "preact/hooks";
-import { IconButton, Keys } from "@/ui/kit";
+import { IconButton, Keys, useFocusReturn } from "@/ui/kit";
 import { bindings, comboLabel, type Binding } from "../hotkeys";
 import { shortcutsOpen } from "../ui";
 
@@ -12,6 +12,7 @@ const order: Binding["group"][] = ["Go to", "Selection", "Time", "View", "Tools"
 export function Shortcuts() {
   const open = shortcutsOpen.value;
   const ref = useRef<HTMLDivElement>(null);
+  useFocusReturn(open, ref);
   useEffect(() => {
     if (!open) return;
     const id = setTimeout(() => ref.current?.focus(), 20);

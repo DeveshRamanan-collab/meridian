@@ -3,7 +3,9 @@
  * preview (the mock core's invented data) and the panels that open over it, at desktop width
  * and at phone width (400 px). The test fails on any serious or critical axe violation except
  * colour contrast, which is a visual question kept for the interface thread (docs/ui-status.md).
- * Moderate and minor findings are printed, not failed. NOTES U44.
+ * Moderate and minor findings are printed, not failed. NOTES U44. It also checks that focus
+ * moves into each panel opened from the keyboard and back to its opener when Escape closes
+ * it (NOTES U47).
  *
  *   npm run e2e -- tests/e2e/a11y
  */
@@ -115,4 +117,56 @@ describe("accessibility of every screen and panel (axe-core)", () => {
       expect(failing).toEqual([]);
     });
   }
+});
+
+describe("focus goes back where it was when a panel closes (NOTES U47)", () => {
+  const panels = [
+    { name: "search", trigger: ".hud-search", open: "Enter" },
+    { name: "keyboard shortcuts", trigger: ".hud-search", open: "Shift+?" },
+    { name: "quick check-in", trigger: ".hud-search", open: "n" },
+    { name: "ask", trigger: ".hud-search", open: "/" },
+    { name: "evidence drawer", trigger: ".claim-open", open: "Enter" },
+  ];
+  const focused = (page: Page) => page.evaluate(() => (document.activeElement && document.activeElement !== document.body ? document.activeElement.className || document.activeElement.tagName : "body"));
+
+  for (const panel of panels) {
+    it(`${panel.name}: focus moves in when it opens and back to the opener when Escape closes it`, async () => {
+      const context = await browser.newContext({ viewport: widths.desktop, colorScheme: "dark" });
+      try {
+        const page = await context.newPage();
+        await page.goto(pageUrl + "#week");
+        await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 10_000 });
+        await page.waitForSelector(panel.trigger);
+        await page.focus(panel.trigger);
+        const opener = await focused(page);
+        await page.keyboard.press(panel.open);
+        await page.waitForTimeout(600);
+        expect(await page.evaluate((t: string) => document.activeElement !== document.body && !document.activeElement?.matches(t), panel.trigger)).toBe(true);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(600);
+        expect(await focused(page)).toBe(opener);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  it("a search command that changes screen leaves focus on the new screen", async () => {
+    const context = await browser.newContext({ viewport: widths.desktop, colorScheme: "dark" });
+    try {
+      const page = await context.newPage();
+      await page.goto(pageUrl + "#week");
+      await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 10_000 });
+      await page.focus(".hud-search");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(400);
+      await page.keyboard.type("Body");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(800);
+      expect(await page.evaluate(() => location.hash)).toBe("#body");
+      expect(await page.evaluate(() => document.activeElement?.matches("main.view") ?? false)).toBe(true);
+    } finally {
+      await context.close();
+    }
+  });
 });

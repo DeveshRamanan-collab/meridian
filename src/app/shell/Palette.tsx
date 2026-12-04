@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import type { MetricInfo } from "@/contracts";
 import { colorForMetric } from "@/design/tokens";
 import { formatWeek } from "@/ui/format";
-import { FamilyDot, Icon, Keys, type IconName, type Tone } from "@/ui/kit";
+import { FamilyDot, Icon, Keys, useFocusReturn, type IconName, type Tone } from "@/ui/kit";
 import { core, useResource } from "../core";
 import { fuzzyScore } from "../fuzzy";
 import { comboLabel } from "../hotkeys";
@@ -116,6 +116,8 @@ export function Palette() {
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusReturn(open, panelRef);
   const commands = useCommands();
 
   const results = useMemo(() => {
@@ -171,7 +173,7 @@ export function Palette() {
   let lastGroup = "";
   return (
     <div class="overlay" data-open={open ? "1" : "0"} {...(open ? {} : { inert: true })} onPointerDown={(e) => e.target === e.currentTarget && (paletteOpen.value = false)}>
-      <div class="palette surface-float" role="dialog" aria-modal="true" aria-label="Search and commands" onKeyDown={onKey}>
+      <div ref={panelRef} class="palette surface-float" role="dialog" aria-modal="true" aria-label="Search and commands" onKeyDown={onKey}>
         <div class="palette-input">
           <Icon name="search" />
           <input

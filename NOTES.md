@@ -2412,3 +2412,21 @@ helper)
 - While shown, it is linked to the element it belongs to with `aria-describedby`, unless
   that element already has a description or the tip repeats its name; the link is removed
   when the tip hides. A keyboard user hears the tip as the element's description on focus.
+
+**U47. A closing panel gives focus back to what opened it, unless focus has moved on**
+(4 Dec 2026, core thread helper; PLAN.md 27)
+
+- *What was wrong.* Search, the keyboard shortcuts sheet and the evidence drawer left focus
+  on the page body when Escape closed them, so a keyboard user started again from the top.
+  The drawer meant to give it back, but checked that focus was still inside it, and a
+  closing drawer turns inert first, which moves focus to the body. The quick check-in, Ask
+  and the importer already gave focus back.
+- *The rule.* `useFocusReturn(open, panelRef)` in `src/ui/kit/focus-return.ts` records the
+  element that had focus as the panel opens and, as it closes, focuses it again only if
+  focus is inside the panel or was dropped to the body. A search command that changes
+  screen leaves focus on the new screen (App moves it there after the route changes), and
+  a command that opens another panel leaves it in that panel. Used by `Drawer`, the
+  palette and the shortcuts sheet; the quick check-in, Ask and the importer keep their own.
+- *Guarded by* "focus goes back where it was when a panel closes" in
+  `tests/e2e/a11y.e2e.ts`: five panels opened from the keyboard, and a search command that
+  goes to Body.
