@@ -25,6 +25,9 @@ import {
   ghostsOf,
   inOrder,
   isEdgeColumn,
+  leftOutWords,
+  looksLikeWrongZone,
+  markedWeeks,
   minuteWords,
   moveBlock,
   neighbour,
@@ -60,6 +63,7 @@ import {
   drag,
   duplicateBlock,
   endDrag,
+  includeMarked,
   liveBlocks,
   moveDrag,
   nextPlanWeek,
@@ -74,6 +78,7 @@ import {
   resetPlan,
   saveScenario,
   setBuffer,
+  setIncludeMarked,
   setPlanWeek,
   setTitle,
   settledKey,
@@ -83,6 +88,23 @@ import {
   undo,
   usual,
 } from "@/app/views/whatif/plan-state";
+import {
+  againstWords,
+  changeWords,
+  changedNights,
+  coverageWords,
+  forecastDayWords,
+  forecastMarks,
+  forecastOrder,
+  forecastScale,
+  historySpan,
+  nightBars,
+  nightName,
+  nightRange,
+  nightScale,
+  outcomeValue,
+  qualityWords,
+} from "@/app/views/whatif/answer-rules";
 import { planArithmetic } from "@/planner/arithmetic";
 import { PLAN_MINUTE_MAX, PLAN_MINUTE_MIN } from "@/planner/time";
 import { parseIsoDate } from "@/util/tz";
@@ -364,6 +386,55 @@ describe("What if?: starting a plan", () => {
     expect(canUndo.value).toBe(false);
   });
 
+  it("says which weeks the usual week left out, and why", () => {
+    const left = (...reasons: string[]) => reasons.map((reason, i) => ({ week: `2026-W${10 + i}`, reason }));
+    expect(leftOutWords([])).toBeNull();
+    expect(leftOutWords(left("travel"))).toBe("1 week was left out for travel.");
+    expect(leftOutWords(left("exam tag", "exam tag"))).toBe("2 weeks were left out for an exam tag.");
+    expect(leftOutWords(left("travel", "fewer than four nights recorded", "travel", "exam tag"))).toBe("4 weeks were left out: 2 for travel, 1 for having fewer than four nights recorded, 1 for an exam tag.");
+    // A reason the interface has not met is said as the core wrote it.
+    expect(leftOutWords(left("a public holiday"))).toBe("1 week was left out (a public holiday).");
+    expect(markedWeeks(left("travel", "fewer than four nights recorded", "exam tag"))).toBe(2);
+    expect(markedWeeks(left("fewer than four nights recorded"))).toBe(0);
+    // Every recent week away from home is what a wrong time zone in Settings looks like; a few trips are not.
+    expect(looksLikeWrongZone({ fromWeeks: [], excluded: left(...Array<string>(26).fill("travel")) })).toBe(true);
+    expect(looksLikeWrongZone({ fromWeeks: [], excluded: left("travel", "travel") })).toBe(false);
+    expect(looksLikeWrongZone({ fromWeeks: ["2026-W40"], excluded: left(...Array<string>(12).fill("travel")) })).toBe(false);
+    expect(looksLikeWrongZone({ fromWeeks: [], excluded: left(...Array<string>(12).fill("travel"), "exam tag") })).toBe(false);
+  });
+
+  it("counts weeks marked as travel or exams in the usual week only when asked, and starts again from it", async () => {
+    const c = await onScreen();
+    const read = c.planner.usualWeek.bind(c.planner);
+    const asked: unknown[] = [];
+    c.planner.usualWeek = async (week, o) => {
+      asked.push(o);
+      return read(week, o);
+    };
+    await startPlan("usual");
+    expect(includeMarked.value).toBe(false);
+    expect(asked).toEqual([undefined]);
+    nudge(nights()[1]!.id, "start", -30);
+    expect(await setIncludeMarked(true)).toBe(true);
+    expect(includeMarked.value).toBe(true);
+    expect(asked[1]).toEqual({ includeMarked: true });
+    // The plan starts again from that usual week, and the plan that was on screen is one undo away.
+    expect(samePlan(plan.value!.blocks, plan.value!.baseBlocks)).toBe(true);
+    expect(undo()).toBe(true);
+    expect(arithmeticNow.value?.sleepChangeMin).toBe(30);
+    // Asking for what is already so reads nothing.
+    expect(await setIncludeMarked(true)).toBe(true);
+    expect(asked).toHaveLength(2);
+    // A read that fails leaves the choice as it was.
+    c.planner.usualWeek = async () => Promise.reject({ code: "internal", message: "The vault is busy." });
+    expect(await setIncludeMarked(false)).toBe(false);
+    expect(includeMarked.value).toBe(true);
+    expect(planTrouble.value).toBe("Your usual week could not be read. The vault is busy.");
+    // A new vault starts with marked weeks left out again.
+    resetPlan();
+    expect(includeMarked.value).toBe(false);
+  });
+
   it("says so when the usual week cannot be read", async () => {
     const c = await onScreen();
     c.planner.usualWeek = async () => Promise.reject({ code: "internal", message: "The vault is busy." });
@@ -587,5 +658,196 @@ describe("What if?: scenarios", () => {
     expect(planTrouble.value).toBe("Not saved. A block ends before it starts.");
     expect(plan.value?.blocks).toBe(blocks);
     expect(plan.value?.id).toBeNull();
+  });
+});
+
+// ───────────────────────────────────────────────────────────── the three answers
+
+/** The plan's worked example on screen: lights-out 45 minutes earlier on four nights. */
+async function workedExample(): Promise<{ c: MeridianCore; query: { week: string; blocks: PlanBlock[]; base: PlanBlock[]; zone: string } }> {
+  const c = await onScreen();
+  await startPlan("usual");
+  for (const night of nights().slice(1, 5)) nudge(night.id, "start", -45);
+  const p = plan.value!;
+  return { c, query: { week: p.week, blocks: p.blocks, base: p.baseBlocks, zone: p.zone } };
+}
+
+describe("What if?: the sums in words", () => {
+  it("draws each night as a bar against the night it started from", async () => {
+    await workedExample();
+    const sums = arithmeticNow.value!;
+    expect(nightScale(sums)).toBe(720);
+    const bars = nightBars(sums);
+    expect(bars.map((b) => b.date)).toEqual(sums.nights.map((n) => n.date));
+    expect(bars.map((b) => plain(b.change ?? "same"))).toEqual(["same", "+45 min", "+45 min", "+45 min", "+45 min", "same", "same"]);
+    expect(bars.map((b) => b.way)).toEqual([null, "more", "more", "more", "more", null, null]);
+    for (const [i, b] of bars.entries()) {
+      const n = sums.nights[i]!;
+      expect(b.share).toBeCloseTo(n.inBedMin / 720, 10);
+      expect(b.baseShare).toBeCloseTo(n.baseInBedMin! / 720, 10);
+      expect(b.share).toBeLessThanOrEqual(1);
+    }
+    expect(plain(bars[1]!.value)).toBe("9 h 00 min");
+  });
+
+  it("lengthens the scale for a night over twelve hours, and says when a night has no sleep", () => {
+    const blocks = [block("long", -3 * H, 11 * H, { kind: "sleep" })];
+    const sums = planArithmetic({ week: "2026-W50", zone: ZONE, blocks });
+    expect(nightScale(sums)).toBe(14 * H);
+    const bars = nightBars(sums);
+    expect(bars[0]).toMatchObject({ share: 1, baseShare: null, change: null, way: null });
+    expect(bars[1]).toMatchObject({ share: 0, value: "none" });
+  });
+
+  it("says a shorter night as less", () => {
+    const base = [block("n", -1 * H, 7 * H, { kind: "sleep" })];
+    const sums = planArithmetic({ week: "2026-W50", zone: ZONE, blocks: [block("n", 0, 7 * H, { kind: "sleep" })], base });
+    expect(nightBars(sums)[0]).toMatchObject({ way: "less", baseShare: 8 / 12 });
+    expect(plain(nightBars(sums)[0]!.change!)).toBe("−1 h 00 min");
+  });
+
+  it("says a change only when there is one to say", () => {
+    expect(changeWords(null)).toBeNull();
+    expect(changeWords(0)).toBeNull();
+    expect(changeWords(0.2)).toBeNull();
+    expect(plain(changeWords(180)!)).toBe("+3 h 00 min");
+    expect(againstWords("usual", true)).toBe("Change is against your usual week, as it was when this plan started.");
+    expect(againstWords("usual", false)).toBe("This plan started from an empty week, so there is nothing to measure a change against.");
+  });
+
+  it("writes an outcome's value as people read it", () => {
+    expect(outcomeValue(null, "min")).toBe("—");
+    expect(outcomeValue(Number.NaN, "score")).toBe("—");
+    expect(outcomeValue(0.913, "none")).toBe("91%");
+    expect(outcomeValue(1.4, "none")).toBe("1.4");
+    expect(outcomeValue(3.44, "score")).toBe("3.4");
+    expect(plain(outcomeValue(437, "min"))).toBe("7 h 17 min");
+    expect(plain(outcomeValue(48.2, "ms"))).toBe("48 ms");
+  });
+});
+
+describe("What if?: similar past nights in words", () => {
+  it("names a night by the evening it starts and opens it on the Timeline from 6 pm to noon", () => {
+    expect(nightName("2026-12-08")).toBe("Mon night, to Tue 8 Dec");
+    expect(nightName("2026-12-07")).toBe("Sun night, to Mon 7 Dec");
+    // Sydney is eleven hours ahead in December: 6 pm on the 7th is 07:00 UTC, noon on the 8th is 01:00 UTC.
+    expect(nightRange("2026-12-08", ZONE)).toEqual({ start: Date.UTC(2026, 11, 7, 7) / 1000, end: Date.UTC(2026, 11, 8, 1) / 1000 });
+    // The night the clocks go back in Sydney (5 April 2026) is an hour longer, and the range still runs 6 pm to noon on the clock.
+    expect(nightRange("2026-04-05", ZONE)).toEqual({ start: Date.UTC(2026, 3, 4, 7) / 1000, end: Date.UTC(2026, 3, 5, 2) / 1000 });
+    // The night they go forward (4 October 2026) is an hour shorter.
+    expect(nightRange("2026-10-04", ZONE)).toEqual({ start: Date.UTC(2026, 9, 3, 8) / 1000, end: Date.UTC(2026, 9, 4, 1) / 1000 });
+  });
+
+  it("turns the core's match score into a label and a five-step meter", () => {
+    expect(qualityWords(null)).toBeNull();
+    expect(qualityWords(0.94)).toMatchObject({ label: "Match 0.94", steps: 5 });
+    expect(qualityWords(0.5)?.steps).toBe(3);
+    expect(qualityWords(0.08)?.steps).toBe(0);
+    expect(qualityWords(1.4)?.steps).toBe(5);
+    expect(qualityWords(-0.2)?.steps).toBe(0);
+  });
+
+  it("lists the four changed nights of the worked example, each with the recorded nights most like it", async () => {
+    const { c, query } = await workedExample();
+    const h = await c.planner.history(query);
+    const changed = changedNights(h);
+    expect(changed.map((n) => n.date)).toEqual(["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"]);
+    expect(h.changedNights).toEqual(changed.map((n) => n.date));
+    for (const n of changed) {
+      expect(n.analogues.length).toBeGreaterThan(0);
+      expect(qualityWords(n.quality)?.label).toMatch(/^Match 0\.\d\d$/);
+      // Every listed night is one that was recorded: before today, inside the history's span.
+      for (const a of n.analogues) expect(a.date >= h.from && a.date <= h.to, a.date).toBe(true);
+    }
+    expect(historySpan(h)).toBe("From 365 recorded nights, 30 Nov 2025 to 29 Nov 2026.");
+    expect(historySpan({ ...h, historyNights: 1 })).toContain("From 1 recorded night,");
+  });
+
+  it("gives only the arithmetic for a night like none recorded, and no estimate", async () => {
+    const c = await onScreen();
+    await startPlan("usual");
+    // Tuesday night: lights-out at 4 am, up at 6.
+    const night = nights()[2]!;
+    nudge(night.id, "start", 5 * H);
+    nudge(night.id, "end", -H);
+    const p = plan.value!;
+    const query = { week: p.week, blocks: p.blocks, base: p.baseBlocks, zone: p.zone };
+    expect(arithmeticNow.value?.sleepChangeMin).toBe(-6 * H);
+    const h = await c.planner.history(query);
+    expect(h.outsideExperience).toBe(true);
+    const [changed] = changedNights(h);
+    expect(changed).toMatchObject({ date: "2026-12-09", outsideExperience: true, outlook: [] });
+    expect(changed!.text).toMatch(/^Outside your experience: none of your 365 recorded nights in the last year comes close\./);
+    // The outcomes with no estimate are listed, in the core's sentence.
+    expect(h.unsupported.length).toBeGreaterThan(0);
+    expect(h.lines.join(" ")).toContain("No estimate is given for: time asleep,");
+    // The forecast has no estimate for that night either, and says why on the day.
+    const f = await c.planner.forecast(query);
+    for (const o of forecastOrder(f.outcomes).shown) {
+      const mark = forecastMarks(o, f.level).find((m) => m.date === "2026-12-09")!;
+      expect(mark).toMatchObject({ estimate: null, low: null, high: null });
+      expect(mark.words).toBe("Wed 9 Dec: no estimate (outside your experience).");
+    }
+  });
+
+  it("lists no night when the plan is the week it started from", async () => {
+    const c = await onScreen();
+    await startPlan("usual");
+    const p = plan.value!;
+    const h = await c.planner.history({ week: p.week, blocks: p.blocks, base: p.baseBlocks, zone: p.zone });
+    expect(changedNights(h)).toEqual([]);
+  });
+});
+
+describe("What if?: the forecast in words", () => {
+  const day = (date: string, estimate: number | null, low: number | null, high: number | null, baseEstimate: number | null = null, withheld: string | null = null) => ({ date, estimate, low, high, baseEstimate, withheld });
+
+  it("fits every estimate, interval end and comparison value on the chart", () => {
+    const days = [day("2026-12-07", 400, 300, 500), day("2026-12-08", 460, 380, 520, 430), day("2026-12-09", null, null, null, null, "no workout history")];
+    const scale = forecastScale(days)!;
+    expect(scale.min).toBeLessThan(300);
+    expect(scale.max).toBeGreaterThan(520);
+    const marks = forecastMarks({ days, unit: "min" }, 0.8);
+    for (const m of marks.slice(0, 2)) for (const v of [m.estimate, m.low, m.high]) expect(v! > 0 && v! < 1).toBe(true);
+    expect(marks[0]!.low!).toBeLessThan(marks[0]!.estimate!);
+    expect(marks[0]!.estimate!).toBeLessThan(marks[0]!.high!);
+    expect(marks[0]!.base).toBeNull();
+    expect(marks[1]!.base!).toBeLessThan(marks[1]!.estimate!);
+    expect(marks[2]).toMatchObject({ estimate: null, low: null, high: null, base: null });
+    expect(forecastScale([day("2026-12-09", null, null, null)])).toBeNull();
+    // One flat value still gets a range, so the mark sits mid-chart.
+    const flat = forecastMarks({ days: [day("2026-12-07", 3, 3, 3)], unit: "score" }, 0.8)[0]!;
+    expect(flat.estimate).toBeCloseTo(0.5, 10);
+  });
+
+  it("says each day with the core's numbers", () => {
+    expect(plain(forecastDayWords(day("2026-12-08", 469.09, 170.47, 499.45, 434.2), "min", 0.8))).toBe("Tue 8 Dec: 7 h 49 min, 80% interval 2 h 50 min to 8 h 19 min. The plan it is compared with: 7 h 14 min.");
+    expect(forecastDayWords(day("2026-12-07", 2.62, 0.69, 4.95), "score", 0.8)).toBe("Mon 7 Dec: 2.6, 80% interval 0.7 to 5.0.");
+    expect(forecastDayWords(day("2026-12-09", null, null, null, null, "no workout history"), "score", 0.8)).toBe("Wed 9 Dec: no estimate (no workout history).");
+    expect(forecastDayWords(day("2026-12-09", null, null, null), "score", 0.8)).toBe("Wed 9 Dec: no estimate.");
+    expect(forecastDayWords(day("2026-12-09", 0.91, null, null), "none", 0.8)).toBe("Wed 9 Dec: 91%.");
+  });
+
+  it("shows a forecast only for the outcomes that earned one, with how the intervals did in testing", async () => {
+    const { c, query } = await workedExample();
+    const f = await c.planner.forecast(query);
+    const { shown, withheld } = forecastOrder(f.outcomes);
+    expect(shown.map((o) => o.outcome)).toEqual(["sleep.asleep", "log.fog"]);
+    expect(withheld.map((o) => o.outcome)).toEqual(["sleep.efficiency", "hrv.night", "log.energy", "log.mood"]);
+    expect(shown.length + withheld.length).toBe(f.outcomes.length);
+    expect(coverageWords(shown[0]!, f.level)).toBe("In testing, 69% of 51 days fell inside their 80% interval.");
+    for (const o of withheld) {
+      expect(coverageWords(o, f.level)).toBeNull();
+      // An outcome with no forecast says why, in the core's words.
+      expect(o.text.length).toBeGreaterThan(0);
+    }
+    expect(coverageWords({ gate: { ...shown[0]!.gate, coverage80: null } }, f.level)).toBeNull();
+    for (const o of shown) {
+      const marks = forecastMarks(o, f.level);
+      expect(marks.map((m) => m.date)).toEqual(o.days.map((d) => d.date));
+      for (const m of marks) for (const v of [m.estimate, m.low, m.high, m.base]) expect(v === null || (v >= 0 && v <= 1)).toBe(true);
+    }
+    // The changed nights are compared with the plan this one started from.
+    expect(forecastMarks(shown[0]!, f.level)[1]!.words).toContain("The plan it is compared with:");
   });
 });

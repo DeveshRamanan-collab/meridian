@@ -131,7 +131,8 @@ export function Calendar() {
 
   return (
     <div class="wi-cal surface-glass lit" ref={root} data-dragging={dragging ? dragging.grip : undefined} data-copy={dragging?.copy ? "" : undefined}>
-      <div class="wi-cal-scroll">
+      {/* With no block to tab to, the calendar itself takes focus, so a narrow screen can still scroll it from the keyboard. */}
+      <div class="wi-cal-scroll" role="group" aria-label="The week, hour by hour" tabIndex={blocks.length === 0 ? 0 : undefined}>
         <div class="wi-cal-inner">
           <div class="wi-cal-head">
             <span class="wi-gutter" aria-hidden="true" />
@@ -213,16 +214,20 @@ export function Calendar() {
                       role={piece.hasStart ? "button" : undefined}
                       tabIndex={piece.hasStart ? 0 : undefined}
                       aria-hidden={piece.hasStart ? undefined : "true"}
-                      aria-label={piece.hasStart ? `${blockLine(b)}${inClash.has(b.id) ? ", in a conflict" : ""}` : undefined}
                       aria-pressed={piece.hasStart ? isChosen : undefined}
-                      aria-posinset={piece.hasStart ? (order.get(b.id) ?? 0) + 1 : undefined}
-                      aria-setsize={piece.hasStart ? blocks.length : undefined}
                       data-tip={says || dragging || isChosen ? undefined : blockLine(b)}
                       onFocus={piece.hasStart ? () => choose(b.id) : undefined}
                       onPointerDown={(e) => press(e, b, "move")}
                     >
                       {piece.hasStart && !b.locked ? <span class="wi-edge" data-grip="start" onPointerDown={(e) => press(e, b, "start")} /> : null}
-                      <span class="wi-block-text">
+                      {/* The block's name for a screen reader is its whole line; what is drawn is a shortened form of the same, so it is hidden from it. */}
+                      {piece.hasStart ? (
+                        <span class="visually-hidden">
+                          {blockLine(b)}
+                          {inClash.has(b.id) ? ", in a conflict" : ""}, block {(order.get(b.id) ?? 0) + 1} of {blocks.length}
+                        </span>
+                      ) : null}
+                      <span class="wi-block-text" aria-hidden="true">
                         <span class="wi-block-title">
                           {b.locked ? <Icon name="lock" size={16} /> : null}
                           <span class="truncate">{blockTitle(b)}</span>

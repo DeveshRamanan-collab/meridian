@@ -14,10 +14,11 @@ import { Button, Chip, EmptyState, Icon, IconButton, Skeleton, Switch, toneStyle
 import { core, useResource } from "../../core";
 import { useHotkeys } from "../../hotkeys";
 import { overlayOpen } from "../../overlays";
+import { go } from "../../routes";
 import { displayZone } from "../../selection";
 import { Answers } from "./Answers";
 import { Calendar } from "./Calendar";
-import { BUFFER_MAX, DAY_MIN, KINDS, LABEL_MAX, STEP, TITLE_MAX, baseWords, blockTitle, bufferOf, defaultTitle, kindOf, neighbour, spanWords } from "./plan-rules";
+import { BUFFER_MAX, DAY_MIN, KINDS, LABEL_MAX, STEP, TITLE_MAX, baseWords, blockTitle, bufferOf, defaultTitle, kindOf, leftOutWords, looksLikeWrongZone, markedWeeks, neighbour, spanWords } from "./plan-rules";
 import {
   addBlock,
   archiveScenario,
@@ -31,6 +32,7 @@ import {
   dirty,
   drag,
   duplicateBlock,
+  includeMarked,
   liveBlocks,
   nudge,
   openScenario,
@@ -42,6 +44,7 @@ import {
   renameBlock,
   saveScenario,
   setBuffer,
+  setIncludeMarked,
   setTitle,
   startPlan,
   stepPlanWeek,
@@ -58,6 +61,7 @@ export function WhatIf() {
   const p = plan.value;
   const busy = planBusy.value;
   const trouble = planTrouble.value;
+  const emptyUsual = p?.base === "usual" && usual.value?.fromWeeks.length === 0;
 
   // The screen opens on next week, laid out as the usual week.
   useEffect(() => {
@@ -84,6 +88,8 @@ export function WhatIf() {
     { combo: "Escape", label: "Put a dragged block back, or let go of the chosen block", group: "Tools", when: () => free() && (drag.peek() !== null || picked() !== null), run: () => void (cancelDrag() || choose(null)) },
     { combo: "mod+z", label: "Undo the last change to the plan", group: "Tools", when: () => free() && canUndo.peek(), run: () => void undo() },
     { combo: "mod+shift+z", label: "Redo", group: "Tools", when: () => free() && canRedo.peek(), run: () => void redo() },
+    { combo: "[", label: "Plan the week before", group: "Time", when: () => free() && !!plan.peek(), run: () => stepPlanWeek(-1) },
+    { combo: "]", label: "Plan the week after", group: "Time", when: () => free() && !!plan.peek(), run: () => stepPlanWeek(1) },
     { combo: "mod+s", label: "Save the plan as a scenario", group: "Tools", when: () => free() && !!plan.peek(), run: () => void saveScenario() },
   ]);
 
@@ -119,9 +125,10 @@ export function WhatIf() {
           <div class="wi-main">
             <Toolbar />
             <AddRow />
+            {emptyUsual ? <StartedFrom notice /> : null}
             <Inspector />
             <Calendar />
-            <StartedFrom />
+            {emptyUsual ? null : <StartedFrom />}
             <Scenarios />
           </div>
           <Answers />
@@ -143,11 +150,11 @@ function Toolbar() {
     <div class="wi-toolbar">
       <div class="wi-week" role="group" aria-label="The week being planned">
         <span class="eyebrow">Planning</span>
-        <IconButton icon="chevronLeft" label="Plan the week before" onClick={() => stepPlanWeek(-1)} />
+        <IconButton icon="chevronLeft" label="Plan the week before" keys="[" onClick={() => stepPlanWeek(-1)} />
         <p class="wi-week-name num" aria-live="polite">
           {formatWeek(p.week, { dates: true })}
         </p>
-        <IconButton icon="chevronRight" label="Plan the week after" onClick={() => stepPlanWeek(1)} />
+        <IconButton icon="chevronRight" label="Plan the week after" keys="]" onClick={() => stepPlanWeek(1)} />
       </div>
 
       <label class="wi-name">
@@ -229,29 +236,57 @@ function Inspector() {
 }
 
 /** Where the plan started, and the two ways to start again. */
-function StartedFrom() {
+/** Where the plan started. An empty usual week is said above the calendar, as a notice, since the calendar is then empty too. */
+function StartedFrom(props: { notice?: boolean }) {
   const p = plan.value!;
   const u = usual.value;
   const busy = planBusy.value;
-  const drawn = p.base === "usual" && u ? u.fromWeeks.length : 0;
+  const fromUsual = p.base === "usual" && u !== null;
+  const drawn = fromUsual ? u.fromWeeks.length : 0;
+  const leftOut = fromUsual ? leftOutWords(u.excluded) : null;
+  const marked = fromUsual ? markedWeeks(u.excluded) : 0;
+  const including = includeMarked.value;
   return (
-    <div class="wi-started">
-      <p class="t-12 c-2">
-        Started from {baseWords(p.base)}
-        {drawn > 0 ? `: typical bedtimes, wake times and workouts by weekday, from your last ${drawn} comparable ${drawn === 1 ? "week" : "weeks"}` : ""}.
-        {p.base === "usual" && u && u.excluded.length ? ` ${u.excluded.length} ${u.excluded.length === 1 ? "week was" : "weeks were"} left out (${[...new Set(u.excluded.map((x) => x.reason))].join(", ")}).` : ""}
-        {p.base === "usual" && u && u.blocks.length === 0 ? " Nothing is recorded yet, so the usual week is empty." : ""} Outlined shapes on the calendar show where a block was.
+    <div class="wi-started" data-notice={props.notice ? "" : undefined} role={props.notice ? "note" : undefined}>
+      <p class={props.notice ? "t-13 c-1" : "t-12 c-2"}>
+        {fromUsual && drawn === 0
+          ? "Your usual week is empty: no comparable week was found in the 26 weeks before your last import."
+          : `Started from ${baseWords(p.base)}${drawn > 0 ? `: typical bedtimes, wake times and workouts by weekday, from your last ${drawn} comparable ${drawn === 1 ? "week" : "weeks"}` : ""}.`}
+        {leftOut ? ` ${leftOut}` : ""}
+        {fromUsual && including ? " Weeks with travel or an exam tag are counted." : ""}
+        {fromUsual && looksLikeWrongZone(u) ? " Days recorded outside your time zone count as travel, so if every week is left out, check the time zone in Settings." : ""}
+        {p.baseBlocks.length > 0 ? " Outlined shapes on the calendar show where a block was." : ""}
       </p>
       <div class="wi-started-actions">
+        {fromUsual && (marked > 0 || including) ? (
+          <Button
+            size="sm"
+            variant={drawn === 0 ? "secondary" : "ghost"}
+            disabled={busy !== null}
+            onClick={() => void setIncludeMarked(!including)}
+            data-tip={including ? "Draw your usual week only from weeks with no travel day and no exam tag" : "Draw your usual week from those weeks too. The plan on screen starts again; undo brings it back"}
+          >
+            {including ? "Leave out travel and exam weeks" : "Count travel and exam weeks"}
+          </Button>
+        ) : null}
+        {fromUsual && looksLikeWrongZone(u) ? (
+          <Button size="sm" variant="ghost" icon="prefs" onClick={() => go("prefs")}>
+            Time zone in Settings
+          </Button>
+        ) : null}
         <Button size="sm" variant="ghost" icon="refresh" disabled={busy !== null} onClick={() => void startPlan("usual")}>
           Start again from the usual week
         </Button>
-        <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void startPlan("empty")}>
-          Empty week
-        </Button>
-        <Button size="sm" variant="ghost" icon="copy" disabled={busy !== null} onClick={copyPlan} data-tip="Keep this plan as it is and try an alternative as a new scenario">
-          Make a copy
-        </Button>
+        {props.notice ? null : (
+          <>
+            <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void startPlan("empty")}>
+              Empty week
+            </Button>
+            <Button size="sm" variant="ghost" icon="copy" disabled={busy !== null} onClick={copyPlan} data-tip="Keep this plan as it is and try an alternative as a new scenario">
+              Make a copy
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );

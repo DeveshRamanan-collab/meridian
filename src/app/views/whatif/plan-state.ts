@@ -61,6 +61,8 @@ export const planBusy = signal<"starting" | "opening" | "saving" | "archiving" |
 export const planTrouble = signal<string | null>(null);
 /** The kind a double-click on an empty time adds: the kind last added. */
 export const armedKind = signal<BlockKind>("study");
+/** Whether the usual week also draws on weeks with a travel day or an exam tag. They are left out unless asked for (PLAN.md 21.2). */
+export const includeMarked = signal(false);
 
 const savedAs = signal<{ blocks: PlanBlock[]; title: string; week: IsoWeek } | null>(null);
 const past = signal<Step[]>([]);
@@ -205,7 +207,7 @@ export async function startPlan(from: "usual" | "empty", week: IsoWeek = plan.pe
   planBusy.value = "starting";
   planTrouble.value = null;
   try {
-    const u = await c.planner.usualWeek(week);
+    const u = await c.planner.usualWeek(week, includeMarked.peek() ? { includeMarked: true } : undefined);
     batch(() => {
       usual.value = u;
       show({ week, zone: u.zone, title: "", base: "usual", blocks: u.blocks, baseBlocks: u.blocks, constraints: [], priorities: [], id: null }, null);
@@ -217,6 +219,17 @@ export async function startPlan(from: "usual" | "empty", week: IsoWeek = plan.pe
   } finally {
     planBusy.value = null;
   }
+}
+
+/** Starts again from the usual week with, or without, the weeks marked as travel or exams. The plan on screen can be had back with undo. */
+export async function setIncludeMarked(on: boolean): Promise<boolean> {
+  const was = includeMarked.peek();
+  if (was === on) return true;
+  includeMarked.value = on;
+  const ok = await startPlan("usual");
+  if (!ok) includeMarked.value = was;
+  else announce(on ? "Weeks with travel or an exam tag are counted in your usual week." : "Weeks with travel or an exam tag are left out of your usual week.");
+  return ok;
 }
 
 /** Plans the same blocks for another week; the blocks keep their weekdays and times. */
@@ -492,6 +505,7 @@ export function resetPlan(): void {
     past.value = [];
     future.value = [];
     armedKind.value = "study";
+    includeMarked.value = false;
   });
   lastNudge = null;
 }

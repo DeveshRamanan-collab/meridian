@@ -21,7 +21,7 @@ import type { PinDraft } from "./views/body/soreness-rules";
 import { patchPin, pinChosen, pinMode, placePin, savePin } from "./views/body/soreness-state";
 import { openLedger } from "./views/evidence/state";
 import { chooseForm, logClock, patchDraft, saveDraft } from "./views/log/log-state";
-import { inOrder } from "./views/whatif/plan-rules";
+import { inOrder, weekAfter } from "./views/whatif/plan-rules";
 import { addBlock, choose as choosePlanBlock, nudge, plan as planOnScreen, planNow, renameBlock, saveScenario, setBuffer, setTitle, startPlan } from "./views/whatif/plan-state";
 import { openQuickLog } from "./views/log/QuickLog";
 import type { Draft, FormId } from "./views/log/log-rules";
@@ -110,11 +110,23 @@ Object.assign(window, {
     soreChoose: (id: string | null) => (pinChosen.value = id),
     /**
      * What if?: the usual week; the plan's worked example (lights-out 45 minutes earlier on four
-     * nights); a chosen workout with time needed around it; a class that runs into a workout; or
-     * the example saved as a scenario.
+     * nights); a chosen workout with time needed around it; a class that runs into a workout; the
+     * example saved as a scenario; or a usual week that is empty because every recent week counts
+     * as travel (the usual week comes back once those weeks are counted); or a night like none
+     * recorded, for which only the arithmetic is given.
      */
-    plan: async (state: "usual" | "example" | "chosen" | "conflict" | "saved" = "usual") => {
+    plan: async (state: "usual" | "example" | "chosen" | "conflict" | "saved" | "away" | "outside" = "usual") => {
       location.hash = "whatif";
+      const c = core.peek();
+      if (state === "away" && c) {
+        const read = c.planner.usualWeek.bind(c.planner);
+        c.planner.usualWeek = async (week, o) => {
+          const u = await read(week, o);
+          if (o?.includeMarked) return u;
+          const excluded = Array.from({ length: 26 }, (_, i) => ({ week: weekAfter(week, -(i + 1)) ?? week, reason: "travel" }));
+          return { ...u, fromWeeks: [], excluded, nights: u.nights.map((n) => ({ ...n, bedtime: null, wake: null })), workouts: [], blocks: [] };
+        };
+      }
       await startPlan("usual");
       const blocks = inOrder(planOnScreen.peek()?.blocks ?? []);
       const nights = blocks.filter((b) => b.kind === "sleep");
@@ -132,6 +144,12 @@ Object.assign(window, {
       if (state === "saved") {
         setTitle("Earlier nights");
         await saveScenario();
+        choosePlanBlock(null);
+      }
+      // A night like none recorded: lights-out at 4 am, up at 6.
+      if (state === "outside" && nights[2]) {
+        nudge(nights[2].id, "start", 5 * 60);
+        nudge(nights[2].id, "end", -60);
         choosePlanBlock(null);
       }
       if (state === "example") choosePlanBlock(null);

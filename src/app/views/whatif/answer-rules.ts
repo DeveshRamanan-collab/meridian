@@ -7,7 +7,7 @@
 import type { CanonicalUnit, IsoDate, PlanArithmetic, PlanForecastDay, PlanHistory, PlanNightHistory, PlanOutcomeForecast, TimeRange } from "@/contracts";
 import { planChange, planDuration } from "@/planner/time";
 import { formatDay, formatNumber, formatPercent, formatValue, formatWeekday } from "@/ui/format";
-import { dayStartUtc, isoDate, parseIsoDate } from "@/util/tz";
+import { civilFromDays, isoDate, localToUtc, parseIsoDate } from "@/util/tz";
 import { baseWords } from "./plan-rules";
 
 /** An outcome's value as people read it. A bare ratio (sleep efficiency) is said as a percentage, as the core's own sentences say it. */
@@ -63,10 +63,12 @@ export function againstWords(base: string, hasBase: boolean): string {
 
 // ───────────────────────────────────────────────────────────── history
 
-/** The night that ended on `date`, as a range the Timeline can open: 6 pm the evening before to noon. */
+/** The night that ended on `date`, as a range the Timeline can open: 6 pm the evening before to noon, on the clock (so a night the clocks change still ends at noon). */
 export function nightRange(date: IsoDate, zone: string): TimeRange {
   const day = parseIsoDate(date);
-  return { start: dayStartUtc(zone, day - 1) + 18 * 3600, end: dayStartUtc(zone, day) + 12 * 3600 };
+  const evening = civilFromDays(day - 1);
+  const morning = civilFromDays(day);
+  return { start: localToUtc(zone, evening.year, evening.month, evening.day, 18), end: localToUtc(zone, morning.year, morning.month, morning.day, 12) };
 }
 
 /** The nights the history panel lists: those that differ from the plan this one started from. */

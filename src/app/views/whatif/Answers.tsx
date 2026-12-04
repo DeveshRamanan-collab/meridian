@@ -14,7 +14,7 @@ import { Button, Chip, Icon, IconButton, RollingNumber, Skeleton, type Tone } fr
 import { core, useResource } from "../../core";
 import { go } from "../../routes";
 import { propose, viewSnapshot } from "../../selection";
-import { againstWords, changeWords, changedNights, coverageWords, forecastMarks, forecastOrder, historySpan, nightBars, nightName, nightRange, qualityWords } from "./answer-rules";
+import { againstWords, changeWords, changedNights, coverageWords, forecastMarks, forecastOrder, historySpan, nightBars, nightName, nightRange, qualityWords, type ForecastMark } from "./answer-rules";
 import { KINDS, baseWords, planKey } from "./plan-rules";
 import { arithmeticNow, choose, drag, plan, settledKey, type Plan } from "./plan-state";
 
@@ -340,22 +340,45 @@ function Earned(props: { outcome: PlanOutcomeForecast; level: number }) {
   const o = props.outcome;
   const marks = forecastMarks(o, props.level);
   const coverage = coverageWords(o, props.level);
-  const colW = CHART_W / Math.max(marks.length, 1);
-  const y = (share: number) => PAD_Y + (1 - share) * (CHART_H - 2 * PAD_Y);
+  // A forecast that earned its place can still have no night to estimate (no sleep planned, or every night outside your experience): then the core's sentence stands alone.
+  const drawn = marks.some((m) => m.estimate !== null);
   return (
     <article class="wi-outcome" data-earned="yes">
       <header class="wi-outcome-head">
         <h3 class="t-13 w-600">{o.label}</h3>
-        <span class="wi-earned">
-          <i aria-hidden="true" /> estimate and interval
-          {marks.some((m) => m.base !== null) ? (
-            <>
-              <i aria-hidden="true" data-base="" /> the plan it is compared with
-            </>
-          ) : null}
-        </span>
+        {drawn ? (
+          <span class="wi-earned">
+            <i aria-hidden="true" /> estimate and interval
+            {marks.some((m) => m.base !== null) ? (
+              <>
+                <i aria-hidden="true" data-base="" /> the plan it is compared with
+              </>
+            ) : null}
+          </span>
+        ) : null}
       </header>
-      <svg class="wi-fc" viewBox={`0 0 ${CHART_W} ${CHART_H}`} role="img" aria-label={`${o.label}, night by night: ${marks.map((m) => m.words).join(" ")}`}>
+      {drawn ? <ForecastChart label={o.label} marks={marks} /> : null}
+      <p class="t-12 prose">{o.text}</p>
+      {coverage ? <p class="t-11 c-3">{coverage}</p> : null}
+      <details class="wi-more">
+        <summary>Each night</summary>
+        <ul class="wi-lines">
+          {marks.map((m) => (
+            <li key={m.date}>{m.words}</li>
+          ))}
+        </ul>
+      </details>
+    </article>
+  );
+}
+
+function ForecastChart(props: { label: string; marks: ForecastMark[] }) {
+  const { marks } = props;
+  const colW = CHART_W / Math.max(marks.length, 1);
+  const y = (share: number) => PAD_Y + (1 - share) * (CHART_H - 2 * PAD_Y);
+  return (
+    <>
+      <svg class="wi-fc" viewBox={`0 0 ${CHART_W} ${CHART_H}`} role="img" aria-label={`${props.label}, night by night: ${marks.map((m) => m.words).join(" ")}`}>
         {marks.map((m, i) => {
           const x = colW * (i + 0.5);
           return (
@@ -379,16 +402,6 @@ function Earned(props: { outcome: PlanOutcomeForecast; level: number }) {
           <span key={m.date}>{formatWeekday(m.date)}</span>
         ))}
       </div>
-      <p class="t-12 prose">{o.text}</p>
-      {coverage ? <p class="t-11 c-3">{coverage}</p> : null}
-      <details class="wi-more">
-        <summary>Each night</summary>
-        <ul class="wi-lines">
-          {marks.map((m) => (
-            <li key={m.date}>{m.words}</li>
-          ))}
-        </ul>
-      </details>
-    </article>
+    </>
   );
 }

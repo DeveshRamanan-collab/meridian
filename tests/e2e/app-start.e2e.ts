@@ -453,3 +453,133 @@ describe("the Timeline on the real core", () => {
     expect(errors).toEqual([]);
   });
 });
+
+describe("What if? on the real core", () => {
+  const zoneBefore = process.env.TZ;
+  afterEach(async () => {
+    await closePage();
+    if (zoneBefore === undefined) delete process.env.TZ;
+    else process.env.TZ = zoneBefore;
+  });
+
+  /** "+2 h 15 min" or "+45 min" as minutes. */
+  const minutesOf = (text: string): number => {
+    const m = /^([+−])(?:(\d+) h )?(\d+) min$/.exec(text.replace(/\s+/g, " ").trim());
+    if (!m) return Number.NaN;
+    return (m[1] === "−" ? -1 : 1) * (Number(m[2] ?? 0) * 60 + Number(m[3]));
+  };
+
+  it("lays out the usual week from an import, adds up the four-night example, keeps the sums in step with a night dragged by hand, reads the history and forecast again, and saves the plan", async () => {
+    // The browser is in the zone the export was recorded in, as the person's own computer is: in any other zone every recorded week counts as travel.
+    process.env.TZ = "Australia/Sydney";
+    const page = await open();
+    const p = page.page;
+    expect(await p.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("Australia/Sydney");
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => (location.hash = "whatif"));
+    const started = Date.now();
+    await p.waitForSelector('.wi-block[data-kind="sleep"]', { timeout: 60_000 });
+    console.log(`what if on the real core: the usual week on the calendar after ${Date.now() - started} ms`);
+    const lines = (answer: string): Promise<string> => p.evaluate((a: string) => [...document.querySelectorAll(`[data-answer="${a}"] .wi-lines li`)].map((l) => (l.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | "), answer);
+    const change = (): Promise<string> => p.evaluate(() => (document.querySelector('[data-answer="sums"] .wi-figure-change') as HTMLElement | null)?.textContent?.replace(/\s+/g, " ").trim() ?? "");
+    const settled = (answer: string) => p.waitForFunction((a: string) => ((el) => !!el && el.getAttribute("aria-busy") !== "true" && !el.hasAttribute("data-stale"))(document.querySelector(`[data-answer="${a}"]`)), answer, { timeout: 120_000 });
+
+    // The usual week comes from the weeks of the import, and nothing has changed yet.
+    expect(await p.evaluate(() => document.querySelector(".wi-started")?.textContent ?? "")).toMatch(/Started from your usual week: typical bedtimes, wake times and workouts by weekday, from your last \d+ comparable weeks?\./);
+    expect(await p.locator('.wi-block[data-kind="sleep"]').count()).toBeGreaterThanOrEqual(7);
+    expect(await change()).toBe("no change");
+    await expect.poll(() => lines("sums"), { timeout: 30_000 }).toMatch(/Sleep opportunity = \d+ h \d\d min this week\./);
+    await settled("history");
+    expect(await p.locator('[data-answer="history"] .wi-night').count()).toBe(0);
+
+    // The plan's worked example (PLAN.md 21.1), from the keyboard: lights-out 45 minutes earlier on four nights is 3 hours more
+    // sleep opportunity. The first night is chosen with a click, the others by focus; the sums are the core's once a block lands.
+    const starts = p.locator('.wi-block[data-kind="sleep"]:has(.wi-edge[data-grip="start"])');
+    const night = starts.nth(1);
+    await night.click();
+    expect(await night.getAttribute("data-chosen")).not.toBeNull();
+    for (let i = 0; i < 3; i++) await p.keyboard.press("Alt+ArrowUp");
+    await expect.poll(change, { timeout: 30_000 }).toBe("+45 min");
+    for (const n of [2, 3, 4]) {
+      await starts.nth(n).focus();
+      expect(await starts.nth(n).getAttribute("data-chosen")).not.toBeNull();
+      for (let i = 0; i < 3; i++) await p.keyboard.press("Alt+ArrowUp");
+    }
+    await expect.poll(change, { timeout: 30_000 }).toBe("+3 h 00 min");
+    await expect.poll(() => lines("sums"), { timeout: 30_000 }).toContain("Change = +3 h 00 min (45 min × 4 nights).");
+
+    // The history lists those four nights, each with the recorded nights most like it, and the forecast answers for the plan.
+    await settled("history");
+    const nightsListed: { name: string; nights: number }[] = await p.evaluate(() => [...document.querySelectorAll('[data-answer="history"] .wi-night')].map((n) => ({ name: n.querySelector(".wi-night-name")?.textContent ?? "", nights: n.querySelectorAll(".wi-analogues li").length })));
+    expect(nightsListed).toHaveLength(4);
+    for (const listed of nightsListed) {
+      expect(listed.name).toMatch(/^\w{3} night, to \w{3} \d{1,2} \w{3}$/);
+      expect(listed.nights).toBeGreaterThan(0);
+    }
+    expect(await p.evaluate(() => (document.querySelector('[data-answer="history"]') as HTMLElement).innerText)).toMatch(/From \d+ recorded nights, /);
+    await settled("forecast");
+    const outcomes: { earned?: string; name: string; chart: boolean }[] = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-answer="forecast"] .wi-outcome')].map((o) => ({ earned: o.dataset.earned, name: o.querySelector("h3")?.textContent ?? "", chart: !!o.querySelector(".wi-fc") })));
+    console.log(`what if on the real core: forecast outcomes ${JSON.stringify(outcomes)}`);
+    expect(outcomes.length).toBeGreaterThan(0);
+    // No chart is drawn for an outcome whose forecast did not earn its place.
+    expect(outcomes.filter((o) => o.earned === "no" && o.chart)).toEqual([]);
+
+    // The same night dragged earlier by its top edge: the sums follow the hand, and the other two answers wait for the block to land.
+    const edge = await night.locator('.wi-edge[data-grip="start"]').boundingBox();
+    expect(edge).not.toBeNull();
+    const x = edge!.x + edge!.width / 2;
+    const y = edge!.y + edge!.height / 2;
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    for (let i = 1; i <= 6; i++) await p.mouse.move(x, y - i * 6);
+    expect(await p.evaluate(() => document.documentElement.hasAttribute("data-plan-drag"))).toBe(true);
+    const during = minutesOf(await change());
+    expect(during).toBeGreaterThan(180);
+    expect(during % 15).toBe(0);
+    expect(await p.evaluate(() => document.querySelector('[data-answer="history"]')?.hasAttribute("data-stale"))).toBe(true);
+    await p.mouse.up();
+    expect(await p.evaluate(() => document.documentElement.hasAttribute("data-plan-drag"))).toBe(false);
+    expect(minutesOf(await change())).toBe(during);
+    await settled("history");
+    await settled("forecast");
+    await expect.poll(() => lines("sums"), { timeout: 30_000 }).toContain((await change()).replace(/\s+/g, " "));
+
+    // One undo puts the dragged edge back; each night's three key presses were one step before it.
+    await p.keyboard.press("Control+z");
+    await expect.poll(change, { timeout: 30_000 }).toBe("+3 h 00 min");
+
+    // Saving keeps the plan in the vault as a scenario, under the name the screen suggests.
+    expect(await p.evaluate(() => document.querySelector(".wi-saved")?.textContent?.trim())).toBe("Not saved yet");
+    await p.keyboard.press("Control+s");
+    await p.waitForFunction(() => document.querySelector(".wi-saved")?.textContent?.trim() === "Saved", undefined, { timeout: 30_000 });
+    await p.waitForSelector(".wi-scenario-list li[data-open]", { timeout: 30_000 });
+    const row = await p.evaluate(() => (document.querySelector(".wi-scenario-list li[data-open]") as HTMLElement).innerText.replace(/\s+/g, " "));
+    expect(row).toMatch(/^Plan for week \d+ /);
+    expect(row).toContain("On screen");
+  }, 300_000);
+
+  it("says why the usual week is empty when every recorded week counts as travel, and counts those weeks when asked", async () => {
+    // A browser in another zone than the export's: every recorded day is a day away from home.
+    process.env.TZ = "UTC";
+    const page = await open();
+    const p = page.page;
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => (location.hash = "whatif"));
+    await p.waitForSelector(".wi-started", { timeout: 60_000 });
+    const words = () => p.evaluate(() => (document.querySelector(".wi-started p")?.textContent ?? "").replace(/\s+/g, " ").trim());
+    await expect.poll(words, { timeout: 30_000 }).toMatch(/^Your usual week is empty: no comparable week was found in the 26 weeks before your last import\. 26 weeks were left out for travel\. Days recorded outside your time zone count as travel, so if every week is left out, check the time zone in Settings\.$/);
+    expect(await p.locator(".wi-block").count()).toBe(0);
+    await p.getByRole("button", { name: "Count travel and exam weeks" }).click();
+    await p.waitForSelector('.wi-block[data-kind="sleep"]', { timeout: 60_000 });
+    await expect.poll(words, { timeout: 30_000 }).toMatch(/^Started from your usual week: .* from your last 8 comparable weeks\. Weeks with travel or an exam tag are counted\. Outlined shapes/);
+    expect(await p.getByRole("button", { name: "Leave out travel and exam weeks" }).count()).toBe(1);
+  }, 300_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});

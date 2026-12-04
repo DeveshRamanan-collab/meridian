@@ -401,6 +401,29 @@ export function columnWords(week: IsoWeek, day: number): string {
   return date ? formatDay(date) : dayName(day);
 }
 
+const LEFT_OUT: Record<string, string> = { travel: "for travel", "exam tag": "for an exam tag", "fewer than four nights recorded": "for having fewer than four nights recorded" };
+
+/** The weeks the usual week left out and why, in one sentence, or null when none were. The reasons are the core's. */
+export function leftOutWords(excluded: readonly { reason: string }[]): string | null {
+  if (excluded.length === 0) return null;
+  const counts = new Map<string, number>();
+  for (const x of excluded) counts.set(x.reason, (counts.get(x.reason) ?? 0) + 1);
+  const why = (reason: string) => LEFT_OUT[reason] ?? `(${reason})`;
+  const head = `${excluded.length} ${excluded.length === 1 ? "week was" : "weeks were"} left out`;
+  if (counts.size === 1) return `${head} ${why(excluded[0]!.reason)}.`;
+  return `${head}: ${[...counts].map(([reason, n]) => `${n} ${why(reason)}`).join(", ")}.`;
+}
+
+/** How many of the weeks left out were left out for a mark the person can ask to ignore: travel or an exam tag (PLAN.md 21.2). */
+export function markedWeeks(excluded: readonly { reason: string }[]): number {
+  return excluded.filter((x) => x.reason === "travel" || x.reason === "exam tag").length;
+}
+
+/** True when the usual week is empty because every recent week counted as travel, which is what a wrong time zone in Settings looks like. */
+export function looksLikeWrongZone(u: { fromWeeks: readonly unknown[]; excluded: readonly { reason: string }[] }): boolean {
+  return u.fromWeeks.length === 0 && u.excluded.length >= 8 && u.excluded.every((x) => x.reason === "travel");
+}
+
 /** Where a plan started, in words. */
 export function baseWords(base: string): string {
   return base === "usual" ? "your usual week" : base === "calendar" ? "a calendar" : base === "empty" ? "an empty week" : "a saved scenario";
