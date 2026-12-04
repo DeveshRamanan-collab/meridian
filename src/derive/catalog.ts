@@ -60,6 +60,7 @@ type Row = [
 ];
 
 const ENERGY_NOTE = "Energy is the device's estimate and can be off by a wide margin.";
+const TEMP_NOTE = "The watch's reading of the skin at the wrist during sleep, not body temperature.";
 
 const ROWS: Row[] = [
   // Activity: cumulative, resolved per minute.
@@ -95,7 +96,7 @@ const ROWS: Row[] = [
   // Breathing and temperature.
   ["resp", "Respiratory rate", "breathing", "discrete", "count/min", ["breaths/min"], "device_estimate", Q + "RespiratoryRate", "median"],
   ["spo2", "Blood oxygen", "breathing", "discrete", "%", ["%"], "device_estimate", Q + "OxygenSaturation", "median"],
-  ["temp.wrist", "Sleeping wrist temperature", "breathing", "discrete", "degC", ["°C", "°F"], "device_estimate", Q + "AppleSleepingWristTemperature", "mean", "end"],
+  ["temp.wrist", "Sleeping wrist temperature", "breathing", "discrete", "degC", ["°C", "°F"], "device_estimate", Q + "AppleSleepingWristTemperature", "mean", "end", TEMP_NOTE],
   ["temp.body", "Body temperature", "breathing", "discrete", "degC", ["°C", "°F"], "recorded_event", Q + "BodyTemperature", "mean"],
 
   // Body.
