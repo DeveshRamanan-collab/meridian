@@ -2893,3 +2893,75 @@ helper)
 - *Guarded by* "focus goes back where it was when a panel closes" in
   `tests/e2e/a11y.e2e.ts`: five panels opened from the keyboard, and a search command that
   goes to Body.
+
+**U60. What if? is a week calendar with three answers beside it, and only the sums follow the
+hand** (4 Dec 2026, interface; PLAN.md 10.5 and 21, FEATURES A51, A53, A58 and B11. U48 to
+U59 are left for the core thread's paused menu bar work.)
+
+- *The week on screen.* Nine columns: the week's seven days with the evening before and the
+  morning after at half width, because the night that ends on Monday starts on Sunday. Block
+  times are the core's wall-clock minutes from 00:00 on the plan week's Monday. A block that
+  crosses midnight is drawn as one piece in each column; only the piece that holds its start
+  takes focus and carries its name, and the longest piece writes its times when it has room.
+  Blocks that overlap sit side by side, a buffer takes its block's side, the plan the week
+  started from is drawn as outlines, and a conflict is a wash with a bar at the column's edge
+  so the names under it stay readable. Rules: `views/whatif/plan-rules.ts`.
+- *Editing.* Everything lands on a 15-minute grid, or on another block's edge when the pointer
+  is within 7 minutes of one. Dragging a block moves it, its top or bottom edge changes when
+  it starts or ends, Option makes a copy, a double-click on an empty time adds the kind last
+  added, and a locked block does not move and says so. From the keyboard the arrows move the
+  chosen block (a day sideways, 15 minutes up or down), Shift changes its end and Option its
+  start; a run of presses within 1.5 seconds is one undo step, and a drag is one step. Undo
+  holds the whole plan. State: `views/whatif/plan-state.ts`.
+- *Whose numbers.* While a block is being dragged the sums are `planArithmetic`, the core's
+  own function run in the interface, so they follow the hand in the same frame; once it lands
+  they are read from `core.planner.arithmetic`, which is the same sum. The history and the
+  forecast come only from the core and are read again when a block lands (keyed by the
+  plan's blocks without their labels, so renaming a block reads nothing). During a drag
+  those two panels are dimmed and say "Read again when the block lands". The interface works
+  out no statistic: it places bars and marks, and writes the core's numbers in words
+  (`views/whatif/answer-rules.ts`).
+- *Forecast only where earned.* An outcome whose gate passed gets a small chart: each night's
+  estimate, its 80% interval and the estimate for the plan it is compared with, then the
+  core's sentence and how the intervals did in testing. The others are listed under "No
+  forecast" with the core's reason behind "Why not" and what to log to earn one. An outcome
+  that earned a forecast but has no night to estimate (no sleep planned, or every night
+  outside your experience) shows the core's sentence alone, with no chart of dashes.
+- *Outside your experience (A58).* The history panel shows a chip, the core's lines (which
+  name the outcomes no estimate is given for), and the night with "No close night" in place
+  of the match meter; its closest recorded nights are still listed, because they show how
+  far off they are. The forecast's mark for that night is a dotted "no estimate".
+- *An empty usual week is explained, above the calendar.* On the built page in a browser set
+  to UTC, with an export recorded in Sydney, every one of the 26 weeks counted as travel and
+  the calendar opened empty under a sentence that said nothing was recorded. The screen now
+  says how many weeks were left out and why (the core's reasons), offers "Count travel and
+  exam weeks" (`usualWeek(week, { includeMarked: true })`, PLAN.md 21.2 "unless asked for";
+  the plan on screen starts again and undo brings it back), and when every week was left
+  out for travel it says that days recorded outside your time zone count as travel and links
+  to Settings. The core thread will look at inferring the home zone from the export.
+- *A night opens on the Timeline from 6 pm to noon on the clock.* The range was first worked
+  out as midnight plus hours, which ended at 11 am on the night the clocks go back; a test
+  on that night found it. It is now built from local times (`localToUtc`).
+- *The top bar's week is not shown on What if?.* The screen plans a week of its own, named
+  beside its calendar, and `[` and `]` step that week there. The week being read on the other
+  screens is left as it was.
+- *Accessibility, from the axe check.* A block's name for a screen reader is its whole line
+  ("Sleep, Monday 11 pm to Tuesday 7 am, 8 h 00 min, block 2 of 14") in a visually hidden
+  span, with the shortened text that is drawn hidden from it, because a label that does not
+  contain the visible text fails a voice-control rule. A button takes no position-in-set
+  attributes. With no block to tab to, the calendar's scrolling area takes focus itself so a
+  narrow screen can still scroll it from the keyboard.
+- *Guarded by* `tests/ui/whatif.test.ts` (55 tests: the rules, starting, editing, the worked
+  example reading +3 h 00 min with the core's own lines, drags, scenarios, the three answers
+  in words, a night like none recorded, weeks left out); "What if? on the real core" in
+  `tests/e2e/app-start.e2e.ts` (an import, the usual week, the four-night example from the
+  keyboard, a night dragged by its edge with the sums following and the other two answers
+  waiting, undo, save; and the empty usual week in another time zone); six What if? states in
+  `tests/e2e/a11y.e2e.ts`.
+- *Measured.* One drag update (arithmetic, redraw and layout) took about 6 ms at the 95th
+  percentile and 29 ms at worst in headless Chromium with software rendering. The frame rate
+  of a drag on a real GPU has not been measured (PLAN.md 26).
+- *Not built yet.* The smallest change for a goal, time-budget substitution, the trade-off
+  chart, scenarios side by side, calendar import, "Save for next week" and plan versus
+  actual. On a phone the sums sit below the calendar with no summary pinned in view, and the
+  three answers share one column on every width.
