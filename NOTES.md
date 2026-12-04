@@ -1438,6 +1438,80 @@ forecast is hidden or retired. Its first point is the next-night forecast itself
 because the weekly refit depends on where a run starts and the two could otherwise differ. The
 weekday median is given at every horizon.
 
+## Experiments
+
+**T1. What a trial may test, and how a protocol is checked.** (4 Dec 2026.) Meridian runs trials
+of low-risk routines only (PLAN.md 22.7). A question or condition that names a medicine, a
+supplement, a dose (a number with mg, "dose", "dosage"), alcohol, nicotine, cannabis or another
+drug, or clinical care or an injection, is refused with one fixed sentence that says why and who to ask
+instead; alcohol is refused too, because assigning drinks to random days is not a routine change.
+The match is on words, so "caffeine" and "coffee" pass and "caffeine pills" does not. Everything
+else is checked field by field, each problem as a sentence: two different conditions, an outcome
+the vault knows (a day-table column, or any `log.<key>` rating, which may not be logged yet), a
+meaningful difference above 0, a first day today or later, 14 to 84 days, weekday or no blocking,
+0 to 2 carryover days. Locking writes every field in a fixed order and hashes it (SHA-256 over
+keys sorted), so the threshold and outcome cannot move after lock unnoticed.
+
+**T2. The schedule: pairs within weekdays, from the stored seed.** (4 Dec 2026.) With weekday
+blocking each weekday's trial days are taken in date order in pairs, and each pair gets one day of
+each condition in a random order (an odd last one is drawn alone), so each weekday is balanced
+within one day and early and late weeks are balanced too. Without blocking, half the days of each
+are shuffled. The seed (made by the core unless given) drives everything and is stored, so the
+schedule is never stored separately: it is drawn again from the protocol, and the test checks it
+against an independent draw. A carryover day (one of the k days after a switch) stays assigned
+and recorded but is left out of the primary analysis. With day-level allocation about half the
+days follow a switch, so one carryover day halves the analysed days; the precision preview shows
+that cost before the trial starts.
+
+**T3. The audit trail.** (4 Dec 2026.) `stores/experiments/<id>/protocol.json` is written once at
+lock with the protocol's hash; `audit.jsonl` holds one record a line: lock, each assignment shown
+(once a date), each adherence mark (a later mark replaces an earlier one, both kept) and a stop.
+Each record carries the previous record's hash (the first carries the protocol's) and its own
+hash over the record written canonically. `experiments.audit` recomputes both, so an edited,
+removed, reordered or broken line, or an edited protocol, is found at its first record. Status,
+adherence and shown days are always worked out again from these two files, never stored.
+
+**T4. The readout's interval and verdict.** (4 Dec 2026.) The estimate is the mean outcome on
+condition-a days minus the mean on condition-b days, over analysed days with a value. Its 95%
+interval comes from randomisation inference: the labels are re-drawn 2,000 times within the
+design's blocks (weekdays), and the interval is every effect δ that a test of "the effect is δ on
+every day" does not reject; the statistic is linear in δ, so the bounds are found by bisection
+over the stored re-draws. This is exact for the design however the days are correlated. A
+week-block bootstrap is computed beside it as a check that lets the effect vary between weeks,
+and the readout says when it would give another verdict. It is not the primary interval because a
+trial has few weeks: with 2 weeks the bootstrap is too narrow, and with 6 its few-weeks widening
+(N4) makes it about 1.4 times the exact width, which would hide real effects. The verdict
+compares the interval with the meaningful difference m in the better direction: better or worse
+when the whole interval lies beyond m, no meaningful difference when it lies within m on both
+sides, inconclusive when it reaches across m. Estimates are seeded by the trial, snapshot and
+outcome, so a readout is reproducible. The readout also gives the estimate with 0, 1 and 2
+carryover days, every observation, exploratory outcomes without verdicts, and replication
+combines trials of one outcome by inverse variance, each variance from its interval's width.
+
+**T5. Adherence and the busy-day warning.** (4 Dec 2026.) Past trial days count as assigned,
+done, not done or unknown per condition, with missing outcomes. Busy days are the top third of
+past trial days by steps (the measure every export has; a calendar would be better once there
+is one). When both conditions have at least 3 busy days and one loses at least 25 points more of
+them (outcome missing or not done), with at least 3 lost, the readout warns that the comparison
+may be biased, naming the condition.
+
+**T6. The precision preview.** (4 Dec 2026.) The outcome's last 180 days before the snapshot (at
+least 28 recorded) give a weekday profile (a weekday seen fewer than 3 times takes the overall
+mean), the lag-1 autocorrelation of the residuals around it (clamped to −0.9 to 0.95), their
+spread and the share of days missing. Trials of 14, 28 and 42 days (and the protocol's own
+length) are simulated 200 times each with the protocol's own blocking, carryover days and
+missing share, and read out with the same interval (199 re-draws each). The median width and the
+share of trials whose interval would lie wholly on the right side of zero if the true difference
+were the meaningful one are reported (the randomisation interval moves exactly with an added
+effect, so one set of simulations gives both), with the width for independent days worked out on
+paper as a check; the unit tests hold the two within 15% for independent days.
+
+**T7. Experiments run on the contract, in both cores.** (4 Dec 2026.) Like the forecasts, the
+service reads only through the core's contract (`vault`, `query.days`, `logs.list`), so the mock
+core runs the same code on its own invented data and the interface sees the same behaviour.
+Outcomes are read for the trial's days from the chosen snapshot's day table (nightly measures
+masked when sleep was recorded thinly, as everywhere) and from the log in the display zone.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`

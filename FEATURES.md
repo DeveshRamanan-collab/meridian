@@ -124,15 +124,15 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 
 | ID | State | Feature | F | Needs | How it is built | Limits | Test |
 |---|---|---|---|---|---|---|---|
-| A61 | Planned | Personal experiment designer | F5 | Log | 22.1, guided flow (10.6) | Low-risk routines only | Medication question is refused with an explanation |
-| A62 | Planned | Balanced scheduling with retained assignments | F5 | | Seeded blocked randomisation (22.2) | | Same seed gives the same schedule; weekday balance holds |
-| A63 | Planned | Carryover-aware comparisons | F5 | | Buffers and lagged analyses (22.2) | | Results shown under each carryover assumption |
-| A64 | Planned | Outcome lock and audit trail | F5 | | SHA-256 hash chain (22.3) | | Editing an audit line is detected |
-| A65 | Planned | Meaningful-difference threshold chosen in advance | F5 | | Protocol field; readout drawn against it | | Readout verdict uses the locked threshold |
-| A66 | Planned | Precision preview for 2 versus 6 weeks | F5 | Log history | AR(1) simulation (22.4) | Needs some history of the outcome | Simulated interval widths match an analytic check |
-| A67 | Planned | Adherence and missingness view | F5 | Log | 22.5 | | Planted busy-day dropout in one arm triggers the warning |
-| A68 | Planned | Experiment readout, including "inconclusive" | F5 | Log | 22.6 | | Fixture trial with no effect returns inconclusive or no meaningful difference |
-| A69 | Planned | Replication tracker | F5 | | Inverse-variance combination (22.6) | | Combined estimate matches the hand calculation |
+| A61 | Built | Personal experiment designer | F5 | Log | 22.1, guided flow (10.6); `experiments.check` refuses medicines, supplements, doses, alcohol and other drugs with one sentence and says what is wrong with each field (NOTES T1); the designer screen is the interface thread's | Low-risk routines only | Medication question is refused with an explanation |
+| A62 | Built | Balanced scheduling with retained assignments | F5 | | Seeded blocked randomisation (22.2); `experiments.schedule`: pairs within each weekday, drawn from the stored seed (NOTES T2) | | Same seed gives the same schedule; weekday balance holds |
+| A63 | Built | Carryover-aware comparisons | F5 | | Buffers and lagged analyses (22.2); carryover days left out after each switch, and the readout's estimate with 0, 1 and 2 (NOTES T2, T4) | | Results shown under each carryover assumption |
+| A64 | Built | Outcome lock and audit trail | F5 | | SHA-256 hash chain (22.3); `protocol.json` hashed at lock and `audit.jsonl` chained by SHA-256; `experiments.audit` finds the first changed record (NOTES T3) | | Editing an audit line is detected |
+| A65 | Built | Meaningful-difference threshold chosen in advance | F5 | | Protocol field; readout drawn against it; `meaningfulDifference` and `better` are part of the locked protocol; the verdict reads them (NOTES T4) | | Readout verdict uses the locked threshold |
+| A66 | Built | Precision preview for 2 versus 6 weeks | F5 | Log history | AR(1) simulation (22.4); `experiments.precision`: AR(1) around a weekday profile from 180 past days, trials simulated with the protocol's design (NOTES T6) | Needs some history of the outcome | Simulated interval widths match an analytic check |
+| A67 | Built | Adherence and missingness view | F5 | Log | 22.5; adherence marks and missing outcomes per condition, with a warning when one condition loses its busiest days by steps (NOTES T5); the tray menu and Week's assignment are the interface thread's | | Planted busy-day dropout in one arm triggers the warning |
+| A68 | Built | Experiment readout, including "inconclusive" | F5 | Log | 22.6; `experiments.readout`: randomisation-inference interval, week bootstrap beside it, four verdicts (NOTES T4) | | Fixture trial with no effect returns inconclusive or no meaningful difference |
+| A69 | Built | Replication tracker | F5 | | Inverse-variance combination (22.6); `experiments.replication`: inverse-variance combination (NOTES T4) | | Combined estimate matches the hand calculation |
 | A70 | Planned | Value-of-information prompts | F5 | | 22.6; also drives Week's "measure next" | | Fog scenario suggests ordinary-day ratings |
 
 ### 29.9 Make each weekly import tell a story (A71–A80)

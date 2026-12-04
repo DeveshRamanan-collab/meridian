@@ -6,6 +6,7 @@
  * Runs in a browser, a Web Worker or Node: no Node APIs and no DOM beyond reading a `File`.
  */
 import { forecastClient } from "../../forecast/client";
+import { experimentsClient } from "../../experiments/client";
 import { plannerClient } from "../../planner/client";
 import { csvLogService } from "../../store/csv-logs";
 import { MemoryFs } from "../../store/fs";
@@ -580,6 +581,26 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         fan: (q) => ask(() => f.fan(q)),
         calibration: (q) => ask(async () => (await ensure(), f.calibration(q))),
         records: () => ask(async () => (await ensure(), f.records())),
+      };
+    })(),
+
+    experiments: (() => {
+      // the real service on the mock's own contract, so both cores behave alike
+      const x = experimentsClient({ core: () => core, fs: planFs, now: () => vault.clock() });
+      return {
+        check: (p) => ask(() => x.check(p)),
+        schedule: (p) => ask(() => x.schedule(p)),
+        precision: (p, q) => ask(() => x.precision(p, q)),
+        lock: (p) => ask(() => x.lock(p)),
+        list: () => ask(() => x.list()),
+        get: (id) => ask(() => x.get(id)),
+        today: (q) => ask(() => x.today(q)),
+        shown: (q) => ask(() => x.shown(q)),
+        mark: (q) => ask(() => x.mark(q)),
+        stop: (q) => ask(() => x.stop(q)),
+        readout: (q) => ask(() => x.readout(q)),
+        audit: (id) => ask(() => x.audit(id)),
+        replication: (q) => ask(() => x.replication(q)),
       };
     })(),
 

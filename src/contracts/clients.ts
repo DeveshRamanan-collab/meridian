@@ -58,6 +58,7 @@ import type {
 import type { CsvImportRequest, CsvImportResult, CsvInput, CsvInspection, SavedCsvMapping } from "./csv";
 import type { PlannerClient } from "./planner";
 import type { ForecastClient } from "./forecast";
+import type { ExperimentsClient } from "./experiments";
 
 export type Unsubscribe = () => void;
 
@@ -310,4 +311,6 @@ export interface MeridianCore {
   planner: PlannerClient;
   /** Next-night forecasts, the fan and their calibration (F4, `contracts/forecast.ts`). */
   forecasts: ForecastClient;
+  /** Personal experiments: protocols, schedules, the audit trail and readouts (F5, `contracts/experiments.ts`). */
+  experiments: ExperimentsClient;
 }

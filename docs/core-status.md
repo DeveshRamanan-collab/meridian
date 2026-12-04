@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 4 Dec 2026 (about 6:11 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 4 Dec 2026 (about 6:35 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -88,12 +88,24 @@ each checkpoint; decisions go in NOTES.md.
   from week-fold conformal residuals, an optional rising or falling constraint, the range and a
   rug of the observed values. F4 test 5 checks it stops at the observed bedtimes. F4's core work
   is done; the panels on screen are the interface thread's.
+- **CSV import with column mapping** (B10, `src/ingest/csv.ts`, `src/store/csv-logs.ts`, NOTES
+  S32 to S37): `logs.csvInspect`, `csvImport` (with a dry run; re-importing adds nothing),
+  `csvMappings` and `csvRemoveMapping`, in both cores. Built by a helper, merged in pull request 73.
+- **Personal experiments** (F5, A61 to A69, `src/experiments`, `contracts/experiments.ts`, NOTES
+  T1 to T7): refusals, the seeded weekday-paired schedule, the locked protocol and SHA-256
+  audit chain, the readout with a randomisation-inference interval and four verdicts, carryover
+  rows, adherence with a busy-day warning, the precision preview and replication, in both cores.
+  F5's experiment acceptance tests pass on the real core (`tests/acceptance/f5-experiments.test.ts`).
+- **Interface items done by Opus** while the interface thread's allowance was used up: the quick
+  check-in's global key and automatic backup after an import (pull request 72, NOTES U42, U43);
+  the semantic accessibility pass is on branch `opus/ui-a11y`.
 
 ## Next, in priority order
 
 1. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
-2. F5 (patterns and experiments), starting with CSV import with column mapping (B10). F0's
-   offline launch once Devesh runs it.
+2. The rest of F5: value-of-information prompts (A70), routine archetypes (A44), within- and
+   between-week effects (A45), interactions (A46), the relationship map (A10), the insight
+   lifecycle (A73, A76) and saved questions (A80). F0's offline launch once Devesh runs it.
 
 ## Environment lessons
 
