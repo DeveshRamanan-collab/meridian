@@ -232,7 +232,7 @@ function nightText(f: PlanNightFeatures): string {
 const outcomeValue = (o: PlanOutcomeInfo, v: number) => formatValue(o.id, o.unit, v);
 
 /** An outcome's label without its scale or method ("Afternoon fog", "Overnight HRV"). */
-export const plainLabel = (o: PlanOutcomeInfo) => o.label.replace(/ \(0–10\)$/, "").replace(/ \(median\)$/, "");
+export const plainLabel = (o: Pick<PlanOutcomeInfo, "label">) => o.label.replace(/ \(0–10\)$/, "").replace(/ \(median\)$/, "");
 
 /** How the closest recorded night differs most from the planned one, in plain words. */
 function biggestDifference(plan: NightVector, past: NightVector, feats: GowerFeature[]): string {

@@ -12,7 +12,7 @@
  * frontier; then saving for next week and plan versus actual. Methods are added to
  * `PlannerClient` as they are built, so the interface never calls one that does not exist.
  */
-import type { CanonicalUnit, IsoDate, IsoWeek, SnapshotId, UtcSeconds } from "./types";
+import type { CanonicalUnit, IsoDate, IsoWeek, SnapshotId, UtcSeconds, VersionStamps } from "./types";
 
 /**
  * Minutes from 00:00 on the plan week's Monday, wall clock, in the plan's zone. From −1440 (the
@@ -499,7 +499,7 @@ export interface Scenario {
   priorities: PlanPriority[];
   createdAt: UtcSeconds;
   updatedAt: UtcSeconds;
-  /** Times this scenario was saved for its week (frozen versions arrive with A59). */
+  /** Times this scenario was saved for its week, oldest first: each is a frozen `SavedPlan`. */
   saved: { id: string; at: UtcSeconds }[];
 }
 
@@ -511,6 +511,167 @@ export interface ScenarioSummary {
   week: IsoWeek;
   updatedAt: UtcSeconds;
   blocks: number;
+}
+
+// ───────────────────────────────────────────────────────────── saved for the week (21.6, A59)
+
+/** The stamps a saved plan was made under. */
+export interface PlanVersions {
+  /** The snapshot the history and forecast panels read; null before the first import. */
+  snapshot: SnapshotId | null;
+  /** That snapshot's own stamps (importer, derive); null before the first import. */
+  data: VersionStamps | null;
+  /** The planner's code: arithmetic, usual week, analogues ("planner-1"). */
+  planner: string;
+  /** The forecast model ("forecast-1"); `PlanForecast.model` says what it is in words. */
+  forecast: string;
+}
+
+/**
+ * A scenario frozen when you saved it for its week (PLAN.md 21.6): the blocks, the arithmetic,
+ * the history and forecast panels exactly as they were shown, and every version stamp. Written
+ * once and never changed or recomputed, so plan versus actual compares the week with what you
+ * were told at the time, even after new imports and model updates.
+ */
+export interface SavedPlan {
+  /** "saved-" and 12 hex digits. */
+  id: string;
+  scenarioId: string;
+  savedAt: UtcSeconds;
+  /** Your words; shown with `textContent`. */
+  title: string;
+  week: IsoWeek;
+  zone: string;
+  blocks: PlanBlock[];
+  baseBlocks: PlanBlock[];
+  constraints: PlanConstraint[];
+  priorities: PlanPriority[];
+  arithmetic: PlanArithmetic;
+  /** Null when there was no import to read, with `withheld` saying so. */
+  history: PlanHistory | null;
+  forecast: PlanForecast | null;
+  withheld: string | null;
+  versions: PlanVersions;
+}
+
+export interface SavedPlanSummary {
+  id: string;
+  scenarioId: string;
+  title: string;
+  week: IsoWeek;
+  savedAt: UtcSeconds;
+}
+
+/** A night as planned or as recorded: in bed from `bedtime` (minutes from midnight at the start of the evening, 1500 = 1:00 am) to `wake` (minutes from midnight on the wake day). */
+export interface PlanNightTiming {
+  bedtime: number;
+  wake: number;
+  /** Real minutes. */
+  inBedMin: number;
+}
+
+/** A planned workout block or a recorded workout, in plan minutes. */
+export interface PlanSessionTiming {
+  /** The block's id (planned) or the workout's event id (recorded). */
+  id: string;
+  /** Your words or the workout's activity; shown with `textContent`. */
+  label: string;
+  start: PlanMinute;
+  end: PlanMinute;
+  /** Real minutes. */
+  minutes: number;
+}
+
+/**
+ * A planned workout and the recorded workout paired with it on the same day (closest start
+ * first). "as_planned": started within 30 minutes of the plan. "moved": started further away.
+ * "skipped": nothing recorded that day to pair it with. "unplanned": recorded, not planned.
+ */
+export interface PlanWorkoutMatch {
+  status: "as_planned" | "moved" | "skipped" | "unplanned";
+  planned: PlanSessionTiming | null;
+  actual: PlanSessionTiming | null;
+  /** Recorded start minus planned start, real minutes (positive = later). */
+  startDiffMin: number | null;
+  text: string;
+}
+
+/** One saved forecast for one day, against what was recorded. */
+export interface PlanForecastCheck {
+  outcome: string;
+  label: string;
+  unit: CanonicalUnit;
+  /** As saved: never recomputed. */
+  estimate: number;
+  low: number;
+  high: number;
+  /** Null when the day is not recorded yet or the outcome was not recorded that day. */
+  actual: number | null;
+  /** Recorded minus estimate. */
+  error: number | null;
+  /** Inside the saved 80% interval. */
+  inside: boolean | null;
+  text: string;
+}
+
+/** One day's three tracks: what you intended, what was recorded, and how the saved forecast did. */
+export interface PlanActualDay {
+  date: IsoDate;
+  /** "not_yet": after the last full day of the snapshot read. */
+  status: "recorded" | "not_yet";
+  intended: { night: PlanNightTiming | null; workouts: PlanSessionTiming[] };
+  /** Null when not yet recorded. `night` is null when no main sleep ended that day. */
+  actual: { night: PlanNightTiming | null; workouts: PlanSessionTiming[] } | null;
+  /** Recorded minus planned, real minutes (positive = later or longer); null without both nights. */
+  bedtimeDiffMin: number | null;
+  wakeDiffMin: number | null;
+  inBedDiffMin: number | null;
+  /**
+   * Lights-out and waking were both within 30 minutes of the plan. The saved forecast assumed the
+   * planned night, so its error on other nights is partly the plan not being kept.
+   */
+  nightAsPlanned: boolean | null;
+  workouts: PlanWorkoutMatch[];
+  /** The forecast-error track: each outcome the saved forecast gave an estimate for that day. */
+  forecast: PlanForecastCheck[];
+  text: string;
+}
+
+/** How one outcome's saved forecasts did over the week. */
+export interface PlanOutcomeCheck {
+  outcome: string;
+  label: string;
+  unit: CanonicalUnit;
+  /** Days with both a saved estimate and a recorded value. */
+  days: number;
+  /** Of those, days inside the saved 80% interval. */
+  inside: number;
+  meanAbsError: number | null;
+  /** Mean of recorded minus estimate: positive when outcomes ran above the forecast. */
+  bias: number | null;
+  /** Of `days`, those whose night was kept to the plan (`PlanActualDay.nightAsPlanned`), and of those, inside the interval. */
+  daysAsPlanned: number;
+  insideAsPlanned: number;
+  text: string;
+}
+
+export interface PlanVersusActual {
+  saved: string;
+  scenarioId: string;
+  title: string;
+  week: IsoWeek;
+  zone: string;
+  savedAt: UtcSeconds;
+  /** The snapshot the recorded track was read from. */
+  snapshot: SnapshotId;
+  /** Its last full day in the plan's zone. */
+  recordedThrough: IsoDate;
+  /** The forecast or planner code changed since the plan was saved; the saved forecast is shown as saved. */
+  modelChanged: boolean;
+  /** Monday first. */
+  days: PlanActualDay[];
+  outcomes: PlanOutcomeCheck[];
+  lines: string[];
 }
 
 export interface PlannerClient {
@@ -564,4 +725,20 @@ export interface PlannerClient {
    * never change; no week adds a conflict or breaks a rule. Choosing one opens it as a scenario.
    */
   frontier(q: { week: IsoWeek; blocks: PlanBlock[]; priorities?: PlanPriority[]; constraints?: PlanConstraint[]; zone?: string }): Promise<PlanFrontier>;
+  /**
+   * "Save for next week" (21.6, A59): freezes scenario `id` as it is now, with its arithmetic,
+   * the history and forecast panels read from `snapshot` (the one they were shown from; HEAD when
+   * left out) and every version stamp. Each call writes a new saved plan; none is ever rewritten.
+   */
+  saveForWeek(q: { id: string; snapshot?: SnapshotId }): Promise<SavedPlan>;
+  /** Saved plans, newest first; only those for `week` or of `scenarioId` when given. Archived scenarios' saved plans stay listed. */
+  savedPlans(q?: { week?: IsoWeek; scenarioId?: string }): Promise<SavedPlanSummary[]>;
+  /** A saved plan exactly as it was written. */
+  savedPlan(id: string): Promise<SavedPlan>;
+  /**
+   * Plan versus actual (21.6, A59): each day of a saved plan's week as three tracks, what you
+   * intended, what `snapshot` (HEAD when left out) recorded, and the saved forecast's error. The
+   * saved forecast is never recomputed.
+   */
+  versusActual(q: { saved: string; snapshot?: SnapshotId }): Promise<PlanVersusActual>;
 }
