@@ -826,6 +826,19 @@ same rule. A small gap remains on a few days, from short phone records within mi
 records; it waits for exact daily totals from Devesh, and a "nearby" margin is added only if those
 numbers support it. `DERIVE_VERSION` is "derive-4", so every cached derivation is rebuilt.
 
+**D17. No "nearby" margin: D16 stands as it is.** (4 Dec 2026, F1 test 11.) Devesh read exact daily
+step totals for ten days from his Health app. Checked locally on the real export (only differences
+printed to the console, nothing kept): under D16 every day is within 1% of Health (the worst just
+under it), the ten-day total is 0.3% above Health's, and two days match exactly. The duplicate
+inspector accounts for every gap: on the days Meridian is over, the difference is at most (give or
+take a step of rounding) the steps of short phone records that overlap no watch record, which
+Meridian counts and Health did not; on the one day Meridian is under, Health counted a little from
+phone records that overlap watch records. Dropping phone records within 2 to 5 minutes of a watch
+record narrows most days, but makes that day worse, because there Health kept phone records a few
+seconds from a watch record while elsewhere it dropped records several minutes away. No single
+margin fits both, so none is added. Trimming the overlapped part (about 4% over) and the minute
+contest (about 2% over) fit far worse than D16, as before.
+
 ## Evidence
 
 **V1. One table of weekly facts, shared by the mock and the real core.** (1 Dec 2026.)
