@@ -226,7 +226,7 @@ export function CalendarLegend(props: { labels: [string, string]; marks?: boolea
       {props.carryover ? (
         <li>
           <span class="ex-key ex-key-out" aria-hidden="true" />
-          Left out: the day after a switch
+          Left out after a switch
         </li>
       ) : null}
       {props.marks ? (
@@ -508,7 +508,7 @@ export function ObservationLegend(props: { labels: [string, string]; leftOut: bo
       {props.leftOut ? (
         <li>
           <span class="ex-dot ex-dot-a ex-dot-key is-out" aria-hidden="true" />
-          Left out: the day after a switch
+          Left out after a switch
         </li>
       ) : null}
       {props.notDone ? (

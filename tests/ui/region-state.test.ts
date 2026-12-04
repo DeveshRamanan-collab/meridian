@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { MetricState } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
-import { directionOf, hasSummary, matchesHint, metricsForHints, readRegion } from "@/app/views/body/region-state";
+import { formatValue } from "@/ui/format";
+import { catalogue } from "@/derive/catalog";
+import { changeWords, directionOf, hasSummary, matchesHint, metricsForHints, readRegion, weekValueWords } from "@/app/views/body/region-state";
+import { regionById, regions, wholeBody } from "@/ui/atlas/regions";
 
 const state = (metric: string, more: Partial<MetricState> = {}): MetricState => ({
   metric,
@@ -16,6 +19,9 @@ const state = (metric: string, more: Partial<MetricState> = {}): MetricState => 
   ...more,
 });
 
+const NBSP = "\u00a0";
+const formatted = (v: number, unit: Parameters<typeof formatValue>[1]) => formatValue(v, unit);
+
 const none = (metric: string): MetricState => ({ metric, week: "2026-W48", value: null, baseline: null, deviation: null, z: null, coverage: 0, label: "not enough data this week", factId: null });
 
 describe("matching metrics to a region's hints", () => {
@@ -24,6 +30,68 @@ describe("matching metrics to a region's hints", () => {
     expect(matchesHint("hr", "hr")).toBe(true);
     expect(matchesHint("hrv.sdnn", "hr")).toBe(false);
     expect(metricsForHints(["hr.resting", "hrv.sdnn", "steps", "sleep.onset"], ["hr", "hrv"])).toEqual(["hr.resting", "hrv.sdnn"]);
+  });
+});
+
+describe("the regions against the core's own metric ids (PLAN.md 10.3)", () => {
+  const ids = [...catalogue().map((m) => m.id as string), "sleep.asleep", "sleep.onset", "log.energy", "log.fog", "log.focus", "log.mood"];
+  const of = (region: keyof typeof regionById) => metricsForHints(ids, regionById[region].metricHints);
+
+  it("a hint with a leading = covers that metric alone", () => {
+    expect(matchesHint("water", "=water")).toBe(true);
+    expect(matchesHint("water.temp", "=water")).toBe(false);
+    expect(matchesHint("water.temp", "water")).toBe(true);
+  });
+
+  it("the head has sleep, mindfulness and your own ratings, and not the energy you burned", () => {
+    expect(of("head")).toEqual(expect.arrayContaining(["sleep", "sleep.asleep", "mindful.min", "log.energy", "log.fog", "log.focus"]));
+    expect(of("head").filter((id) => id.startsWith("energy."))).toEqual([]);
+    expect(of("head")).not.toContain("log.mood");
+  });
+
+  it("the heart has VO2 max and blood pressure", () => {
+    expect(of("heart")).toEqual(expect.arrayContaining(["hr.resting", "hrv.sdnn", "vo2max", "bp.systolic", "afib.burden"]));
+  });
+
+  it("the abdomen has what was eaten and drunk, and not the temperature of the water swum in", () => {
+    expect(of("abdomen")).toEqual(expect.arrayContaining(["water", "glucose", "energy.dietary", "caffeine", "alcohol"]));
+    expect(of("abdomen")).not.toContain("water.temp");
+  });
+
+  it("the legs have stairs and flights, and the hips have steadiness", () => {
+    expect(of("leftThigh")).toEqual(expect.arrayContaining(["steps", "walk.speed", "run.power", "stair.up", "stair.down", "flights"]));
+    expect(of("leftHip")).toEqual(expect.arrayContaining(["walk.asymmetry", "walk.double_support", "walk.steadiness"]));
+  });
+
+  it("the whole body has weight, body composition and body temperature, and no region repeats them", () => {
+    const whole = metricsForHints(ids, wholeBody.metricHints);
+    expect(whole).toEqual(expect.arrayContaining(["weight", "bodyfat", "lean", "bmi", "temp.body"]));
+    expect(whole).not.toContain("temp.wrist");
+    for (const r of regions) expect(metricsForHints(whole, r.metricHints), r.id).toEqual([]);
+  });
+});
+
+describe("a metric's value and change in its row", () => {
+  it("keeps one decimal of a percentage, as the core's words do", () => {
+    expect(weekValueWords(96.14, "%")).toBe("96.1%");
+    expect(weekValueWords(18, "%")).toBe("18.0%");
+    expect(weekValueWords(56, "count/min")).toBe(formatted(56, "count/min"));
+  });
+
+  it("gives a small change the decimals it needs, so no arrow sits beside a zero", () => {
+    expect(changeWords(0.2, "%")).toBe("+0.2%");
+    expect(changeWords(0.04, "%")).toBe("+0.04%");
+    expect(changeWords(-1.26, "%")).toBe("\u22121.3%");
+    expect(changeWords(0.04, "kg")).toBe(`+0.04${NBSP}kg`);
+    expect(changeWords(0.2, "kg")).toBe(`+0.2${NBSP}kg`);
+    expect(changeWords(-0.4, "ms")).toBe(`\u22120.4${NBSP}ms`);
+    expect(changeWords(12, "ms")).toBe(`+12${NBSP}ms`);
+  });
+
+  it("says nothing when the change rounds to nothing however it is written", () => {
+    expect(changeWords(0.001, "%")).toBeNull();
+    expect(changeWords(0.2, "min")).toBeNull();
+    expect(changeWords(38, "min")).not.toBeNull();
   });
 });
 

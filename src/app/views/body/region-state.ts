@@ -4,13 +4,15 @@
  * The one display rule is the colour scale, where three of your usual week-to-week spreads
  * from normal is full strength.
  */
-import type { MetricId, MetricState } from "@/contracts";
+import type { CanonicalUnit, MetricId, MetricState } from "@/contracts";
+import { formatDelta, formatValue } from "@/ui/format";
 
 /** Full colour strength at this many usual spreads from normal. */
 export const FULL_STRENGTH_Z = 3;
 
-/** True when `id` is the hinted metric or one of its parts: "hr" covers "hr.resting", not "hrv.sdnn". */
+/** True when `id` is the hinted metric or one of its parts: "hr" covers "hr.resting", not "hrv.sdnn". A hint with a leading "=" covers that metric alone. */
 export function matchesHint(id: string, hint: string): boolean {
+  if (hint.startsWith("=")) return id === hint.slice(1);
   return id === hint || id.startsWith(hint + ".");
 }
 
@@ -27,6 +29,26 @@ export function hasSummary(s: MetricState | undefined): s is MetricState {
 export function directionOf(s: MetricState): "up" | "down" | "flat" | undefined {
   if (s.deviation === null || !Number.isFinite(s.deviation)) return undefined;
   return s.deviation > 0 ? "up" : s.deviation < 0 ? "down" : "flat";
+}
+
+/** The week's value in a metric's row. A percentage keeps one decimal, as the core's own words do ("96.1%"). */
+export function weekValueWords(value: number | null, unit: CanonicalUnit): string {
+  return formatValue(value, unit, unit === "%" ? { digits: 1 } : {});
+}
+
+const ROUNDS_TO_NOTHING = /^[+\u2212-]?0(?:[.,]0+)?(?![\d.,])/;
+
+/**
+ * The change beside a value, with its sign. One too small to show at the unit's usual
+ * precision gets another decimal, so an arrow never sits beside "+0%"; one that still rounds
+ * to nothing is null, and the row says the week is about your normal.
+ */
+export function changeWords(deviation: number, unit: CanonicalUnit): string | null {
+  for (const digits of unit === "%" ? [1, 2] : [undefined, 1, 2]) {
+    const text = formatDelta(deviation, unit, { sign: true, digits });
+    if (!ROUNDS_TO_NOTHING.test(text)) return text;
+  }
+  return null;
 }
 
 export interface RegionReading {

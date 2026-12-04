@@ -626,6 +626,12 @@ function ScheduleStep({ d }: { d: Draft }) {
             <p class="t-13 c-2 prose" role="status">
               {analysedWords(data, d.carryoverDays)}
             </p>
+            {/* The core's own sentence when fewer than half the days would count (NOTES T13). */}
+            {data.warning ? (
+              <Notice tone="warn" live>
+                {data.warning}
+              </Notice>
+            ) : null}
             <div class="ex-draw">
               <Button icon="refresh" size="sm" disabled={!!s?.loading} onClick={() => void drawSchedule(core.peek(), true)}>
                 Draw again

@@ -9,7 +9,10 @@
  *
  * `evidence` says in plain words what could feed the region (the "region to evidence map" of
  * PLAN.md 10.3). It is shown when a region has nothing measured yet. `metricHints` are
- * metric-id prefixes the caller can use to match the engine's metrics to a region.
+ * metric ids the caller can use to match the engine's metrics to a region: a hint covers that
+ * metric and its parts ("hr" covers "hr.resting"), and one written with a leading "=" covers
+ * that metric alone ("=water" is drinking water, not "water.temp", the water swum in). They
+ * are the core's own ids (src/derive/catalog.ts) and the log's `log.<key>` columns.
  */
 import type { MetricFamily } from "@/contracts/types";
 
@@ -71,7 +74,8 @@ const central: Record<CentralRegion, Template> = {
     group: "head",
     evidence: ["Sleep", "Self-rated focus, fog and energy", "Mindfulness minutes", "Cognitive task results"],
     families: ["sleep", "mind"],
-    metricHints: ["sleep", "mind", "focus", "energy", "mindful", "cognitive"],
+    // Self-rated energy is `log.energy`; "energy" alone would take in the energy burned, which is not the head's.
+    metricHints: ["sleep", "mindful", "log.focus", "log.fog", "log.energy", "cognitive"],
   },
   eyes: {
     label: "Eyes",
@@ -109,7 +113,7 @@ const central: Record<CentralRegion, Template> = {
       "Blood pressure",
     ],
     families: ["heart"],
-    metricHints: ["hr", "hrv", "vo2", "bp", "ecg", "afib"],
+    metricHints: ["hr", "hrv", "vo2max", "bp", "ecg", "afib"],
   },
   lungs: {
     label: "Lungs",
@@ -124,7 +128,7 @@ const central: Record<CentralRegion, Template> = {
     group: "torso",
     evidence: ["Meals", "Nutrition records", "Glucose, if present"],
     families: ["nutrition"],
-    metricHints: ["nutrition", "meal", "glucose", "water"],
+    metricHints: ["nutrition", "meal", "glucose", "=water", "energy.dietary", "caffeine", "alcohol"],
   },
   upperBack: {
     label: "Upper back",
@@ -144,7 +148,7 @@ const central: Record<CentralRegion, Template> = {
 
 const arm: Template["families"] = ["logs", "workouts"];
 const leg: Template["families"] = ["activity", "mobility", "workouts"];
-const legHints = ["steps", "distance", "walk", "run", "stairs", "workout"];
+const legHints = ["steps", "distance", "walk", "run", "stair", "flights", "workout"];
 
 const paired: Record<PairedPart, Template> = {
   Ear: {
@@ -170,7 +174,7 @@ const paired: Record<PairedPart, Template> = {
     group: "leg",
     evidence: ["Walking asymmetry and double support", "Walking steadiness", SORENESS],
     families: ["mobility", "logs"],
-    metricHints: ["walk.asymmetry", "walk.double_support", "steadiness", "soreness"],
+    metricHints: ["walk.asymmetry", "walk.double_support", "walk.steadiness", "soreness"],
   },
   Thigh: { label: "thigh", group: "leg", evidence: [...GAIT, SORENESS], families: leg, metricHints: legHints },
   Knee: { label: "knee", group: "leg", evidence: [...GAIT, SORENESS], families: leg, metricHints: legHints },
@@ -241,6 +245,15 @@ export const regionGroups: readonly { group: RegionGroup; label: string }[] = [
   { group: "arm", label: "Arms" },
   { group: "leg", label: "Legs" },
 ];
+
+/**
+ * Measures of the body as a whole (the last row of the map in PLAN.md 10.3). They belong to no
+ * one region, so the Body screen shows them while no region is selected.
+ */
+export const wholeBody: { readonly label: string; readonly metricHints: readonly string[] } = {
+  label: "Whole body",
+  metricHints: ["weight", "bodyfat", "lean", "bmi", "temp.body", "cycle"],
+};
 
 /** The same region on the other side of the body, or the region itself when it has no side. */
 export function mirrorRegion(id: RegionId): RegionId {

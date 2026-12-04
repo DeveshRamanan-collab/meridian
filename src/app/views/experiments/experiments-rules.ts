@@ -559,7 +559,8 @@ export function analysedWords(s: Pick<SchedulePreview, "assignments" | "analysed
   const total = s.assignments.length;
   const counted = `${s.analysed.a} ${s.analysed.a === 1 ? "day" : "days"} with A and ${s.analysed.b} with B`;
   if (carryoverDays === 0) return `Every day counts in the comparison: ${counted}.`;
-  return `Counted in the comparison: ${counted}, of ${total} days in all. A day that follows a switch is left out.`;
+  const left = carryoverDays === 1 ? "A day that follows a switch is left out." : `The ${carryoverDays} days that follow a switch are left out.`;
+  return `Counted in the comparison: ${counted}, of ${total} days in all. ${left}`;
 }
 
 // ───────────────────────────────────────────────────────────── a trial's status

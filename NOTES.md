@@ -3178,3 +3178,50 @@ FEATURES "v1 release"; U62 is the Experiments screen)
   comes before the region list in the tab order, so it is reached with Shift+Tab from the
   list. Each week under the body and each layer is its own tab stop. An arrow key on a chart
   moves one bin, so crossing a long window hour by hour takes zooming out first.
+
+**U64. The release pass, second batch: what a walk through the built page on the real core
+showed** (5 Dec 2026, interface; U63 is the first batch)
+
+The built page was walked on the real core in both themes (setup, import, receipt, every
+screen, Ask, search) and every picture read. What it showed, and what was done:
+
+- *A panel that closes gives focus back without scrolling the page.* After a change of
+  screen the focus is on the screen itself, which starts under the top bar. Ask and the
+  import screen gave focus back with a plain `focus()`, so the browser scrolled the screen to
+  the top edge and the page jumped 52 px. Both now pass `preventScroll`, as the shared
+  focus-return hook of U47 already did. A built-page test opens and closes Ask, search, the
+  import screen, the shortcut list and the quick check-in and expects the page not to move.
+- *A tooltip follows its element.* The one tooltip kept the words it was shown with. The
+  import screen's close button says "Hide. The import keeps running." while an import runs
+  and "Close" afterwards, and a pointer resting on it kept the first sentence over a
+  finished import. While a tooltip is shown it now watches its element: new words replace
+  the old ones, and it leaves when the element leaves the page.
+- *Body regions are matched to the core's own metric ids.* The hints in
+  `src/ui/atlas/regions.ts` were written before the catalogue existed. "energy" (meant as
+  the self-rated energy, `log.energy`) took in `energy.active`, so the Head read "Active
+  energy, 594 kcal". "vo2" missed `vo2max`, "steadiness" missed `walk.steadiness`, "stairs"
+  missed `stair.up` and `stair.down`, and "water" took in `water.temp`, the temperature of
+  the water swum in. The hints now use the catalogue's ids and the log's `log.<key>`
+  columns, a hint with a leading "=" covers one metric alone, and a unit test holds each
+  region against `catalogue()`. Mood is not on the head: PLAN.md 10.3 names focus, fog and
+  energy.
+- *The whole body has a place.* Weight, body composition and body temperature belong to no
+  region (the last row of the map in PLAN.md 10.3), so the Body screen showed nothing for
+  them, even in a week whose headline was weight. While no region is selected the side now
+  opens with a "Whole body" panel of those measures, with the same rows, small lines and
+  sources as a region's panel. It appears only when the vault has such a measure, and not
+  while soreness pins are placed.
+- *A metric row writes a small change with the decimals it needs.* A percentage was
+  rounded to a whole number, so body fat read "18% ↑ +0%" beside the core's own "17.9%".
+  The row keeps one decimal of a percentage, a change that would round to nothing gets one
+  or two more decimals, and one that still rounds to nothing reads "about your normal" with
+  a level arrow. The numbers are the core's; only the number of decimals is chosen here.
+- *The schedule step shows the core's warning* when fewer than half the days would count
+  (T13), under the sentence that counts them. The key says "Left out after a switch" and the
+  sentence names the number of days, so both are right for two days as well as one.
+- *Plurals.* "1 snapshot kept" in Settings and "1 sample" on a fact.
+- *The receipt's first tile says "New entries".* It sums every new item of an import, and
+  those are records and also workouts, daily activity summaries and blood-pressure
+  readings, so "First import: 99,217 records" stood beside "98,770 records scanned". The
+  core's headline lists each kind from S53; the tile and the review group are now labelled
+  for what they count.

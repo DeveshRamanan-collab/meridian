@@ -47,6 +47,7 @@ const states: State[] = [
   { name: "ask", hash: "week", open: "demo.ask('How did I sleep?')", settle: 2500 },
   { name: "record sent to Claude", hash: "evidence/claude", open: "demo.ledger()", settle: 900 },
   { name: "region with soreness", hash: "body", open: "demo.soreStory()", settle: 1500 },
+  { name: "region with measures", hash: "body", open: "[...document.querySelectorAll('.atlas-list-row')].find((r) => r.textContent.includes('Heart')).click()", settle: 1200 },
   { name: "what if, four nights moved", hash: "whatif", open: "demo.plan('example')", settle: 1200 },
   { name: "what if, a block chosen", hash: "whatif", open: "demo.plan('chosen')", settle: 1200 },
   { name: "what if, a conflict", hash: "whatif", open: "demo.plan('conflict')", settle: 1200 },
@@ -162,6 +163,59 @@ describe("focus goes back where it was when a panel closes (NOTES U47)", () => {
       }
     });
   }
+
+  it("the page stays where it was when a panel closes and focus goes back to the screen", async () => {
+    const context = await browser.newContext({ viewport: widths.desktop, colorScheme: "dark" });
+    try {
+      const page = await context.newPage();
+      await page.goto(pageUrl + "#prefs");
+      await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 10_000 });
+      // After a change of screen the focus is on the screen itself, which starts below the top bar.
+      await page.evaluate(() => { location.hash = "week"; });
+      await page.waitForTimeout(600);
+      expect(await page.evaluate(() => document.activeElement?.matches("main.view") ?? false)).toBe(true);
+      for (const key of ["/", "Control+k", "Control+o", "Shift+?", "n"]) {
+        await page.keyboard.press(key);
+        await page.waitForTimeout(500);
+        expect(await page.evaluate(() => document.activeElement?.matches("main.view") ?? false), `${key} opens a panel`).toBe(false);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(500);
+        expect(await page.evaluate(() => document.activeElement?.matches("main.view") ?? false), `${key}: focus is back on the screen`).toBe(true);
+        expect(await page.evaluate(() => document.scrollingElement?.scrollTop ?? -1), `${key}: the page did not scroll`).toBe(0);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("a tooltip follows the words of its element and leaves with it", async () => {
+    const context = await browser.newContext({ viewport: widths.desktop, colorScheme: "dark" });
+    try {
+      const page = await context.newPage();
+      await page.goto(pageUrl + "#week");
+      await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 10_000 });
+      await page.evaluate(() => {
+        const b = document.createElement("button");
+        b.id = "tip-probe";
+        b.textContent = "probe";
+        b.dataset.tip = "Hide. The import keeps running.";
+        b.style.cssText = "position: fixed; left: 300px; top: 300px; z-index: 9999;";
+        document.body.append(b);
+      });
+      const tip = () => page.evaluate(() => { const t = document.getElementById("meridian-tip"); return { shown: t?.dataset.show === "1", text: t?.firstElementChild?.textContent ?? "" }; });
+      await page.hover("#tip-probe");
+      await page.waitForTimeout(700);
+      expect(await tip()).toEqual({ shown: true, text: "Hide. The import keeps running." });
+      await page.evaluate(() => { document.getElementById("tip-probe")!.dataset.tip = "Close"; });
+      await page.waitForTimeout(100);
+      expect(await tip()).toEqual({ shown: true, text: "Close" });
+      await page.evaluate(() => document.getElementById("tip-probe")!.remove());
+      await page.waitForTimeout(100);
+      expect((await tip()).shown).toBe(false);
+    } finally {
+      await context.close();
+    }
+  });
 
   it("a search command that changes screen leaves focus on the new screen", async () => {
     const context = await browser.newContext({ viewport: widths.desktop, colorScheme: "dark" });

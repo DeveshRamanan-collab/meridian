@@ -219,7 +219,8 @@ export function ReceiptSummary(props: ReceiptSummaryProps) {
     );
   }
   const tiles: { label: string; value: number; note?: string }[] = [
-    { label: "New records", value: c.byClass.new },
+    // Every new entry: records, and also workouts, daily activity summaries and the like (NOTES S53), so not "records".
+    { label: "New entries", value: c.byClass.new },
     { label: "Late additions", value: c.byClass.late_addition },
     { label: "Revisions", value: c.byClass.revision },
     { label: "Possible removals", value: c.byClass.possible_removal },

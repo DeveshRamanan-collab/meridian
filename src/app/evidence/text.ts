@@ -39,7 +39,7 @@ export function sampleLabel(n: Fact["n"]): string | null {
     const plural = count === 1 ? unit : `${unit}s`;
     return n.of != null ? `${formatInt(count)} of ${formatInt(n.of)} ${n.of === 1 ? unit : `${unit}s`}` : `${formatInt(count)} ${plural}`;
   }
-  return n.samples != null ? `${formatInt(n.samples)} samples` : null;
+  return n.samples != null ? `${formatInt(n.samples)} ${n.samples === 1 ? "sample" : "samples"}` : null;
 }
 
 /**
