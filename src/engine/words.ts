@@ -26,4 +26,6 @@ export const METHOD_WORDS: Record<EngineMethod, string> = {
   baseline: "The median of the daily values in the window and their spread (1.4826 times the median absolute deviation).",
   trend: "The Theil–Sen slope of the daily values, with a Mann–Kendall test that allows for day-to-day autocorrelation.",
   lookalikes: "Nights, days or workouts compared on scaled features; similarity is one minus the distance.",
+  relationship_map:
+    "The chosen measure is compared with each other measure at lags of 0 to 7 days by a rank correlation that allows for the weekday and for day-to-day carry-over; a link is drawn only when it clears the false-discovery threshold across all the map's comparisons and matched days (high against low, same weekday) show a clear difference in the same direction. A link stays exploratory until the same comparison goes the same way again on the weeks after it was first found.",
 };

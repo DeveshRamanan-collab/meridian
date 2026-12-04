@@ -22,6 +22,7 @@ import { decomposeChange } from "./methods/decompose";
 import { lagScan } from "./methods/lagscan";
 import { matchedDays } from "./methods/matched";
 import { patternSearch } from "./methods/patternsearch";
+import { relationshipMap } from "./methods/relationships";
 import { responseCurve } from "./methods/responsecurve";
 import { robustness } from "./methods/robustness";
 import { analogues, lookalikes } from "./methods/similar";
@@ -48,6 +49,7 @@ const METHODS: Registry = {
   backtest,
   analogues,
   lookalikes,
+  relationship_map: relationshipMap,
 };
 
 export const ENGINE_METHOD_NAMES: EngineMethod[] = [
@@ -66,6 +68,7 @@ export const ENGINE_METHOD_NAMES: EngineMethod[] = [
   "baseline",
   "trend",
   "lookalikes",
+  "relationship_map",
 ];
 
 export interface EngineOutput<M extends EngineMethod = EngineMethod> {

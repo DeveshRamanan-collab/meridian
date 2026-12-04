@@ -1121,6 +1121,74 @@ farthest of a fit's nearest days all join it, so the curve never depends on row 
 20 days give an empty `curve` while the bins still show. The summary now gives the outcome's
 averages in their own units.
 
+**N34. Relationship-map links are weekday-adjusted rank correlations with Bartlett's effective
+size.** (4 Dec 2026.) `lagAssociation` in `engine/stats/association.ts` pairs one variable on day
+d with another on day d + lag, ranks each series once over the window, centres the ranks on their
+weekday mean within the pairs (a rank correlation that allows for the weekday, PLAN.md 19.6), and
+tests ρ with a t test on n_eff − 1 − g degrees of freedom. Here n_eff = n / (1 + 2 Σ r_x(k) r_y(k))
+over lags k = 1 to 10 (Bartlett's formula, from the autocorrelations of the weekday-centred ranks,
+capped at n) and g is the number of weekdays present; the interval is Fisher's z with standard
+error 1 / √(n_eff − 2 − g). On 2,000 simulated pairs of unrelated 180-day series with a tenth of
+days missing, it rejected at the 5% level 5.4% of the time when both rose by 1.5 standard
+deviations at weekends (which a plain rank correlation turns into a strong link), and 3.9%, 2.2%
+and 0.4% when both had day-to-day autocorrelation 0.5, 0.8 and 0.95, where treating days as
+independent rejected 10.6%, 29.5% and 58.3%. Being conservative under strong autocorrelation is
+accepted: a missed weak link costs less than a false one. A lag needs 30 pairs in a scan (fewer
+gives p = 1) and 20 in a reproduction check. N5's `lag_scan` is unchanged.
+
+**N35. A map is one family, without parts of the same measurement.** (4 Dec 2026.)
+`relationship_map` compares the chosen metric (default deep sleep, else time asleep) with each
+default variable (`MAP_VARIABLES`: sleep, heart, breathing, activity, daylight, caffeine, water,
+mindful minutes, weight) and every log column, at lags 0 to 7 days (`maxLag` up to 14), in both
+orders (the variable first, then the metric first), over the last 365 days. All comparisons of one
+map, 255 to 330 of them, are one Benjamini–Hochberg family (`map:<metric>`) at q ≤ 0.05. Variables
+in the metric's own group of measures are left out (deep sleep against time asleep, steps against
+active energy, HRV against resting heart rate): they are parts of one measurement, and they filled
+the patterns preset's maps with true but uninformative links. Each log rating and tag is a group of
+its own. Fewer than 56 days in the window, or fewer than 30 days of the metric, give an empty map
+whose summary says so.
+
+**N36. A link needs matched-day support, and is worded as an association.** (4 Dec 2026.) A
+comparison that clears q ≤ 0.05 becomes an edge only when matched days agree (PLAN.md 19.6): days
+in the top third of the earlier variable (a logged tag against not logged; a median split when
+ties make thirds uneven) are matched with days in its bottom third on the same weekday, nearest on
+calendar date and on the later variable the day before the exposure (Gower distance, caliper 0.2,
+up to three per day), and the mean paired difference needs a 95% week-block bootstrap interval
+(N4, 1,000 resamples) that excludes zero in ρ's direction, from at least 8 matched exposed days.
+The edge carries its pairs, the difference in the metric's unit, the pair that went furthest the
+other way as its counterexample, and the week whose removal moves the difference most. A
+comparison that cleared q but not matched days is listed under `unsupported` with the reason.
+Edge words say "went with", never "caused", and end "it is an association, not a proven cause."
+
+**N37. One promotion gate: false-discovery control, then reproduction on unseen weeks.** (4 Dec
+2026.) `promotionGate(candidates, options)` in `engine/promotion.ts` is the gate both the map and
+the insight lifecycle (A73) call. Each candidate gives its key, family and family size, its
+estimate, interval and two-sided p on the weeks it was found on (or a q the caller worked out over
+the whole family), those weeks, whether a second line of evidence the caller requires agreed, an
+optional smallest size that matters, and the holdout at each weekly look. Each decision gives q,
+found, promoted, a status (`replicated`, `exploratory` or `not_found`), a reason code, the look
+that decided it, the holdout weeks so far, and one sentence. Found means q ≤ 0.05 within the family
+(tests not passed in count as p = 1), supported and big enough. Promoted means the same test, run
+only on the complete weeks after the week it was first found, went the same way with a one-sided
+p at or below that look's level. Looks start at 4 holdout weeks and come weekly; look k is held to
+0.025 × 6 / (π² k²), that is 1.5%, 0.38%, 0.17%, 0.095% and so on, which add up to 2.5%. So
+however long the weekly checks run, a finding with nothing behind it is promoted with a chance of
+at most 2.5% (a union bound, whatever the dependence between looks); on 20,000 simulated noise
+holdouts checked weekly for 53 looks, 1.7% were promoted. Promotion is final: the first passing
+look decides, so later weeks give the same answer; weakening and retiring belong to the lifecycle.
+Rejected: a fixed split (the weeks after it are wasted) and a 2.5% test every week (the chance of
+a false promotion climbs towards one as weeks pass).
+
+**N38. The map finds each link's first week again on every run.** (4 Dec 2026.) Rather than
+store when a link was first found, the map re-runs the same scan and matched-day check at the end
+of every earlier calendar week, on the data up to that Sunday only (its window starting 365 days
+earlier, or at the map's `from`, and needing 56 days), and takes the first week it was found; the
+holdout is the complete weeks after that week, up to the snapshot's last day. So a snapshot's map
+is a pure function of its day table, the same in the worker, in tests and after a re-derive, and
+the weeks that found a link never confirm it. The extra scans run only for maps that have links:
+on the 220-day patterns preset the slowest map took 110 ms (walking heart rate, six links). A link
+found now but in no earlier week has an empty holdout and stays exploratory.
+
 ## Claude (lane R)
 
 **A1. Fable's briefing and Ask are one `sample` call each, checked before anything is shown.**
