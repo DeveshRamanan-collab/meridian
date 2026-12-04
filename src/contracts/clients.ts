@@ -226,6 +226,11 @@ export interface LogService {
   /** Appends a version without the mark; undoes `withdraw`. Idempotent. */
   restore(id: string): Promise<LogEntry>;
   /**
+   * The current version of every withdrawn entry, the newest `refersTo.start` first; only those
+   * `list` would keep for `range` when one is given. For a "Withdrawn entries" list to restore from.
+   */
+  withdrawn(q?: { range?: TimeRange }): Promise<LogEntry[]>;
+  /**
    * A body region's soreness episodes with nearby sessions (A3). `label` is the region's name as
    * the Atlas shows it, used in each episode's text; without it the text says "this region".
    */

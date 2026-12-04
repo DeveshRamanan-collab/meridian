@@ -531,6 +531,7 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
       history: (id) => ask(() => logs.history(id)),
       withdraw: (id) => ask(() => logs.withdraw(id)),
       restore: (id) => ask(() => logs.restore(id)),
+      withdrawn: (q) => ask(() => logs.withdrawnList(q?.range === undefined ? undefined : rangeOf(q.range))),
       regionHistory: (q) =>
         ask(() => {
           let asked: { region: string; label?: string };

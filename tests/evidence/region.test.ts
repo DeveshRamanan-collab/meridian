@@ -125,10 +125,13 @@ describe("log rules shared by the store, the mock and the Log", () => {
     // a reopened store reads the withdrawal back
     const again = await LogStore.open(fs, () => T0 + 120);
     expect(again.list({ start: T0, end: T0 + 60 })).toEqual([]);
+    expect(again.withdrawnList().map((x) => [x.id, x.version])).toEqual([[e.id, 2]]); // listed to put back in a later visit
+    expect(again.withdrawnList({ start: T0 + 60, end: T0 + 120 })).toEqual([]);
     const r = await again.restore(e.id);
     expect(r.version).toBe(3);
     expect("withdrawn" in r).toBe(false);
     expect(again.list({ start: T0, end: T0 + 60 }).map((x) => x.id)).toEqual([e.id]);
+    expect(again.withdrawnList()).toEqual([]);
     expect(again.history(e.id).map((x) => [x.version, x.withdrawn ?? false])).toEqual([
       [1, false],
       [2, true],
