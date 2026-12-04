@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 4 Dec 2026 (about 4:28 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 4 Dec 2026 (about 4:42 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -46,6 +46,10 @@ each checkpoint; decisions go in NOTES.md.
   arithmetic, the panels as shown and every version stamp, written once; `planner.versusActual`
   gives each day's three tracks (intended, recorded, the saved forecast's error) and never
   recomputes the forecast. Tested with a second import and an acted-out model update.
+- **Calendar input for What if?** (NOTES L11, X3): calendar files (`src/ingest/ics.ts`: zones,
+  weekly and daily repeats, excluded and moved occurrences) and Apple Calendar through one fixed
+  `osascript` script (`readCalendar` on the Mac platform) become next week's blocks, sorted by
+  rules you edit; titles are left out unless kept. Google Calendar waits for the F7 connectors.
 - **Log support** (NOTES S30, V8, P15, P16): the log rules the store, the mock and the Log view
   share (moments, retrospective entries), withdraw and restore, soreness region history with
   nearby sessions, global shortcuts that say why they are off, and reading aloud with `say`.
@@ -61,6 +65,9 @@ each checkpoint; decisions go in NOTES.md.
 - **F0 on Devesh's Mac** (NOTES P14): almost everything passed. Fallbacks taken: the in-page
   import only (child processes cannot open files in Downloads), and `say` with typed questions
   (no `tts` or `dictation` in the installed window). The offline launch still needs one run.
+- **F3 acceptance tests** (`tests/acceptance/f3.test.ts`, PLAN.md 30): 1 to 6 pass on the real
+  core on the patterns world, including a shift across the night Sydney's clocks go back and two
+  overlapping events from a calendar file. "Verified" waits for the same flows on screen.
 - **F1 acceptance tests** (`tests/acceptance/f1.test.ts`, PLAN.md 30): 1 to 10 and 12 pass on
   the real core; 11 waits for ten daily step totals from Devesh's Health app. A cancel, a crash
   or a failed publish at any import step leaves the vault as it was, and the next open removes
@@ -68,14 +75,10 @@ each checkpoint; decisions go in NOTES.md.
 
 ## Next, in priority order
 
-1. The interface thread's asks: `logs.withdrawn` and the soreness window numbers in
-   `RegionHistory`.
-2. Calendar input for What if? (X3): the calendar-file reader is written (`src/ingest/ics.ts`);
-   next the categories by rules, blocks for the plan week, and Apple Calendar through `osascript`.
-3. F3 acceptance tests 1 to 6 in one file, like F1's; then the weekly briefing's
-   plan-versus-actual line from saved plans.
-4. Anything else the interface thread asks for (it keeps its own list in docs/ui-status.md).
-5. F1 test 11 once Devesh sends ten daily step totals from Health; then decide whether D16 needs
+1. The weekly briefing's plan-versus-actual line from saved plans (it still counts the
+   training template).
+2. Anything else the interface thread asks for (it keeps its own list in docs/ui-status.md).
+3. F1 test 11 once Devesh sends ten daily step totals from Health; then decide whether D16 needs
    a margin. F0's offline launch once he runs it.
 
 ## Environment lessons

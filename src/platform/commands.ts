@@ -15,6 +15,7 @@ export const TOOLS = {
   unzip: "/usr/bin/unzip",
   ditto: "/usr/bin/ditto",
   say: "/usr/bin/say",
+  osascript: "/usr/bin/osascript",
 } as const;
 
 export type Tool = keyof typeof TOOLS;

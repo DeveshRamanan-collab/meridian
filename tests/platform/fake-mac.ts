@@ -33,6 +33,8 @@ export interface FakeMac {
   spoken: { args: string[]; text: string }[];
   /** How long the stand-in `say` takes for each line. */
   sayMs: number;
+  /** What the stand-in Calendar holds, and whether Automation was refused. */
+  calendar: { events: { title: string; location: string; calendar: string; start: number; end: number; allDay: boolean; recurrence: string }[]; refused: boolean };
   programs: Record<string, Program>;
   cleanup(): Promise<void>;
 }
@@ -59,6 +61,13 @@ export async function fakeMac(o: { fileVault?: "On" | "Off" | "garbled"; platfor
   const copyDir = (from: string, to: string) => nfs.cp(from, to, { recursive: true });
 
   const programs: Record<string, Program> = {
+    // osascript -l JavaScript -e <script> <from> <to>: the stand-in runs the script's filter on its own events
+    "/usr/bin/osascript": async (args) => {
+      if (args[0] !== "-l" || args[1] !== "JavaScript" || args[2] !== "-e" || args.length !== 6) return { code: 1, stderr: "osascript: unexpected arguments" };
+      if (mac.calendar.refused) return { code: 1, stderr: "execution error: Not authorized to send Apple events to Calendar. (-1743)" };
+      const [from, to] = [Number(args[4]), Number(args[5])];
+      return { code: 0, stdout: JSON.stringify(mac.calendar.events.filter((e) => e.start < to && (e.end > from || e.recurrence))) + "\n" };
+    },
     "/usr/bin/say": async (args, input) => {
       if (args.length === 2 && args[0] === "-v" && args[1] === "?") return { code: 0, stdout: SAY_VOICES };
       if (args[args.length - 2] !== "-f" || args[args.length - 1] !== "-") return { code: 1, stderr: "say: expected -f -" };
@@ -148,6 +157,7 @@ export async function fakeMac(o: { fileVault?: "On" | "Off" | "garbled"; platfor
     peak: 0,
     spoken: [],
     sayMs: 0,
+    calendar: { events: [], refused: false },
     programs,
     cleanup: () => nfs.rm(home, { recursive: true, force: true }),
     desktop: {

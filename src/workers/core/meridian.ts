@@ -895,6 +895,9 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
         savedPlans: (q) => guard(() => p.savedPlans(q)),
         savedPlan: (id) => guard(() => p.savedPlan(id)),
         versusActual: (q) => guard(() => p.versusActual(q)),
+        calendarRules: () => guard(() => p.calendarRules()),
+        setCalendarRules: (rules) => guard(() => p.setCalendarRules(rules)),
+        calendarWeek: (q) => guard(() => p.calendarWeek(q)),
       };
     })(),
   };

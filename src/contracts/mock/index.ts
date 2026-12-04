@@ -572,6 +572,9 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         savedPlans: (q) => ask(() => p.savedPlans(q)),
         savedPlan: (id) => ask(() => p.savedPlan(id)),
         versusActual: (q) => ask(() => p.versusActual(q)),
+        calendarRules: () => ask(() => p.calendarRules()),
+        setCalendarRules: (rules) => ask(() => p.setCalendarRules(rules)),
+        calendarWeek: (q) => ask(() => p.calendarWeek(q)),
       };
     })(),
   };
