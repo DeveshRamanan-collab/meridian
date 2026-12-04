@@ -1183,6 +1183,57 @@ bootstrap-t interval over weeks (N28) from 5 days and 3 weeks, and its median; u
 intersection is thin. The defaults are a short night, a workout and alcohol the evening before,
 those the data has.
 
+**N31. Competing explanations estimate each candidate's effect within weeks.** (4 Dec 2026.)
+`competing_explanations` (A78, PLAN.md 24.2) explains a change in a metric between two windows (by
+default those of decompose_change: the last complete week against the 28 days before) through
+candidate drivers: exposures (alcohol the evening before, a short night, any log tag, with the
+timing of N6) and measures (any other column, per unit, read the day before for a night metric).
+The effects come from one least-squares fit over a reference window (by default the 180 days
+ending with the later window, reaching back to cover the earlier one) in which every value is
+taken against its own Monday-to-Sunday week's mean, with weekday or weekend as a further term.
+Within weeks, because the change being explained is itself a movement between weeks: a pooled
+comparison credits any driver that became more common with the whole shift. In the test world
+where alcohol became common in the last two weeks while a 2.5 bpm shift with no cause raised
+resting heart rate, alcohol days sat more than 0.5 bpm above other days, but the within-week
+effect stayed under 0.5 bpm and its part in the change was unclear. The candidates are fitted
+together, so two that changed together are not both credited with the same part. A candidate's
+contribution is its effect times how much it changed between the windows (the share of days it
+was on, or its average). The change splits exactly: the total equals the contributions, plus the
+weekend term times the change in the share of weekend days (`weekdayMix`), plus what is left
+(`unexplained`); the rounded parts add up to the rounded total, the unexplained part taking the
+rounding. The windows use the days with the metric and every kept candidate, so `total` can differ
+a little from decompose_change's, which uses every day with the metric. A candidate known on fewer
+than half the reference days with the metric is skipped, and so is one that never changes within
+a week (its effect cannot be told from other week-to-week change); `skipped` says why.
+
+**N32. What a contribution's interval means, and when a candidate accounts for the change.**
+(4 Dec 2026.) How much a candidate changed between the windows is observed, not estimated, so a
+contribution's interval is the effect's interval times that change: it says how sure the engine is
+about how much of this observed change the candidate accounts for, not whether the metric would
+change again. The same holds for the unexplained rest. Intervals are bootstrap-t over 1,000
+week-block replicates of the whole fit (N28). The contributions are one Benjamini–Hochberg family:
+a candidate "accounts" for part of the change with q < 0.05 in the change's direction, "offsets" it
+in the other, and is otherwise "unclear"; when its own interval excludes zero but q does not reach
+0.05, its sentence says the part is not clear once the candidates tried are allowed for. On 1,000
+invented worlds of 28 weeks (alcohol +3 bpm the next morning and a short night +2 bpm, both more
+common in the last two weeks, a +1 bpm shift that nothing explains, and a decoy tag that also
+became more common with no effect) the intervals held the true contribution 93.6% of the time for
+alcohol and 95.7% for short nights, and the true unexplained rest 94.5%; the decoy was called a
+part of the change in 6.8% of worlds, and the alcohol effect was off by −0.0003 bpm on average.
+Slightly under 95% for alcohol: a week-cluster bootstrap of a slope from 26 weeks is a little
+narrow. That is measured and recorded here rather than tuned away.
+
+**N33. Matched days and the decomposition sit beside the fit as second views.** (4 Dec 2026.)
+For each exposure, the matched-days estimate (N6, on the reference window) and the contribution it
+implies (its effect times the change in the share of exposed days) are given beside the
+within-week one. They compare with similar days nearby rather than days of the same week, so
+agreement is evidence and disagreement a reason for care; the Claude lane narrates both. Across
+the worlds of N32 the matched alcohol effect's interval held the true 3 bpm 93.8% of the time.
+Measures get no matched view: matched days would split them at the median, a different question.
+decompose_change on the same windows is attached as bookkeeping (where in the week the change
+happened, not a cause). Explanations have ids `driver:<candidate>` and decomposition parts
+`part:<factor>`, so Claude can name each; the whole result is one receipt.
+
 ## Claude (lane R)
 
 **A1. Fable's briefing and Ask are one `sample` call each, checked before anything is shown.**
