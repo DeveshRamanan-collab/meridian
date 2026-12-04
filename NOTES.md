@@ -3220,5 +3220,8 @@ screen, Ask, search) and every picture read. What it showed, and what was done:
   (T13), under the sentence that counts them. The key says "Left out after a switch" and the
   sentence names the number of days, so both are right for two days as well as one.
 - *Plurals.* "1 snapshot kept" in Settings and "1 sample" on a fact.
-- *Told to the core thread, not changed here.* The receipt says "First import: 99,217
-  records" beside "98,770 records scanned", and Evidence counts 98,770.
+- *The receipt's first tile says "New entries".* It sums every new item of an import, and
+  those are records and also workouts, daily activity summaries and blood-pressure
+  readings, so "First import: 99,217 records" stood beside "98,770 records scanned". The
+  core's headline lists each kind from S53; the tile and the review group are now labelled
+  for what they count.

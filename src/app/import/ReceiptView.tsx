@@ -19,7 +19,7 @@ import { CLASS_ORDER, cellText, orderGroups, readyToPublish, type Decision } fro
 import { importView, settleReview } from "./state";
 
 const CLASS_LABEL: Record<ChangeClass, string> = {
-  new: "New records",
+  new: "New entries",
   late_addition: "Late additions to older days",
   revision: "Revisions",
   possible_removal: "Possible removals",
