@@ -8,6 +8,7 @@
  * file system, a backup folder, a clock), so `src/platform/` decides where those live.
  */
 import { forecastClient } from "../../forecast/client";
+import { experimentsClient } from "../../experiments/client";
 import { loadActualWeek, planVersusActual } from "../../planner/actual";
 import { plannerClient } from "../../planner/client";
 import { FORECAST_VERSION } from "../../planner/forecast";
@@ -168,6 +169,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   /** Next-night forecasts and their records (F4); built on the contract like the planner. */
   const models = { planner: o.models?.planner ?? PLANNER_VERSION, forecast: o.models?.forecast ?? FORECAST_VERSION };
   const forecasts = forecastClient({ core: () => core, fs: o.fs, now, version: o.models?.nightForecast });
+  /** Personal experiments (F5, NOTES T1 to T7); built on the contract like the forecasts. */
+  const experiments = experimentsClient({ core: () => core, fs: o.fs, now });
   /** Bumped by each "Save for next week", so the weekly facts read the new saved plan. */
   let plansVersion = 0;
 
@@ -924,6 +927,22 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
       fan: (q) => guard(() => forecasts.fan(q)),
       calibration: (q) => guard(() => forecasts.calibration(q)),
       records: () => guard(() => forecasts.records()),
+    },
+
+    experiments: {
+      check: (p) => guard(() => experiments.check(p)),
+      schedule: (p) => guard(() => experiments.schedule(p)),
+      precision: (p, q) => guard(() => experiments.precision(p, q)),
+      lock: (p) => guard(() => experiments.lock(p)),
+      list: () => guard(() => experiments.list()),
+      get: (id) => guard(() => experiments.get(id)),
+      today: (q) => guard(() => experiments.today(q)),
+      shown: (q) => guard(() => experiments.shown(q)),
+      mark: (q) => guard(() => experiments.mark(q)),
+      stop: (q) => guard(() => experiments.stop(q)),
+      readout: (q) => guard(() => experiments.readout(q)),
+      audit: (id) => guard(() => experiments.audit(id)),
+      replication: (q) => guard(() => experiments.replication(q)),
     },
 
     planner: (() => {
