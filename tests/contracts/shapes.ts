@@ -146,6 +146,11 @@ export const ENGINE_SHAPES: Record<EngineMethod, Spec> = {
     points: { array: { x: num, y: num, low: num, high: num, n: num } },
     shape: { oneOf: ["monotone_up", "monotone_down", "threshold", "u_shaped", "flat"] },
     maturity: { oneOf: ["association"] },
+    curve: { array: { x: num, y: num, low: num, high: num } },
+    range: { min: num, max: num },
+    rug: { array: { x: num, n: num } },
+    level: num,
+    monotone: { oneOf: ["up", "down", "none"] },
   },
   pattern_search: {
     metric: "string",

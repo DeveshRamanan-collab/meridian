@@ -7,6 +7,15 @@ Last updated: 4 Dec 2026, 05:20 UTC.
 
 ## How to resume
 
+- Taken by the core thread (Opus) on 4 Dec 2026, while the interface thread's weekly allowance
+  was used up; each lands through its own pull request: the quick check-in's global key outside
+  the window and automatic backup after an import (branch `opus/ui-mac-wiring`: wiring that
+  reuses existing controls and words, no new styling); the semantic half of the accessibility
+  pass with an automated axe check (branch `opus/ui-a11y`: names, roles, focus and keyboard
+  order, with no change to how anything looks; its visual findings, such as contrast, are listed
+  for you); and the core side of CSV import with column mapping (branch `opus/csv-mapping`: the
+  mapping screen is yours). Everything visual, the motion pass and the unbuilt screens stay with
+  the interface thread. The bullets below say what landed.
 - Branch `fable/interface` holds finished, checked work and is merged into main one pull
   request at a time (Devesh approved merging interface pull requests once tests pass).
 - No helpers are running. The chart kit (`src/ui/charts`) and the 3D Atlas (`src/ui/atlas`)
