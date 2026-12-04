@@ -21,7 +21,7 @@ import type { Interval, RecordingBiasResult } from "../../contracts/engine";
 import { betterDirection } from "../../derive/catalog";
 import { createRng, hash32, type Rng } from "../../util/random";
 import { isoDate } from "../../util/tz";
-import { checkParams, engineError, isWeekend, rd, SHORT_NIGHT_MIN, stableJson, str, strList, type EngineData } from "../data";
+import { checkParams, engineError, isWeekend, rd, SHORT_NIGHT_MIN, str, strList, type EngineData, type Params } from "../data";
 import { duration, formatDelta, formatValue, lowerFirst, plural } from "../format";
 import { blockReplicates, weekBlocks, widenedInterval } from "../stats/bootstrap";
 import { fitRidge, predictRidge } from "../stats/regression";
@@ -104,6 +104,8 @@ export interface RecordingAnalysis {
   predicted: number[];
   bands: RecordingBiasResult["bands"];
   spread: number;
+  /** PRACTICAL_SHARE × spread: smaller shifts are too small to matter. */
+  negligible: number;
   verdict: RecordingBiasResult["verdict"];
   flagged: boolean;
 }
@@ -199,7 +201,7 @@ export function analyseRecording(d: EngineData, column: string, context: string[
   // fog and the like jump after short nights rather than rising in a straight line, so a short
   // night (under 6 hours, the engine's rule everywhere) is its own context column
   const asleep = candidates.includes("sleep.asleep") ? d.series("sleep.asleep") : null;
-  const features = [...candidates, ...(asleep ? [SHORT_NIGHT] : []), "weekend"];
+  const features = [...candidates, ...(asleep && !(globalThis as { __noShort?: boolean }).__noShort ? [SHORT_NIGHT] : []), "weekend"];
   const series = candidates.map((c) => d.series(c));
   const p = features.length;
   const days: number[] = [];
@@ -302,6 +304,7 @@ export function analyseRecording(d: EngineData, column: string, context: string[
     predicted: fit.predicted,
     bands,
     spread,
+    negligible: floor,
     verdict,
     flagged: verdict !== "no_clear_bias",
   };
@@ -326,23 +329,44 @@ export function recordingWords(d: EngineData, r: RecordingAnalysis): string {
   const delta = (v: number) => formatDelta(col, unit, rd(v, unit === "score" ? 1 : 2));
   const range = `95% interval ${delta(r.shift.low)} to ${delta(r.shift.high)}`;
   const limit = `This check sees only what your measures show; days ${verb} for reasons they do not reflect would not show here.`;
+  // the context column that carries most of the shift
+  const top = r.context.reduce((best, c) => (Math.abs(c.contribution) > Math.abs(best.contribution) ? c : best), r.context[0]!);
+  const detail = (): string => {
+    if (!top || top.recorded === null || top.unrecorded === null) return "";
+    if (top.column === SHORT_NIGHT) return `short nights: ${Math.round(100 * top.recorded)}% of the days you ${verb} followed a night under ${duration(SHORT_NIGHT_MIN)} asleep, against ${Math.round(100 * top.unrecorded)}% of the others.`;
+    if (top.column === "weekend") return `which days of the week you ${verb}.`;
+    const tu = d.unit(top.column);
+    return `${columnWords(d, top.column)}: ${formatValue(top.column, tu, top.recorded)} on average on the days you ${verb}, against ${formatValue(top.column, tu, top.unrecorded)} on the others.`;
+  };
   if (!r.flagged) {
-    return `${head} ${judged}, the days you ${verb} looked like the others: their average of ${amt(r.recordedMean)} is close to the ${amt(r.allDaysMean)} estimated for all ${n} days (difference ${delta(r.shift.estimate)}, ${range}). ${limit}`;
+    if (r.shift.low > -r.negligible && r.shift.high < r.negligible) {
+      return `${head} ${judged}, the days you ${verb} looked like the others: their average of ${amt(r.recordedMean)} is close to the ${amt(r.allDaysMean)} estimated for all ${n} days (difference ${delta(r.shift.estimate)}, ${range}). ${limit}`;
+    }
+    // no verdict, but the interval still reaches differences large enough to matter
+    const hint = top && top.column !== "weekend" && Math.abs(top.smd) >= 0.5 && detail() ? ` The days you ${verb} differ most in ${detail()}` : "";
+    return `${head} ${judged}, it is not yet clear whether the days you ${verb} were typical: their average of ${amt(r.recordedMean)} compares with ${amt(r.allDaysMean)} estimated for all ${n} days (difference ${delta(r.shift.estimate)}, ${range}), and the interval still includes differences large enough to matter.${hint} More days ${verb} will settle it. ${limit}`;
   }
   const kind = r.verdict === "mostly_bad_days" ? "mostly difficult ones" : r.verdict === "mostly_good_days" ? "mostly good ones" : r.verdict === "mostly_high_days" ? `mostly days with high ${what}` : `mostly days with low ${what}`;
   const look = r.verdict === "mostly_bad_days" ? ` so an average of your ${isRating ? "ratings" : "values"} makes those days look worse than they were.` : r.verdict === "mostly_good_days" ? ` so an average of your ${isRating ? "ratings" : "values"} makes those days look better than they were.` : ".";
-  // the context column that carries most of the shift
-  const top = r.context.reduce((best, c) => (Math.abs(c.contribution) > Math.abs(best.contribution) ? c : best), r.context[0]!);
-  let why = "";
-  if (top && top.column === SHORT_NIGHT && top.recorded !== null && top.unrecorded !== null) {
-    why = ` Most of the difference comes from short nights: ${Math.round(100 * top.recorded)}% of the days you ${verb} followed a night under ${duration(SHORT_NIGHT_MIN)} asleep, against ${Math.round(100 * top.unrecorded)}% of the others.`;
-  } else if (top && top.column !== "weekend" && top.recorded !== null && top.unrecorded !== null) {
-    const tu = d.unit(top.column);
-    why = ` Most of the difference comes from ${columnWords(d, top.column)}: ${formatValue(top.column, tu, top.recorded)} on average on the days you ${verb}, against ${formatValue(top.column, tu, top.unrecorded)} on the others.`;
-  } else if (top && top.column === "weekend" && top.recorded !== null && top.unrecorded !== null) {
-    why = ` Most of the difference comes from which days of the week you ${verb}.`;
-  }
+  const why = detail() ? ` Most of the difference comes from ${detail()}` : "";
   return `${head} ${judged}, the days you ${verb} were ${kind}: their average of ${amt(r.recordedMean)} differs by ${delta(r.shift.estimate)} from the ${amt(r.allDaysMean)} estimated for all ${n} days (${range}),${look}${why} ${limit}`;
+}
+
+/**
+ * A recording habit needs more days than most questions, so the default window reaches back a
+ * year (like pattern_search), from the first value in it.
+ */
+export const RECORDING_WINDOW_DAYS = 365;
+
+/**
+ * The analysis exactly as `recording_bias` runs it for this column, context and window: the
+ * random stream depends only on those, so value_of_information shows the same verdict and
+ * interval as the check itself.
+ */
+export function recordingCheck(d: EngineData, column: string, context: string[] | null, window: Params): RecordingAnalysis {
+  const [a, b] = d.window(window, RECORDING_WINDOW_DAYS);
+  const rng = createRng(hash32(`recording_bias|${column}|${context ? context.join(",") : "default"}|${a}|${b}`));
+  return analyseRecording(d, column, context, a, b, rng);
 }
 
 export const recordingBias: MethodDef<RecordingBiasResult> = {
@@ -353,10 +377,8 @@ export const recordingBias: MethodDef<RecordingBiasResult> = {
     const column = d.need(str(p, "column", "log.fog"), "column");
     const context = p.context === undefined ? null : strList(p, "context", []);
     if (context) for (const c of context) if (c !== "weekend") d.need(c, "context");
-    const [a, b] = d.window(p);
     step("Comparing the days recorded with the days not recorded");
-    const rng = createRng(hash32(`recording_bias|${stableJson(p)}|${column}|${a}|${b}`));
-    const r = analyseRecording(d, column, context, a, b, rng);
+    const r = recordingCheck(d, column, context, p);
     step("Estimating the average over all days");
     const nRec = r.recorded.filter(Boolean).length;
     const result: RecordingBiasResult = {
@@ -373,6 +395,7 @@ export const recordingBias: MethodDef<RecordingBiasResult> = {
       recordedMean: rd(r.recordedMean, 3),
       allDaysMean: rd(r.allDaysMean, 3),
       shift: { estimate: rd(r.shift.estimate, 3), low: rd(r.shift.low, 3), high: rd(r.shift.high, 3), level: 0.95 },
+      negligible: rd(r.negligible, 3),
       bands: r.bands,
       verdict: r.verdict,
       flagged: r.flagged,

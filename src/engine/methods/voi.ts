@@ -16,9 +16,11 @@
  * same simulated weeks. Plans: as you record now, k set days a week chosen in advance (k = 1 to
  * 7), and, when the driver is often unknown, the driver recorded every day.
  *
- * A question is answered when the 95% interval is no wider than the meaningful difference m
- * (half-width m/2): such an interval either excludes zero or lies within ±m. The recommendation
- * is the plan with the fewest entries a week that answers the question by the horizon. When the
+ * A plan answers the question when its 95% interval is no wider than the meaningful difference m
+ * (half-width m/2): such an interval either excludes zero or lies within ±m, whatever the estimate
+ * turns out to be. The interval you have now also answers it when it already lies wholly beyond
+ * ±m or wholly inside ±m. The recommendation is the plan with the fewest entries a week that
+ * answers the question by the horizon. When the
  * recording-bias check (A86) finds the outcome recorded mostly on bad (or good) days, more of the
  * same cannot settle the question however precise it gets, so only plans whose days are fixed in
  * advance are recommended, and they are projected from their own new entries alone.
@@ -32,13 +34,12 @@ import { duration, formatAmount, formatDelta, plural, upperFirst } from "../form
 import { robustSummary } from "../stats/robust";
 import type { MethodDef } from "./common";
 import { exposureFor } from "./exposure";
-import { analyseRecording, columnWords, listWords } from "./recordingbias";
+import { columnWords, listWords, recordingCheck } from "./recordingbias";
 
 const Z = 1.959963984540054;
 /** The longest future simulated (12 weeks): days to answer are looked for up to here. */
 export const HMAX = 84;
 const SIMS = 200;
-const BIAS_REPS = 200;
 const MIN_ELIGIBLE = 14;
 const MIN_RECORDED = 6;
 /** Below this share of eligible days with the driver known, recording the driver is offered as a plan. */
@@ -245,6 +246,12 @@ export const valueOfInformation: MethodDef<ValueOfInformationResult> = {
     const spread = robustSummary([...values.values()]).spread;
     const m = typeof p.meaningful === "number" ? p.meaningful : (CHANGE_FLOORS[outcome] ?? (outcome.startsWith("log.") && unit === "score" ? 1.5 : 0.5 * (spread > 0 ? spread : 1)));
     const target = m / 2;
+    /**
+     * How an interval already settles the question: narrow enough ("precise"), wholly beyond +m or
+     * −m ("above", "below"), or wholly inside ±m ("within"); null when it does not.
+     */
+    const settles = (low: number, high: number, hw: number): "precise" | "above" | "below" | "within" | null =>
+      hw <= target ? "precise" : low >= m ? "above" : high <= -m ? "below" : low > -m && high < m ? "within" : null;
     const w = outcomeWords(d, outcome);
     const dw = trend ? null : driverWords(d, driver, outcome);
 
@@ -292,7 +299,7 @@ export const valueOfInformation: MethodDef<ValueOfInformationResult> = {
       if (Number.isFinite(v) && ns[1]! >= 2 && ns[0]! >= 2) {
         const est = mean(1) - mean(0);
         const hw = Z * sd * Math.sqrt(v);
-        now = { estimate: rd(est, 3), low: rd(est - hw, 3), high: rd(est + hw, 3), halfWidth: rd(hw, 3), n: ns[1]! + ns[0]!, answered: hw <= target };
+        now = { estimate: rd(est, 3), low: rd(est - hw, 3), high: rd(est + hw, 3), halfWidth: rd(hw, 3), n: ns[1]! + ns[0]!, answered: false };
       }
     } else {
       sd = levelNoise(values);
@@ -315,9 +322,12 @@ export const valueOfInformation: MethodDef<ValueOfInformationResult> = {
         }
         const est = (sxy / sxx) * H;
         const hw = Z * sd * Math.sqrt(varr);
-        now = { estimate: rd(est, 3), low: rd(est - hw, 3), high: rd(est + hw, 3), halfWidth: rd(hw, 3), n: t.length, answered: hw <= target };
+        now = { estimate: rd(est, 3), low: rd(est - hw, 3), high: rd(est + hw, 3), halfWidth: rd(hw, 3), n: t.length, answered: false };
       }
     }
+    // judged on the numbers as reported, so the words and the flag agree with what is shown
+    const settled = now ? settles(now.low, now.high, now.halfWidth) : null;
+    if (now) now.answered = settled !== null;
     const recording: ValueOfInformationResult["recording"] = {
       overall: rd(values.size / eligible, 3),
       exposed: !trend && exposedDays > 0 ? rd(recIn[1]! / exposedDays, 3) : null,
@@ -328,7 +338,8 @@ export const valueOfInformation: MethodDef<ValueOfInformationResult> = {
     let bias: ValueOfInformationResult["recordingBias"] = null;
     let biasVerdict: RecordingBiasResult["verdict"] = "no_clear_bias";
     try {
-      const r = analyseRecording(d, outcome, null, a, b, createRng(hash32(`voi-bias|${stableJson(p)}|${outcome}|${a}|${b}`)), BIAS_REPS);
+      // the same check, window and random stream as recording_bias on the outcome (a year by default)
+      const r = recordingCheck(d, outcome, null, p);
       biasVerdict = r.verdict;
       bias = { verdict: r.verdict, shift: rd(r.shift.estimate, 3), low: rd(r.shift.low, 3), high: rd(r.shift.high, 3) };
     } catch (e) {
@@ -469,11 +480,16 @@ export const valueOfInformation: MethodDef<ValueOfInformationResult> = {
       const head = trend
         ? `Over the last ${period}, ${w.o} changed by ${formatDelta(outcome, unit, now.estimate)} (${range}, from ${plural(now.n, w.noun)}).`
         : `Over the last ${eligible} days, ${w.o} was ${amount(Math.abs(now.estimate))} ${now.estimate >= 0 ? "higher" : "lower"} ${dw!.exposed} than ${dw!.other} (${range}, from ${now.n} days).`;
-      const verdict = now.answered
-        ? flagged
-          ? `That would be precise enough to tell ${size} if the days behind it were typical ones.`
-          : `That is precise enough to tell ${size}.`
-        : `That is too wide to tell ${size}: the interval would need to be within ${pm(target)}.`;
+      const what = trend ? "change" : "difference";
+      const typical = flagged ? " if the days behind it were typical ones" : "";
+      const verdict =
+        settled === "precise"
+          ? `${flagged ? "That would be" : "That is"} precise enough to tell ${size}${typical}.`
+          : settled === "above" || settled === "below"
+            ? `${flagged ? "That would show" : "That already shows"} a ${what} of more than ${amount(m)}${typical}.`
+            : settled === "within"
+              ? `${flagged ? "That would rule" : "That already rules"} out a ${what} of ${amount(m)} or more${typical}.`
+              : `That is too wide to tell ${size}: the interval would need to be within ${pm(target)}.`;
       lines.push(`${head} ${verdict}`);
     } else lines.push(`There are too few values ${trend ? `in the last ${period}` : `in each group`} to say anything yet; to tell ${size}, the 95% interval would need to be within ${pm(target)}.`);
     if (trend) lines.push(`You ${w.past} on about ${formatAmount("count", "count", Math.round(10 * recording.overall * 7) / 10)} days a week (${pct(recording.overall)} of days).`);
@@ -489,8 +505,13 @@ export const valueOfInformation: MethodDef<ValueOfInformationResult> = {
     let why: string;
     let rec: string;
     if (!best) {
-      advice = "Nothing more is needed: your records already answer this precisely.";
-      why = `The 95% interval is already within ${pm(target)}, narrow enough to tell ${size}.`;
+      advice = `Nothing more is needed: your records already answer this${settled === "precise" ? " precisely" : ""}.`;
+      why =
+        settled === "above" || settled === "below"
+          ? `The 95% interval already lies wholly ${settled === "above" ? "above" : "below"} ${formatDelta(outcome, unit, settled === "above" ? m : -m)}, so ${w.o} is more than ${amount(m)} ${settled === "above" ? "higher" : "lower"} ${dw!.exposed}.`
+          : settled === "within"
+            ? `The 95% interval already lies within ${pm(m)}, so any difference is smaller than ${amount(m)}.`
+            : `The 95% interval is already within ${pm(target)}, narrow enough to tell ${size}.`;
       rec = advice;
     } else if (best.id === "as_now") {
       advice = inputFor(best);

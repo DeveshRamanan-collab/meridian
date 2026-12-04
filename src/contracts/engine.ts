@@ -351,6 +351,12 @@ export interface RecordingBiasResult {
   /** recordedMean − allDaysMean, with a 95% week-block bootstrap interval (the model refitted in each replicate). */
   shift: Interval;
   /**
+   * A fifth of the recorded values' spread: a shift smaller than this is treated as too small to
+   * matter. With the interval inside ±negligible the days recorded look like the others; with no
+   * verdict and the interval reaching past it, the check cannot yet tell.
+   */
+  negligible: number;
+  /**
    * The compared days in three equal bands by the value their context predicts (lowest first),
    * with the share of each band that was recorded: equal shares mean recording did not follow
    * the kind of day.

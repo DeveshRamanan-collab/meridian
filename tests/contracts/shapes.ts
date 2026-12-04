@@ -193,6 +193,7 @@ export const ENGINE_SHAPES: Record<EngineMethod, Spec> = {
     recordedMean: num,
     allDaysMean: num,
     shift: interval,
+    negligible: num,
     bands: { array: { low: num, high: num, days: num, recorded: num, rate: num } },
     verdict: { oneOf: ["mostly_bad_days", "mostly_good_days", "mostly_high_days", "mostly_low_days", "no_clear_bias"] },
     flagged: "boolean",

@@ -32,6 +32,8 @@ interface WorldOptions {
   weigh?: (day: number, rng: Rng) => boolean;
   /** Share of nights the watch missed. */
   missedNights?: number;
+  /** How much higher fog is after a night under 6 hours (default 3.5 points). */
+  fogJump?: number;
 }
 
 const D0 = parseIsoDate("2026-03-02"); // a Monday
@@ -57,7 +59,7 @@ function world(seed: string, o: WorldOptions = {}): { frame: DayFrame; fog: numb
     }
     cols["steps"]![i] = 8000 + rng.normal() * 2500;
     cols["hr.resting"]![i] = 55 + rng.normal() * 2;
-    const fog = Math.max(0, Math.min(10, Math.round(2 + (asleep < 360 ? 3.5 : 0) + rng.normal() * 1.2)));
+    const fog = Math.max(0, Math.min(10, Math.round(2 + (asleep < 360 ? (o.fogJump ?? 3.5) : 0) + rng.normal() * 1.2)));
     // mood on its own (as the generator draws it), or as tied to short nights as fog is
     const mood = Math.max(1, Math.min(7, Math.round(o.moodTied ? 5 - (asleep < 360 ? 3 : 0) + 0.8 * rng.normal() : 4.3 + 1.4 * rng.normal())));
     fogs.push(fog);
@@ -141,10 +143,31 @@ describe("recording_bias", () => {
       const { frame } = world(`random-${s}`, { fog: atRandom(s % 2 ? 0.5 : 0.25) });
       const { result: r, summary } = rb(frame);
       if (r.flagged) flagged++;
-      else expect(summary).toContain("the days you rated looked like the others");
+      else if (r.shift.low > -r.negligible && r.shift.high < r.negligible) expect(summary).toContain("the days you rated looked like the others");
+      else expect(summary).toContain("it is not yet clear whether the days you rated were typical");
     }
     // a 95% interval and a practical floor: about one world in twenty or fewer
     expect(flagged).toBeLessThanOrEqual(1);
+  });
+
+  it("says it cannot yet tell when the interval still reaches differences that matter", () => {
+    // eight weeks of bad-day ratings: a lean, but too few short nights to pin it down
+    let unsettled = 0;
+    for (let s = 0; s < 8; s++) {
+      const { frame } = world(`short-${s}`, { fog: badDaysOnly });
+      const { result: r, summary } = rb(frame, { from: "2026-07-06" });
+      expect(r.negligible).toBeGreaterThan(0);
+      if (r.flagged) continue;
+      if (r.shift.low > -r.negligible && r.shift.high < r.negligible) expect(summary).toContain("the days you rated looked like the others");
+      else {
+        unsettled++;
+        expect(summary).toContain("it is not yet clear whether the days you rated were typical: their average of ");
+        expect(summary).toContain("and the interval still includes differences large enough to matter.");
+        expect(summary).toContain("More days rated will settle it. This check sees only what your measures show");
+        expect(summary).not.toContain("looked like the others");
+      }
+    }
+    expect(unsettled).toBeGreaterThan(0);
   });
 
   it("covers the true shift when the rating follows the measures", () => {
@@ -240,6 +263,12 @@ describe("recording_bias", () => {
     const v = voi(frame).result;
     expect(v.recordingBias!.verdict).toBe(a.verdict);
     expect(v.recordingBias!.shift).toBeCloseTo(a.shift.estimate, 3);
+    // the same window, random stream and replicates: the very interval the check itself shows
+    for (const params of [{}, { from: "2026-04-06", to: "2026-08-02" }]) {
+      const r = rb(frame, params).result;
+      const b = voi(frame, params).result.recordingBias!;
+      expect(b).toEqual({ verdict: r.verdict, shift: r.shift.estimate, low: r.shift.low, high: r.shift.high });
+    }
   });
 });
 
@@ -361,9 +390,14 @@ describe("value_of_information", () => {
   });
 
   it("keeps quiet about bias, and weighs entries, when the days rated were random", () => {
-    const { frame } = world("sparse", { fog: atRandom(0.25) });
+    // a jump the size of the meaningful difference, so the question is still open
+    const { frame } = world("sparse", { fog: atRandom(0.25), fogJump: 1.5 });
     const r = voi(frame).result;
     expect(r.recordingBias!.verdict).toBe("no_clear_bias");
+    expect(r.now!.answered).toBe(false);
+    expect(r.now!.low).toBeLessThan(r.meaningful);
+    expect(r.now!.high).toBeGreaterThan(r.meaningful);
+    expect(r.best).not.toBeNull();
     const ladder = r.plans.filter((p) => p.id.startsWith("days_"));
     expect(ladder.map((p) => p.entriesPerWeek)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     ladder.forEach((p, i) => expect(p.coverage).toBeCloseTo((i + 1) / 7, 2));
@@ -387,6 +421,24 @@ describe("value_of_information", () => {
       const cheaper = r.plans.filter((p) => p.id !== "as_now" && answers(p) && p.entriesPerWeek < best.entriesPerWeek);
       if (answers(best)) expect(cheaper).toEqual([]);
     }
+  });
+
+  it("needs nothing more when the interval, wide as it is, already lies beyond the meaningful difference", () => {
+    const { frame } = world("sparse", { fog: atRandom(0.25) });
+    const r = voi(frame).result;
+    expect(r.recordingBias!.verdict).toBe("no_clear_bias");
+    // too wide for the precision target, but wholly above +1.5 points
+    expect(r.now!.halfWidth).toBeGreaterThan(r.target);
+    expect(r.now!.low).toBeGreaterThanOrEqual(r.meaningful);
+    expect(r.now!.answered).toBe(true);
+    expect(r.best).toBeNull();
+    expect(r.lines[1]).toMatch(/^Over the last \d+ days, afternoon fog was [\d.]+ points higher after nights under 6 h asleep than after longer nights \(95% interval \+[\d.]+ to \+[\d.]+, from \d+ days\)\. That already shows a difference of more than 1\.5 points\.$/);
+    expect(r.measureNext.smallestInput).toBe("Nothing more is needed: your records already answer this.");
+    expect(r.measureNext.why).toBe("The 95% interval already lies wholly above +1.5, so afternoon fog is more than 1.5 points higher after nights under 6 h asleep.");
+    // and with no meaningful jump at all, a narrow-enough interval rules one out
+    const flat = voi(world("flat", { fogJump: 0, n: 360 }).frame).result;
+    expect(flat.now!.answered).toBe(true);
+    expect(flat.lines[1]).toMatch(/That is precise enough to tell a 1\.5-point difference\.$/);
   });
 
   it("needs nothing more when every day is rated and the interval is already narrow", () => {
