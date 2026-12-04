@@ -60,22 +60,33 @@ export interface InsightEstimate {
   pSameWay: number;
   /** Weeks (a change) or days (an association) on each side: `a` the weeks since or days exposed, `b` the usual weeks or other days. */
   n: { a: number; b: number };
+  /** The two means compared, in the outcome's unit: `a` since (or exposed), `b` usual (or other days). */
+  means: { a: number; b: number };
   /** A change: weeks past the threshold in its direction. An association: weeks with at least one exposed day. */
   weeksSeen: number;
+  /** Days the estimate rests on (for a change, the usable days in the weeks since). */
+  days: number;
+  /** Complete calendar weeks from `from` to `to`. */
+  weeks: number;
   /** The days read. */
   from: IsoDate;
   to: IsoDate;
 }
 
-/** The false-discovery check's decision on a candidate (PLAN.md 19.8). */
+/** The false-discovery gate's decision (PLAN.md 19.8; NOTES I4). */
 export interface InsightGateDecision {
-  promoted: boolean;
-  /** One plain sentence. */
-  reason: string;
-  /** Which rule decided: "placeholder-bh@1" until the discovery gate lands (NOTES I4). */
+  /** Cleared false-discovery control within its family, at least the threshold, on the data it was found on. */
+  found: boolean;
+  /** Reproduced on the complete weeks after it was found, which were not used to find it. */
+  replicated: boolean;
+  /** Benjamini–Hochberg q-value within its family. */
+  q: number;
+  /** Complete weeks of holdout so far. */
+  holdoutWeeks: number;
+  /** One plain sentence: where it stands and why. */
+  words: string;
+  /** Which rule decided: "placeholder-promotion@1" until the discovery gate is merged. */
   rule: string;
-  /** Benjamini–Hochberg adjusted p-value within the family, when the rule computes one. */
-  q?: number;
 }
 
 /** What one import decided about one insight. */

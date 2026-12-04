@@ -7,6 +7,7 @@
  */
 import { forecastClient } from "../../forecast/client";
 import { experimentsClient } from "../../experiments/client";
+import { insightsClient } from "../../insights/client";
 import { plannerClient } from "../../planner/client";
 import { csvLogService } from "../../store/csv-logs";
 import { MemoryFs } from "../../store/fs";
@@ -56,6 +57,8 @@ const MAX_BINS = 20000;
 const RAW_MAX_SPAN = 90000;
 const RAW_PAGE = 20000;
 const DAYS_MAX = 4000;
+/** Snapshots the mock's insights evaluate the first time they are read (enough for some to replicate or retire). */
+const MOCK_INSIGHT_IMPORTS = 6;
 const EVENT_KINDS: DayEventKind[] = ["sleep", "nap", "workout", "hr_notification", "irregular_rhythm", "ecg", "symptom", "meal", "checkin", "tag", "life_event", "chapter", "travel", "device_change", "experiment", "calendar"];
 
 export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
@@ -601,6 +604,35 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         readout: (q) => ask(() => x.readout(q)),
         audit: (id) => ask(() => x.audit(id)),
         replication: (q) => ask(() => x.replication(q)),
+      };
+    })(),
+
+    insights: (() => {
+      // the real service on the mock's own contract; the mock's snapshots were never imported, so
+      // the first read evaluates the newest few, oldest first, as if each had just been published
+      const x = insightsClient({ core: () => core, fs: planFs, now: () => vault.clock(), firstUse: MOCK_INSIGHT_IMPORTS });
+      return {
+        inbox: () => ask(() => x.inbox()),
+        list: (q) => ask(() => x.list(q)),
+        get: (id) => ask(() => x.get(id)),
+        report: (q) => ask(() => x.report(q)),
+        dismiss: (id) => ask(() => x.dismiss(id)),
+        snooze: (q) => ask(() => x.snooze(q)),
+        restore: (id) => ask(() => x.restore(id)),
+        pin: (q) => ask(() => x.pin(q)),
+        thresholds: () => ask(() => x.thresholds()),
+        setThreshold: (q) => ask(() => x.setThreshold(q)),
+        answer: (q) => ask(() => x.answer(q)),
+        saveQuestion: (q) => ask(() => x.saveQuestion(q)),
+        editQuestion: (q) => ask(() => x.editQuestion(q)),
+        questions: () => ask(() => x.questions()),
+        question: (id) => ask(() => x.question(id)),
+        removeQuestion: (id) => ask(() => x.removeQuestion(id)),
+        bookmark: (b) => ask(() => x.bookmark(b)),
+        bookmarks: () => ask(() => x.bookmarks()),
+        openBookmark: (id) => ask(() => x.openBookmark(id)),
+        rerunBookmark: (q) => ask(() => x.rerunBookmark(q)),
+        removeBookmark: (id) => ask(() => x.removeBookmark(id)),
       };
     })(),
 

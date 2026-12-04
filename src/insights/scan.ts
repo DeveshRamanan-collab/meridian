@@ -104,14 +104,23 @@ export function defaultThreshold(column: string, unit: CanonicalUnit): number | 
   return unit === "score" ? RATING_FLOOR : null;
 }
 
-const toEstimate = (d: Difference, n: { a: number; b: number }, weeksSeen: number, from: number, to: number): InsightEstimate => ({
+/** Complete calendar weeks (Monday to Sunday) inside [from, to]. */
+export function completeWeeks(from: number, to: number): number {
+  const first = weekStartOf(from) + (weekStartOf(from) < from ? 7 : 0);
+  return first + 6 > to ? 0 : Math.floor((to - first + 1) / 7);
+}
+
+const toEstimate = (d: Difference, n: { a: number; b: number }, means: { a: number; b: number }, weeksSeen: number, days: number, from: number, to: number): InsightEstimate => ({
   estimate: d.estimate,
   low: d.low,
   high: d.high,
   p: d.p,
   pSameWay: d.pSameWay,
   n,
+  means,
   weeksSeen,
+  days,
+  weeks: completeWeeks(from, to),
   from: isoDate(from),
   to: isoDate(to),
 });
@@ -140,7 +149,7 @@ export function associationEstimate(r: Reader, exposure: string, outcome: string
   }
   if (a.length < MIN_DAYS || b.length < MIN_DAYS) return null;
   const d = welch(a, b, dir);
-  return d && toEstimate(d, { a: a.length, b: b.length }, weeks.size, Math.max(from, r.first), Math.min(to, r.through));
+  return d && toEstimate(d, { a: a.length, b: b.length }, { a: mean(a), b: mean(b) }, weeks.size, a.length + b.length, Math.max(from, r.first), Math.min(to, r.through));
 }
 
 /** Exposures to scan: every tag you logged on at least `MIN_DAYS` days in the window, and short nights. */
@@ -165,14 +174,20 @@ export function outcomesFor(r: Reader, exposure: string): string[] {
 
 // ───────────────────────────────────────────────────────────── weekly changes
 
-/** The mean of a column's usable days in the week starting `monday`; NaN unless the week is complete and has enough days. */
-export function weekMean(r: Reader, column: string, monday: number): number {
-  if (monday + 6 > r.through) return NaN;
+/** The usable days of a column in the week starting `monday`; empty unless the week is complete. */
+function weekDays(r: Reader, column: string, monday: number): number[] {
+  if (monday + 6 > r.through) return [];
   const v: number[] = [];
   for (let d = monday; d < monday + 7; d++) {
     const x = r.value(column, d);
     if (Number.isFinite(x)) v.push(x);
   }
+  return v;
+}
+
+/** The mean of a column's usable days in the week starting `monday`; NaN unless the week is complete and has enough days. */
+export function weekMean(r: Reader, column: string, monday: number): number {
+  const v = weekDays(r, column, monday);
   return v.length >= MIN_WEEK_DAYS ? mean(v) : NaN;
 }
 
@@ -209,15 +224,18 @@ export function changeEstimate(r: Reader, column: string, found: number, k: numb
   const base = mean(usual.means);
   const since: number[] = [];
   let seen = 0;
+  let days = 0;
   for (let m = from; m <= to; m += 7) {
-    const w = weekMean(r, column, m);
-    if (!Number.isFinite(w)) continue;
+    const v = weekDays(r, column, m);
+    if (v.length < MIN_WEEK_DAYS) continue;
+    const w = mean(v);
     since.push(w);
+    days += v.length;
     if (dir * (w - base) >= threshold) seen++;
   }
   if (!since.length) return null;
   const d = compareWeeks(since, usual.means, dir);
-  return d && toEstimate(d, { a: since.length, b: usual.means.length }, seen, from, to + 6);
+  return d && toEstimate(d, { a: since.length, b: usual.means.length }, { a: mean(since), b: base }, seen, days, from, to + 6);
 }
 
 /** The Monday of the newest complete week. */
