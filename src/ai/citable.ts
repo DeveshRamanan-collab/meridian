@@ -12,7 +12,7 @@ import type { Citable } from "../evidence/validate";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Methods whose results describe links between measures; the rest describe one measure. */
-const RELATIONAL: EngineMethod[] = ["matched_days", "lag_scan", "within_between", "robustness", "counterexamples", "response_curve"];
+const RELATIONAL: EngineMethod[] = ["matched_days", "lag_scan", "within_between", "robustness", "counterexamples", "response_curve", "recording_bias"];
 
 function walk(x: unknown, onNumber: (n: number, unitCtx: { col?: string; unit?: CanonicalUnit }) => void, onDate: (d: IsoDate) => void, ctx: { col?: string; unit?: CanonicalUnit } = {}, depth = 0): void {
   if (depth > 12) return;

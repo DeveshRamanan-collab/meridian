@@ -28,6 +28,8 @@ import type {
 import type { CanonicalUnit, EvidenceReceipt, IsoDate, ReproduceResult } from "../types";
 import { dayStartUtc, isoDate, weekdayOf, weekStartOf } from "../../util/tz";
 import { MAD_TO_SD, mad, median, normCdf, quantile } from "../../util/num";
+import type { DayFrame } from "../../engine/frame";
+import { runEngine } from "../../engine/run";
 import { smoothCurve } from "../../engine/stats/loess";
 import { createRng, hash32 } from "../../util/random";
 import { COLUMN_BY_ID, VERSIONS } from "./catalog";
@@ -53,6 +55,8 @@ export const ENGINE_METHODS: EngineMethod[] = [
   "baseline",
   "trend",
   "lookalikes",
+  "recording_bias",
+  "value_of_information",
 ];
 
 const STEPS: Record<EngineMethod, string[]> = {
@@ -71,6 +75,8 @@ const STEPS: Record<EngineMethod, string[]> = {
   baseline: ["Reading the day table", "Computing the median and spread"],
   trend: ["Reading the day table", "Fitting the Theil–Sen slope", "Testing for a monotone trend"],
   lookalikes: ["Reading the day table", "Scaling the features", "Ranking look-alikes"],
+  recording_bias: ["Reading the day table", "Comparing the days recorded with the days not recorded", "Estimating the average over all days"],
+  value_of_information: ["Reading the day table", "Fitting the day-to-day noise", "Simulating the coming weeks under each plan", "Comparing the plans"],
 };
 
 const METHOD_WORDS: Record<EngineMethod, string> = {
@@ -89,6 +95,8 @@ const METHOD_WORDS: Record<EngineMethod, string> = {
   baseline: "Median and 1.4826 × MAD of the daily values in the window.",
   trend: "Theil–Sen slope of the daily values with a Mann–Kendall test.",
   lookalikes: "Nights, days or workouts compared on scaled features; similarity is 1 / (1 + distance).",
+  recording_bias: "The real engine's recording-bias check, run on the mock's day table: the recorded days' average against an estimate for all days from their other measures.",
+  value_of_information: "The real engine's value-of-information projection, run on the mock's day table: coming weeks copied from past weeks under each way of recording.",
 };
 
 interface Table {
@@ -364,8 +372,27 @@ export class MockEngine implements EngineClient {
         return trend(p, c);
       case "lookalikes":
         return lookalikes(p, c, this.ev);
+      case "recording_bias":
+      case "value_of_information":
+        return realMethod(method, p, c);
     }
   }
+}
+
+/**
+ * The recording methods run the real engine's code on the mock's day table: they are pure
+ * functions of the frame, so the mock gives the same shapes and the same words.
+ */
+function realMethod(method: "recording_bias" | "value_of_information", p: Record<string, unknown>, c: Ctx) {
+  const t = c.t;
+  const info: DayFrame["info"] = {};
+  for (const id of Object.keys(t.cols)) {
+    const col = COLUMN_BY_ID.get(id);
+    info[id] = { label: col?.label ?? id, unit: col?.unit ?? "none", maturity: col?.maturity ?? "calculated" };
+  }
+  const frame: DayFrame = { firstDay: t.d0, dates: Array.from({ length: t.d1 - t.d0 + 1 }, (_, i) => isoDate(t.d0 + i)), columns: t.cols, info };
+  const out = runEngine(frame, method, p, { lastDay: isoDate(c.last) });
+  return { result: out.result, summary: out.summary, days: out.days };
 }
 
 function labelMethod(m: EngineMethod): string {

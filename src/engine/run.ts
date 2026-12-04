@@ -1,6 +1,6 @@
 /**
  * The engine's entry point: `runEngine(frame, method, params, ctx)` validates the parameters,
- * runs one of the 15 methods on the day frame, reports progress steps through
+ * runs one of the engine methods on the day frame, reports progress steps through
  * `ctx.onProgress`, and returns the typed result, a one-sentence summary and the method's
  * version stamp. Synchronous and deterministic: the same frame, method, parameters and context
  * give the same output, bootstrap included. Runs in the engine worker and under Node.
@@ -22,10 +22,12 @@ import { decomposeChange } from "./methods/decompose";
 import { lagScan } from "./methods/lagscan";
 import { matchedDays } from "./methods/matched";
 import { patternSearch } from "./methods/patternsearch";
+import { recordingBias } from "./methods/recordingbias";
 import { responseCurve } from "./methods/responsecurve";
 import { robustness } from "./methods/robustness";
 import { analogues, lookalikes } from "./methods/similar";
 import { trend } from "./methods/trend";
+import { valueOfInformation } from "./methods/voi";
 import { withinBetween } from "./methods/withinbetween";
 
 export type { EngineContext } from "./data";
@@ -48,6 +50,8 @@ const METHODS: Registry = {
   backtest,
   analogues,
   lookalikes,
+  recording_bias: recordingBias,
+  value_of_information: valueOfInformation,
 };
 
 export const ENGINE_METHOD_NAMES: EngineMethod[] = [
@@ -66,6 +70,8 @@ export const ENGINE_METHOD_NAMES: EngineMethod[] = [
   "baseline",
   "trend",
   "lookalikes",
+  "recording_bias",
+  "value_of_information",
 ];
 
 export interface EngineOutput<M extends EngineMethod = EngineMethod> {

@@ -1121,6 +1121,80 @@ farthest of a fit's nearest days all join it, so the curve never depends on row 
 20 days give an empty `curve` while the bins still show. The summary now gives the outcome's
 averages in their own units.
 
+**N16. Recording bias is judged by what the day's measures predict.** (4 Dec 2026.)
+`recording_bias` (A86, PLAN.md 19.15) asks whether a rating, or any column, was recorded
+mostly on certain kinds of day. The days from its first value in the window to the window's end
+are eligible. Each day's context is what the watch records whether or not you rate: time asleep,
+bedtime, steps, resting heart rate, overnight HRV and exercise where each is present on at least
+half the eligible days, weekday or weekend, and a short night (under 6 hours, N6), because fog
+jumps after short nights rather than rising in a straight line; in one set of 30 planted
+bad-day worlds (below) it was flagged in 28 with that column and in 17 without. On the recorded days the value is
+regressed on the context (ridge, λ = 2 on standardised columns, a missing value filled with the
+column's mean) and predicted on the others. The shift is the recorded days' mean minus the
+estimated mean over all compared days; it is exactly (1 − share recorded) × Σ coefficient ×
+(recorded mean − unrecorded mean) of each column, so it splits into one part per column, and the
+words name the largest. Its 95% interval resamples whole weeks with the model refitted each time
+(N4). "Mostly bad days" needs the interval on the worse side of zero and a shift of at least a
+fifth of the recorded values' spread; which side is worse comes from a table of ratings (fog and
+soreness higher, mood, energy, focus, alertness and sleep quality lower) and from the catalogue's
+better directions, and weight has none. The result also gives the share recorded in three equal
+bands of days ordered by the predicted value, a model-free view of "logged given context". On
+invented 180-day worlds (30 each): fog rated on 90% of bad days and 15% of others, flagged in 28
+and in 30 of two sets; days rated at random, in none of 60; days chosen by the night alone, the interval covered the
+true shift in all 30. Its limit is stated in every summary: a choice of days that no measure
+reflects leaves no trace. The generator's planted mood bias is exactly that (mood is drawn
+independently of everything, then logged on 90% of bad days and 35% of good ones), so no method
+can see it without outside knowledge and the check returns no clear bias there; when half the
+bad-fog days follow ordinary nights (the generator's fog pattern), only the half the nights
+explain is seen and 5 of 30 such worlds were flagged. Device sampling intensity (heart-rate
+density in workouts against rest) is not part of it yet: the day frame has no per-minute counts.
+
+**N17. Value of information: exact variances over futures copied from your own weeks.**
+(4 Dec 2026.) `value_of_information` (A70, PLAN.md 22.6) takes an outcome and a driver and
+projects how precise the question's estimate would become under each way of recording. With a
+driver the estimate is the difference in mean outcome between exposed and other days, with
+matched_days's exposure rules (short nights, alcohol, a tag, or a column above its median). The
+outcome's noise is an AR(1) around the two group means, its lag-1 correlation from residuals one
+day apart (or two, square-rooted), clamped to [0, 0.9] so a plan is never judged better than
+for independent days. For any set of observation days the variance of a difference in means
+under that noise is exact, Σ cᵢcⱼφ^|tᵢ−tⱼ|, and because the kernel factorises it is built up one
+day at a time in constant work per day; a test matches it to the full double sum and to 3,000
+simulated AR(1) series within 8%. The coming 12 weeks are simulated 200 times, each week a copy
+of a random past week (which days were exposed and which were recorded, so the link between the
+two is kept), and every plan is run on the same copies. A question counts as answered when the
+95% interval is no wider than the meaningful difference m (half-width m/2, m from the change
+floors of N12, or 1.5 points for a rating): such an interval either excludes zero or lies within
+±m, so it always settles one way. The current estimate uses the same exact variance on the days
+observed, so "now" and "after" are comparable.
+
+**N18. The plans, and which one is recommended.** (4 Dec 2026.) The plans are: as you record now;
+k set days a week chosen in advance, k = 1 to 7, spread through the week (one is Thursday, three
+are Tuesday, Thursday and Saturday); and, when the driver is unknown on more than a tenth of the
+days, the driver recorded every day ("Wear your watch to bed every night"). Each reports entries a
+week, the share of coming days covered, the median half-width at the horizon (28 days unless
+asked), the share of simulated futures that reach the target, the days to reach it (whole weeks,
+up to 12) and, for each k, what its last weekly entry adds over k − 1. The recommendation is the
+plan with the fewest entries a week whose median half-width reaches the target by the horizon;
+continuing as now wins when it gets there unaided; nothing is recommended when the interval is
+already narrow enough. When N16 finds the outcome recorded mostly on bad (or good) days, more of
+the same cannot settle the question however narrow it gets, so only plans with days fixed in
+advance are recommended, and they are projected from their own new entries alone, since mixing
+them with the leaning days would keep the lean. In the planted fog world that recommends a
+ten-second rating at 3 pm every day, on ordinary days as well as difficult ones, and says honestly
+that with short nights this rare no plan settles it within four weeks.
+
+**N19. A recording plan for a measure on its own: the trend across the coming weeks.**
+(4 Dec 2026.) With driver "none" (X12) the question is the outcome's change across the next
+`horizonDays`, the slope a sparse or irregular record makes unstable (A34). Its target is the
+realised path of the level over those days, so the noise that matters is the scatter around a
+smooth level, measured from pairs of values at most three days apart (σ² is half the mean squared
+difference, gross outliers out) and treated as independent; the variance of the change is then
+σ²H²/Σ(t − t̄)² over the days recorded, exact for the fixed plans. Past values serve only to
+measure that scatter and the current recording pattern. On the generator's weigh-ins (about two a
+week, Tuesdays and Saturdays) the ladder shows each extra weekly weigh-in adding one day in seven
+of coverage and a shrinking narrowing of the interval, which is the "coverage per entry" X12 asks
+for.
+
 ## Claude (lane R)
 
 **A1. Fable's briefing and Ask are one `sample` call each, checked before anything is shown.**
@@ -1511,6 +1585,49 @@ service reads only through the core's contract (`vault`, `query.days`, `logs.lis
 core runs the same code on its own invented data and the interface sees the same behaviour.
 Outcomes are read for the trial's days from the chosen snapshot's day table (nightly measures
 masked when sleep was recorded thinly, as everywhere) and from the log in the display zone.
+
+**T8. Value of information and recording bias are engine methods, not calls on experiments.**
+(4 Dec 2026.) A70, A86 and X12 could have been `experiments.measureNext` beside the precision
+preview. They are engine methods (`value_of_information` and `recording_bias`, NOTES N16 to N19)
+instead, because they read only the day frame (the derived day table and the log's columns), are
+pure and deterministic, and so get what every engine result has: a receipt that reproduces, a
+citable id for Ask and Fable's `run_method` tool, the same code in the mock core, and a place in
+the evidence system. An experiments call would have had to read the days again through the
+contract, as `precision` does, for no gain. The precision preview stays where it is: it simulates
+a randomised trial and reads it out with the trial's own randomisation interval, whereas these
+questions are observational and need no trial.
+
+**T9. Why the projection does not reuse the precision preview's simulation.** (4 Dec 2026.)
+`precision.ts` fits an AR(1) around a weekday profile and simulates whole trials, reading each out
+with 199 randomisation re-draws; 200 futures × 9 plans × 12 weeks that way would take minutes.
+The difference in means has an exact variance under AR(1) noise for any observation days (N17),
+so only the observation days need simulating, and every plan for every week of 200 futures takes
+about 30 ms on 180 days. The AR(1) here is around the exposure groups' means, not a weekday
+profile, because the question compares groups across all weekdays.
+
+**T10. The words of a plan.** (4 Dec 2026.) A rating's plan reads as PLAN.md 22.6 puts it: "A
+ten-second rating of afternoon fog at 3 pm every day for the next 4 weeks, on ordinary days as
+well as difficult ones." Fog is rated at 3 pm, the time the afternoon rating and the trials use;
+other ratings have no time named. Fewer days a week name the days and say they are "chosen in
+advance whatever the day is like, so ordinary days are rated as well as difficult ones"; a
+weigh-in plan reads "Weigh yourself in the morning on 5 set days a week (…)". The current
+estimate, the recording rates after exposed and other days, any lean found by N16, the
+recommendation with its half-width against continuing as now, and the coverage each extra entry
+adds are each one sentence in `lines`; numbers are rounded as displayed by the engine's formatter.
+
+**T11. Week's "measure next" gets its words from the projection, not yet its place.**
+(4 Dec 2026.) `value_of_information` returns `measureNext: { question, smallestInput, why }`, the
+shape of `Briefing.measureNext`, so the briefing can show the engine's own recommendation. The
+deterministic briefing (`src/evidence/briefing.ts`) still writes its two fixed suggestions:
+every number in a briefing must cite a fact, so the projection's half-widths and rates first need
+to become facts with receipts, and the briefing's golden tests would change. That wiring belongs
+with the evidence system and is left for it; until then the interface can show the method's
+result directly, and Fable can run it through `run_method`.
+
+**T12. The mock core runs the real recording methods.** (4 Dec 2026.) The mock engine keeps its
+own simple statistics for the other methods, but `recording_bias` and `value_of_information` are
+pure functions of a day frame, so the mock builds a frame from its own day table and calls them:
+the interface gets the same shapes and the same sentences from both cores.
 
 ## Interface
 

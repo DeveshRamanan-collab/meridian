@@ -1,7 +1,7 @@
 /**
  * How each engine method works, in one plain paragraph: shown on an engine result's receipt
  * (PLAN.md 20.2) and given to Fable with the result. Keep in step with the methods and with
- * NOTES.md N1 to N14.
+ * NOTES.md N1 to N19.
  */
 import type { EngineMethod } from "../contracts/clients";
 
@@ -26,4 +26,8 @@ export const METHOD_WORDS: Record<EngineMethod, string> = {
   baseline: "The median of the daily values in the window and their spread (1.4826 times the median absolute deviation).",
   trend: "The Theil–Sen slope of the daily values, with a Mann–Kendall test that allows for day-to-day autocorrelation.",
   lookalikes: "Nights, days or workouts compared on scaled features; similarity is one minus the distance.",
+  recording_bias:
+    "On the days a value was recorded, it is predicted from the day's other measures (sleep, steps, heart rate, exercise, weekday or weekend) and filled in for the days it was not; the recorded days' average is compared with the estimate for all days, with an interval from resampling whole weeks.",
+  value_of_information:
+    "Coming weeks are simulated by copying your own past weeks, under each way of recording (as now, or on set days chosen in advance); for each, the precision of the question's estimate is worked out exactly from the day-to-day noise, and the smallest input that would make the interval no wider than the difference that matters is recommended.",
 };
