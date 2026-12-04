@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BaselineBand, MetricInfo, TimeRange } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
-import { BAND_LABEL, LENSES, LENS_LANES, MAX_BINS, SPANS, STAGES_LANE, STAGES_MAX_SPAN, activeSpan, addLane, aroundRange, bandFits, bandKey, bandShows, bandStep, contains, fetchRange, hasSleep, isLens, isSparse, knownLanes, laneFormat, laneMetrics, laneSpec, lensLanes, minBinPx, moveLane, openingRange, pickStep, raiseLanes, removeLane, spanRange, spanWords, wantedLanes } from "@/app/views/timeline/timeline-rules";
+import { BAND_LABEL, LENSES, LENS_LANES, MAX_BINS, SPANS, STAGES_LANE, STAGES_MAX_SPAN, activeSpan, addLane, aroundRange, bandFits, bandKey, bandShows, bandStep, contains, fetchRange, hasSleep, hatchesGaps, isLens, isSparse, knownLanes, laneFormat, laneMetrics, laneSpec, lensLanes, minBinPx, moveLane, nothingOnScreen, openingRange, pickStep, raiseLanes, removeLane, spanRange, spanWords, wantedLanes } from "@/app/views/timeline/timeline-rules";
 
 const DAY = 86400;
 const WEEK = 7 * DAY;
@@ -120,6 +120,42 @@ describe("Timeline: how a lane is drawn", () => {
     expect(isSparse(Uint32Array.from([1, 0, 0, 0]))).toBe(false);
     expect(isSparse(Uint32Array.from([3, 2, 0, 5]))).toBe(false);
     expect(isSparse(new Uint32Array(0))).toBe(false);
+  });
+
+  it("hatches empty bins finer than a day unless the lane is sparse, and empty days only where most days have a value", () => {
+    const hour = Uint32Array.from([1, 1, 0, 0, 0, 1, 0, 0]);
+    // Three of eight five-minute or hourly bins hold a sample: not sparse, so the spaces are hatched.
+    expect(hatchesGaps(300, hour)).toBe(true);
+    expect(hatchesGaps(3600, hour)).toBe(true);
+    expect(hatchesGaps(3600, Uint32Array.from([1, 0, 0, 0, 0, 0, 0, 0]))).toBe(false);
+    // The same three of eight as days (a weigh-in a few times a week): the spaces are how it is recorded.
+    expect(hatchesGaps(86400, hour)).toBe(false);
+    expect(hatchesGaps(604800, hour)).toBe(false);
+    // A daily value with a day missing: the missing day is news.
+    expect(hatchesGaps(86400, Uint32Array.from([1, 1, 1, 0, 1, 1, 1]))).toBe(true);
+  });
+
+  it("says nothing was recorded only when the slice covers the screen and holds no sample there", () => {
+    const hour = 3600;
+    const t0 = 1_780_000_000;
+    const slice = (count: number[], starts?: number[]) => ({ t0, step: hour, count: Uint32Array.from(count), starts: starts ? Float64Array.from(starts) : undefined });
+    const hours = (a: number, b: number) => ({ start: t0 + a * hour, end: t0 + b * hour });
+    // Six empty hours on screen, inside a slice of eight.
+    expect(nothingOnScreen(slice([0, 0, 0, 0, 0, 0, 0, 0]), hours(1, 7))).toBe(true);
+    // A sample off screen does not count; one on screen does, even in a bin that is only partly on screen.
+    expect(nothingOnScreen(slice([2, 0, 0, 0, 0, 0, 0, 5]), hours(1, 7))).toBe(true);
+    expect(nothingOnScreen(slice([0, 0, 0, 1, 0, 0, 0, 0]), hours(1, 7))).toBe(false);
+    expect(nothingOnScreen(slice([2, 0, 0, 0, 0, 0, 0, 0]), hours(0.5, 7))).toBe(false);
+    // A slice that stops short of either end of the screen is not evidence: it may still be loading.
+    expect(nothingOnScreen(slice([0, 0, 0, 0]), hours(1, 7))).toBe(false);
+    expect(nothingOnScreen(slice([0, 0, 0, 0]), hours(-2, 3))).toBe(false);
+    expect(nothingOnScreen(slice([]), hours(0, 1))).toBe(false);
+    expect(nothingOnScreen(slice([0, 0]), { start: t0 + hour, end: t0 + hour })).toBe(false);
+    // Bins of unequal length (a daylight-saving day) are placed by their own starts.
+    const starts = [t0, t0 + 23 * hour, t0 + 47 * hour];
+    const days = { t0, step: 24 * hour, count: Uint32Array.from([0, 0, 4]), starts: Float64Array.from(starts) };
+    expect(nothingOnScreen(days, { start: t0, end: t0 + 47 * hour })).toBe(true);
+    expect(nothingOnScreen(days, { start: t0, end: t0 + 48 * hour })).toBe(false);
   });
 });
 

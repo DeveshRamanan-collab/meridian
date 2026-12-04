@@ -408,7 +408,7 @@ export function PrecisionBars(props: { picture: PrecisionPicture; onChoose(days:
             Within {picture.matters}
           </span>
         </span>
-        <span>Usual range</span>
+        <span>Range width</span>
         <span data-tip={props.glossDetect}>Could tell</span>
       </div>
       {picture.rows.map((r) => (

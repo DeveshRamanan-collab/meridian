@@ -36,6 +36,19 @@ export function daySeries(table: DayTable, column: string, zone: string): Series
   return { metric: column, snapshot: table.snapshot, t0: starts[0]!, step: DAY, count, sum, min, max, last, coverage, starts, unit: info.unit, maturity: info.maturity };
 }
 
+/**
+ * Whether a day without a value is worth marking on a daily chart. Where at least half the days
+ * have one (sleep, steps, a heart rate), a missing day is news and the chart hatches it. Where
+ * most days have none (a weigh-in twice a week), the spaces are how the thing is recorded:
+ * hatching them would cover the chart and say nothing. A drawing choice only: no figure on
+ * screen comes from it.
+ */
+export function marksMissingDays(count: ArrayLike<number>): boolean {
+  let filled = 0;
+  for (let i = 0; i < count.length; i++) if (count[i]! > 0) filled++;
+  return count.length > 0 && filled * 2 >= count.length;
+}
+
 /** The whole local days from `from` to `to`, both included, as a time range. */
 export function daysRange(from: IsoDate, to: IsoDate, zone: string): TimeRange {
   return { start: dayStartUtc(zone, parseIsoDate(from)), end: dayStartUtc(zone, parseIsoDate(to) + 1) };

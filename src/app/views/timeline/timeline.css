@@ -233,6 +233,28 @@
   min-width: 0;
 }
 
+.tl-plot {
+  position: relative;
+  min-width: 0;
+}
+
+/* Over an empty plot: why it is empty. It takes no clicks, so the chart under it still pans and zooms. */
+.tl-nothing {
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  pointer-events: none;
+}
+
+.tl-nothing > span {
+  padding: 2px var(--s-2);
+  border-radius: var(--r-1);
+  background: var(--bg-1);
+}
+
 .tl-problem {
   display: grid;
   align-items: center;

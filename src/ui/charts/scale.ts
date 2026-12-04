@@ -77,6 +77,26 @@ export function niceTicks(d0: number, d1: number, count: number, ladder?: readon
 }
 
 /**
+ * `niceTicks` whose labels are all different. Where the step is finer than the labels can say
+ * (57, 57.5 and 58 written as whole beats read "57, 58, 58"), the step is coarsened until no two
+ * ticks read the same. If even one interval repeats a label, the first tick of each label is kept.
+ */
+export function distinctTicks(d0: number, d1: number, count: number, label: (v: number) => string, ladder?: readonly number[]): number[] {
+  let ticks: number[] = [];
+  for (let c = Math.max(1, Math.floor(count)); c >= 1; c--) {
+    ticks = niceTicks(d0, d1, c, ladder);
+    if (new Set(ticks.map(label)).size === ticks.length) return ticks;
+  }
+  const seen = new Set<string>();
+  return ticks.filter((v) => {
+    const text = label(v);
+    if (seen.has(text)) return false;
+    seen.add(text);
+    return true;
+  });
+}
+
+/**
  * Widens [lo, hi] to multiples of a nice step, so the top and bottom gridlines sit on round
  * numbers. `zero` pins the bottom at zero (bars). A flat or empty input still gives a
  * usable domain.
