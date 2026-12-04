@@ -647,6 +647,73 @@ cannot drift:
 not available; the order is the one the Log already uses. `RegionHistory` now carries the two
 numbers its cards need, `windowHours` (72) and `gapDays` (7), so the interface does not copy them.
 
+**S32. A CSV is read in the core by one shared service.** (4 Dec 2026, PLAN.md 23.3, B10.)
+`src/ingest/csv.ts` reads the file: UTF-8, or UTF-16 when a byte-order mark says so (spreadsheets
+save "Unicode text" that way), the byte-order mark dropped; the delimiter (comma, semicolon or
+tab) that splits the first 50 records most consistently; records as RFC 4180 has them, with
+quoted delimiters, doubled quotes and line breaks inside quotes, any of CRLF, LF or CR, blank
+lines left out. Cells stay strings; the cell readers return numbers or civil times and nothing
+is evaluated, so a cell such as `=HYPERLINK(...)` is kept as text. `src/store/csv-logs.ts` holds
+everything else (the guessed mapping, the mapping's checks, rows to entries, saved mappings) as
+`csvLogService`, which the real core and the mock both serve as `logs.csvInspect`, `csvImport`,
+`csvMappings` and `csvRemoveMapping`, with only the log store underneath differing (S30's rule).
+The contract is `src/contracts/csv.ts`.
+
+**S33. Column types and the guessed mapping.** (4 Dec 2026.) A column takes the first of
+date-time, date, time of day and number that more than half of its non-empty cells read as,
+otherwise text; `parses` gives the share, so a column with a few bad rows keeps its type and
+the screen can say how many rows will be skipped. Dates are read year first, day first or month
+first, whichever reads the most cells; when day first and month first read the same cells
+(every day 12 or less) the column says `orderAmbiguous` and reads day first, and the screen
+should ask. The guess: the first date-time or date column whose header says date or time is
+the time, with a time-of-day column beside a date column as its clock. One text column with at
+most 50 different values and one number column make one item per row, keyed by that text
+("Back squat", 80 kg); otherwise each number column is its own item (a sensor's PM2.5 and
+humidity), a rating when its header names one of the Log's scales ("Energy", "Sleep quality",
+"RPE") and otherwise a tag with an amount, as the log already keeps caffeine and alcohol. A
+column headed note, comment or description becomes every item's note. Units in a header's
+brackets are reported but not stored, because a log entry has no unit; environment lanes (X6)
+and structured sets and reps (A26) will need their own shapes later.
+
+**S34. A row already imported is recognised by what it says, not by the file.** (4 Dec 2026.)
+An entry's identity is its kind, key, the time it is about and its value, taken from the first
+version of every entry that came from a CSV, withdrawn and edited ones included; the note is left
+out, so mapping a note column the second time does not duplicate. The n-th identical row of a
+file is present when earlier imports added at least n such entries, so two identical rows stay
+two entries. Importing the same file again adds nothing, a longer export of the same sensor
+adds only its new rows, and an entry the person withdrew or corrected is not brought back. No
+field is added to `LogEntry` and no index file is kept: the log's versions already hold this.
+A file digest with row numbers was rejected because a sensor's next export repeats the old rows.
+
+**S35. CSV limits, and one write per import.** (4 Dec 2026.) A file is at most 10 MiB, 50,000
+data rows and 100 columns; one import adds at most 50,000 entries; a cell over 4,000 characters
+skips its row; column types are worked out from the first 1,000 rows (`CSV_LIMITS`, also in
+every inspection). Over a limit, the call is refused whole with `invalid_query` and
+`detail.limit` naming it; nothing is imported in part. The log is read whole when the vault
+opens, so the cap keeps `stores/logs.jsonl` within tens of megabytes; a year of five-minute
+sensor readings belongs in environment lanes (X6), not the log. `LogStore.addMany` checks every
+entry first and appends them in one write, so a bad entry adds none and an import is one append.
+
+**S36. CSV times.** (4 Dec 2026.) A date-time that carries an offset ("Z", "+11:00", "+1100")
+is that instant whatever the zone; other wall-clock times are read in the import's `zone`,
+default the display zone, with `localToUtc`'s rules for a skipped or repeated hour. A date alone
+refers to the whole local day; a date with a time-of-day column, or a date-time, to a moment.
+`recordedAt` is the moment of the import, so CSV entries count as written later (retrospective,
+S30) and A77's toggle leaves them out; the file cannot say when a row was written. PLAN.md asks
+the import to infer the time zone: the core reports whether every cell carries its offset
+(`offsets`), and does not guess a zone from offsets, which several zones share.
+
+**S37. Saved mappings are found by the file's header.** (4 Dec 2026.) `stores/csv-mappings.json`
+(so a backup carries it) keeps one mapping per header, matched by its cells trimmed and in lower
+case; the id is `csvmap:` and the first 16 hex digits of the header's SHA-256, so saving again
+for the same header replaces it. `csvInspect` returns the match as `saved`, and `csvImport`
+without a mapping uses it. The zone is not saved: it is the import's, defaulting to the display
+zone. Forgetting a mapping keeps the entries it imported. A row with any problem (empty or
+unreadable time, a kind that is not a log kind, an empty key, a rating that is not 0 to 10, a
+cell too long) is skipped whole and listed by the line it starts on, at most 200 listed; an
+item whose amount cell is empty makes no entry and is counted in `blank`, as a sensor leaves
+gaps.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
@@ -2441,3 +2508,60 @@ back** (4 Dec 2026, interface; PLAN.md 10.9, 15 and 23, FEATURES A3 and B10)
   returns both. In the preview, `window.demo.soreStory()` writes an invented run of
   soreness in the left forearm (one closed episode, one open, a climbing session in the Log
   the evening before).
+
+**U42. Option-Shift-L opens the quick check-in from any app, in the installed app's window.**
+(4 Dec 2026, core thread's helper, non-visual wiring left by the interface thread; PLAN.md 13
+and 14, FEATURES B10; uses the platform layer's `registerShortcut`.)
+- *When it is registered.* The page's entry point calls `startQuickLogKey` once per load, after
+  the window's options are set and only when the page is not about to reload, and only in the
+  app's own window (`macApp` is "window"). The registration never asks for the permission, so
+  it can run at start-up; shortcuts end by themselves when the page reloads.
+- *What a press does.* The window is brought up (`showWindow`, new in `src/platform/desktop.ts`;
+  macOS gives it the keyboard right after a press of the app's own shortcut), and the same
+  floating panel as N opens in it, with the same rule as N: not over the import layer or the
+  first-run setup. There is no panel of its own over other apps: that needs the overlay
+  permission and an overlay window, and PLAN.md 14's fallback without it is this one ("Quick
+  log opens inside the main window instead").
+- *Settings says how it went,* in a row "Quick check-in from any app" after the Mac app offer
+  in "Vault and privacy", shown only in the app's own window and only where the window has
+  global shortcuts. When shortcuts are not allowed yet the row offers "Allow shortcuts", which
+  asks in the same step as the click (Claude asks only from a click); after a no it offers
+  "Open permissions" (`managePermissions`, also new), since a request after a no does not ask
+  again; when another app holds the key, every shared slot is in use, or the key was refused,
+  it says so and offers "Try again". Each case ends with "Inside this window, N opens the quick
+  check-in." The row reuses the install row's markup and classes; the words are
+  `quickKeyWords` in `mac-rules.ts`.
+- *Not built.* Option-Shift-M (bring Meridian forward with search open), the overlay panel
+  over other apps, and a Permissions panel in Settings for all five permissions.
+- *Tests.* `tests/ui/mac-app.test.ts` (8 more): registered once per load and a press brings the
+  window up with the panel; nothing outside the window or without shortcuts; the request made
+  from the press itself; "Open permissions" after a no; a key held by another app, then free;
+  no free slot and a refused key. "the quick check-in's global key" in
+  `tests/e2e/disk-vault.e2e.ts` drives the built page against the stand-in Mac: the key is
+  registered with nothing asked, a press calls `window.show` and opens the panel with the
+  keyboard in it, and with shortcuts not allowed yet "Allow shortcuts" asks once and the key
+  then works.
+
+**U43. "Back up after each import" is off until turned on, is remembered by the window, and
+never starts a second backup while one runs.** (4 Dec 2026, core thread's helper; PLAN.md 14,
+FEATURES B12; changes U35's "Not built".)
+- *Off by default.* PLAN.md 14 backs up after each published import "if turned on". Every image
+  is still a full copy of the vault and nothing removes old ones, so on by default would add
+  a full image to the folder every week without the person having chosen it, on the same disk
+  by default. The row says what each backup costs. Revisit when backups become incremental
+  and old ones are pruned.
+- *Remembered by the window, like the folder (U35).* It is a choice about this Mac's backups,
+  so it is in `localStorage` (`meridian.backup-after-import`), not in the vault's settings: a
+  restored vault does not bring another Mac's choice, and the core's settings are unchanged.
+- *One at a time.* `installBackupAfterImport` (installed by the frame next to Claude's briefing
+  after an import) listens to `onImportPublished`. When the setting is on and backups are
+  offered for that vault, it calls the same `backUpNow`. If a backup or a restore has the
+  vault at that moment, one backup is owed and starts once the vault is free; a second import
+  meanwhile adds none. Imports are held while it runs, as for any backup.
+- *What it says.* The run is the same as "Back up now", on the same line; only "done" and
+  "failed" say "after the import" so a backup nobody pressed for is explained. A failure shows
+  there in red and never as a dialog. Settings does not jump to the backups block when such a
+  backup starts, as it does for one started from the keyboard.
+- *Tests.* `tests/ui/backups.test.ts` (5 more, stand-in Mac and real core): off by default, one
+  backup after a published import with the line saying so, an owed backup and none extra, a
+  failure on the line, nothing where backups are not offered.

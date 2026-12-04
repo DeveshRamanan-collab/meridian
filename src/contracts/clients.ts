@@ -55,6 +55,7 @@ import type {
   WorkoutSummary,
   ChangeGroup,
 } from "./types";
+import type { CsvImportRequest, CsvImportResult, CsvInput, CsvInspection, SavedCsvMapping } from "./csv";
 import type { PlannerClient } from "./planner";
 import type { ForecastClient } from "./forecast";
 import type { ExperimentsClient } from "./experiments";
@@ -237,6 +238,28 @@ export interface LogService {
    * the Atlas shows it, used in each episode's text; without it the text says "this region".
    */
   regionHistory(q: { region: BodyRegionId; label?: string; range?: TimeRange; snapshot?: SnapshotId }): Promise<RegionHistory>;
+  /**
+   * Reads a CSV (PLAN.md 23.3, shapes in `./csv`): its delimiter, header, row count, first five
+   * rows, what each column holds, a suggested mapping and the saved mapping for this header, if
+   * any. Writes nothing. `invalid_query` for an empty file or one over `CSV_LIMITS` (the message
+   * says which limit, `detail.limit` names it). Everything it returns from the file is untrusted
+   * text.
+   */
+  csvInspect(q: CsvInput): Promise<CsvInspection>;
+  /**
+   * Adds the CSV's rows to the log as entries with `lane: "csv"`, `recordedAt` now and
+   * `refersTo` from the mapped time (wall-clock times in `zone`, default the display zone).
+   * Rows an earlier import already added are counted in `present`, not added again, so
+   * importing the same file twice adds nothing. Rows that cannot be read are skipped and listed
+   * with a reason. `dryRun` writes nothing and says what would happen (for the mapping screen's
+   * preview); `save` keeps the mapping for files with this header. Without `mapping`, the saved
+   * one is used. `invalid_query` for a bad mapping, an unknown zone or a file over the limits.
+   */
+  csvImport(q: CsvInput & CsvImportRequest): Promise<CsvImportResult>;
+  /** Saved CSV mappings, the most recently saved first. */
+  csvMappings(): Promise<SavedCsvMapping[]>;
+  /** Forgets a saved mapping; the entries it imported stay. `not_found` if unknown. */
+  csvRemoveMapping(id: string): Promise<void>;
 }
 
 // ───────────────────────────────────────────────────────────── engine (generic method calls)

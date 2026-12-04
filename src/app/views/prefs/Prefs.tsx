@@ -24,7 +24,7 @@ import { backupsOn } from "../../backups";
 import { Backups } from "./Backups";
 import { ChangePreview } from "./ChangePreview";
 import { DiskVault } from "./DiskVault";
-import { MacAppOffer } from "./MacApp";
+import { MacAppOffer, QuickLogKey } from "./MacApp";
 import { backupWords } from "./disk-rules";
 import { openOnboarding } from "./onboarding-state";
 import { GOALS, PREFS_SECTIONS, briefAfterImportWords, goalWords, motionToSetting, moveInOrder, orderSources, placeWords, protectionWords, recomputes, toggleGoal, zoneChoices, zoneGroups, zoneWords, type PrefsSection } from "./prefs-rules";
@@ -441,6 +441,7 @@ export function Prefs() {
             <Backups info={v} />
             {noBackups ? <p class="pf-fineprint t-12 c-3 prose">{noBackups}</p> : null}
             <MacAppOffer />
+            <QuickLogKey />
           </Section>
 
           <Section id="time" title="Time and baselines" lede="These decide how records become days, weeks and your usual values. Changing one recomputes every screen.">

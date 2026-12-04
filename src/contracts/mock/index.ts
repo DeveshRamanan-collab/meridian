@@ -8,6 +8,7 @@
 import { forecastClient } from "../../forecast/client";
 import { experimentsClient } from "../../experiments/client";
 import { plannerClient } from "../../planner/client";
+import { csvLogService } from "../../store/csv-logs";
 import { MemoryFs } from "../../store/fs";
 import type { MeridianCore, SeriesQuery } from "../clients";
 import type { AiCall, AskAnswer, AskDelta, Briefing, BriefingDelta, BriefingReaction, BriefingReactionKind, DayEventKind, DayTable, IsoWeek, MetricInfo, SeriesSlice, Settings, SettingsPreview, SourceInfo } from "../types";
@@ -79,6 +80,8 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
     return id;
   };
   const data = new DataStore(world, logs, () => previewing ?? vault.settings);
+  // CSV import (NOTES S32 to S37): the same service as the real core; saved mappings in memory
+  const csv = csvLogService({ fs: planFs, logs: () => ({ csvOrigins: () => logs.csvOrigins(), addMany: async (es) => logs.addMany(es) }), zone: () => vault.settings.displayZone, now: () => vault.clock() });
   vault = new MockVault(world, data, zone, () => timeScale, !!opts.empty);
   const ev = new Evidence(data, () => vault.settings.baselineDays);
   const engine = new MockEngine(ev, (id) => vault.viewFor(id), () => vault.settings.baselineDays, () => 150 * timeScale);
@@ -550,6 +553,10 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
           const logSessions = span ? logs.list(span, ["strength", "climb"]) : [];
           return regionHistory({ ...asked, zone: world.zone, pins, logSessions, workouts });
         }),
+      csvInspect: (q) => ask(() => csv.inspect(q)),
+      csvImport: (q) => ask(() => csv.import(q)),
+      csvMappings: () => ask(() => csv.mappings()),
+      csvRemoveMapping: (id) => ask(() => csv.removeMapping(id)),
     },
 
     engine: {
