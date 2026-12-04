@@ -26,3 +26,4 @@ export {
   type Wash,
 } from "./values";
 export { BODY_HEIGHT, getBody, raycastBody, regionAt, type BodyModel, type RegionAnchor } from "./body";
+export { surfacePointOf } from "./pins";

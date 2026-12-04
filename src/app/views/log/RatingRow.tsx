@@ -1,8 +1,9 @@
 /**
  * The eleven numbers of a rating, 0 to 10, with the scale's own words at the two ends
  * (PLAN.md 23.1: fixed end words, the same wherever the scale appears). A radio group: the
- * arrow keys move and choose, Home and End jump to the ends. `large` gives 44 px targets for
- * the quick log (PLAN.md 10.9).
+ * arrow keys move and choose, Home and End jump to the ends, and a number key picks that
+ * number, so a digit typed on the row is never read as one of the app's "go to" keys.
+ * `large` gives 44 px targets for the quick log (PLAN.md 10.9).
  */
 import { RATING_MAX, RATING_STEPS, type Scale } from "./log-rules";
 
@@ -13,7 +14,8 @@ export function RatingRow(props: { scale: Pick<Scale, "label" | "low" | "high">;
     // The quick log uses Up and Down to change what is rated, so its row answers to Left and Right only.
     const up = e.key === "ArrowRight" || (e.key === "ArrowUp" && !props.large);
     const down = e.key === "ArrowLeft" || (e.key === "ArrowDown" && !props.large);
-    const next = up ? Math.min(RATING_MAX, at + 1) : down ? Math.max(0, at < 0 ? 0 : at - 1) : e.key === "Home" ? 0 : e.key === "End" ? RATING_MAX : null;
+    const digit = /^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey ? Number(e.key) : null;
+    const next = digit !== null ? digit : up ? Math.min(RATING_MAX, at + 1) : down ? Math.max(0, at < 0 ? 0 : at - 1) : e.key === "Home" ? 0 : e.key === "End" ? RATING_MAX : null;
     if (next === null) return;
     e.preventDefault();
     e.stopPropagation();

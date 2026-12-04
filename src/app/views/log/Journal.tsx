@@ -10,11 +10,15 @@ import type { LogEntry } from "@/contracts";
 import { formatDay } from "@/ui/format";
 import { Button, Chip, IconButton, Skeleton } from "@/ui/kit";
 import { core, useResource } from "../../core";
+import { go } from "../../routes";
+import { propose } from "../../selection";
+import { isSoreEntry, type SoreEntry } from "../body/soreness-rules";
+import { pinChosen } from "../body/soreness-state";
 import { RATING_MAX, canEdit, entryLine, entryTimeParts, entryWords, laneWords, timingWords, versionLines, type JournalDay } from "./log-rules";
 import { draft, regionName, startEdit } from "./log-state";
 
 /** A rating's number as a short bar beside it. The number is always written next to it. */
-function Meter(props: { value: number }) {
+export function Meter(props: { value: number }) {
   const share = Math.min(1, Math.max(0, props.value / RATING_MAX));
   return (
     <span class="lg-meter" aria-hidden="true">
@@ -23,13 +27,20 @@ function Meter(props: { value: number }) {
   );
 }
 
+/** Opens the Body screen on a pin's region with its entry picked out. */
+function showOnBody(e: SoreEntry): void {
+  propose({ region: e.pin.region }, { view: "log", gesture: "link" }, regionName(e.pin.region) ?? "Body");
+  pinChosen.value = e.id;
+  go("body");
+}
+
 function meterValue(e: LogEntry): number | null {
   if (e.kind === "soreness" && e.pin) return e.pin.intensity;
   if ((e.kind === "rating" || e.kind === "symptom") && typeof e.value === "number") return e.value;
   return null;
 }
 
-function Versions(props: { entry: LogEntry; zone: string }) {
+export function Versions(props: { entry: LogEntry; zone: string }) {
   const c = core.value;
   const { entry } = props;
   const history = useResource<LogEntry[]>(c ? `loghistory:${entry.id}:${entry.version}` : null, () => c!.logs.history(entry.id));
@@ -96,6 +107,11 @@ function Row(props: { entry: LogEntry; zone: string }) {
         {canEdit(e) ? (
           <Button size="sm" variant="ghost" disabled={beingChanged} aria-label={`Change this entry: ${entryLine(e, zone, regionName)}`} onClick={() => startEdit(e)}>
             {beingChanged ? "In the form" : "Change"}
+          </Button>
+        ) : isSoreEntry(e) ? (
+          // A soreness pin is read and changed where it sits: on the body.
+          <Button size="sm" variant="ghost" icon="body" aria-label={`Show on the body: ${entryLine(e, zone, regionName)}`} onClick={() => showOnBody(e)}>
+            On the body
           </Button>
         ) : null}
       </div>
