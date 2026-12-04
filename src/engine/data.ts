@@ -137,6 +137,13 @@ export interface EngineContext {
   zone?: string;
   /** Called with each step's plain description as the method runs. */
   onProgress?: (step: string) => void;
+  /**
+   * Hourly bins of a measure, for lags in hours (A42): one value per hour from `start` (UTC
+   * seconds, an hour boundary) up to `end`, NaN where nothing was recorded (an hour's total for
+   * cumulative measures, its mean otherwise). Null for a measure the snapshot does not have.
+   * Absent when the caller has no hourly data.
+   */
+  hourly?: (metric: string, start: number, end: number) => Float64Array | null;
 }
 
 export class EngineData {
@@ -147,6 +154,7 @@ export class EngineData {
   readonly baselineDays: 28 | 60 | 90;
   readonly workouts: WorkoutSummary[] | undefined;
   readonly zone: string;
+  readonly hourly: EngineContext["hourly"];
   private readonly cleanCache = new Map<string, Float64Array>();
 
   constructor(frame: DayFrame, ctx: EngineContext = {}) {
@@ -163,6 +171,7 @@ export class EngineData {
     this.baselineDays = ctx.baselineDays ?? 60;
     this.workouts = ctx.workouts;
     this.zone = ctx.zone ?? "UTC";
+    this.hourly = ctx.hourly;
   }
 
   has(col: string): boolean {

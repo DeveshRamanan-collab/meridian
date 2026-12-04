@@ -79,22 +79,33 @@ export interface LookalikesResult {
 // ───────────────────────────────────────────────────────────── lags and associations (A10, A42)
 
 export interface LagScanParams extends WindowParams {
-  x?: string; // driver column, default "sleep.asleep"
-  y?: string; // outcome column, default "log.fog"
-  maxLag?: number; // days, default 7
+  x?: string; // driver column, default "sleep.asleep"; with step "hour", a metric id such as "steps"
+  y?: string; // outcome column, default "log.fog"; with step "hour", a metric id such as "hr"
+  maxLag?: number; // in steps: days 0 to 28 (default 7), hours 0 to 72 (default 12)
+  /** "day" (default): day-table columns, lags in days. "hour": hourly bins of two measures, lags in hours (A42). */
+  step?: "day" | "hour";
 }
 
 export interface LagScanResult {
   x: string;
   y: string;
   /**
-   * rho is Spearman's correlation of x on day d with y on day d + lag; q is Benjamini–Hochberg.
+   * rho is Spearman's correlation of x at step t with y at step t + lag; q is Benjamini–Hochberg.
    * nEff is the number of independent pairs the p-value and the interval allow for, after
-   * day-to-day autocorrelation; low and high are a 95% interval for rho.
+   * autocorrelation; low and high are a 95% interval for rho. `nominal` is p < 0.05 on its own,
+   * `discovery` is q < 0.05 once every lag tried is counted.
    */
-  lags: { lag: number; rho: number; p: number; q: number; n: number; nEff: number; low: number; high: number }[];
+  lags: { lag: number; rho: number; p: number; q: number; n: number; nEff: number; low: number; high: number; nominal: boolean; discovery: boolean }[];
   best: { lag: number; rho: number; q: number } | null;
   maturity: Extract<Maturity, "association">;
+  /** The unit of `lag` (A42: hours to days). */
+  step: "day" | "hour";
+  /** How many comparisons the scan made (one per lag): the family Benjamini–Hochberg corrects within (PLAN.md 19.8). */
+  comparisons: number;
+  /** Lags that looked significant on their own (p < 0.05) but not once every comparison was counted: flagged, not reported as links. */
+  extra: number[];
+  /** A link found by trying many lags is exploratory until later weeks repeat it (PLAN.md 19.8); "none" when no lag cleared. */
+  status: "exploratory" | "none";
 }
 
 export interface WithinBetweenParams extends WindowParams {
@@ -191,6 +202,13 @@ export interface RobustnessResult {
   specifications: { choices: Record<string, string>; estimate: number; low: number; high: number; agrees: boolean; n: number }[];
   agreeShare: number; // 0..1
   verdict: "robust" | "fragile" | "reversed";
+  /** The specification curve by choice: for each choice (window, outliers, …) and each of its options, how many specifications agree out of how many used it. */
+  byChoice: { choice: string; options: { option: string; agree: number; of: number }[] }[];
+  /**
+   * The choice the conclusion turns on, or null: under the `holds` options at least 80% of
+   * specifications agree, under the `fails` options at most 20% do (A48: "says which").
+   */
+  flip: { choice: string; holds: string[]; fails: string[] } | null;
 }
 
 export interface CounterexamplesParams extends WindowParams {
@@ -218,13 +236,34 @@ export interface PatternSearchParams extends WindowParams {
   metric?: string; // day-table column, default "sleep.onset"
   /** The query window whose shape is searched for; default: the last complete week. */
   query?: { from: IsoDate; to: IsoDate };
+  /**
+   * A drawn shape instead of a stretch (A9): its heights, evenly spaced, first to last (3 to 200
+   * points, any scale: only the shape counts). Takes the place of `query`.
+   */
+  sketch?: number[];
+  /** How many days (or weeks) the sketch spans: 3 to 120 days or 3 to 104 weeks; default one per point. */
+  span?: number;
+  /** "day" (default) or "week" (weekly means, for long shapes). */
+  resolution?: "day" | "week";
+  /** Timing tolerance in days (or weeks): how far a match may run ahead of or behind the shape; default about one per week of shape. */
+  tolerance?: number;
   k?: number;
 }
 
 export interface PatternSearchResult {
   metric: string;
-  query: { from: IsoDate; to: IsoDate; values: (number | null)[] };
-  matches: { from: IsoDate; to: IsoDate; distance: number; values: (number | null)[] }[];
+  /** The shape searched for: a stretch of days (`from`, `to`) or a sketch resampled to the span (`from`, `to` null). */
+  query: { from: IsoDate | null; to: IsoDate | null; values: (number | null)[]; kind: "stretch" | "sketch" };
+  /**
+   * Closest first. `distance` is in standardised units after allowing the timing tolerance;
+   * `similarity` (0 to 1) is 1 − distance²/2, the correlation of the two shapes when nothing
+   * shifts; `coverage` is the share of days or weeks with a value; `explanation` says in words
+   * where the match differs from the shape.
+   */
+  matches: { from: IsoDate; to: IsoDate; distance: number; values: (number | null)[]; similarity: number; coverage: number; explanation: string }[];
+  resolution: "day" | "week";
+  /** The timing tolerance used, in days or weeks. */
+  tolerance: number;
 }
 
 export interface CohortFilter {
