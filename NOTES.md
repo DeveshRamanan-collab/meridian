@@ -1275,6 +1275,22 @@ file import works either way. A rules file that cannot be read falls back to the
 saving rules replaces it. The Google Calendar connector (through `mcp`) is the F7 connector
 work and is not built yet; its events will arrive in the same `events` shape.
 
+**L12. The briefing's plan line comes from the newest plan saved for that week.** (4 Dec 2026,
+PLAN.md 21.6 and 24.3, A59.) When a snapshot holds a week to its end and a plan was saved for that
+week, the core runs plan versus actual for the newest save against that snapshot while it builds
+the evidence, and the week gains up to three facts with receipts: `f:plan.nights.kept` (nights
+whose lights-out and waking were within 30 minutes of the plan, out of planned nights with a main
+sleep; a device estimate), `f:plan.workouts.done` (planned workouts recorded that day, as planned
+or moved) and `f:plan.forecast.<outcome>` (days inside the saved forecast's 80% range; a forecast).
+The counts are the ones plan versus actual states, through `planWeekCheck`. The deterministic
+briefing's plan-versus-actual line cites them, and Fable sees them among the week's checked
+facts. The plan's title never enters the line: it is your text and may hold a number the
+validator could not check. The training-template line stays for a core that has a template and
+no saved plan (the mock). The evidence is cached with a counter that each "Save for next week"
+bumps, so a new save shows at once; the snapshot being prepared during an import passes its own
+export date, because it is not listed yet. A saved plan that cannot be read is left out of the
+facts rather than failing them.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`

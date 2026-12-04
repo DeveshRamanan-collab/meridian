@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 4 Dec 2026 (about 4:42 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 4 Dec 2026 (about 4:53 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -45,7 +45,9 @@ each checkpoint; decisions go in NOTES.md.
 - **What if? planner, part 4** (NOTES L10): `planner.saveForWeek` freezes a scenario with its
   arithmetic, the panels as shown and every version stamp, written once; `planner.versusActual`
   gives each day's three tracks (intended, recorded, the saved forecast's error) and never
-  recomputes the forecast. Tested with a second import and an acted-out model update.
+  recomputes the forecast. Tested with a second import and an acted-out model update. The
+  weekly briefing's plan-versus-actual line now comes from the newest plan saved for the week,
+  through three cited facts (NOTES L12).
 - **Calendar input for What if?** (NOTES L11, X3): calendar files (`src/ingest/ics.ts`: zones,
   weekly and daily repeats, excluded and moved occurrences) and Apple Calendar through one fixed
   `osascript` script (`readCalendar` on the Mac platform) become next week's blocks, sorted by
@@ -75,9 +77,9 @@ each checkpoint; decisions go in NOTES.md.
 
 ## Next, in priority order
 
-1. The weekly briefing's plan-versus-actual line from saved plans (it still counts the
-   training template).
-2. Anything else the interface thread asks for (it keeps its own list in docs/ui-status.md).
+1. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
+2. The next PLAN.md milestone's core work (F4: earn predictive features), starting with the
+   forecast record made before an import and scored after it.
 3. F1 test 11 once Devesh sends ten daily step totals from Health; then decide whether D16 needs
    a margin. F0's offline launch once he runs it.
 

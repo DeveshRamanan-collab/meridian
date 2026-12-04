@@ -161,10 +161,23 @@ export function buildBriefing(src: BriefingSource, week: IsoWeek, o: BriefingOpt
     if (o.extraHeldUp) heldUp.push(...o.extraHeldUp(f, monday));
   }
 
-  // plan versus actual
+  // plan versus actual: the plan you saved for this week (NOTES L12), else the training template
   const plan = f("plan.workouts.week");
   const done = f("workout.count.week.total");
-  const planVsActual = plan && done ? { body: `You planned ${plan.value} sessions ${cite(plan.id)} and recorded ${done.value} ${cite(done.id)}.`, ids: [plan.id, done.id] } : null;
+  const kept = f("plan.nights.kept");
+  const workouts = f("plan.workouts.done");
+  const forecasts = [...set.byId.values()].filter((x) => x.id.startsWith("f:plan.forecast.") && x.id.endsWith(`:${week}`));
+  const forecast = forecasts.find((x) => x.metric === "sleep.asleep") ?? forecasts[0];
+  let planVsActual: Briefing["planVsActual"] = null;
+  if (kept || workouts || forecast) {
+    const parts: string[] = [];
+    if (kept) parts.push(`Against the plan you saved for this week, you kept to its lights-out and waking times on ${kept.value} recorded nights ${cite(kept.id)}.`);
+    if (workouts) parts.push(`${kept ? "You" : "Against the plan you saved for this week, you"} did ${workouts.value} planned workouts ${cite(workouts.id)}.`);
+    if (forecast) parts.push(`${forecast.label.split(":")[0]} was inside the saved forecast's range on ${forecast.value} days ${cite(forecast.id)}.`);
+    planVsActual = { body: parts.join(" "), ids: [kept, workouts, forecast].filter((x): x is Fact => !!x).map((x) => x.id) };
+  } else if (plan && done) {
+    planVsActual = { body: `You planned ${plan.value} sessions ${cite(plan.id)} and recorded ${done.value} ${cite(done.id)}.`, ids: [plan.id, done.id] };
+  }
 
   // measure next
   const measureNext: Briefing["measureNext"] = [];
