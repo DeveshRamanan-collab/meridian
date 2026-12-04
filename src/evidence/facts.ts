@@ -11,6 +11,7 @@
  *
  * Plain TypeScript, no DOM: it runs in the core worker and under Node for tests.
  */
+import type { PlanVersusActual } from "../contracts/planner";
 import type { CanonicalUnit, EvidenceReceipt, Fact, IsoWeek, SnapshotId, UtcSeconds, VersionStamps } from "../contracts/types";
 import type { DayFrame } from "../engine/frame";
 import { MAD_TO_SD, mad, median } from "../util/num";
@@ -42,6 +43,35 @@ export interface EvidenceInput {
   coverageSources: { sleep: string[]; heart: string[] };
   /** The weekly training template, when you have one. */
   plan?: { workoutsPerWeek: number } | null;
+  /** Plan versus actual for the newest plan saved for a week, by week (PLAN.md 21.6, NOTES L12). */
+  plans?: Map<IsoWeek, PlanWeekCheck>;
+}
+
+/** The counts the weekly facts take from plan versus actual for one saved plan. */
+export interface PlanWeekCheck {
+  saved: string;
+  /** Planned nights recorded so far, those with a main sleep to compare, and those kept to the plan. */
+  nights: { planned: number; compared: number; kept: number };
+  /** Planned workouts on recorded days, and those done (as planned or at another time that day). */
+  workouts: { planned: number; done: number };
+  /** Each saved forecast outcome with a recorded value: days compared and days inside its range. */
+  outcomes: { outcome: string; label: string; days: number; inside: number }[];
+}
+
+/** The weekly facts' counts from plan versus actual; the same counts its lines state. */
+export function planWeekCheck(v: PlanVersusActual): PlanWeekCheck {
+  const recorded = v.days.filter((d) => d.status === "recorded");
+  const workouts = recorded.flatMap((d) => d.workouts).filter((m) => m.planned);
+  return {
+    saved: v.saved,
+    nights: {
+      planned: recorded.filter((d) => d.intended.night).length,
+      compared: recorded.filter((d) => d.nightAsPlanned !== null).length,
+      kept: recorded.filter((d) => d.nightAsPlanned === true).length,
+    },
+    workouts: { planned: workouts.length, done: workouts.filter((m) => m.status === "as_planned" || m.status === "moved").length },
+    outcomes: v.outcomes.map((o) => ({ outcome: o.outcome, label: o.label.replace(/ \(0–10\)$/, "").replace(/ \(median\)$/, ""), days: o.days, inside: o.inside })),
+  };
 }
 
 /** What a fact was computed from, for its receipt. */
@@ -289,6 +319,10 @@ export class Evidence {
         metric: "workout.count",
       }, { words: "The number of sessions in your weekly training template.", symbols: "|template|", column: "workout.count", days, covColumn: null, exclusions: [], query: { mq: 1, op: "plan_count", week }, title: `Planned workouts, ${week}` });
     }
+
+    // plan versus actual, when you saved a plan for this week (NOTES L12)
+    const pc = this.input.plans?.get(week);
+    if (pc) this.addPlanFacts(set, week, days, pc);
 
     // metric week facts
     for (const def of WEEK_FACTS) {
@@ -538,6 +572,61 @@ export class Evidence {
       scope: { date },
       metric: column,
     }, { words: `The day-table value of ${label.toLowerCase()} for ${night ? "the night ending" : ""} ${shortDate(day)}${night ? " under the wake-date rule" : ", a local day in your display zone"}.`, symbols: "x(d)", column, days: [day], covColumn: cov, exclusions: thin ? [{ reason: "thinly recorded", count: 1 }] : [], query: { mq: 1, op: "day_value", column, date }, title: `${label}, ${shortDate(day)}` });
+  }
+
+  private addPlanFacts(set: FactSet, week: IsoWeek, days: number[], pc: PlanWeekCheck): void {
+    const query = (part: string) => ({ mq: 1, op: "plan_versus_actual", saved: pc.saved, week, part });
+    const common = { coverage: null, scope: { week }, ...this.base("plan-actual@1") };
+    const { nights, workouts } = pc;
+    if (nights.compared > 0) {
+      const missing = nights.planned - nights.compared;
+      this.push(set, {
+        id: `f:plan.nights.kept:${week}`,
+        label: "Nights kept to your saved plan",
+        value: `${nights.kept} of ${nights.compared}`,
+        raw: nights.kept,
+        unit: "count",
+        kind: "device_estimate",
+        n: { nights: nights.compared, of: nights.planned },
+        sources: ["Your saved plan", ...this.input.coverageSources.sleep],
+        exclusions: missing ? [`${missing} planned ${missing === 1 ? "night" : "nights"} with no main sleep recorded`] : [],
+        receipt: `r:plan.nights.kept:${week}`,
+        ...common,
+      }, { words: "The planned nights of the plan you saved for this week (the newest save) whose recorded lights-out and waking were both within 30 minutes of the plan, out of the planned nights with a main sleep recorded.", symbols: "Σ_n [|onset − planned| ≤ 30 min ∧ |wake − planned| ≤ 30 min]", column: "sleep.asleep", days, covColumn: "cov.sleep", exclusions: missing ? [{ reason: "no main sleep recorded", count: missing }] : [], query: query("nights"), title: `Nights kept to the saved plan, ${week}` });
+    }
+    if (workouts.planned > 0) {
+      this.push(set, {
+        id: `f:plan.workouts.done:${week}`,
+        label: "Planned workouts done",
+        value: `${workouts.done} of ${workouts.planned}`,
+        raw: workouts.done,
+        unit: "count",
+        kind: "recorded_event",
+        n: { samples: workouts.done, of: workouts.planned },
+        sources: ["Your saved plan"],
+        exclusions: [],
+        receipt: `r:plan.workouts.done:${week}`,
+        metric: "workout.count",
+        ...common,
+      }, { words: "The planned workouts of the plan you saved for this week that have a recorded workout on the same day, paired by the closest start (within 30 minutes is as planned, further is moved).", symbols: "Σ_w [a workout recorded on w's day]", column: "workout.count", days, covColumn: null, exclusions: [], query: query("workouts"), title: `Planned workouts done, ${week}` });
+    }
+    for (const o of pc.outcomes) {
+      if (o.days <= 0) continue;
+      this.push(set, {
+        id: `f:plan.forecast.${o.outcome}:${week}`,
+        label: `${o.label}: inside the saved forecast's range`,
+        value: `${o.inside} of ${o.days}`,
+        raw: o.inside,
+        unit: "count",
+        kind: "forecast",
+        n: { days: o.days, of: 7 },
+        sources: ["Your saved plan"],
+        exclusions: [],
+        receipt: `r:plan.forecast.${o.outcome}:${week}`,
+        metric: o.outcome,
+        ...common,
+      }, { words: `The days of this week whose recorded ${o.label.toLowerCase()} fell inside the 80% range the forecast saved with the plan gave for that day, out of the days with both. The forecast is the one shown when the plan was saved, never recomputed.`, symbols: "Σ_d [low(d) ≤ actual(d) ≤ high(d)]", column: o.outcome, days, covColumn: null, exclusions: [], query: query(`forecast:${o.outcome}`), title: `${o.label} against the saved forecast, ${week}` });
+    }
   }
 
   private push(set: FactSet, f: Fact, r: Recipe): void {

@@ -7,7 +7,11 @@
  * Plain TypeScript with no DOM: everything it touches comes in through `CoreOptions` (a vault
  * file system, a backup folder, a clock), so `src/platform/` decides where those live.
  */
+import { loadActualWeek, planVersusActual } from "../../planner/actual";
 import { plannerClient } from "../../planner/client";
+import { FORECAST_VERSION } from "../../planner/forecast";
+import { PLANNER_VERSION, SavedPlanStore } from "../../planner/saved";
+import { mondayOf } from "../../planner/time";
 import type { MeridianCore, SeriesQuery, Unsubscribe } from "../../contracts/clients";
 import type {
   AskAnswer,
@@ -30,6 +34,7 @@ import type {
   WorkoutSummary,
   SnapshotInfo,
   VaultInfo,
+  UtcSeconds,
 } from "../../contracts/types";
 import type { EngineClient } from "../../contracts/clients";
 import { DERIVE_VERSION, deriveSnapshot, metricInfo, type Derived, type DeriveSettings } from "../../derive/derive";
@@ -39,7 +44,7 @@ import { bandQueryProblem, bandsTotals, baselineBand, wideStart } from "../../de
 import { compareSides, PREVIEW_COLUMNS, type PreviewSide } from "../../derive/preview";
 import * as Q from "../../derive/query";
 import { buildBriefing, FABLE_MODEL } from "../../evidence/briefing";
-import { Evidence } from "../../evidence/facts";
+import { Evidence, planWeekCheck, type PlanWeekCheck } from "../../evidence/facts";
 import { evidenceInputFromDerived } from "../../evidence/fromDerived";
 import { checkRegionQuery, regionHistory, regionWorkoutRange } from "../../evidence/region";
 import { metricStates, planAnswer, type StatesSource } from "../../evidence/states";
@@ -53,7 +58,7 @@ import { Vault } from "../../store/vault";
 import { coreError, isCoreError } from "../../util/errors";
 import { parseDateOrThrow } from "../../util/format";
 import { createHandle } from "../../util/handle";
-import { isoDate, offsetAt } from "../../util/tz";
+import { dayStartUtc, isoDate, offsetAt } from "../../util/tz";
 import { backupVault, restoreVault } from "./backup";
 import { ENGINE_RECEIPT_PREFIX, realEngine, type EngineReceipts } from "./engine";
 import { weekSections, weekWords } from "./payload";
@@ -157,6 +162,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   const changeSubs = new Set<(i: VaultInfo) => void>();
   const importSubs = new Set<(r: ImportReceipt) => void>();
   let seq = 0;
+  /** Bumped by each "Save for next week", so the weekly facts read the new saved plan. */
+  let plansVersion = 0;
 
   // ───────────────────────────────────────────────────────── snapshots, derived data, evidence
 
@@ -227,22 +234,47 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   const frameLogs = () =>
     logs.all().map((e) => ({ at: e.refersTo.start, kind: e.kind, key: e.key, value: typeof e.value === "number" ? e.value : null }));
 
+  /**
+   * Plan versus actual for the newest plan saved for each week this snapshot has recorded to the
+   * end (NOTES L12). A saved plan that cannot be read is left out of the facts; the planner's own
+   * `versusActual` reports why.
+   */
+  const planChecks = async (id: SnapshotId, exportDate: UtcSeconds, firstDay: number): Promise<Map<IsoWeek, PlanWeekCheck>> => {
+    const out = new Map<IsoWeek, PlanWeekCheck>();
+    const store = new SavedPlanStore(o.fs);
+    const newest = new Map<IsoWeek, string>();
+    // a vault whose saved plans cannot be listed still has its facts, without the plan lines
+    for (const s of await store.list().catch(() => [])) if (!newest.has(s.week)) newest.set(s.week, s.id);
+    for (const [week, savedId] of newest) {
+      const monday = mondayOf(week);
+      if (monday === null || monday < firstDay || dayStartUtc(settings.displayZone, monday + 7) > exportDate) continue;
+      try {
+        const p = await store.get(savedId);
+        const actual = await loadActualWeek(core, { week: p.week, zone: p.zone, snapshot: id, exportDate });
+        out.set(week, planWeekCheck(planVersusActual(p, actual, { planner: PLANNER_VERSION, forecast: FORECAST_VERSION })));
+      } catch {
+        // left out: see above
+      }
+    }
+    return out;
+  };
+
   const evidenceFrom = async (id: SnapshotId, d: Derived): Promise<Evidence> => {
     const m = await vault.manifest(id);
-    return new Evidence(
-      evidenceInputFromDerived(d, {
-        snapshot: id,
-        zone: settings.displayZone,
-        end: m.exportDate,
-        importerVersion: m.versions.importer ?? IMPORTER_VERSION,
-        baselineDays: settings.baselineDays,
-        logs: frameLogs(),
-      }),
-    );
+    const input = evidenceInputFromDerived(d, {
+      snapshot: id,
+      zone: settings.displayZone,
+      end: m.exportDate,
+      importerVersion: m.versions.importer ?? IMPORTER_VERSION,
+      baselineDays: settings.baselineDays,
+      logs: frameLogs(),
+    });
+    input.plans = await planChecks(id, m.exportDate, input.frame.firstDay);
+    return new Evidence(input);
   };
 
   const evidence = async (id: SnapshotId): Promise<Evidence> => {
-    const key = `${derivedKey(id, deriveSettings())}|${settings.baselineDays}|${logs.version}`;
+    const key = `${derivedKey(id, deriveSettings())}|${settings.baselineDays}|${logs.version}|${plansVersion}`;
     const hit = evidenceCache.get(key);
     if (hit) return hit;
     const ev = await evidenceFrom(id, await derived(id));
@@ -891,7 +923,12 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
         minimumChange: (q) => guard(() => p.minimumChange(q)),
         substitute: (q) => guard(() => p.substitute(q)),
         frontier: (q) => guard(() => p.frontier(q)),
-        saveForWeek: (q) => guard(() => p.saveForWeek(q)),
+        saveForWeek: (q) =>
+          guard(async () => {
+            const r = await p.saveForWeek(q);
+            plansVersion++;
+            return r;
+          }),
         savedPlans: (q) => guard(() => p.savedPlans(q)),
         savedPlan: (id) => guard(() => p.savedPlan(id)),
         versusActual: (q) => guard(() => p.versusActual(q)),

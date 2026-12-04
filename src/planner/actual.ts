@@ -23,6 +23,7 @@ import type {
   SavedPlan,
   SleepSession,
   SnapshotId,
+  UtcSeconds,
   WorkoutSummary,
 } from "../contracts";
 import { addLogColumns, frameFromDayTable, type DayFrame } from "../engine/frame";
@@ -53,15 +54,21 @@ export interface ActualWeek {
 }
 
 /** Reads the recorded week through the contract (both cores). */
-export async function loadActualWeek(core: Pick<MeridianCore, "vault" | "query" | "logs">, q: { week: string; zone: string; snapshot?: SnapshotId }): Promise<ActualWeek> {
+export async function loadActualWeek(core: Pick<MeridianCore, "vault" | "query" | "logs">, q: { week: string; zone: string; snapshot?: SnapshotId; exportDate?: UtcSeconds }): Promise<ActualWeek> {
   const monday = mondayOf(q.week);
   if (monday === null) throw coreError("invalid_query", `"${String(q.week)}" is not an ISO week like 2026-W49.`);
-  const info = await core.vault.info();
-  const snapshot = q.snapshot ?? info.head;
-  const snap = info.snapshots.find((s) => s.id === snapshot);
-  if (!snapshot || !snap) throw coreError("no_snapshot", q.snapshot === undefined ? "There is no import yet, so nothing has been recorded to compare the plan with." : `No snapshot ${String(q.snapshot)}.`);
+  let snapshot = q.snapshot ?? null;
+  let exportDate = q.exportDate;
+  // the core's evidence passes a snapshot it is still preparing, with its export date
+  if (snapshot === null || exportDate === undefined) {
+    const info = await core.vault.info();
+    snapshot = q.snapshot ?? info.head;
+    const snap = info.snapshots.find((s) => s.id === snapshot);
+    if (!snapshot || !snap) throw coreError("no_snapshot", q.snapshot === undefined ? "There is no import yet, so nothing has been recorded to compare the plan with." : `No snapshot ${String(q.snapshot)}.`);
+    exportDate = snap.exportDate;
+  }
   const zone = q.zone;
-  const lastDay = localDayOf(zone, snap.exportDate) - 1;
+  const lastDay = localDayOf(zone, exportDate) - 1;
   const empty: ActualWeek = { snapshot, zone, monday, lastDay, sessions: [], workouts: [], frame: null };
   if (lastDay < monday) return empty;
   const last = Math.min(monday + 6, lastDay);
