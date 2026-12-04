@@ -210,7 +210,11 @@ export function Calendar(props: CalendarProps) {
 }
 
 /** What the calendar's marks mean, in words beside each mark. */
-export function CalendarLegend(props: { labels: [string, string]; marks?: boolean; today?: boolean; carryover?: boolean; balance?: boolean }) {
+/**
+ * `balance` is one weekday's counts from the row under the calendar, so the key shows the very
+ * pair the person sees there and not an invented one.
+ */
+export function CalendarLegend(props: { labels: [string, string]; marks?: boolean; today?: boolean; carryover?: boolean; balance?: { a: number; b: number } | null }) {
   return (
     <ul class="ex-legend">
       <li>
@@ -254,9 +258,11 @@ export function CalendarLegend(props: { labels: [string, string]; marks?: boolea
       {props.balance ? (
         <li>
           <span class="ex-key-count num" aria-hidden="true">
-            2·2
+            <span class="ex-balance-a">{props.balance.a}</span>
+            <span class="ex-balance-sep">·</span>
+            <span class="ex-balance-b">{props.balance.b}</span>
           </span>
-          Days with A and with B on that weekday
+          Under each weekday: its days with A and with B
         </li>
       ) : null}
     </ul>

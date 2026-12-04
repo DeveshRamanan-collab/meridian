@@ -622,7 +622,7 @@ function ScheduleStep({ d }: { d: Draft }) {
         <div class="ex-sched">
           <Calendar weeks={weeks} labels={[d.a, d.b]} caption="Which routine each day of the trial gets" balance={data.balance} busy={!!s?.loading} />
           <div class="ex-sched-side">
-            <CalendarLegend labels={[d.a, d.b]} carryover={data.assignments.some((a) => !a.analysed)} balance />
+            <CalendarLegend labels={[d.a, d.b]} carryover={data.assignments.some((a) => !a.analysed)} balance={data.balance[0] ?? null} />
             <p class="t-13 c-2 prose" role="status">
               {analysedWords(data, d.carryoverDays)}
             </p>
