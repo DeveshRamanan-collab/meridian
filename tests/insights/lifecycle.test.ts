@@ -204,9 +204,17 @@ describe("the insight lifecycle", () => {
     expect(wakeSnoozes(s, through(30), 0)).toBe(false);
   });
 
-  it("evaluates a snapshot once", () => {
+  it("evaluates a snapshot once, and gives each holdout length one look", () => {
     const f = frame("once", { rhr: (i) => (i >= 84 ? 4 : 0) });
-    const s = run(f, [], 8, 14);
-    expect(evaluate(s, f, [], 14)).toBe(s);
+    const s = run(f, [], 8, 15);
+    expect(evaluate(s, f, [], 15)).toBe(s);
+    // a second export of the same week (another snapshot, the same last day) adds no second look at that holdout
+    const t = through(15);
+    const again = evaluateSnapshot(s, { snapshot: "s15-again", at: (t + 1) * 86400 + 20 * 3600, reader: readerFromFrame(f, t, [], "UTC"), baselineDays: 28, gate: insightGate, today: t + 1 });
+    const before = byKey(s, "change:hr.resting:up")!;
+    const after = byKey(again, "change:hr.resting:up")!;
+    expect(before.looks.length).toBeGreaterThan(0);
+    expect(after.looks.map((l) => l.weeks)).toEqual(before.looks.map((l) => l.weeks));
+    expect(after.evaluations).toBe(before.evaluations + 1);
   });
 });

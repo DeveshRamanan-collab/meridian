@@ -410,7 +410,7 @@ export interface InsightsClient {
   report(q?: { snapshot?: SnapshotId }): Promise<InsightReport>;
   /** Hides an insight until its estimate moves by more than its threshold or it replicates. */
   dismiss(id: InsightId): Promise<Insight>;
-  /** Hides an insight until the end of `until` (a date after today). */
+  /** Hides an insight until the end of `until` (today or a later date); it is still evaluated at each import. */
   snooze(q: { id: InsightId; until: IsoDate }): Promise<Insight>;
   /** Undoes a dismissal or a snooze. */
   restore(id: InsightId): Promise<Insight>;

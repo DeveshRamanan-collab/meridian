@@ -1769,7 +1769,9 @@ other tests counted at p = 1) and the estimate is at least the threshold; replic
 look at the holdout goes the same way at look k's level 0.025 × 6 / (π² k²), from 4 holdout weeks
 on. The lifecycle passes each family's q worked out over the whole family when it was tested, the
 estimate on the weeks it was found on, and every weekly holdout look so far, oldest first, so a
-promotion is final and does not depend on when you open the app. Until the gate was on main the
+promotion is final and does not depend on when you open the app. Each holdout length gets one
+look: a second export of the same week adds none, so re-importing cannot buy extra tries at a
+look's level. Until the gate was on main the
 lifecycle ran a copy of the same rule; nothing else changed when it switched.
 
 **I5. The lifecycle's rules.** (4 Dec 2026.) A candidate the gate finds is *shown*. The holdout is

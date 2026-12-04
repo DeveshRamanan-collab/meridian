@@ -123,6 +123,9 @@ describe("the insights service (mock core)", () => {
     expect(days.text).toBe(`0 of the 14 days from ${from} to ${isoDate(last)} pass the filters; 0 of them have steps.`);
     const count = await core.insights.answer({ definition: { kind: "engine", version: 1, method: "cohort_count", params: { from, to: isoDate(last) } }, terms: [{ term: "weekend", meaning: "Saturday or Sunday" }], filters: { weekdays: [5, 6] } });
     expect(count.value).toBe(4);
+    // the method's own weekdays and the filter's must both hold: Saturdays only
+    const saturdays = await core.insights.answer({ definition: { kind: "engine", version: 1, method: "cohort_count", params: { from, to: isoDate(last), weekdays: [5] } }, filters: { weekdays: [5, 6] } });
+    expect(saturdays.value).toBe(2);
   });
 
   it("saves a question, keeps its versions and says when an edit changed the answer", async () => {

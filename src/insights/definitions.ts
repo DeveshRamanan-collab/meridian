@@ -222,7 +222,11 @@ export async function runDefinition(core: DefinitionCore, definition: QueryDefin
       const rules = rulesOf(terms, filters);
       if (definition.method === "cohort_count") {
         if (rules.length) params.where = [...((params.where as CohortFilter[] | undefined) ?? []), ...rules];
-        if (filters.weekdays) params.weekdays = filters.weekdays;
+        if (filters.weekdays) {
+          // both the method's weekdays and the filter's must hold
+          const own = Array.isArray(params.weekdays) ? (params.weekdays as number[]) : null;
+          params.weekdays = own ? own.filter((w) => filters.weekdays!.includes(w)) : filters.weekdays;
+        }
       }
       const r = await core.engine.run(definition.method, params, snapshot ? { snapshot } : undefined).done;
       const through = await throughOf(core, r.snapshot);

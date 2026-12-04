@@ -392,7 +392,8 @@ export function evaluateSnapshot(state: LifecycleState, ctx: EvaluateContext): L
       const q = i.kind === "change" ? requote(tests, i, est) : (t?.q ?? 1);
       gateIn.push(candidateOf(i.key, i.family, i.familySize, est, q, m.threshold, []));
     } else {
-      if (m.holdout && m.holdout.weeks >= 1 && !i.looks.some((l) => l.snapshot === ctx.snapshot)) i.looks.push({ ...lookOf(m.holdout), snapshot: ctx.snapshot });
+      // one look per holdout length: a second import of the same week does not get a second try at that look
+      if (m.holdout && m.holdout.weeks >= 1 && !i.looks.some((l) => l.snapshot === ctx.snapshot || l.weeks === m.holdout!.weeks)) i.looks.push({ ...lookOf(m.holdout), snapshot: ctx.snapshot });
       gateIn.push(candidateOf(i.key, i.family, i.familySize, i.foundEstimate, i.q, m.threshold, i.looks.map(({ snapshot: _s, ...l }) => l), i.foundEstimate.from, i.shown!.through));
     }
   }
