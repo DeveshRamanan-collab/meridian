@@ -10,6 +10,7 @@ import { askQuestion } from "./ask/state";
 import { boot } from "./boot";
 import { core, invalidateResources, startProblem } from "./core";
 import { showBackups, type BackupFile, type BackupList, type BackupRun, type RestoreRun } from "./backups";
+import { experimentsDemo } from "./demo-experiments";
 import { showFound, type FoundState } from "./downloads";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
 import { showMacApp, type InstallRun, type QuickKey, type QuickKeyRun } from "./mac-app";
@@ -20,6 +21,7 @@ import { raycastBody, regionById, surfacePointOf, type RegionId } from "@/ui/atl
 import type { PinDraft } from "./views/body/soreness-rules";
 import { patchPin, pinChosen, pinMode, placePin, savePin } from "./views/body/soreness-state";
 import { openLedger } from "./views/evidence/state";
+import { trialClock } from "./views/experiments/experiments-state";
 import { chooseForm, logClock, patchDraft, saveDraft } from "./views/log/log-state";
 import { openQuickLog } from "./views/log/QuickLog";
 import type { Draft, FormId } from "./views/log/log-rules";
@@ -31,6 +33,7 @@ const host = document.getElementById("app")!;
 // The invented person's data ends at a fixed moment. The Log reads its clock from there, so "today" in a preview is the last day that has data.
 const opened = Date.now();
 logClock.now = () => DEFAULT_NOW + Math.floor((Date.now() - opened) / 1000);
+trialClock.now = logClock.now;
 const empty = new URLSearchParams(location.search).has("empty");
 // `?noclaude` is a window where Claude cannot be asked: the app hides Claude's controls and answers offline.
 const claude = !new URLSearchParams(location.search).has("noclaude");
@@ -219,6 +222,12 @@ Object.assign(window, {
       const [latest] = await core.peek()!.ai.ledger();
       if (latest) openLedger(latest.id);
     },
+    /**
+     * Experiments: `experiment(step, variant)` is the designer at a step; `trial(state)` a trial's page or the list;
+     * `readout(kind)` a readout with each verdict; `replication()` the original, its repeat and both combined.
+     * Each resolves once the state is on screen. See demo-experiments.ts for the states.
+     */
+    ...experimentsDemo,
     narrow: () => {
       propose({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Sleep onset");
       refine({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Thursday night");
