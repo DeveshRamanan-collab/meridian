@@ -59,9 +59,13 @@ export interface GroupMembers {
   removed: number[];
 }
 
+/** What a change group's items are: health records, workouts, daily activity summaries, or other entries (blood pressure pairs, audiograms, …). */
+export type ItemKind = "record" | "workout" | "summary" | "other";
+
 export interface GroupDetail {
   group: ChangeGroup;
   members: GroupMembers[];
+  kind: ItemKind;
 }
 
 export interface ReconcileOptions {
@@ -101,6 +105,7 @@ interface Ref {
 
 interface Acc {
   cls: ChangeClass;
+  kind?: ItemKind;
   type: string;
   source: string;
   members: Map<number, GroupMembers>;
@@ -221,8 +226,14 @@ export function reconcile(pairs: BucketPair[], opts: ReconcileOptions): Reconcil
     }
     return m;
   };
+  const kindOf = (r: Ref, side: "next" | "prev"): ItemKind => {
+    if (isRecords(r)) return "record";
+    const tag = (side === "next" ? nextEl(r) : prevEl(r)).tag;
+    return tag === "Workout" ? "workout" : tag === "ActivitySummary" ? "summary" : "other";
+  };
   const addTo = (a: Acc, added: Ref | null, removed: Ref | null, label: string): void => {
     const x = added ? info(added, "next") : info(removed!, "prev");
+    a.kind ??= added ? kindOf(added, "next") : kindOf(removed!, "prev");
     a.count++;
     if (x.start < a.start) a.start = x.start;
     if (x.end > a.end) a.end = x.end;
@@ -402,7 +413,7 @@ export function reconcile(pairs: BucketPair[], opts: ReconcileOptions): Reconcil
       summary: summarize(a, range, opts.zone),
       ambiguous,
     };
-    return { group, members: [...a.members.values()] };
+    return { group, members: [...a.members.values()], kind: a.kind ?? "record" };
   });
 
   return { groups, added: addedRefs.length, removed: removedRefs.length, affectedDays, matched };

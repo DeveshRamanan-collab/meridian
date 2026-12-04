@@ -30,7 +30,7 @@ import {
   type SnapshotManifest,
   snapshotIdFor,
 } from "./manifest";
-import { affectedRange, type BucketPair, type ElementSide, elementIdentity, elementUnitIndex, type GroupDetail, reconcile, type RecordSide } from "./reconcile";
+import { affectedRange, type BucketPair, type ElementSide, elementIdentity, elementUnitIndex, type GroupDetail, type ItemKind, reconcile, type RecordSide } from "./reconcile";
 import { copyRow, identityHex } from "./table";
 import type { PackWriter, Vault } from "./vault";
 import { count, rangeText } from "./words";
@@ -358,7 +358,7 @@ export async function importArchive(vault: Vault, opts: ImportOptions): Promise<
     r.changes = groups;
     r.newSources = newSources(scan, head ? await sourcesOf(vault, head) : new Set());
     r.affectedDays = affectedRange(rec.affectedDays);
-    r.headline = headline(groups, scan.records.n, head === null, ambiguous);
+    r.headline = headline(rec.groups, scan.records.n, head === null, ambiguous);
 
     if (ambiguous) {
       r.outcome = "staged_for_review";
@@ -799,13 +799,37 @@ function ambiguousIdentities(groups: GroupDetail[], pairs: BucketPair[]): Review
   return out;
 }
 
-function headline(groups: ChangeGroup[], records: number, first: boolean, ambiguous: boolean): string {
-  // the change groups count every item (records, workouts, summaries), as the receipt's table does
-  if (first) return `First import: ${count(groups.reduce((s, g) => s + g.count, 0) || records)} records.`;
+const KIND_WORDS: Record<ItemKind, [string, string]> = {
+  record: ["record", "records"],
+  workout: ["workout", "workouts"],
+  summary: ["daily activity summary", "daily activity summaries"],
+  other: ["other entry", "other entries"],
+};
+
+/** "98,770 records, 312 workouts and 135 daily activity summaries": records, the receipt's "records scanned", kept apart from the rest. */
+function itemList(details: GroupDetail[], adjective = ""): string {
+  const by = new Map<ItemKind, number>();
+  for (const d of details) by.set(d.kind, (by.get(d.kind) ?? 0) + d.group.count);
+  const parts = (["record", "workout", "summary", "other"] as const)
+    .filter((k) => by.get(k))
+    .map((k) => {
+      const n = by.get(k)!;
+      const [one, many] = KIND_WORDS[k];
+      const word = n === 1 ? one : many;
+      if (!adjective) return `${count(n)} ${word}`;
+      return k === "other" ? `${count(n)} other ${adjective} ${n === 1 ? "entry" : "entries"}` : `${count(n)} ${adjective} ${word}`;
+    });
+  return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+function headline(details: GroupDetail[], records: number, first: boolean, ambiguous: boolean): string {
+  // the change groups count every item, as the receipt's table does, and each kind is named
+  if (first) return `First import: ${itemList(details) || `${count(records)} ${records === 1 ? "record" : "records"}`}.`;
+  const groups = details.map((d) => d.group);
   const parts: string[] = [];
   const total = (cls: string) => groups.filter((g) => g.cls === cls).reduce((s, g) => s + g.count, 0);
-  const n = total("new");
-  if (n) parts.push(`${count(n)} new records`);
+  const added = itemList(details.filter((d) => d.group.cls === "new"), "new");
+  if (added) parts.push(added);
   const late = total("late_addition");
   if (late) parts.push(`${count(late)} added to older days`);
   const rev = total("revision");

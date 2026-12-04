@@ -370,10 +370,11 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect(head.archiveDigest).toBe(headReceipt.archiveDigest);
       expect(head.recordCount).toBe(headReceipt.recordsScanned);
       expect(info.snapshots.filter((s) => s.status === "published").length).toBe(1);
-      // a first import's headline counts what the receipt's change table counts
+      // a first import's headline counts what the receipt's change table counts, naming records apart from workouts and summaries
       for (const r of rs.filter((x) => x.headline.startsWith("First import"))) {
-        const n = Number(/First import: ([\d,]+)/.exec(r.headline)![1]!.replace(/,/g, ""));
-        expect(n, r.headline).toBe(r.changes.reduce((sum, g) => sum + g.count, 0));
+        const ns = [...r.headline.matchAll(/([\d,]+) /g)].map((m) => Number(m[1]!.replace(/,/g, "")));
+        expect(ns.reduce((a, b) => a + b, 0), r.headline).toBe(r.changes.reduce((sum, g) => sum + g.count, 0));
+        expect(r.headline).toMatch(/^First import: [\d,]+ records?(, [\d,]+ [a-z ]+)*( and [\d,]+ [a-z ]+)?\.$/);
       }
     });
 
