@@ -28,8 +28,8 @@ const MAX_GOAL = 7 * 24 * 60;
 /** Weekly-total goals add time only inside waking hours. */
 const WAKING: [number, number] = [7 * 60, 23 * 60];
 /** The evening that evening goals free up, and the daytime blocks may move into. */
-const EVENING: [number, number] = [18 * 60, 23 * 60];
-const DAYTIME: [number, number] = [7 * 60, 18 * 60];
+export const EVENING: [number, number] = [18 * 60, 23 * 60];
+export const DAYTIME: [number, number] = [7 * 60, 18 * 60];
 const BEAM_WIDTH = 32;
 
 export interface SearchQuery {
@@ -69,14 +69,14 @@ export function checkGoal(g: PlanGoal): string | null {
 // ───────────────────────────────────────────────────────────── checking a solution
 
 /** Conflicts and broken rules as keys, so a solution can be checked for new ones. */
-function problemKeys(a: PlanArithmetic, cs: PlanConstraint[]): Set<string> {
+export function problemKeys(a: PlanArithmetic, cs: PlanConstraint[]): Set<string> {
   const keys = new Set<string>();
   for (const c of a.conflicts) keys.add(`c:${[c.a, c.b].sort().join("|")}`);
   for (const v of a.violations) keys.add(`v:${cs.indexOf(v.constraint)}:${v.constraint.type === "weeklyTotal" ? "" : v.blockIds.join(",")}`);
   return keys;
 }
 
-function newProblems(after: PlanArithmetic, before: Set<string>, cs: PlanConstraint[]): string[] {
+export function newProblems(after: PlanArithmetic, before: Set<string>, cs: PlanConstraint[]): string[] {
   return [...problemKeys(after, cs)].filter((k) => !before.has(k));
 }
 
@@ -385,7 +385,8 @@ function totalUnits(q: SearchQuery, monday: number, goal: Extract<PlanGoal, { ty
 
 // ───────────────────────────────────────────────────────────── evenings: beam search
 
-function eveningOpen(blocks: PlanBlock[]): number[] {
+/** Open minutes from 18:00 to 23:00 on each plan day: not inside a block other than "free", nor its buffers. */
+export function eveningOpen(blocks: PlanBlock[]): number[] {
   const busy = union(blocks.filter((b) => b.kind !== "free").map(padOf));
   return Array.from({ length: 7 }, (_, d) => {
     const a = d * 1440 + EVENING[0];

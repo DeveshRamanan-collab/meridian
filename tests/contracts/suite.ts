@@ -930,6 +930,23 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await errorOf(core.planner.substitute({ week, blocks: u.blocks, add: { kind: "sleep" as "study", minutes: 30, day: 1 } }))).code).toBe("invalid_query");
     });
 
+    it("lays out the trade-off frontier of the usual week, each week checked by the arithmetic", async () => {
+      const week = planWeek();
+      const u = await core.planner.usualWeek(week);
+      const f = await core.planner.frontier({ week, blocks: u.blocks });
+      expect(f).toMatchObject({ week, zone });
+      expect(f.points[0]).toMatchObject({ id: "current", cost: 0, measures: f.measures });
+      expect(f.points.length).toBeGreaterThan(1);
+      expect(f.shown[0]).toBe("current");
+      for (const id of f.shown) expect(f.points.some((p) => p.id === id)).toBe(true);
+      const p = f.points[1]!;
+      const a = await core.planner.arithmetic({ week, blocks: p.blocks, base: u.blocks });
+      expect(a.conflicts).toEqual([]);
+      expect(a.sleepChangeMin).toBe(p.change.sleep_opportunity);
+      expect(a.totals.workout - f.measures.workout_hours).toBe(p.change.workout_hours);
+      expect((await errorOf(core.planner.frontier({ week, blocks: u.blocks, priorities: [{ kind: "naps" as "study_hours", weight: 1 }] }))).code).toBe("invalid_query");
+    });
+
     it("brings a new rating into the history panel without a new import", async () => {
       const c = await makeCore({ seed: 7 });
       const week = planWeek();

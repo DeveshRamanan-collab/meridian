@@ -1202,6 +1202,26 @@ its lines say "Leisure = 2 h 00 min − 30 min = 1 h 30 min this week." or "unch
 interface shows the same exact sums as everywhere else. An option that would add a conflict, or
 break a rule for the new block, is listed as not possible with the reason.
 
+**L9. The trade-off frontier merges days, and only weeks nothing beats survive.** (1 Dec 2026,
+PLAN.md 21.5, A56.) `src/planner/frontier.ts` scores a week on the four priorities (sleep
+opportunity, workout and study minutes inside the week, open evening minutes from 18:00 to 23:00
+with buffers counted as taken) and on change, the smallest-change search's cost (minutes moved
+plus 60 per day changed; a dropped block counts its length). The choices are made day by day,
+where a day is an evening and the night after it: lights-out up to 90 minutes earlier or 60 later
+in 15-minute steps (the wake time stays, so the next morning is untouched), each unlocked and
+unkept workout or study block kept, moved to the closest open daytime slot of its day (07:00 to
+18:00) when it sits in the evening, or dropped when its kind is one of the priorities. A day's
+choices touch only its own evening, night and blocks, so the measures add up across days; each
+day's options are checked whole with the arithmetic, then the days are merged keeping only the
+weeks that no other beats on every priority at no more cost. A measure under a weekly maximum is
+merged by equality, so the limit can be checked on the whole week at the end without losing a
+week, and every returned week is rebuilt and its measures must equal the merged sums (a mismatch
+throws). Past 2,000 weeks after a merge a spread-out subset is kept (farthest-point sampling,
+the plan as it is always kept) and `exhaustive` turns false. Up to 200 weeks are listed and up
+to 8 shown, spread the same way, the plan as it is first. On a small case the result equals
+brute force over every whole week, with and without a weekly limit and a kept block. A
+realistic week of 4.6 billion combinations takes about 0.4 s exhaustively.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`

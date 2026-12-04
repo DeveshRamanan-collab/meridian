@@ -355,11 +355,12 @@ export type PlanGoal =
 
 export interface PlanEdit {
   blockId: string;
-  /** "moved", "lengthened", "shortened" or "added" (a new block, whose id the planner made). */
-  change: "moved" | "lengthened" | "shortened" | "added";
+  /** "moved", "lengthened", "shortened", "added" (a new block, whose id the planner made) or "removed" (only the trade-off frontier removes a block). */
+  change: "moved" | "lengthened" | "shortened" | "added" | "removed";
   from: { start: PlanMinute; end: PlanMinute } | null;
-  to: { start: PlanMinute; end: PlanMinute };
-  /** Real minutes the block's edges moved (a new block counts its length). */
+  /** Null only for "removed". */
+  to: { start: PlanMinute; end: PlanMinute } | null;
+  /** Real minutes the block's edges moved (a new or removed block counts its length). */
   movedMin: number;
   text: string;
 }
@@ -406,6 +407,52 @@ export interface PlanSearch {
   gap: number | null;
   /** Each night's or day's room (sleep and weekly-total goals). */
   room: PlanRoom[];
+  lines: string[];
+}
+
+// ───────────────────────────────────────────────────────────── trade-off frontier (21.5, A56)
+
+/** A week's four scores, in minutes a week (evening flexibility: open time from 18:00 to 23:00, buffers counted as taken). */
+export type PlanMeasures = Record<PriorityKind, number>;
+
+export interface PlanFrontierPoint {
+  /** "current" for the plan as it is, else "w1", "w2", … */
+  id: string;
+  blocks: PlanBlock[];
+  edits: PlanEdit[];
+  measures: PlanMeasures;
+  /** `measures` minus the plan's own, in minutes: positive is more. */
+  change: PlanMeasures;
+  movedMin: number;
+  /** Days whose evening, or the night after it, changed. */
+  daysChanged: number;
+  /** `movedMin` plus 60 minutes for each day changed: the same cost the smallest-change search uses. */
+  cost: number;
+  /** Your priorities' weights times each change, in hours; for ordering only, never shown as a number. */
+  score: number;
+  /** "Sleep opportunity +1 h 30 min, evening time −1 h 30 min; 2 days changed, 1 h 30 min moved." */
+  text: string;
+}
+
+export interface PlanFrontier {
+  week: IsoWeek;
+  zone: string;
+  /** The priorities used: yours, or all four at weight 1 when none were given. */
+  priorities: PlanPriority[];
+  /** The plan as it is. */
+  measures: PlanMeasures;
+  /**
+   * Weeks no other week beats on every priority at no more cost, the plan as it is first, then by
+   * score. At most 200; `found` says how many there were.
+   */
+  points: PlanFrontierPoint[];
+  found: number;
+  /** Up to 8 materially different weeks for the scatter (ids in `points`), the plan as it is first. */
+  shown: string[];
+  /** False when the search kept a well-spread subset to stay fast; then `points` may miss some weeks. */
+  exhaustive: boolean;
+  /** How many whole weeks the choices make (each day's options multiplied). */
+  combinations: number;
   lines: string[];
 }
 
@@ -510,4 +557,11 @@ export interface PlannerClient {
    * planned leisure, open time, or that day's night, each with its exact arithmetic.
    */
   substitute(q: { week: IsoWeek; blocks: PlanBlock[]; add: PlanSubstitution["add"]; constraints?: PlanConstraint[]; zone?: string }): Promise<PlanSubstitution>;
+  /**
+   * The trade-off frontier (21.5, A56): weeks made by moving lights-out (up to 90 minutes earlier
+   * or 60 later), moving evening workouts and study into the same day's daytime, or dropping
+   * them, that no other such week beats on every priority at no more cost. Locked and kept blocks
+   * never change; no week adds a conflict or breaks a rule. Choosing one opens it as a scenario.
+   */
+  frontier(q: { week: IsoWeek; blocks: PlanBlock[]; priorities?: PlanPriority[]; constraints?: PlanConstraint[]; zone?: string }): Promise<PlanFrontier>;
 }

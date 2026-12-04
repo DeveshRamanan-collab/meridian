@@ -11,7 +11,7 @@ import { mondayOf } from "./time";
 
 export const PLANS_DIR = "stores/plans";
 const ID = /^plan-[0-9a-f]{12}$/;
-const PRIORITIES: PriorityKind[] = ["sleep_opportunity", "workout_hours", "evening_flexibility", "study_hours"];
+export const PRIORITIES: PriorityKind[] = ["sleep_opportunity", "workout_hours", "evening_flexibility", "study_hours"];
 
 interface Stored extends Scenario {
   archived?: boolean;
@@ -33,11 +33,16 @@ export function checkScenario(s: ScenarioInput): string | null {
   if (blocks) return blocks;
   const rules = checkConstraints(s.constraints);
   if (rules) return rules;
-  if (!Array.isArray(s.priorities) || s.priorities.length > PRIORITIES.length) return "Priorities must be a short list.";
-  for (const p of s.priorities as PlanPriority[]) {
+  return checkPriorities(s.priorities);
+}
+
+/** The first problem with a list of priorities, or null. */
+export function checkPriorities(ps: unknown): string | null {
+  if (!Array.isArray(ps) || ps.length > PRIORITIES.length) return "Priorities must be a short list.";
+  for (const p of ps as PlanPriority[]) {
     if (!p || !PRIORITIES.includes(p.kind) || typeof p.weight !== "number" || !(p.weight >= 0 && p.weight <= 1)) return "A priority needs a known kind and a weight from 0 to 1.";
   }
-  if (new Set(s.priorities.map((p) => p.kind)).size !== s.priorities.length) return "Each priority may appear once.";
+  if (new Set((ps as PlanPriority[]).map((p) => p.kind)).size !== ps.length) return "Each priority may appear once.";
   return null;
 }
 
