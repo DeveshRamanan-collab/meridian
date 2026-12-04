@@ -5,6 +5,7 @@
  */
 
 import { betterDirection } from "../derive/catalog";
+import { parseIsoWeek, shortDate } from "../util/format";
 import { isoDate } from "../util/tz";
 import { WEEK_FACT_BY_COLUMN } from "./defs";
 import type { AskAnswer, AskDefinition, AskDelta, AskRequest, Fact, IsoWeek, MetricId, MetricState } from "../contracts/types";
@@ -138,7 +139,7 @@ export function planAnswer(ev: StatesSource, q: AskRequest, week: IsoWeek, ids: 
     ids: cited,
     queries: [{ plain, definitions }],
     charts,
-    goTo: [{ label: `Open ${week}`, selection: { metrics } }],
+    goTo: [{ label: `Open week ${parseIsoWeek(week)?.week ?? week} (${weekSpan(monday)})`, selection: { metrics } }],
     removed: [],
     fallback: false,
     createdAt: now,
@@ -151,4 +152,11 @@ export function planAnswer(ev: StatesSource, q: AskRequest, week: IsoWeek, ids: 
     ...charts.map((chart) => ({ type: "chart" as const, chart })),
   ];
   return { answer, deltas };
+}
+
+/** "3–9 Aug" for the week starting on `monday`, or "28 Sep – 4 Oct" across a month's end. */
+function weekSpan(monday: number): string {
+  const a = shortDate(monday).split(" ");
+  const b = shortDate(monday + 6).split(" ");
+  return a[1] === b[1] ? `${a[0]}–${b[0]} ${b[1]}` : `${a.join(" ")} – ${b.join(" ")}`;
 }
