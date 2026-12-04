@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BaselineBand, MetricInfo, TimeRange } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
-import { BAND_LABEL, LENSES, LENS_LANES, MAX_BINS, SPANS, STAGES_LANE, STAGES_MAX_SPAN, activeSpan, addLane, aroundRange, bandFits, bandKey, bandShows, bandStep, contains, fetchRange, hasSleep, isLens, isSparse, knownLanes, laneMetrics, laneSpec, lensLanes, minBinPx, moveLane, openingRange, pickStep, raiseLanes, removeLane, spanRange, spanWords, wantedLanes } from "@/app/views/timeline/timeline-rules";
+import { BAND_LABEL, LENSES, LENS_LANES, MAX_BINS, SPANS, STAGES_LANE, STAGES_MAX_SPAN, activeSpan, addLane, aroundRange, bandFits, bandKey, bandShows, bandStep, contains, fetchRange, hasSleep, isLens, isSparse, knownLanes, laneFormat, laneMetrics, laneSpec, lensLanes, minBinPx, moveLane, openingRange, pickStep, raiseLanes, removeLane, spanRange, spanWords, wantedLanes } from "@/app/views/timeline/timeline-rules";
 
 const DAY = 86400;
 const WEEK = 7 * DAY;
@@ -59,6 +59,15 @@ describe("Timeline: lenses and lanes", () => {
 
   it("drops a remembered lane whose metric this snapshot does not have, but keeps the stages lane", () => {
     expect(knownLanes(["hr", STAGES_LANE, "gone"], [metric("hr", "heart")])).toEqual(["hr", STAGES_LANE]);
+  });
+
+  it("writes a share of a whole as a percentage, so its axis does not read 0.9 on every tick", () => {
+    const efficiency = laneFormat(metric("sleep.efficiency", "sleep", { unit: "none", displayUnits: ["%"] }))!;
+    expect([0.9, 0.92, 0.925, 0.9190210249671484, 1].map(efficiency)).toEqual(["90%", "92%", "92.5%", "91.9%", "100%"]);
+    // A plain number without a unit, and every metric with one, is written by its unit as before.
+    expect(laneFormat(metric("mix", "activity", { unit: "none", displayUnits: [] }))).toBeUndefined();
+    expect(laneFormat(metric("spo2", "breathing", { unit: "%", displayUnits: ["%"] }))).toBeUndefined();
+    expect(laneFormat(metric("hr", "heart"))).toBeUndefined();
   });
 
   describe("the sleep intervals as they were recorded", () => {

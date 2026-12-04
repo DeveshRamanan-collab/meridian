@@ -9,7 +9,7 @@ import { formatDay, formatInt } from "@/ui/format";
 import { Chip, Field, Icon, type IconName } from "@/ui/kit";
 import { isoDate, localDayOf } from "@/util/tz";
 import { displayZone } from "../../selection";
-import { byPriority, ordinal } from "./evidence-rules";
+import { byPriority, hasDatedRecords, ordinal } from "./evidence-rules";
 import { evidenceMetric, setEvidenceTab } from "./state";
 
 const categoryWords: Record<SourceInfo["category"], { label: string; icon: IconName }> = {
@@ -58,9 +58,7 @@ export function Sources(props: { metrics: MetricInfo[]; sources: SourceInfo[] })
                 <Field label="Records">
                   <span class="num">{formatInt(s.recordCount)}</span>
                 </Field>
-                <Field label="Recorded">
-                  {day(s.first)} to {day(s.last)}
-                </Field>
+                <Field label="Recorded">{hasDatedRecords(s) ? `${day(s.first)} to ${day(s.last)}` : "No records. It is named only on other entries, such as workouts."}</Field>
                 <Field label={`Feeds ${feeds.length} ${feeds.length === 1 ? "metric" : "metrics"}`}>
                   <ul class="ev-feeds">
                     {(open === s.id ? feeds : feeds.slice(0, FEEDS_SHOWN)).map((m) => (

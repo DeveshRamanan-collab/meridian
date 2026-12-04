@@ -4,6 +4,7 @@
  * replayed. No DOM, no core calls, and no statistics: counts and totals are the core's.
  */
 import type { CoverageMap, IsoDate, MetricFamily, MetricInfo, SnapshotInfo, SourceId, SourceInfo } from "@/contracts";
+import { formatInt } from "@/ui/format";
 import { isoDate, parseIsoDate } from "@/util/tz";
 
 export type EvidenceTab = "inventory" | "coverage" | "sources" | "duplicates" | "snapshots" | "imports" | "claude";
@@ -121,14 +122,51 @@ export function promote(order: readonly SourceId[], first: SourceId): SourceId[]
   return [first, ...order.filter((id) => id !== first)];
 }
 
-/** Metrics that more than one source records, where duplicates had to be resolved. */
-export function overlapping(metrics: readonly MetricInfo[]): MetricInfo[] {
-  return metrics.filter((m) => m.sources.length > 1);
+/**
+ * The metrics that were recorded, as opposed to worked out. The core also lists what it works
+ * out once a day from the recordings (time asleep, sleep onset, overnight HRV) so the Timeline
+ * can draw it; those have day and week levels only and no samples of their own, so they have
+ * no hour-by-hour coverage and no duplicates to resolve, and they are not kinds of record.
+ * Evidence is about what was recorded, so every section of it reads this list.
+ */
+export function recordedMetrics(metrics: readonly MetricInfo[]): MetricInfo[] {
+  return metrics.filter((m) => m.resolutions.some((step) => step < 86400));
 }
 
+/** Metrics that more than one source records, where duplicates had to be resolved. */
+export function overlapping(metrics: readonly MetricInfo[]): MetricInfo[] {
+  return recordedMetrics(metrics).filter((m) => m.sources.length > 1);
+}
+
+/**
+ * What a resolved day's totals are. For a metric that adds up over a day (steps, energy)
+ * they are amounts in its unit. For any other the core counts samples, as its rule says: a
+ * pulse or a night's stages have no day total, and the question is how many readings were
+ * kept and how many set aside.
+ */
+export function totalsCountSamples(metric: Pick<MetricInfo, "kind">): boolean {
+  return metric.kind !== "cumulative";
+}
+
+export function sampleCountWords(n: number): string {
+  return `${formatInt(n)} ${n === 1 ? "sample" : "samples"}`;
+}
+
+const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+
+/** A place in an order, counted from 0: "first" to "tenth" in words, then "11th", "22nd". */
 export function ordinal(n: number): string {
-  const words = ["first", "second", "third", "fourth", "fifth", "sixth"];
-  return words[n] ?? `number ${n + 1}`;
+  const word = ORDINALS[n];
+  if (word) return word;
+  const place = n + 1;
+  const tens = place % 100;
+  const suffix = tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][place % 10] ?? "th");
+  return `${place}${suffix}`;
+}
+
+/** True when a source has records with dates. One that is named only on other entries, such as workouts, has none, and the core gives it the dates 0 and 0. */
+export function hasDatedRecords(s: Pick<SourceInfo, "recordCount" | "first" | "last">): boolean {
+  return s.recordCount > 0 && s.last > 0 && s.last >= s.first;
 }
 
 // ───────────────────────────────────────────────────────────── snapshots

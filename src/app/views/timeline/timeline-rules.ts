@@ -4,6 +4,7 @@
  * and no statistics (every number on a lane is a bin the core returned).
  */
 import type { BaselineBand, MetricFamily, MetricId, MetricInfo, SeriesSlice, TimeRange } from "@/contracts";
+import { formatPercent } from "@/ui/format";
 
 // ───────────────────────────────────────────────────────────── lenses
 
@@ -114,6 +115,17 @@ export function wantedLanes(wanted: readonly string[], metrics: readonly MetricI
 }
 
 // ───────────────────────────────────────────────────────────── drawing a lane
+
+/**
+ * How a lane writes its values, where the unit alone does not say. A share of a whole is kept
+ * as a bare ratio (sleep efficiency is 0.92, with the unit "none" and "%" as the unit to show
+ * it in); written as it is kept, every tick of its axis read "0.9". It is written as a
+ * percentage, with a decimal only where a value needs one.
+ */
+export function laneFormat(m: Pick<MetricInfo, "unit" | "displayUnits">): ((v: number) => string) | undefined {
+  if (m.unit !== "none" || m.displayUnits[0] !== "%") return undefined;
+  return (v) => formatPercent(v, Number.isInteger(Math.round(v * 1000) / 10) ? 0 : 1);
+}
 
 export interface LaneSpec {
   draw: "bars" | "line";

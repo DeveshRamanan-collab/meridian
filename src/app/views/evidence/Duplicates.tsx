@@ -14,7 +14,7 @@ import { dayStartUtc, isoDate, localDayOf, parseIsoDate } from "@/util/tz";
 import { core, useResource } from "../../core";
 import { displayZone, viewSnapshot, week, weekRange } from "../../selection";
 import { MetricSelect } from "./Coverage";
-import { byPriority, overlapping, promote } from "./evidence-rules";
+import { byPriority, overlapping, promote, sampleCountWords, totalsCountSamples } from "./evidence-rules";
 import { evidenceMetric } from "./state";
 
 type Resolution = Awaited<ReturnType<NonNullable<typeof core.value>["query"]["resolution"]>>;
@@ -146,7 +146,9 @@ export function Duplicates(props: { metrics: MetricInfo[]; sources: SourceInfo[]
   const error = (replayFirst ? replay.error : undefined) ?? saved.error;
   const dayStart = dayStartUtc(zone, parseIsoDate(date));
   const dayEnd = dayStartUtc(zone, parseIsoDate(date) + 1);
-  const value = (v: number) => formatValue(v, metric.unit);
+  // For a metric that does not add up over a day, the core's totals count samples: "29 samples", never "29 min" of sleep or "1,412 bpm".
+  const counted = totalsCountSamples(metric);
+  const value = (v: number) => (counted ? sampleCountWords(v) : formatValue(v, metric.unit));
   const order = replayFirst ? byPriority(mine).sort((a, b) => (a.id === replayFirst ? -1 : b.id === replayFirst ? 1 : 0)) : mine;
 
   return (
@@ -171,7 +173,7 @@ export function Duplicates(props: { metrics: MetricInfo[]; sources: SourceInfo[]
                   {metric.label} · {formatDay(date, { weekday: true })}
                 </p>
                 <p class="ev-dup-total num">{value(shown.resolvedTotal)}</p>
-                <p class="t-12 c-3">{replayFirst ? `if ${order[0]!.label} went first. Saved total: ${saved.data ? value(saved.data.resolvedTotal) : "…"}. Nothing is changed.` : "the day's value after overlaps were resolved"}</p>
+                <p class="t-12 c-3">{replayFirst ? `if ${order[0]!.label} went first. Saved total: ${saved.data ? value(saved.data.resolvedTotal) : "…"}. Nothing is changed.` : counted ? "counted that day after overlaps were resolved" : "the day's value after overlaps were resolved"}</p>
               </div>
               <ul class="ev-dup-alone">
                 {order.map((s) => (
