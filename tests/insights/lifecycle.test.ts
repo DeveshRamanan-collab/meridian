@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { DayFrame, FrameLog } from "@/engine/frame";
-import { placeholderGate } from "@/insights/gate";
+import { insightGate } from "@/insights/gate";
 import { dismiss, emptyState, evaluateSnapshot, restore, snooze, stateOf, wakeSnoozes, type LifecycleState, type StoredInsight } from "@/insights/lifecycle";
 import { readerFromFrame } from "@/insights/scan";
 import { createRng } from "@/util/random";
@@ -67,7 +67,7 @@ const through = (w: number) => START + 7 * w - 1;
 
 function evaluate(s: LifecycleState, f: DayFrame, logs: FrameLog[], w: number): LifecycleState {
   const t = through(w);
-  return evaluateSnapshot(s, { snapshot: `s${w}`, at: (t + 1) * 86400 + 9 * 3600, reader: readerFromFrame(f, t, logs, "UTC"), baselineDays: 28, gate: placeholderGate, today: t + 1 });
+  return evaluateSnapshot(s, { snapshot: `s${w}`, at: (t + 1) * 86400 + 9 * 3600, reader: readerFromFrame(f, t, logs, "UTC"), baselineDays: 28, gate: insightGate, today: t + 1 });
 }
 
 /** Evaluates weeks `from` to `to`; `each` sees the state after each. */

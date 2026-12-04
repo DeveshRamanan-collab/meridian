@@ -85,7 +85,7 @@ export interface InsightGateDecision {
   holdoutWeeks: number;
   /** One plain sentence: where it stands and why. */
   words: string;
-  /** Which rule decided: "placeholder-promotion@1" until the discovery gate is merged. */
+  /** Which rule decided: the engine's promotion gate (NOTES N37, I4). */
   rule: string;
 }
 

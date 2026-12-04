@@ -50,7 +50,7 @@ import { readJson, writeAtomic, type VaultFs } from "../store/fs";
 import { coreError } from "../util/errors";
 import { dayStartUtc, isoDate, localDayOf, parseIsoDate } from "../util/tz";
 import { checkDefinition, digestOf, evidenceDiff, runDefinition } from "./definitions";
-import { placeholderGate, type InsightGate } from "./gate";
+import { insightGate, type InsightGate } from "./gate";
 import { dateWords, dismiss, emptyState, evaluateSnapshot, insightOf, isOpen, LIFECYCLE_VERSION, restore, SCAN_WEEKS, snooze, stateOf, summaryOf, wakeSnoozes, type LifecycleState, type StoredInsight } from "./lifecycle";
 import { ASSOC_OUTCOMES, CHANGE_COLUMNS, defaultThreshold, MIN_USUAL_WEEKS, readerFromFrame, WINDOW_DAYS } from "./scan";
 
@@ -78,7 +78,7 @@ export interface InsightsDeps {
   core: () => Pick<MeridianCore, "vault" | "query" | "logs" | "engine">;
   fs: VaultFs;
   now: () => UtcSeconds;
-  /** The false-discovery gate (default the placeholder of `gate.ts`; NOTES I4). */
+  /** The false-discovery gate (default the engine's promotion gate; NOTES I4). */
   gate?: InsightGate;
   /** How many of the newest published snapshots to evaluate the first time (default 1, HEAD). */
   firstUse?: number;
@@ -132,7 +132,7 @@ function checkSelection(s: unknown): Selection {
 }
 
 export function insightsClient(d: InsightsDeps): InsightsService {
-  const gate = d.gate ?? placeholderGate;
+  const gate = d.gate ?? insightGate;
   const firstUse = Math.max(1, Math.floor(d.firstUse ?? 1));
 
   // ───────────────────────────────────────────────────────── the lock and the files

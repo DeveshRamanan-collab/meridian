@@ -25,30 +25,15 @@ import type {
 } from "../contracts";
 import { stableJson } from "../engine/data";
 import { claimDef, CLAIMS, type ClaimName } from "../engine/methods/exposure";
+import { ENGINE_METHOD_NAMES } from "../engine/run";
 import { coreError } from "../util/errors";
 import { sha256Hex } from "../util/sha256";
 import { isoDate, localDayOf, parseIsoDate, weekdayOf } from "../util/tz";
 
-/** Engine methods a definition may call (the contract's list; methods added later join by name). */
-export const DEFINITION_METHODS: EngineMethod[] = [
-  "matched_days",
-  "analogues",
-  "lag_scan",
-  "changepoints",
-  "decompose_change",
-  "within_between",
-  "robustness",
-  "counterexamples",
-  "response_curve",
-  "pattern_search",
-  "cohort_count",
-  "backtest",
-  "baseline",
-  "trend",
-  "lookalikes",
-];
+/** Engine methods a definition may call: every method the engine has, so a new one joins by name. */
+export const DEFINITION_METHODS: readonly EngineMethod[] = ENGINE_METHOD_NAMES;
 /** A day-table read covers at most this many days. */
-export const DAYS_MAX = 400;
+export const DAYS_MAX = 1100;
 export const COLUMNS_MAX = 20;
 const OPS: CohortFilter["op"][] = ["<", "<=", ">", ">=", "==", "!=", "present", "missing"];
 /** Days an engine method reads when its parameters name no window (the engine's default). */
