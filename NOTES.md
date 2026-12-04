@@ -3225,3 +3225,49 @@ screen, Ask, search) and every picture read. What it showed, and what was done:
   readings, so "First import: 99,217 records" stood beside "98,770 records scanned". The
   core's headline lists each kind from S53; the tile and the review group are now labelled
   for what they count.
+
+**U65. The release pass, third batch: the Body lists the day table's columns, and the raw
+sleep intervals are not a Timeline lane** (5 Dec 2026, interface)
+
+A second walk of the built page on the real core looked inside each Body panel and each
+Timeline lens. The preview's core lists the columns it works out (time asleep, sleep onset,
+overnight HRV) among its recorded metrics; the real core listed them only as columns of the
+day table, and the Body and the Timeline had been built on the list of metrics. So on the
+real core the Head showed "Mindful minutes" and the raw "Sleep" intervals, both without a
+summary, over the line "The daily values could not be loaded: Unknown day-table column
+sleep", and the Timeline drew the raw intervals as a lane of a few minutes a day.
+
+- *The Body lists day-table columns.* `bodyMeasures` (in `views/body/region-state.ts`)
+  starts from `query.dayColumns()`, which is what `evidence.metricStates` summarises and what
+  `query.days` can be asked for, and takes who supplied a column and how many days have it
+  from `query.metrics()`: the metric of the same id, or else the one the column is worked
+  out from ("sleep.asleep" from "sleep", "hr.sleep" from "hr", "hrv.night" from
+  "hrv.sdnn"). A column with no such metric claims no source. Columns about the recording
+  itself (`cov.*`, `mix.*`, a count of readings) are not measures of the body and are left
+  out. A recorded metric with no day column, the raw sleep intervals, is not listed.
+- *Rows with a week summary come first.* The core writes a week fact for 22 columns
+  (`WEEK_FACTS`), so most columns of a region have daily values and no summary: 11 of 15 on
+  the head, 21 of 24 on a leg. Rows with a summary lead, in the core's order. Up to three
+  without one follow in the list; more are folded under "N more without a summary this
+  week", each still with its small line of days. A panel with no summary at all shows every
+  row. The fold is a plain `details`, as on What if?.
+- *A row is a button only when it leads somewhere.* A row with a fact opens the evidence;
+  a row without one opens its lane on the Timeline, when the core lists the column as a
+  metric with a series; otherwise it is plain text beside its small line.
+- *Values are written as the core's sentences write them.* A share of a whole arrives as a
+  bare ratio (sleep efficiency 0.92, unit "none") and is written "92%", its change in
+  points ("+1 point"). A breathing rate keeps its decimal and its own unit ("14.5
+  breaths/min"): the canonical unit is the pulse's, and "15 bpm" read as one. A change gets
+  one decimal more than its value has and no more, so overnight HRV of "49 ms" is "about
+  your normal", not "−0.03 ms" (this narrows the rule of U64).
+- *The raw sleep intervals are not a lane.* Their series counts intervals (the core
+  confirmed this is by design), so `laneMetrics` leaves the metric "sleep" out of every lens,
+  out of the lanes that can be added and out of a lane list kept from before. Chosen on
+  another screen, it leads with the stages lane, which is how the intervals are drawn. The
+  Sleep lens opens with the stages lane when the vault has nights, not whenever it has any
+  record.
+
+The core thread's part (its pull request 87): the day columns for sleep, overnight HRV,
+heart rate asleep, overnight breathing and oxygen, and workouts are also metrics on the real
+core, with day and week series and a usual range, so the Timeline's Time asleep lane works
+there with no further change here.

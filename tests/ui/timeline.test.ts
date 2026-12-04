@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BaselineBand, MetricInfo, TimeRange } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
-import { BAND_LABEL, LENSES, LENS_LANES, MAX_BINS, SPANS, STAGES_LANE, STAGES_MAX_SPAN, activeSpan, addLane, aroundRange, bandFits, bandKey, bandShows, bandStep, contains, fetchRange, isLens, isSparse, knownLanes, laneSpec, lensLanes, minBinPx, moveLane, openingRange, pickStep, raiseLanes, removeLane, spanRange, spanWords } from "@/app/views/timeline/timeline-rules";
+import { BAND_LABEL, LENSES, LENS_LANES, MAX_BINS, SPANS, STAGES_LANE, STAGES_MAX_SPAN, activeSpan, addLane, aroundRange, bandFits, bandKey, bandShows, bandStep, contains, fetchRange, hasSleep, isLens, isSparse, knownLanes, laneMetrics, laneSpec, lensLanes, minBinPx, moveLane, openingRange, pickStep, raiseLanes, removeLane, spanRange, spanWords, wantedLanes } from "@/app/views/timeline/timeline-rules";
 
 const DAY = 86400;
 const WEEK = 7 * DAY;
@@ -59,6 +59,38 @@ describe("Timeline: lenses and lanes", () => {
 
   it("drops a remembered lane whose metric this snapshot does not have, but keeps the stages lane", () => {
     expect(knownLanes(["hr", STAGES_LANE, "gone"], [metric("hr", "heart")])).toEqual(["hr", STAGES_LANE]);
+  });
+
+  describe("the sleep intervals as they were recorded", () => {
+    // The real core lists the raw intervals as a metric named "sleep", whose bins count intervals. It is never a lane.
+    const raw = metric("sleep", "sleep", { kind: "interval", unit: "min", coverage90: 1 });
+    const recorded = [raw, metric("mindful.min", "mind"), metric("hr.resting", "heart"), metric("steps", "activity")];
+
+    it("are not a lane of their own in any lens, nor among the lanes that can be added", () => {
+      expect(laneMetrics(recorded).map((m) => m.id)).toEqual(["mindful.min", "hr.resting", "steps"]);
+      for (const lens of LENSES) expect(lensLanes(lens.id, recorded), lens.id).not.toContain("sleep");
+    });
+
+    it("are drawn by the stages lane, which the Sleep lens opens with when there are nights", () => {
+      expect(hasSleep(recorded)).toBe(true);
+      expect(lensLanes("sleep", recorded)).toEqual([STAGES_LANE]);
+      expect(lensLanes("sleep", [raw, metric("sleep.asleep", "sleep")])).toEqual([STAGES_LANE, "sleep.asleep"]);
+      // A vault with a pulse and no nights has no stages to draw.
+      expect(hasSleep([metric("hr.resting", "heart")])).toBe(false);
+      expect(lensLanes("sleep", [metric("hr.resting", "heart")])).toEqual([]);
+      expect(hasSleep([metric("sleep", "sleep", { first: null, last: null })])).toBe(false);
+    });
+
+    it("drop out of a lane list kept from before", () => {
+      expect(knownLanes(["sleep", "hr.resting", STAGES_LANE], recorded)).toEqual(["hr.resting", STAGES_LANE]);
+    });
+
+    it("lead with the stages lane when chosen on another screen", () => {
+      expect(wantedLanes(["sleep", "hr.resting"], recorded)).toEqual([STAGES_LANE, "hr.resting"]);
+      expect(wantedLanes(["sleep"], [metric("hr.resting", "heart")])).toEqual([]);
+      expect(wantedLanes(["gone", "steps", "steps"], recorded)).toEqual(["steps"]);
+      expect(raiseLanes(["steps", "hr.resting"], wantedLanes(["sleep"], recorded))).toEqual([STAGES_LANE, "steps", "hr.resting"]);
+    });
   });
 });
 

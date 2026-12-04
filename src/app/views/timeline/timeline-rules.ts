@@ -21,6 +21,24 @@ export interface Lens {
 /** A lane that is not one metric: the night-by-night sleep stages. */
 export const STAGES_LANE = "lane:sleep.stages";
 
+/**
+ * The sleep intervals as they were recorded: in bed, core, deep, REM and awake, one after
+ * another. Binned as one series they are a count of intervals, not minutes asleep, so they are
+ * never a lane of their own: the stages lane draws them night by night, and time asleep is a
+ * metric the core works out.
+ */
+export const RAW_SLEEP = "sleep";
+
+/** The metrics that can each be a lane. */
+export function laneMetrics(metrics: readonly MetricInfo[]): MetricInfo[] {
+  return metrics.filter((m) => m.id !== RAW_SLEEP);
+}
+
+/** True when the vault has sleep recordings, so the stages lane has nights to draw. */
+export function hasSleep(metrics: readonly MetricInfo[]): boolean {
+  return metrics.some((m) => (m.id === RAW_SLEEP || m.id.startsWith(RAW_SLEEP + ".")) && m.first != null && m.last != null);
+}
+
 export const LENSES: Lens[] = [
   { id: "mine", label: "My lanes", families: [], first: ["sleep.asleep", "hr.resting", "hrv.sdnn", "steps", "log.energy"] },
   { id: "sleep", label: "Sleep", families: ["sleep"], first: ["sleep.asleep", "sleep.onset", "sleep.wake", "sleep.efficiency", "sleep.deep", "sleep.rem"] },
@@ -41,12 +59,12 @@ export const LENS_LANES = 6;
 /**
  * The lanes a lens opens with: its leading metrics that the vault has, then the rest of its
  * families by how completely they were recorded. Metrics with no records are left out. The
- * Sleep lens starts with the stages lane.
+ * Sleep lens starts with the stages lane when there are nights to draw.
  */
 export function lensLanes(lens: LensId, metrics: readonly MetricInfo[], max = LENS_LANES): string[] {
   const def = LENSES.find((l) => l.id === lens) ?? LENSES[0]!;
-  const have = new Map(metrics.filter((m) => m.first != null && m.last != null).map((m) => [m.id, m]));
-  const out: string[] = lens === "sleep" && have.size > 0 ? [STAGES_LANE] : [];
+  const have = new Map(laneMetrics(metrics).filter((m) => m.first != null && m.last != null).map((m) => [m.id, m]));
+  const out: string[] = lens === "sleep" && hasSleep(metrics) ? [STAGES_LANE] : [];
   for (const id of def.first) if (have.has(id) && out.length < max) out.push(id);
   const rest = [...have.values()].filter((m) => def.families.includes(m.family) && !out.includes(m.id)).sort((a, b) => b.coverage90 - a.coverage90);
   for (const m of rest) if (out.length < max) out.push(m.id);
@@ -79,10 +97,20 @@ export function raiseLanes(lanes: readonly string[], ids: readonly string[]): st
   return [...top, ...lanes.filter((l) => !top.includes(l))];
 }
 
-/** Lanes that still exist in this snapshot. */
+/** Lanes that still exist in this snapshot. A lane kept from before for the raw sleep intervals is dropped. */
 export function knownLanes(lanes: readonly string[], metrics: readonly MetricInfo[]): string[] {
-  const ids = new Set(metrics.map((m) => m.id));
+  const ids = new Set(laneMetrics(metrics).map((m) => m.id));
   return lanes.filter((l) => l === STAGES_LANE || ids.has(l));
+}
+
+/**
+ * The lanes that metrics chosen on another screen lead with. The raw sleep intervals lead
+ * with the stages lane, which is how they are drawn; a metric the vault does not have is left out.
+ */
+export function wantedLanes(wanted: readonly string[], metrics: readonly MetricInfo[]): string[] {
+  const ids = new Set(laneMetrics(metrics).map((m) => m.id));
+  const out = wanted.map((id) => (id === RAW_SLEEP && hasSleep(metrics) ? STAGES_LANE : id)).filter((id) => id === STAGES_LANE || ids.has(id));
+  return [...new Set(out)];
 }
 
 // ───────────────────────────────────────────────────────────── drawing a lane

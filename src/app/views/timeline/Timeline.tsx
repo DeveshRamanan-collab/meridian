@@ -25,7 +25,7 @@ import { announce } from "../../ui";
 import { groupByFamily } from "../evidence/evidence-rules";
 import { LANE_GUTTER, MetricLane, StagesLane, type LaneCommon } from "./MetricLane";
 import { arrange, arranged, lens, setLens, settled, timelineLink } from "./state";
-import { activeSpan, addLane, aroundRange, fetchRange, knownLanes, LENSES, lensLanes, moveLane, openingRange, raiseLanes, removeLane, spanRange, SPANS, spanWords, STAGES_LANE, type LensId, type SpanId } from "./timeline-rules";
+import { activeSpan, addLane, aroundRange, fetchRange, hasSleep, knownLanes, laneMetrics, LENSES, lensLanes, moveLane, openingRange, raiseLanes, removeLane, spanRange, SPANS, spanWords, STAGES_LANE, wantedLanes, type LensId, type SpanId } from "./timeline-rules";
 import "./timeline.css";
 
 /** Events worth a marker on the top lane. Sleep and check-ins are lanes of their own, so they are left out. */
@@ -68,7 +68,7 @@ function ChosenRange(props: { link: ChartLink; zone: string; onZoom(r: TimeRange
 }
 
 function AddLane(props: { metrics: MetricInfo[]; shown: string[]; stages: boolean; onAdd(id: string): void }) {
-  const groups = useMemo(() => groupByFamily(props.metrics.filter((m) => m.first != null && !props.shown.includes(m.id))), [props.metrics, props.shown]);
+  const groups = useMemo(() => groupByFamily(laneMetrics(props.metrics).filter((m) => m.first != null && !props.shown.includes(m.id))), [props.metrics, props.shown]);
   if (groups.length === 0 && !props.stages) return null;
   return (
     <label class="tl-add">
@@ -131,7 +131,7 @@ export function Timeline() {
   const wanted = sel.metrics.join(" ");
   useEffect(() => {
     if (!metrics || !wanted) return;
-    const ids = wanted.split(" ").filter((id) => byId.has(id));
+    const ids = wantedLanes(wanted.split(" "), metrics);
     if (ids.length === 0 || ids.every((id, i) => lanes[i] === id)) return;
     arrange(lensId, raiseLanes(lanes, ids));
   }, [wanted, metrics]);
@@ -247,7 +247,7 @@ export function Timeline() {
             Reset lanes
           </Button>
         ) : null}
-        {metrics ? <AddLane metrics={metrics} shown={lanes} stages={!lanes.includes(STAGES_LANE) && byId.has("sleep.asleep")} onAdd={(id) => setLanes(addLane(lanes, id))} /> : null}
+        {metrics ? <AddLane metrics={metrics} shown={lanes} stages={!lanes.includes(STAGES_LANE) && hasSleep(metrics)} onAdd={(id) => setLanes(addLane(lanes, id))} /> : null}
       </div>
 
       <section class="tl-lanes surface-glass lit" aria-label="Lanes">

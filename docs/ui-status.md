@@ -265,6 +265,12 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   keeping old words, the Body regions matched to the core's metric ids, a Whole body panel
   for weight and body composition, a small change written as "+0%", and two plurals. The
   phone width of Log, Evidence, Settings and Ask was read too.
+- The third batch (NOTES U65) looked inside each Body panel on the real core. The Body now
+  lists the day table's columns, so the Head shows time asleep, sleep efficiency, sleep onset
+  and wake time there; rows with a week summary lead and the rest fold under one line; a
+  breathing rate is written in breaths a minute; and the raw sleep intervals are no longer a
+  Timeline lane. The core lists the nightly columns as metrics (its pull request 87), which
+  gives the Timeline its Time asleep lane on the real core.
 - Next in order: only fixes from release checks until the Saturday version is published.
   After that version: What if? part 2, Lab, Canvas, the Timeline's remaining lenses, the CSV
   mapping screen and the motion pass.
@@ -280,7 +286,7 @@ Last updated: 4 Dec 2026, 11:30 UTC.
 | Import animation (Portal) | 4 | 4 | Merged |
 | Week screen and evidence drawer | 9 | 9 | Charts in cards and drawer (daily or weekly bins), card reactions, Claude's briefing when asked for |
 | Timeline | 8 | 5 | Lanes, seven lenses, zoom from all history to minutes, chosen-range actions and your usual range behind each lane at day and week bins, checked in both themes at desktop and phone width and on the real core; day replay, event alignment, clock versus body time and the calendar lens are not built |
-| Body screen (Atlas plus region panels) | 4 | 3.95 | Checked in both themes, with soreness pins, each region's episodes from the core with the sessions near them, and its list of entries; the body shown in a vault with nothing imported; regions matched to the core's own metric ids, and a Whole body panel for weight and body composition (NOTES U64) |
+| Body screen (Atlas plus region panels) | 4 | 3.95 | Checked in both themes, with soreness pins, each region's episodes from the core with the sessions near them, and its list of entries; the body shown in a vault with nothing imported; regions matched to the core's own metric ids, and a Whole body panel for weight and body composition (NOTES U64); panels list the day table's columns, checked on the real core, with summarised rows first and the rest folded (NOTES U65) |
 | Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections, the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
 | Log | 4 | 3.2 | The form for seven kinds of entry, the journal with changes and every earlier version, withdrawing an entry and putting it back, the quick check-in on N and soreness pins placed on the body, checked in both themes at desktop and phone width and on the real core; scheduled prompts, the inbox and CSV mapping are not built |
 | What if? | 7 | 4 | Part 1: the week calendar with blocks that drag, resize, copy and lock, the exact sums following the hand, similar past nights, a forecast only where earned, and saved scenarios, checked in both themes at desktop and phone width and on the built page with the real core; part 2 (smallest change, substitution, trade-off chart, scenarios side by side, calendar import, plan versus actual) is not built |

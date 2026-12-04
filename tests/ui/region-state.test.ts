@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { MetricState } from "@/contracts";
+import type { DayColumnInfo, MetricInfo, MetricState } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
 import { formatValue } from "@/ui/format";
 import { catalogue } from "@/derive/catalog";
-import { changeWords, directionOf, hasSummary, matchesHint, metricsForHints, readRegion, weekValueWords } from "@/app/views/body/region-state";
+import { UNSUMMARISED_IN_LINE, bodyMeasures, changeWords, directionOf, hasSummary, matchesHint, metricsForHints, panelRows, readRegion, weekValueWords } from "@/app/views/body/region-state";
 import { regionById, regions, wholeBody } from "@/ui/atlas/regions";
 
 const state = (metric: string, more: Partial<MetricState> = {}): MetricState => ({
@@ -71,6 +71,104 @@ describe("the regions against the core's own metric ids (PLAN.md 10.3)", () => {
   });
 });
 
+describe("what the Body lists, from the day table's columns and the recorded metrics", () => {
+  const column = (id: string, more: Partial<DayColumnInfo> = {}): DayColumnInfo => ({ id, label: id, unit: "min", family: "sleep", maturity: "device_estimate", ...more });
+  const metric = (id: string, more: Partial<MetricInfo> = {}): MetricInfo => ({ id, label: id, family: "sleep", kind: "interval", unit: "min", displayUnits: ["min"], maturity: "device_estimate", appleTypes: [], first: null, last: null, sources: [], coverage90: 0, resolutions: [], ...more }) as MetricInfo;
+  // The shape of the real core's two lists: raw sleep is a recorded metric with no day column, and the sleep columns are worked out from it.
+  const columns = [
+    column("sleep.asleep", { label: "Time asleep" }),
+    column("sleep.efficiency", { label: "Sleep efficiency", unit: "none", maturity: "calculated" }),
+    column("hr", { family: "heart", unit: "count/min" }),
+    column("hr.resting", { label: "Resting heart rate", family: "heart", unit: "count/min" }),
+    column("hr.sleep", { family: "heart", unit: "count/min" }),
+    column("hrv.night", { family: "heart", unit: "ms" }),
+    column("hrv.night_count", { family: "heart", unit: "count" }),
+    column("workout.count", { family: "workouts", unit: "count" }),
+    column("log.fog", { family: "logs", unit: "score" }),
+    column("cov.sleep", { unit: "none" }),
+    column("cov.heart", { family: "heart", unit: "none" }),
+    column("mix.watch_steps", { family: "activity", unit: "none" }),
+  ];
+  const metrics = [
+    metric("sleep", { sources: ["watch", "sleep-app"], coverage90: 0.9 }),
+    metric("hr", { family: "heart", sources: ["watch"], coverage90: 0.95 }),
+    metric("hr.resting", { label: "Resting HR as recorded", family: "heart", sources: ["watch"], coverage90: 0.8 }),
+    metric("hrv.sdnn", { family: "heart", sources: ["watch"], coverage90: 0.7 }),
+  ];
+  const measures = bodyMeasures(columns, metrics);
+  const of = (id: string) => measures.find((m) => m.id === id);
+
+  it("lists the columns the core works out, which the recorded metrics leave out", () => {
+    expect(of("sleep.asleep")).toMatchObject({ label: "Time asleep", unit: "min", family: "sleep" });
+    expect(of("sleep.efficiency")).toMatchObject({ unit: "none", maturity: "calculated" });
+    expect(metricsForHints(measures.map((m) => m.id), regionById.head.metricHints)).toEqual(["sleep.asleep", "sleep.efficiency", "log.fog"]);
+  });
+
+  it("leaves out a recorded metric with no day column, so nothing asks the day table for it", () => {
+    expect(of("sleep")).toBeUndefined();
+    expect(measures.every((m) => columns.some((c) => c.id === m.id))).toBe(true);
+  });
+
+  it("leaves out the columns about the recording itself", () => {
+    expect(measures.map((m) => m.id).filter((id) => id.startsWith("cov.") || id.startsWith("mix.") || id.endsWith("_count"))).toEqual([]);
+    expect(of("workout.count")).toBeDefined();
+  });
+
+  it("takes who supplied a column from the metric of its name, or else the one it is worked out from", () => {
+    expect(of("hr.resting")).toMatchObject({ label: "Resting heart rate", sources: ["watch"], coverage90: 0.8 });
+    expect(of("sleep.asleep")).toMatchObject({ sources: ["watch", "sleep-app"], coverage90: 0.9 });
+    expect(of("hr.sleep")).toMatchObject({ sources: ["watch"], coverage90: 0.95 });
+    expect(of("hrv.night")).toMatchObject({ sources: ["watch"], coverage90: 0.7 });
+  });
+
+  it("knows which columns the Timeline can draw: the ones the core also lists as metrics", () => {
+    expect(of("hr.resting")!.lane).toBe(true);
+    expect(of("hr")!.lane).toBe(true);
+    expect(of("sleep.asleep")!.lane).toBe(false);
+    expect(of("workout.count")!.lane).toBe(false);
+    // Once the core lists a column as a metric of its own, it is a lane.
+    expect(bodyMeasures(columns, [...metrics, metric("sleep.asleep", { sources: ["watch"], coverage90: 0.9 })]).find((m) => m.id === "sleep.asleep")).toMatchObject({ lane: true, sources: ["watch"] });
+  });
+
+  it("claims no source where the core names none", () => {
+    expect(of("workout.count")).toMatchObject({ sources: [] });
+    expect(of("workout.count")!.coverage90).toBeUndefined();
+    expect(of("log.fog")).toMatchObject({ sources: [] });
+  });
+
+  it("holds for the preview's lists too: every listed id is a day column", async () => {
+    const core = createMockMeridian({ latencyMs: 0 });
+    const [cols, mets] = await Promise.all([core.query.dayColumns(), core.query.metrics()]);
+    const listed = bodyMeasures(cols, mets);
+    expect(listed.map((m) => m.id)).toEqual(expect.arrayContaining(["sleep.asleep", "sleep.onset", "hr.resting", "hrv.night", "weight"]));
+    expect(listed.map((m) => m.id)).not.toContain("sleep");
+    const head = metricsForHints(listed.map((m) => m.id), regionById.head.metricHints);
+    await expect(core.query.days({ from: "2026-11-01", to: "2026-11-07", columns: head })).resolves.toBeDefined();
+  });
+});
+
+describe("the order of a panel's rows", () => {
+  const states = (withSummary: string[], without: string[]) => new Map<string, MetricState>([...withSummary.map((m) => [m, state(m)] as const), ...without.map((m) => [m, none(m)] as const)]);
+
+  it("puts the rows with a week summary first, in the core's order", () => {
+    const rows = panelRows(["sleep.inbed", "sleep.asleep", "sleep.core", "sleep.onset"], states(["sleep.asleep", "sleep.onset"], ["sleep.inbed", "sleep.core"]));
+    expect(rows).toEqual({ shown: ["sleep.asleep", "sleep.onset", "sleep.inbed", "sleep.core"], folded: [] });
+  });
+
+  it("folds the rows without a summary when there are many", () => {
+    const without = ["hr", "hr.min", "hr.max", "hr.sleep"];
+    expect(without.length).toBeGreaterThan(UNSUMMARISED_IN_LINE);
+    const rows = panelRows(["hr", "hr.min", "hr.resting", "hr.max", "hr.sleep"], states(["hr.resting"], without));
+    expect(rows).toEqual({ shown: ["hr.resting"], folded: without });
+  });
+
+  it("shows every row of a panel that has no summary at all", () => {
+    const all = ["audio.env", "audio.event", "audio.reduction", "audio.headphone"];
+    expect(panelRows(all, states([], all))).toEqual({ shown: all, folded: [] });
+    expect(panelRows(all, new Map())).toEqual({ shown: all, folded: [] });
+  });
+});
+
 describe("a metric's value and change in its row", () => {
   it("keeps one decimal of a percentage, as the core's words do", () => {
     expect(weekValueWords(96.14, "%")).toBe("96.1%");
@@ -92,6 +190,31 @@ describe("a metric's value and change in its row", () => {
     expect(changeWords(0.001, "%")).toBeNull();
     expect(changeWords(0.2, "min")).toBeNull();
     expect(changeWords(38, "min")).not.toBeNull();
+  });
+
+  it("gives a change one decimal more than its value has, and no more", () => {
+    // Overnight HRV is written "49 ms": a change of three hundredths of a millisecond is about your normal, not "−0.03 ms".
+    expect(changeWords(-0.03, "ms")).toBeNull();
+    expect(changeWords(0.03, "count/min")).toBeNull();
+    expect(changeWords(0.3, "count/min")).toBe(`+0.3${NBSP}bpm`);
+    expect(changeWords(0.004, "kg")).toBeNull();
+  });
+
+  it("writes a share of a whole as a percentage and its change in points", () => {
+    expect(weekValueWords(0.919, "none")).toBe("92%");
+    expect(changeWords(0.012, "none", { value: 0.919 })).toBe("+1 point");
+    expect(changeWords(-0.034, "none", { value: 0.9 })).toBe("\u22123 points");
+    expect(changeWords(0.002, "none", { value: 0.9 })).toBeNull();
+    // A plain number without a unit is left as a number.
+    expect(weekValueWords(3.2, "none")).toBe(formatted(3.2, "none"));
+  });
+
+  it("writes a breathing rate with its decimal and its own unit, not as a pulse", () => {
+    expect(weekValueWords(14.5, "count/min", "breathing")).toBe(`14.5${NBSP}breaths/min`);
+    expect(weekValueWords(15, "count/min", "breathing")).toBe(`15.0${NBSP}breaths/min`);
+    expect(changeWords(0.5, "count/min", { value: 14.5, family: "breathing" })).toBe(`+0.5${NBSP}breaths/min`);
+    expect(changeWords(-0.02, "count/min", { value: 14.5, family: "breathing" })).toBeNull();
+    expect(weekValueWords(56, "count/min", "heart")).toBe(formatted(56, "count/min"));
   });
 });
 
