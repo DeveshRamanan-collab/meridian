@@ -29,11 +29,21 @@ export const destinations: Destination[] = [
   { id: "timeline", label: "Timeline", purpose: "Show me everything over time", icon: "timeline", key: "3", group: "main" },
   { id: "whatif", label: "What if?", purpose: "What happens if I change my week?", icon: "whatif", key: "4", group: "main" },
   { id: "experiments", label: "Experiments", purpose: "Let me test it properly", icon: "experiments", key: "5", group: "main" },
-  { id: "lab", label: "Lab", purpose: "Pattern tools", icon: "lab", key: "6", group: "tools" },
-  { id: "canvas", label: "Canvas", purpose: "A comparison board that stays", icon: "canvas", key: "7", group: "tools" },
   { id: "evidence", label: "Evidence", purpose: "Can I trust this?", icon: "evidence", key: "8", group: "tools" },
   { id: "log", label: "Log", purpose: "Quick capture and the journal", icon: "log", key: "9", group: "tools" },
   { id: "prefs", label: "Settings", purpose: "Vault, sources, time and units, Claude, appearance", icon: "prefs", group: "system" },
+];
+
+/**
+ * Destinations whose screens are not in this version (the first release, 5 Dec 2026). They
+ * are in no list the person sees (the rail, the tab bar, search, the number keys) and their
+ * addresses open the Week, so nothing unfinished is shown. Their keys, 6 and 7, are kept for
+ * them: Evidence and Log stay on 8 and 9, so no key changes when these screens arrive. To
+ * bring one back, move its line into `destinations` above, before Evidence.
+ */
+export const laterDestinations: Destination[] = [
+  { id: "lab", label: "Lab", purpose: "Pattern tools", icon: "lab", key: "6", group: "tools" },
+  { id: "canvas", label: "Canvas", purpose: "A comparison board that stays", icon: "canvas", key: "7", group: "tools" },
 ];
 
 export const destinationById = new Map(destinations.map((d) => [d.id, d]));

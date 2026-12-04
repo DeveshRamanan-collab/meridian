@@ -454,6 +454,46 @@ describe("the Timeline on the real core", () => {
   });
 });
 
+describe("screens that come later", () => {
+  afterEach(closePage);
+
+  it("offers no Lab and no Canvas, and opens the Week at their addresses", async () => {
+    const page = await open();
+    const p = page.page;
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    const offered: string[] = await p.evaluate(() => [...document.querySelectorAll(".rail a[href^='#'], .rail button")].map((a) => a.getAttribute("aria-label") ?? a.textContent ?? ""));
+    expect(offered.join(" | ")).toMatch(/Experiments/);
+    expect(offered.join(" | ")).not.toMatch(/Lab|Canvas/);
+    for (const address of ["lab", "canvas"]) {
+      await p.evaluate((a: string) => (location.hash = a), address);
+      await expect.poll(() => p.evaluate(() => document.querySelector(".hud-title")?.textContent)).toBe("Week");
+      expect(await p.evaluate(() => !!document.querySelector(".view-soon"))).toBe(false);
+    }
+    // Their number keys do nothing in this version; Evidence keeps 8.
+    await p.locator("main").focus();
+    await p.keyboard.press("6");
+    await p.keyboard.press("7");
+    expect(await p.evaluate(() => document.querySelector(".hud-title")?.textContent)).toBe("Week");
+    await p.keyboard.press("8");
+    await expect.poll(() => p.evaluate(() => document.querySelector(".hud-title")?.textContent)).toBe("Evidence");
+    // Search offers neither.
+    const found = () => p.evaluate(() => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent ?? "").join(" | "));
+    await p.keyboard.press("Control+k");
+    const search = p.getByRole("combobox");
+    await search.fill("journal");
+    await expect.poll(found).toMatch(/Quick capture and the journal/);
+    for (const words of ["lab", "canvas", "pattern tools"]) {
+      await search.fill(words);
+      await expect.poll(found).not.toMatch(/Quick capture and the journal/);
+      expect(await found()).not.toMatch(/Pattern tools|comparison board/);
+    }
+  }, 120_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});
+
 describe("What if? on the real core", () => {
   const zoneBefore = process.env.TZ;
   afterEach(async () => {

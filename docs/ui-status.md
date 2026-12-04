@@ -17,6 +17,9 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   calendar lens, the CSV mapping screen, scheduled prompts and the inbox, raw sample tables
   and the device bridge, saved Ask conversations, units and the Pro lane key, reading aloud,
   and the full motion pass. The core thread coordinates the cut and the publishing.
+- The Lab and the Canvas are out of the navigation for the first release (NOTES U61):
+  `laterDestinations` in `src/app/routes.ts`. Their addresses open the Week and the keys 6
+  and 7 do nothing.
 - What if? (NOTES U60) is `--hash whatif`: `views/whatif/WhatIf.tsx` (toolbar, the row that
   adds blocks, the chosen block's controls, where the plan started, saved scenarios),
   `Calendar.tsx` (nine columns, blocks, drags), `Answers.tsx` (Arithmetic, History, Forecast),

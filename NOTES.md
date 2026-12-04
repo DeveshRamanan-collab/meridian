@@ -2954,3 +2954,25 @@ U59 are left for the core thread's paused menu bar work.)
   chart, scenarios side by side, calendar import, "Save for next week" and plan versus
   actual. On a phone the sums sit below the calendar with no summary pinned in view, and the
   three answers share one column on every width.
+
+**U61. The Lab and the Canvas are in no list the person sees in the first release, and their
+keys are held for them** (5 Dec 2026, interface; FEATURES "v1 release", NOTES W15)
+
+- *What was wrong for a release.* Both were in the rail, the phone's More sheet, search and
+  on the keys 6 and 7, and opened a card headed "Not built yet". A finished version should
+  not offer a screen that is not there.
+- *The rule.* `src/app/routes.ts` lists the destinations of this version in `destinations`
+  and the two that come later in `laterDestinations`. Everything the person can navigate
+  with is built from `destinations` alone (the rail, the tab bar and its More sheet, search,
+  the number keys), so a destination that comes later cannot be forgotten in one of them. An
+  address of one (`#lab`, `#canvas`) opens the Week, and `go()` ignores it.
+- *Keys.* 6 and 7 do nothing in this version. Evidence and Log stay on 8 and 9, as in
+  PLAN.md 13 (Week to Log on 1 to 9), so no key changes when the Lab and the Canvas arrive.
+  Renumbering Evidence and Log to 6 and 7 was the alternative; it would have closed the gap
+  now and moved two keys later.
+- *Links into them.* None existed: search, Ask's "go to" chips, the evidence drawer and the
+  core's sentences were searched for both names.
+- *To bring one back,* move its line from `laterDestinations` into `destinations` before
+  Evidence, and register its component in `src/app/views/index.ts`.
+- *Guarded by* `tests/ui/routes.test.ts` and "screens that come later" in
+  `tests/e2e/app-start.e2e.ts` (the rail, both addresses, the keys 6, 7 and 8, and search).
