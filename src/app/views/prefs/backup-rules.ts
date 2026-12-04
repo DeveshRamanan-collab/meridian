@@ -55,8 +55,10 @@ export interface RunWords {
   busy: boolean;
 }
 
-/** The line under "Back up now". Null when there is nothing to say. */
-export function backupRunWords(run: BackupRun, zone: string): RunWords | null {
+/** The line under "Back up now". Null when there is nothing to say. `auto`: the backup followed a published import, and nobody pressed anything. */
+export function backupRunWords(run: BackupRun, zone: string, auto = false): RunWords | null {
+  if (auto && run.kind === "done") return { text: `Backed up after the import, ${formatInstant(run.at, zone)}: ${fileNameOf(run.image)}, ${formatBytes(run.bytes)}.`, tone: "good", busy: false };
+  if (auto && run.kind === "failed") return { text: `The backup after the import was not made. ${run.problem}`, tone: "bad", busy: false };
   switch (run.kind) {
     case "idle":
       return null;
@@ -73,6 +75,16 @@ export function backupRunWords(run: BackupRun, zone: string): RunWords | null {
     case "discarded":
       return { text: "The unfinished copy was removed. No backup was made.", tone: "plain", busy: false };
   }
+}
+
+/** The row for "Back up after each import": what it does, and what it costs in the folder. */
+export function afterImportWords(on: boolean): { title: string; note: string } {
+  return {
+    title: "Back up after each import",
+    note: on
+      ? "Each import you publish is followed by a backup into the backup folder. Every backup is a full copy of the vault, and older ones stay in the folder until you remove them."
+      : "Backups are made only when you ask. Turned on, each import you publish is followed by a full backup, and older ones stay in the folder until you remove them.",
+  };
 }
 
 /**

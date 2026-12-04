@@ -1,8 +1,11 @@
 /**
- * response_curve (PLAN.md 19.10, A54): the outcome's average across the observed range of a
- * driver, drawn only where there are observations. The driver is cut into equal-count bins; each
- * point is the bin's median driver value and mean outcome, with a week-block bootstrap interval
- * (bin edges fixed, whole weeks resampled, widened for few weeks).
+ * response_curve (PLAN.md 19.10, A54): the outcome across the observed range of a driver, drawn
+ * only where there are observations, in two forms. The bands: the driver is cut into equal-count
+ * bins; each point is the bin's median driver value and mean outcome, with a week-block bootstrap
+ * interval (bin edges fixed, whole weeks resampled, widened for few weeks). The curve: a local
+ * linear regression from the lowest to the highest driver value seen and no further, with an 80%
+ * prediction band for a single day from week-fold conformal residuals, an optional monotone
+ * constraint, and the observed values for a density rug (`stats/loess.ts`, NOTES N15).
  *
  * Shape, tested on the bin means with their bootstrap standard errors:
  *   flat         the bins do not differ (heterogeneity chi-square, p ≥ 0.05);
@@ -15,15 +18,19 @@ import type { ResponseCurveResult } from "../../contracts/engine";
 import { median } from "../../util/num";
 import { createRng, hash32 } from "../../util/random";
 import { isoDate } from "../../util/tz";
-import { checkParams, engineError, int, rd, stableJson, str, type EngineData } from "../data";
-import { formatValue, lowerFirst, num } from "../format";
+import { checkParams, engineError, int, oneOf, rd, stableJson, str, type EngineData } from "../data";
+import { formatValue, lowerFirst } from "../format";
 import { fewBlocksFactor, percentileInterval, weekBlocks } from "../stats/bootstrap";
+import { smoothCurve } from "../stats/loess";
 import { isotonicIncreasing, weightedRss } from "../stats/regression";
 import { chiSquareSf } from "../stats/special";
 import type { MethodDef } from "./common";
 
 const B = 500;
 const THRESHOLD_SHARE = 0.6;
+const CURVE_LEVEL = 0.8;
+/** Week folds for the curve's cross-validated residuals. */
+const CURVE_FOLDS = 5;
 
 export function classifyShape(ys: number[], ses: number[]): ResponseCurveResult["shape"] {
   const k = ys.length;
@@ -49,13 +56,14 @@ export function classifyShape(ys: number[], ses: number[]): ResponseCurveResult[
 }
 
 export const responseCurve: MethodDef<ResponseCurveResult> = {
-  version: "response-curve-bins@1",
+  version: "response-curve@2",
   run(d: EngineData, raw: unknown, step) {
-    const p = checkParams("response_curve", raw, ["x", "y", "bins", "from", "to"]);
+    const p = checkParams("response_curve", raw, ["x", "y", "bins", "monotone", "from", "to"]);
     step("Reading the day table");
     const x = d.need(str(p, "x", "sleep.asleep"), "x");
     const y = d.need(str(p, "y", "log.fog"), "y");
     const nb = int(p, "bins", 5, 2, 12);
+    const monotone = oneOf(p, "monotone", ["none", "up", "down"] as const, "none");
     const [a, b] = d.window(p);
     const sx = d.series(x);
     const sy = d.series(y);
@@ -127,10 +135,17 @@ export const responseCurve: MethodDef<ResponseCurveResult> = {
       });
     }
     const shape = classifyShape(points.map((q) => q.y), ses);
-    const result: ResponseCurveResult = { x, y, points, shape, maturity: "association" };
+    step("Smoothing the curve");
+    const sc = smoothCurve(xs, ys, days.map((day) => Math.floor((day - days[0]!) / 7) % CURVE_FOLDS), { level: CURVE_LEVEL, monotone: monotone === "none" ? null : monotone });
+    const curve = sc ? sc.points.map((q) => ({ x: rd(q.x, 3), y: rd(q.y, 3), low: rd(q.low, 3), high: rd(q.high, 3) })) : [];
+    const min = Math.min(...xs);
+    const max = Math.max(...xs);
+    const rug = sc ? sc.rug : [];
+    const result: ResponseCurveResult = { x, y, points, shape, maturity: "association", curve, range: { min: rd(min, 3), max: rd(max, 3) }, rug, level: CURVE_LEVEL, monotone };
     const first = points[0];
     const last = points[points.length - 1];
     const ux = d.unit(x);
+    const uy = d.unit(y);
     const words: Record<ResponseCurveResult["shape"], string> = {
       flat: "showed no clear pattern",
       monotone_up: "rose steadily",
@@ -139,8 +154,9 @@ export const responseCurve: MethodDef<ResponseCurveResult> = {
       u_shaped: "turned rather than moving one way",
     };
     const summary =
-      `${d.label(y)} averaged ${num(first.y, 1)} in the lowest band of ${lowerFirst(d.label(x))} (around ${formatValue(x, ux, first.x)}) and ${num(last.y, 1)} in the highest (around ${formatValue(x, ux, last.x)}); ` +
-      `across ${bins} bands it ${words[shape]} (${n} days).`;
+      `${d.label(y)} averaged ${formatValue(y, uy, first.y)} in the lowest band of ${lowerFirst(d.label(x))} (around ${formatValue(x, ux, first.x)}) and ${formatValue(y, uy, last.y)} in the highest (around ${formatValue(x, ux, last.x)}); ` +
+      `across ${bins} bands it ${words[shape]} (${n} days). ` +
+      `The curve covers ${lowerFirst(d.label(x))} from ${formatValue(x, ux, min)} to ${formatValue(x, ux, max)}, where your days are, and stops there; its shaded band is an 80% range for a single day.`;
     return { result, summary, days: n };
   },
 };

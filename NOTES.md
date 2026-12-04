@@ -1106,6 +1106,21 @@ metrics use a Kitagawa decomposition over weekday or weekend crossed with workou
 part for the changed mix of day types and a part for the change within each type. Both are exact,
 so the residual is zero up to rounding.
 
+**N15. Personal response curves stop where the days stop.** (4 Dec 2026.) Beside the binned
+means of N9, `response_curve` returns a smooth curve (A54, PLAN.md 19.10): a local linear
+regression with tricube weights, evaluated at 41 points from the lowest to the highest driver value
+observed and never beyond, with that range and a rug (each observed value to the nearest tenth and
+how many days had it). The span, the share of days each local fit uses, is whichever of 0.3, 0.45,
+0.6 and 0.8 best predicts held-out weeks (five folds of whole weeks), the smoothest winning a tie;
+a fixed span flattened real bends. The band is an 80% split-conformal prediction band for a single
+day: each day's residual comes from the fit without its fold, and the band at a point uses the
+residuals of the quarter of days nearest it (at least 20), so it widens where days vary more; in
+tests about 80% of new days fell inside it. `monotone: "up"` or `"down"` projects the curve onto
+the nearest rising or falling one, weighted by the days near each point. Values tied with the
+farthest of a fit's nearest days all join it, so the curve never depends on row order. Fewer than
+20 days give an empty `curve` while the bins still show. The summary now gives the outcome's
+averages in their own units.
+
 ## Claude (lane R)
 
 **A1. Fable's briefing and Ask are one `sample` call each, checked before anything is shown.**
@@ -2419,3 +2434,60 @@ back** (4 Dec 2026, interface; PLAN.md 10.9, 15 and 23, FEATURES A3 and B10)
   returns both. In the preview, `window.demo.soreStory()` writes an invented run of
   soreness in the left forearm (one closed episode, one open, a climbing session in the Log
   the evening before).
+
+**U42. Option-Shift-L opens the quick check-in from any app, in the installed app's window.**
+(4 Dec 2026, core thread's helper, non-visual wiring left by the interface thread; PLAN.md 13
+and 14, FEATURES B10; uses the platform layer's `registerShortcut`.)
+- *When it is registered.* The page's entry point calls `startQuickLogKey` once per load, after
+  the window's options are set and only when the page is not about to reload, and only in the
+  app's own window (`macApp` is "window"). The registration never asks for the permission, so
+  it can run at start-up; shortcuts end by themselves when the page reloads.
+- *What a press does.* The window is brought up (`showWindow`, new in `src/platform/desktop.ts`;
+  macOS gives it the keyboard right after a press of the app's own shortcut), and the same
+  floating panel as N opens in it, with the same rule as N: not over the import layer or the
+  first-run setup. There is no panel of its own over other apps: that needs the overlay
+  permission and an overlay window, and PLAN.md 14's fallback without it is this one ("Quick
+  log opens inside the main window instead").
+- *Settings says how it went,* in a row "Quick check-in from any app" after the Mac app offer
+  in "Vault and privacy", shown only in the app's own window and only where the window has
+  global shortcuts. When shortcuts are not allowed yet the row offers "Allow shortcuts", which
+  asks in the same step as the click (Claude asks only from a click); after a no it offers
+  "Open permissions" (`managePermissions`, also new), since a request after a no does not ask
+  again; when another app holds the key, every shared slot is in use, or the key was refused,
+  it says so and offers "Try again". Each case ends with "Inside this window, N opens the quick
+  check-in." The row reuses the install row's markup and classes; the words are
+  `quickKeyWords` in `mac-rules.ts`.
+- *Not built.* Option-Shift-M (bring Meridian forward with search open), the overlay panel
+  over other apps, and a Permissions panel in Settings for all five permissions.
+- *Tests.* `tests/ui/mac-app.test.ts` (8 more): registered once per load and a press brings the
+  window up with the panel; nothing outside the window or without shortcuts; the request made
+  from the press itself; "Open permissions" after a no; a key held by another app, then free;
+  no free slot and a refused key. "the quick check-in's global key" in
+  `tests/e2e/disk-vault.e2e.ts` drives the built page against the stand-in Mac: the key is
+  registered with nothing asked, a press calls `window.show` and opens the panel with the
+  keyboard in it, and with shortcuts not allowed yet "Allow shortcuts" asks once and the key
+  then works.
+
+**U43. "Back up after each import" is off until turned on, is remembered by the window, and
+never starts a second backup while one runs.** (4 Dec 2026, core thread's helper; PLAN.md 14,
+FEATURES B12; changes U35's "Not built".)
+- *Off by default.* PLAN.md 14 backs up after each published import "if turned on". Every image
+  is still a full copy of the vault and nothing removes old ones, so on by default would add
+  a full image to the folder every week without the person having chosen it, on the same disk
+  by default. The row says what each backup costs. Revisit when backups become incremental
+  and old ones are pruned.
+- *Remembered by the window, like the folder (U35).* It is a choice about this Mac's backups,
+  so it is in `localStorage` (`meridian.backup-after-import`), not in the vault's settings: a
+  restored vault does not bring another Mac's choice, and the core's settings are unchanged.
+- *One at a time.* `installBackupAfterImport` (installed by the frame next to Claude's briefing
+  after an import) listens to `onImportPublished`. When the setting is on and backups are
+  offered for that vault, it calls the same `backUpNow`. If a backup or a restore has the
+  vault at that moment, one backup is owed and starts once the vault is free; a second import
+  meanwhile adds none. Imports are held while it runs, as for any backup.
+- *What it says.* The run is the same as "Back up now", on the same line; only "done" and
+  "failed" say "after the import" so a backup nobody pressed for is explained. A failure shows
+  there in red and never as a dialog. Settings does not jump to the backups block when such a
+  backup starts, as it does for one started from the keyboard.
+- *Tests.* `tests/ui/backups.test.ts` (5 more, stand-in Mac and real core): off by default, one
+  backup after a published import with the line saying so, an owed backup and none extra, a
+  failure on the line, nothing where backups are not offered.
