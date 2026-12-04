@@ -322,8 +322,8 @@ export function Hud() {
             New export
           </Button>
         ) : null}
-        {/* What if? plans a week of its own, named beside its calendar; the week being read elsewhere stays as it is and is not shown there. */}
-        {route.value === "whatif" ? null : <WeekStepper />}
+        {/* What if? plans a week of its own, named beside its calendar, and a trial runs over its own dates; the week being read elsewhere stays as it is and is not shown on either. */}
+        {route.value === "whatif" || route.value === "experiments" ? null : <WeekStepper />}
         <SnapshotIndicator vault={vault.data} />
         <button type="button" class="hud-search" onClick={() => (paletteOpen.value = true)} aria-label="Search and commands" aria-keyshortcuts="Meta+K" data-tip="Search everything" data-keys="⌘ K">
           <Icon name="search" size={16} />

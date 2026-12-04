@@ -3051,6 +3051,63 @@ keys are held for them** (5 Dec 2026, interface; FEATURES "v1 release", NOTES W1
 - *Guarded by* `tests/ui/routes.test.ts` and "screens that come later" in
   `tests/e2e/app-start.e2e.ts` (the rail, both addresses, the keys 6, 7 and 8, and search).
 
+**U62. Experiments is a designer of seven steps, a trial page, a readout and a comparison of
+repeats, and the screen works nothing out itself** (5 Dec 2026, interface; PLAN.md 10.6 and
+22; A61 to A69; the core's side is NOTES T1 to T6)
+
+- *Where things are.* `src/app/views/experiments`: `Designer` (question, routines, outcome,
+  smallest difference, precision, schedule, lock), `Trial` (today's routine, the calendar of
+  days with how each went, the plan, the record check), `Readout`, `Replication`, and
+  `TodayTrial`, the card with today's routine. Words and layout rules are in
+  `experiments-rules.ts`, the signals and writes in `experiments-state.ts`. Every number is
+  the core's (`core.experiments`); the screen only places intervals on an axis and writes
+  amounts in the outcome's unit.
+- *Addresses.* `#experiments`, `/new`, `/<id>`, `/<id>/readout`, `/repeats/<a>+<b>`. Moving
+  inside the screen replaces the address without adding a step to the history, so the
+  browser's Back leaves the screen in one step. The rail and the key 5 open the list.
+- *The plan is checked as it is typed,* 350 ms after the last change and at once for a choice
+  made with one click, never in a loop. An answer for a plan that has since changed is
+  dropped. A problem from `check` is put on its step by reading the core's sentence; one that
+  is not recognised shows on the Lock step. Problems show only on steps the person has
+  touched. A question about a medicine, a supplement or a dose shows the core's refusal and
+  goes no further.
+- *The schedule that is locked is the one that was shown.* The first draw takes a seed from
+  the core and keeps it with the plan; "Draw again" asks for a new one. The precision preview
+  is always asked without the seed, so the same plan gives the same preview whether or not a
+  schedule has been drawn. The built-page test compares the days on the schedule step with
+  the days of the locked trial.
+- *A new plan starts tomorrow, runs 4 weeks, is balanced within each weekday and leaves out 1
+  day after a switch.* The first day can be moved to today.
+- *A routine is always a letter, a shape and a colour together:* A round and teal, B square
+  and amber. A day left out after a switch is hatched with a dashed edge. Verdicts carry a
+  glyph and a word.
+- *The readout* says the verdict in words, then draws the difference and its range against
+  shaded zones that meet at the smallest difference that was locked. An end of the range the
+  trial has not bounded reads "not bounded" and is drawn as an arrow, never as a number.
+  While days remain it is marked "Interim". The same difference with 0, 1 and 2 days left out
+  sits on one axis, and exploratory measures are apart with no verdict.
+- *Today's routine* shows on the Experiments list, on the trial's page and on the Week when
+  the newest week is on screen. The card records once per trial and day that it was shown
+  (`shown`), and writes Done or Not done (`mark`). A later mark replaces an earlier one and
+  the record keeps both. The rating of the outcome is still given in the Log.
+- *The week in the top bar* is not shown on Experiments and the week keys rest there, as on
+  What if?: a trial runs over its own dates.
+- *Repeats.* A trial's summary does not carry its outcome, so up to 24 finished trials are
+  read in full to find two with the same outcome; those can be compared and combined.
+- *Stopping.* A stop asks for a reason first and Escape leaves without stopping. A stopped
+  trial's later days are drawn faint and cannot be marked. A trial that has not started can
+  be called off, which is the core's `stop`.
+- *Reads are cached under `ex:` with the date,* so a write or the turn of a day reads again.
+- *The preview's trials* (`src/app/demo-trials.ts`, `demo-experiments.ts`) put the mock's
+  experiments on a clock that can be moved, so a trial can have days behind it. Only the
+  preview loads them; the release page was built and searched for their strings.
+- *Left for after this version.* No one-tap rating on the today card. A70 is not built. With
+  weekday balance and 1 day left out after a switch, well under half the days count; the
+  schedule step says how many, but nothing warns. Items for the core were sent to its thread:
+  the summary lacks the outcome and the stop date, `today()` lacks the day's mark, a few of
+  its sentences ("so far" on finished trials, "All 1 records", ISO dates in replication
+  lines).
+
 **U63. The release pass: nothing is dimmed by opacity, the event marks have a key, a region's
 words wrap, and one investigation is tested by keyboard alone** (5 Dec 2026, interface;
 FEATURES "v1 release"; U62 is the Experiments screen)
