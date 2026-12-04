@@ -2380,7 +2380,11 @@ and 14, FEATURES B10; uses the platform layer's `registerShortcut`.)
 - *Tests.* `tests/ui/mac-app.test.ts` (8 more): registered once per load and a press brings the
   window up with the panel; nothing outside the window or without shortcuts; the request made
   from the press itself; "Open permissions" after a no; a key held by another app, then free;
-  no free slot and a refused key.
+  no free slot and a refused key. "the quick check-in's global key" in
+  `tests/e2e/disk-vault.e2e.ts` drives the built page against the stand-in Mac: the key is
+  registered with nothing asked, a press calls `window.show` and opens the panel with the
+  keyboard in it, and with shortcuts not allowed yet "Allow shortcuts" asks once and the key
+  then works.
 
 **U43. "Back up after each import" is off until turned on, is remembered by the window, and
 never starts a second backup while one runs.** (4 Dec 2026, core thread's helper; PLAN.md 14,

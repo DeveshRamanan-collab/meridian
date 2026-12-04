@@ -122,7 +122,8 @@ Last updated: 4 Dec 2026, 05:20 UTC.
   the window up with the quick check-in open (NOTES U42); Settings' row about it is
   `QuickLogKey` in `MacApp.tsx` with `quickKeyWords` in `mac-rules.ts` (preview:
   `demo.quickKey(state, run)`, states on, ask, denied, taken, full, failed). Tests:
-  `tests/ui/mac-app.test.ts` and "Meridian as a Mac app" in `tests/e2e/disk-vault.e2e.ts`.
+  `tests/ui/mac-app.test.ts`, and "Meridian as a Mac app" and "the quick check-in's global
+  key" in `tests/e2e/disk-vault.e2e.ts`.
   Not checked on a real Mac: the buttons against the layout, the drag strip, whether the
   window's material should show through the page, and the global key.
 - The Log (NOTES U39) is `--hash log`: `views/log/Log.tsx` with the form (`Composer.tsx`),
