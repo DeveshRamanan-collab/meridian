@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Derived } from "@/derive/derive";
 import type { Evidence } from "@/evidence/facts";
 import { evidenceInputFromDerived, type FromDerivedOptions } from "@/evidence/fromDerived";
-import { format, WEEK_FACTS } from "@/evidence/defs";
+import { format, formatDelta, WEEK_FACTS } from "@/evidence/defs";
 import { numbersIn } from "../contracts/suite";
 import { loadPatterns, type PatternsWorld } from "./fixture";
 
@@ -80,6 +80,23 @@ describe("evidence on the real day table", () => {
     const f = ev.fact(`f:hr.resting.week.delta:${first}`).fact;
     expect(f.raw!).toBeGreaterThan(p.delta / 2);
     expect(f.direction).toBe("up");
+  });
+
+  it("writes wrist temperature as the reading it is, and gives each week fact the catalogue's kind (NOTES V14)", () => {
+    const week = ev.weeks()[0]!;
+    const set = ev.weekFacts(week);
+    const temp = set.facts.find((f) => f.id === `f:temp.wrist.week.median:${week}`)!;
+    expect(temp.label).toBe("Sleeping wrist temperature, weekly median");
+    expect(temp.raw!).toBeGreaterThan(30);
+    expect(temp.value).toMatch(/^3\d\.\d\d$/);
+    expect(format("temp", 35.523)).toBe("35.52");
+    expect(formatDelta("temp", 0.314)).toBe("+0.31");
+    for (const f of set.facts) {
+      const def = WEEK_FACTS.find((d) => f.id === `f:${d.column}.week.median:${week}` || f.id === `f:${d.column}.week.total:${week}`);
+      const info = ev.input.frame.info[def?.column ?? ""];
+      if (def && info) expect(f.kind, f.id).toBe(info.maturity);
+    }
+    expect(set.facts.find((f) => f.id === `f:weight.week.median:${week}`)?.kind ?? "recorded_event").toBe("recorded_event");
   });
 
   it("reproduces a fact from a fresh read with the same value", () => {

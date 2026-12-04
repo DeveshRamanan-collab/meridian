@@ -989,6 +989,22 @@ seconds from a watch record while elsewhere it dropped records several minutes a
 margin fits both, so none is added. Trimming the overlapped part (about 4% over) and the minute
 contest (about 2% over) fit far worse than D16, as before.
 
+**D18. Nightly and daily derived values are served as metrics from the day table.** (5 Dec 2026,
+asked by the interface for the Timeline and the Body screen on the real core.) Time asleep, the
+sleep stages, sleep onset and wake time, sleep efficiency, overnight HRV, heart rate and
+breathing during sleep, overnight blood oxygen, and workout minutes and count are worked out per
+local day into the day table and have no samples of their own, so the raw pyramid cannot serve
+them. `src/derive/daymetrics.ts` lists them; `query.metrics()` returns each one present in the
+snapshot (and not already a raw metric) with day and week steps only (86400 and 604800), the
+label, family, unit and maturity of its day column, and the Apple types and sources of the raw
+metric it is worked out from. `series` reads a day bin as that day's value and a week bin as the
+count, sum, lowest, highest and latest of its days, with bins starting at each local day's own
+midnight as raw metrics do (travel days included); a step finer than a day is refused with the
+levels that exist. `baselineBand` works unchanged, reading those bins. The kind tells a chart how
+to draw: nightly durations and workout totals are "interval" or "cumulative" (bars of totals),
+the rest "derived" (a line through each bin's mean). The raw "sleep" metric still counts sleep
+intervals, as before. `tests/derive/daymetrics.test.ts` checks every bin against `query.days()`.
+
 ## Evidence
 
 **V1. One table of weekly facts, shared by the mock and the real core.** (1 Dec 2026.)
@@ -1072,6 +1088,15 @@ found from the fact's id): " bpm", "%", " kcal" after the value and after the ch
 rating changes by "points", not "out of ten"; durations, clock times and distances already carry
 theirs. The validator is unaffected: the fact's `value` string is unchanged and still appears
 whole. `tests/evidence/states.test.ts`.
+
+**V14. Wrist temperature is a value, not a deviation, and a week fact's kind is the catalogue's.**
+(5 Dec 2026, found by the interface on the real core.) Apple records the sleeping wrist
+temperature itself, about 35 to 36 °C, so the week fact is now "Sleeping wrist temperature" (the
+catalogue's label) and its value is written without a sign ("35.52", not "+35.52"); a change is
+still signed. The catalogues note that it is the skin at the wrist, not body temperature. A week
+fact's kind now comes from the day column's maturity, as day facts and metric states already did,
+so weight and steps are "recorded_event" everywhere (the table in `defs.ts` said
+"device_estimate", which the mock still reads and now matches).
 
 ## Engine
 

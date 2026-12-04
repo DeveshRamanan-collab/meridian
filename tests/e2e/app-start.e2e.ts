@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildPage } from "../../scripts/build.mjs";
+import { DAY_METRICS } from "@/derive/daymetrics";
 import { generate } from "../../tools/generate/index";
 import { openArtifact, type ArtifactHandle } from "../harness";
 import type { SampleCall, SampleReply } from "../harness/types";
@@ -444,9 +445,11 @@ describe("the Timeline on the real core", () => {
     // The window opens on the week in the top bar straight away, with no slide across the history.
     expect(await page.page.evaluate(() => (document.querySelector(".tl-hero-text [role=status]") as HTMLElement).innerText)).toContain("The lighter column is week");
     // A day on screen is drawn in hours or minutes, where a daily range would hide the day's own rhythm.
+    // Values worked out once a night or a day (Time asleep, overnight HRV) have only day and week
+    // levels (NOTES D18), so their lane still shows the day, and may keep its range.
     await page.page.getByRole("radio", { name: "Day", exact: true }).click();
-    await expect.poll(async () => (await lanes()).filter((l) => l.band !== null).length, { timeout: 30_000 }).toBe(0);
-    expect((await lanes()).length).toBeGreaterThan(1);
+    await expect.poll(async () => (await lanes()).filter((l) => l.band !== null && !(l.lane! in DAY_METRICS)).length, { timeout: 30_000 }).toBe(0);
+    expect((await lanes()).filter((l) => !(l.lane! in DAY_METRICS)).length).toBeGreaterThan(1);
   }, 240_000);
 
   it("logs no errors along the way", () => {
