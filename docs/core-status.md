@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 1 Dec 2026 (about 2:34 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 4 Dec 2026 (about 4:06 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -38,6 +38,10 @@ each checkpoint; decisions go in NOTES.md.
 - **What if? planner, part 3a** (NOTES L7, L8): `planner.minimumChange` finds the smallest edit
   for a goal (exact with every tie for sleep and weekly totals, beam search with a gap for
   evenings); `planner.substitute` shows where 30 minutes would come from, with the arithmetic.
+- **What if? planner, part 3b** (NOTES L9): `planner.frontier` lays out the weeks no other week
+  beats on every priority at no more change (lights-out moves, evening workouts and study moved
+  into the daytime or dropped), up to 200 listed and 8 shown, the plan as it is first. Equal to
+  brute force on a small case; a realistic week takes about 0.4 s with every combination weighed.
 - **Log support** (NOTES S30, V8, P15, P16): the log rules the store, the mock and the Log view
   share (moments, retrospective entries), withdraw and restore, soreness region history with
   nearby sessions, global shortcuts that say why they are off, and reading aloud with `say`.
@@ -60,10 +64,9 @@ each checkpoint; decisions go in NOTES.md.
 
 ## Next, in priority order
 
-1. Planner part 3b: the trade-off frontier (A56).
-2. Planner part 4: save for next week (frozen versions) and plan versus actual (A59).
-3. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
-4. F1 test 11 once Devesh sends ten daily step totals from Health; then decide whether D16 needs
+1. Planner part 4: save for next week (frozen versions) and plan versus actual (A59).
+2. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
+3. F1 test 11 once Devesh sends ten daily step totals from Health; then decide whether D16 needs
    a margin. F0's offline launch once he runs it.
 
 ## Environment lessons
