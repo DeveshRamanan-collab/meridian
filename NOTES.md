@@ -3373,3 +3373,57 @@ page reported no errors. Four things read badly and were changed:
   ("10:45 pm–10:15 am") can still lose a few pixels at exactly the smallest width.
 - *The schedule's key keeps "3 · 3" on one line.* Beside the calendar of a trial's days the
   sample of the per-weekday counts wrapped under itself.
+
+**U68. The release pass, fifth batch: a value that belongs to a whole day, and a reading
+taken now and then** (5 Dec 2026, interface)
+
+The walk of the real engine at the window's smallest size (U67) was read picture by
+picture, and the Timeline's Day zoom was walked again on the real engine with the browser
+in the zone the export was recorded in. What the pictures showed, and what was decided:
+
+- *A whole-bin value is drawn flat across its bin once a bin is wide.* A night's time
+  asleep, sleep onset or efficiency is one value for its day (D18). At the Day zoom the
+  lane drew a line from one noon to the next, a slope across a day that has one value, and
+  a bar seven tenths of the day wide that ended at clock times that mean nothing. The
+  `line`, `bars` and `band` layers take `whole`: with fewer than four bins on screen
+  (`flatAcrossBins`, `WHOLE_BIN_LIMIT`) a line is one flat stroke a bin, from the bin's
+  start to its end in the line's own maturity style, its usual range steps at the same
+  boundaries, and a whole bin's bar keeps a gap of at most 40 px (`barGap`,
+  `WHOLE_BAR_GAP`). Nothing joins one bin's stroke to the next: a night's value does not
+  turn into the next night's at midnight, and with exactly one day on screen a riser at
+  each edge of the plot read as a frame. From four bins up nothing changes: the Week zoom
+  (seven days) keeps its line through the middles of the days. A
+  Timeline lane sets `whole` when its bins are a day or longer. The mark is opt-in, so no
+  other chart changes. Hiding the lane or its band at the Day zoom was the alternative; a
+  flat step says the true thing (Thursday's value, all Thursday) and keeps the lane where
+  the eye expects it.
+- *A value with no neighbour is a dot large enough to see.* HRV, blood oxygen, breathing
+  rate and wrist temperature are recorded a few times a day or once a night; in
+  five-minute bins every one of them is alone, and each was a 1.5 px dot. The radius now
+  grows with the room between bins, from 1.5 px to 2.5 px (`singleRadius`); two such dots
+  are always at least two bins apart, so they cannot overlap. A sparkline does the same on
+  its own scale, 0.75 to 1.25 px (`sparkDotRadius`). The painter's clip reaches 3 px past
+  the baseline, so a dot or a line at the lowest value on the axis is whole.
+- *An axis never writes the same number twice.* A resting heart rate of 57 and 58 on a
+  short lane was ticked at 57, 57.5 and 58 and read "57, 58, 58". `distinctTicks` coarsens
+  the step until every label differs.
+- *An empty lane says so.* A lane with nothing to fit an axis to wrote "0.0, 0.5, 1.0"
+  beside an empty plot. An unfitted axis now has no numbers, and a lane whose slice covers
+  the screen and holds no sample there reads "Nothing recorded in this stretch"
+  (`nothingOnScreen`). A slice that does not reach both ends of the screen answers false:
+  it may still be loading.
+- *Days without a value are hatched only where most days have one.* A weigh-in twice a
+  week left five days in seven hatched as missing, on the Week card and on the Timeline's
+  Weight and Body fat lanes, and the hatching covered the chart. In day and week bins a
+  missing bin is hatched only when at least half the bins hold a value
+  (`marksMissingDays`, `hatchesGaps`). Bins finer than a day keep `isSparse`.
+- *The trial designer's precision table heads its width column "Range width".* It read
+  "Usual range", which everywhere else means your normal band.
+
+Not a fault, but a trap for the next walk: the real core cuts each day at midnight in the
+zone you were in (D5), and a new vault takes the browser's zone as its display zone. A
+headless browser is in UTC and the synthetic exports are recorded in Sydney, so a walk
+that does not set `process.env.TZ = "Australia/Sydney"` before the browser starts shows a
+night in the afternoon, day bins that change at 2 pm, and a What if? screen whose usual
+week is empty because every week counts as travel. Each of those is the app working as
+designed for someone whose Mac is in another zone than their records.

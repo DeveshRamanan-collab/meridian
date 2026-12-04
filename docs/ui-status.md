@@ -281,6 +281,13 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   Fixed from it: the Evidence inventory's cut names and dates beside its dictionary entry,
   Apple's record type breaking inside a word, a block's times cut short on the What if?
   calendar, and the trial schedule's key wrapping.
+- The fifth batch (NOTES U68) read the real engine's walk at that size and the Timeline's
+  Day zoom on the real engine. A nightly value (time asleep, sleep onset) is drawn flat
+  across its day once a day is wide on screen, with its usual range; a reading taken a few
+  times a day gets a dot large enough to see; an axis never repeats a number; an empty
+  lane says "Nothing recorded in this stretch"; a metric recorded a few times a week no
+  longer has every other day hatched; and the trial designer's "Usual range" column is
+  "Range width". A real-core walk must set the browser's zone to the export's (U68).
 - Next in order: only fixes from release checks until the Saturday version is published.
   After that version: What if? part 2, Lab, Canvas, the Timeline's remaining lenses, the CSV
   mapping screen and the motion pass.

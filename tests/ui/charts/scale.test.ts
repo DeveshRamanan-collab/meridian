@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clampRange, panBy, zoomAround } from "../../../src/ui/charts/link";
-import { DURATION_LADDER, makeTimeScale, niceDomain, niceTicks, tOf, vOf, xOf, yOf } from "../../../src/ui/charts/scale";
+import { distinctTicks, DURATION_LADDER, makeTimeScale, niceDomain, niceTicks, tOf, vOf, xOf, yOf } from "../../../src/ui/charts/scale";
 
 describe("time scale", () => {
   const s = makeTimeScale({ start: 1_000_000, end: 1_086_400 }, 44, 908);
@@ -74,5 +74,30 @@ describe("zoom and pan arithmetic", () => {
   it("does not zoom in past the minimum span", () => {
     const r = zoomAround({ start: 0, end: 3600 }, 100, 1800, extent);
     expect(r.end - r.start).toBe(20 * 60);
+  });
+});
+
+describe("ticks that never read the same twice", () => {
+  const whole = (v: number) => String(Math.round(v));
+
+  it("leaves ticks alone when every label is different", () => {
+    expect(distinctTicks(40, 160, 3, whole)).toEqual(niceTicks(40, 160, 3));
+    expect(distinctTicks(0, 1, 2, (v) => v.toFixed(1))).toEqual([0, 0.5, 1]);
+  });
+
+  it("takes a coarser step when the labels cannot tell two ticks apart", () => {
+    // A resting heart rate of 57 and 58 on a short lane: 57, 57.5 and 58 would read "57, 58, 58".
+    expect(niceTicks(57, 58, 2).map(whole)).toEqual(["57", "58", "58"]);
+    expect(distinctTicks(57, 58, 2, whole)).toEqual([57, 58]);
+    expect(distinctTicks(57, 59, 4, whole)).toEqual([57, 58, 59]);
+  });
+
+  it("keeps one tick for each label when even one interval repeats a label", () => {
+    expect(distinctTicks(57.2, 57.4, 2, whole)).toEqual([57.2]);
+  });
+
+  it("gives no ticks for an empty or upside-down domain, as niceTicks does", () => {
+    expect(distinctTicks(5, 5, 3, whole)).toEqual([]);
+    expect(distinctTicks(NaN, 5, 3, whole)).toEqual([]);
   });
 });

@@ -13,7 +13,7 @@ import { FamilyDot, IconButton, MaturityGlyph, maturityInfo, Skeleton, toneStyle
 import { isoDate, localDayOf } from "@/util/tz";
 import { core, useResource } from "../../core";
 import { displayZone, viewSnapshot } from "../../selection";
-import { BAND_LABEL, bandFits, bandKey, bandStep, fetchRange, isSparse, laneFormat, laneSpec, minBinPx, pickStep, STAGES_MAX_SPAN, type BandKey } from "./timeline-rules";
+import { BAND_LABEL, bandFits, bandKey, bandStep, fetchRange, hatchesGaps, laneFormat, laneSpec, minBinPx, nothingOnScreen, pickStep, STAGES_MAX_SPAN, type BandKey } from "./timeline-rules";
 
 /** Space kept for the value axis, so every lane and the shared time axis line up. */
 export const LANE_GUTTER = 52;
@@ -113,9 +113,12 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
     const out: Layer[] = [{ kind: "span", range: common.weekSpan, label: common.weekLabel }];
     // Behind the data: the band is the first thing drawn after the week's backdrop.
     // The lane's label names the band, so the plot does not repeat the words on every lane.
-    if (band && key?.drawn) out.push({ kind: "band", lo: band.low, hi: band.high, t0: band.t0, step: band.step, starts: band.starts, color: tone, label: BAND_LABEL, named: false });
-    if (spec.draw === "bars") out.push({ kind: "bars", series, value: "sum", color: tone, label: m.label });
-    else out.push({ kind: "line", series, value: "mean", color: tone, envelope: spec.envelope, label: m.label });
+    // A day's or a week's bin holds one value for the whole of it (a night's sleep onset, a day's steps). With only a
+    // day or two on screen the chart draws that value flat across its day, and not as a slope between two noons.
+    const whole = series.step >= 86400;
+    if (band && key?.drawn) out.push({ kind: "band", lo: band.low, hi: band.high, t0: band.t0, step: band.step, starts: band.starts, color: tone, label: BAND_LABEL, named: false, whole: band.step >= 86400 });
+    if (spec.draw === "bars") out.push({ kind: "bars", series, value: "sum", color: tone, label: m.label, whole });
+    else out.push({ kind: "line", series, value: "mean", color: tone, envelope: spec.envelope, label: m.label, whole });
     if (events && events.length > 0) out.push({ kind: "events", events });
     return out;
   }, [series, band, key?.drawn, spec.draw, spec.envelope, tone, m.label, common.weekSpan.start, common.weekSpan.end, common.weekLabel, events]);
@@ -131,21 +134,29 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
           </p>
         ) : series ? (
           <>
-            <TimeChart
-              link={common.link}
-              layers={layers}
-              height={LANE_HEIGHT}
-              gutter={LANE_GUTTER}
-              xAxis={false}
-              legend={false}
-              hatchGaps={spec.draw !== "bars" && !isSparse(series.count)}
-              yDomain={spec.draw === "bars" ? "zero" : "auto"}
-              format={format}
-              ground="bg1"
-              ariaLabel={`${m.label} over time`}
-              summary={`${maturityInfo[m.maturity].label}.${key?.drawn ? ` The shaded band is your usual range for each ${series.step === 604800 ? "week" : "day"}.` : ""}`}
-              onRangeSettled={common.onSettled}
-            />
+            <div class="tl-plot">
+              <TimeChart
+                link={common.link}
+                layers={layers}
+                height={LANE_HEIGHT}
+                gutter={LANE_GUTTER}
+                xAxis={false}
+                legend={false}
+                hatchGaps={spec.draw !== "bars" && hatchesGaps(series.step, series.count)}
+                yDomain={spec.draw === "bars" ? "zero" : "auto"}
+                format={format}
+                ground="bg1"
+                ariaLabel={`${m.label} over time`}
+                summary={`${maturityInfo[m.maturity].label}.${key?.drawn ? ` The shaded band is your usual range for each ${series.step === 604800 ? "week" : "day"}.` : ""}`}
+                onRangeSettled={common.onSettled}
+              />
+              {nothingOnScreen(series, common.view.range) ? (
+                // Over the plot itself: the chart keeps 10 px above its plot and 4 px below it.
+                <p class="tl-nothing t-12 c-3" style={{ left: `${LANE_GUTTER}px`, height: `${LANE_HEIGHT - 14}px` }}>
+                  <span>Nothing recorded in this stretch</span>
+                </p>
+              ) : null}
+            </div>
             <CoverageRibbon bare link={common.link} series={series} color={tone} gutter={LANE_GUTTER} height={5} ground="bg1" ariaLabel={`How completely ${m.label} was recorded: the fraction of each bin that has samples`} />
           </>
         ) : (

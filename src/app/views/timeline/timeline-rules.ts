@@ -4,6 +4,7 @@
  * and no statistics (every number on a lane is a bin the core returned).
  */
 import type { BaselineBand, MetricFamily, MetricId, MetricInfo, SeriesSlice, TimeRange } from "@/contracts";
+import { marksMissingDays } from "@/app/charts/day-series";
 import { formatPercent } from "@/ui/format";
 
 // ───────────────────────────────────────────────────────────── lenses
@@ -157,6 +158,34 @@ export function isSparse(count: ArrayLike<number>): boolean {
   let filled = 0;
   for (let i = 0; i < count.length; i++) if (count[i]! > 0) filled++;
   return filled / count.length < 0.25;
+}
+
+/**
+ * Whether a line lane hatches its empty bins as "nothing recorded". In bins finer than a day
+ * the test is `isSparse`. In day and week bins a missing bin is marked only where at least half
+ * the bins hold a value: a weigh-in twice a week leaves most days empty, and hatching them all
+ * would cover the lane and say nothing. A drawing choice only.
+ */
+export function hatchesGaps(step: number, count: ArrayLike<number>): boolean {
+  return step >= 86400 ? marksMissingDays(count) : !isSparse(count);
+}
+
+/**
+ * True when the slice covers all of the time on screen and holds no sample in it: the lane then
+ * says that nothing was recorded, instead of showing an empty plot that looks broken. A slice
+ * that does not reach both ends of the screen (one still loading, or the edge of what was
+ * imported) answers false, because what lies outside it is not known. A check of presence only:
+ * no figure on screen comes from it.
+ */
+export function nothingOnScreen(s: Pick<SeriesSlice, "t0" | "step" | "count" | "starts">, range: TimeRange): boolean {
+  const n = s.count.length;
+  if (n === 0 || !(range.end > range.start)) return false;
+  const startOf = (i: number) => (s.starts && i < s.starts.length ? s.starts[i]! : s.starts && s.starts.length > 0 ? s.starts[s.starts.length - 1]! + (i - s.starts.length + 1) * s.step : s.t0 + i * s.step);
+  if (startOf(0) > range.start || startOf(n) < range.end) return false;
+  for (let i = 0; i < n; i++) {
+    if (s.count[i]! > 0 && startOf(i + 1) > range.start && startOf(i) < range.end) return false;
+  }
+  return true;
 }
 
 // ───────────────────────────────────────────────────────────── your usual range
