@@ -26,6 +26,7 @@ import { EXPORT_NAME, fileDigest, findExports, readExport, watchExports, type Fo
 import { fileVaultState, type FileVaultState } from "./filevault";
 import { attach, createBackupImage, createVolume, detach } from "./hdiutil";
 import { Keychain } from "./keychain";
+import { readAppleCalendar, type AppleCalendarResult } from "./calendar";
 import { Speech } from "./speech";
 import { DesktopVaultFs } from "./vaultfs";
 
@@ -80,6 +81,11 @@ export class MacPlatform {
     this.speech = new Speech(this.commands);
     this.appDir = `${home.replace(/\/+$/, "")}/${APP_FOLDER}`;
     this.backupsRoot = `${this.appDir}/backups`;
+  }
+
+  /** Apple Calendar's events over [from, to) (UTC seconds), for What if?'s calendar input. Only from a click: the first read asks macOS for Automation. */
+  readCalendar(range: { from: number; to: number }): Promise<AppleCalendarResult> {
+    return readAppleCalendar(this.commands, range);
   }
 
   private get bundle() {

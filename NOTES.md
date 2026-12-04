@@ -1251,6 +1251,30 @@ When the code's stamps differ from the saved ones the result says the forecast i
 was saved. The weekly briefing's plan-versus-actual line still counts the training template; it
 moves onto saved plans when the Week view shows them.
 
+**L11. Calendar events become locked blocks by category, and keep no words unless you say so.**
+(4 Dec 2026, PLAN.md 21.7, X3.) `src/ingest/ics.ts` reads the part of the calendar-file format
+that classes and shifts use: zones (IANA names, Windows names and Mozilla's prefixed ones),
+floating and UTC times, all-day dates, daily and weekly repeats with an interval, weekdays, a
+count or an end, excluded dates, and moved or cancelled single occurrences. A repeat keeps its
+wall clock across a daylight-saving change. Monthly and yearly repeats, numbered weekdays,
+cancelled and "free" events, and unknown zones are counted and named in the result instead of
+guessed; an unknown zone is read in the plan's zone. Titles are plain text, with control and
+direction characters removed and 200 characters at most. `planner.calendarWeek` sorts each
+event by rules you edit (`planner.setCalendarRules`, kept in `stores/plans/calendar-rules.json`):
+a rule's words must start a word of the title, location or calendar name, ignoring case and
+accents, and the first match wins, so the defaults put exams before classes. Classes, shifts,
+exams and appointments become locked blocks; social events stay movable; an unmatched event is
+an "other" commitment and the result says how many matched nothing. All-day events make no
+block: they mark their days with their category, which is how an exam week shows. Blocks carry
+`source: "calendar"` and are named by category unless titles are kept, so by default nothing the
+calendar wrote leaves the planner. The same event in two calendars is kept once. Apple Calendar
+is read by `readCalendar` on the Mac platform: one fixed JavaScript-for-Automation script run by
+`osascript`, with only the range as arguments, so no calendar text is ever part of a command;
+macOS's Automation refusal (`-1743`) comes back as "not allowed" with where to allow it, and the
+file import works either way. A rules file that cannot be read falls back to the defaults, and
+saving rules replaces it. The Google Calendar connector (through `mcp`) is the F7 connector
+work and is not built yet; its events will arrive in the same `events` shape.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`

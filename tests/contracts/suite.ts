@@ -984,6 +984,50 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await errorOf(c.planner.saveForWeek({ id: "plan-000000000000" }))).code).toBe("not_found");
     });
 
+    it("lays next week's calendar onto the plan by your rules, leaving titles out unless kept", async () => {
+      const c = await makeCore({ seed: 7 });
+      const week = planWeek();
+      const monday = weekStartOf(lastDay + 1) + 7;
+      const ymd = (d: number, hh: string) => `${isoDate(d).replace(/-/g, "")}T${hh}0000`;
+      const ics = [
+        "BEGIN:VCALENDAR",
+        "X-WR-CALNAME:Uni",
+        "BEGIN:VEVENT",
+        "SUMMARY:Lecture 4",
+        `DTSTART:${ymd(monday + 1, "09")}`,
+        `DTEND:${ymd(monday + 1, "11")}`,
+        "END:VEVENT",
+        "BEGIN:VEVENT",
+        "SUMMARY:Pub quiz night <b>",
+        `DTSTART:${ymd(monday + 3, "19")}`,
+        "DURATION:PT2H",
+        "END:VEVENT",
+        "END:VCALENDAR",
+      ].join("\r\n");
+      const defaults = await c.planner.calendarRules();
+      expect(defaults[0]).toEqual({ field: "title", contains: "exam", category: "exam" });
+      const w = await c.planner.calendarWeek({ week, source: { kind: "ics", text: ics } });
+      expect(w).toMatchObject({ week, zone, calendar: "Uni" });
+      // floating times are read in the display zone; "quiz" is an exam by the default rules
+      expect(w.blocks.map((b) => [b.kind, b.label, b.start, b.end, b.source])).toEqual([
+        ["class", "Class", 1440 + 540, 1440 + 660, "calendar"],
+        ["commitment", "Exam", 3 * 1440 + 1140, 3 * 1440 + 1260, "calendar"],
+      ]);
+      expect(JSON.stringify(w)).not.toMatch(/Lecture 4|Pub/);
+      expect((await c.planner.arithmetic({ week, blocks: w.blocks })).conflicts).toEqual([]);
+      const mine = await c.planner.setCalendarRules([{ field: "title", contains: "pub", category: "social" }]);
+      expect(await c.planner.calendarRules()).toEqual(mine);
+      const k = await c.planner.calendarWeek({ week, source: { kind: "ics", text: ics }, keepTitles: true });
+      expect(k.events.map((e) => [e.category, e.title])).toEqual([
+        ["other", "Lecture 4"],
+        ["social", "Pub quiz night <b>"],
+      ]);
+      expect((await errorOf(c.planner.setCalendarRules([{ field: "title", contains: "", category: "class" }]))).code).toBe("invalid_query");
+      expect((await errorOf(c.planner.calendarWeek({ week: "soon", source: { kind: "ics", text: ics } }))).code).toBe("invalid_query");
+      expect((await errorOf(c.planner.calendarWeek({ week, source: { kind: "ics", text: "not a calendar" } }))).code).toBe("invalid_query");
+      expect((await errorOf(c.planner.calendarWeek({ week, source: { kind: "ics", text: ics }, zone: "Mars/Olympus" }))).code).toBe("invalid_query");
+    });
+
     it("brings a new rating into the history panel without a new import", async () => {
       const c = await makeCore({ seed: 7 });
       const week = planWeek();

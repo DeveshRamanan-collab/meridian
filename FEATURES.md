@@ -186,7 +186,7 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 |---|---|---|---|---|---|---|---|
 | X1 | Planned | Native iPhone sync with HealthKit anchored queries | F9 (optional) | Xcode, Apple developer account | A Swift companion that keeps per-type anchors and writes additions and deletions to the iCloud inbox; ZIP import stays for recovery | Needs a signed app; not an artifact | Anchored deltas reconcile with the next full export with zero differences |
 | X2 | Planned | One-tap Watch check-ins | F2 (Shortcut lanes), F9 (native) | Shortcuts, Watch | Section 23.2 lanes | Shortcut on Watch subject to F0 test 12 | A 10-second check-in reaches Log within one polling cycle |
-| X3 | Planned | Read-only calendar context | F3 | Cal | Google Calendar via `mcp`, ICS import, optional Apple Calendar via `osascript` | Apple Calendar needs Automation consent | Categories derived; titles discarded when chosen |
+| X3 | Built | Read-only calendar context | F3 | Cal | Google Calendar via `mcp`, ICS import, optional Apple Calendar via `osascript` | Apple Calendar needs Automation consent | Categories derived; titles discarded when chosen. ICS import, the rules and Apple Calendar are built (NOTES L11); Google Calendar waits for the F7 connector work |
 | X4 | Planned | Personal best-duration curves | F6 | XML (speed, power) | 19.14 | Rejects windows spanning gaps | Fixture best efforts match brute force |
 | X5 | Planned | Factor-naming assistant | F5 | Log | 23.4 | | Merge preview shows changed analyses before applying |
 | X6 | Planned | Indoor environment overlay | F6 | CSV | 23.3 | | Purifier-setting comparison from a fixture CSV |

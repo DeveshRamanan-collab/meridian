@@ -10,6 +10,7 @@ import { coreError, isCoreError } from "../util/errors";
 import { isValidZone } from "../util/tz";
 import { planArithmetic } from "./arithmetic";
 import { loadActualWeek, planVersusActual } from "./actual";
+import { CalendarRuleStore, calendarWeek, checkCalendarRules } from "./calendar";
 import { FORECAST_VERSION, planForecast } from "./forecast";
 import { loadPlanData, planHistory, type PlanData } from "./history";
 import { frontier } from "./frontier";
@@ -33,6 +34,7 @@ const asInvalid = (e: unknown) => (isCoreError(e) ? e : coreError("invalid_query
 export function plannerClient(d: PlannerDeps): PlannerClient {
   const store = new PlanStore(d.fs, d.now);
   const saved = new SavedPlanStore(d.fs);
+  const calendarRules = new CalendarRuleStore(d.fs);
   const code = { planner: d.versions?.planner ?? PLANNER_VERSION, forecast: d.versions?.forecast ?? FORECAST_VERSION };
   const zone = async () => (await d.core().vault.settings()).displayZone;
   // history read for the newest query, kept until the snapshot, the zone or your ratings change
@@ -149,6 +151,23 @@ export function plannerClient(d: PlannerDeps): PlannerClient {
       if (!q || typeof q !== "object") throw coreError("invalid_query", "Plan versus actual needs a saved plan's id.");
       const p = await saved.get(q.saved);
       return planVersusActual(p, await loadActualWeek(d.core(), { week: p.week, zone: p.zone, snapshot: q.snapshot }), code);
+    },
+    calendarRules: () => calendarRules.get(),
+    setCalendarRules: async (rules) => {
+      const problem = checkCalendarRules(rules);
+      if (problem) throw coreError("invalid_query", problem);
+      return calendarRules.set(rules);
+    },
+    calendarWeek: async (q) => {
+      if (!q || typeof q !== "object") throw coreError("invalid_query", "A calendar query must be an object.");
+      const z = q.zone ?? (await zone());
+      if (!isValidZone(z)) throw coreError("invalid_query", `"${String(z)}" is not a time zone.`);
+      const rules = await calendarRules.get();
+      try {
+        return calendarWeek({ week: q.week, zone: z, source: q.source, rules, keepTitles: q.keepTitles });
+      } catch (e) {
+        throw asInvalid(e);
+      }
     },
     history: async (q) => (await prepare(q)).history,
     forecast: async (q) => {

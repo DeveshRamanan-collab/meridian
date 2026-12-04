@@ -674,6 +674,73 @@ export interface PlanVersusActual {
   lines: string[];
 }
 
+// ───────────────────────────────────────────────────────────── calendar input (21.7, X3)
+
+export type CalendarCategory = "class" | "shift" | "exam" | "social" | "appointment" | "other";
+
+/**
+ * Sorts events into categories: the first rule whose words start a word of the event's field
+ * wins (case and accents ignored); an event no rule matches is "other".
+ */
+export interface CalendarRule {
+  field: "title" | "location" | "calendar";
+  /** 1 to 60 characters, your words; shown with `textContent`. */
+  contains: string;
+  category: CalendarCategory;
+}
+
+/** An event as Apple Calendar gives it (read by the platform through `osascript`), or any source with instants. */
+export interface CalendarEventInput {
+  title: string;
+  location?: string;
+  calendar?: string;
+  start: UtcSeconds;
+  end: UtcSeconds;
+  allDay?: boolean;
+  /** An RRULE value ("FREQ=WEEKLY;BYDAY=MO,WE"); daily and weekly repeats are expanded. */
+  recurrence?: string;
+  /** Occurrences left out, by their start. */
+  excluded?: UtcSeconds[];
+}
+
+/** A calendar file's text (read by the page from a file you chose), or events from Apple Calendar. */
+export type CalendarSource = { kind: "ics"; text: string; name?: string } | { kind: "events"; events: CalendarEventInput[]; name?: string };
+
+export interface PlanCalendarEvent {
+  /** The block made from it; null for an all-day event, which only marks its days. */
+  blockId: string | null;
+  category: CalendarCategory;
+  /** The index of the rule that chose the category, or null when none matched ("other"). */
+  rule: number | null;
+  start: PlanMinute;
+  end: PlanMinute;
+  allDay: boolean;
+  /** Your calendar's words, only when kept; shown with `textContent`. */
+  title: string | null;
+  location: string | null;
+  text: string;
+}
+
+export interface PlanCalendarWeek {
+  week: IsoWeek;
+  zone: string;
+  /** The calendar's own name, or "". Shown with `textContent`. */
+  calendar: string;
+  /**
+   * The week's timed events as blocks (`source: "calendar"`, ids "cal-1", ...): classes and shifts
+   * as their own kinds, exams, appointments and other events as commitments; everything locked
+   * except social events. Named by category unless titles are kept.
+   */
+  blocks: PlanBlock[];
+  /** Every event in the week, all-day ones included, by start. */
+  events: PlanCalendarEvent[];
+  /** Days marked by all-day events, with their categories ("exam" marks an exam week). */
+  dayCategories: { date: IsoDate; categories: CalendarCategory[] }[];
+  /** What was left out or read approximately, by reason (cancelled, marked free, monthly repeats, ...). */
+  skipped: { reason: string; count: number }[];
+  lines: string[];
+}
+
 export interface PlannerClient {
   /**
    * The usual week (21.2) laid onto `week`: by weekday, the median bedtime, wake time and
@@ -741,4 +808,13 @@ export interface PlannerClient {
    * saved forecast is never recomputed.
    */
   versusActual(q: { saved: string; snapshot?: SnapshotId }): Promise<PlanVersusActual>;
+  /** The rules that sort calendar events into categories: yours, or the defaults until you change them. */
+  calendarRules(): Promise<CalendarRule[]>;
+  /** Replaces the rules (at most 100); `invalid_query` names the first problem. */
+  setCalendarRules(rules: CalendarRule[]): Promise<CalendarRule[]>;
+  /**
+   * Next week's calendar as blocks (21.7, X3), to start a scenario from (`base: "calendar"`).
+   * Titles and locations are dropped unless `keepTitles`. Nothing from the calendar is stored.
+   */
+  calendarWeek(q: { week: IsoWeek; source: CalendarSource; keepTitles?: boolean; zone?: string }): Promise<PlanCalendarWeek>;
 }
