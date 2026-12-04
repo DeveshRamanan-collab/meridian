@@ -3260,3 +3260,87 @@ screen, Ask, search) and every picture read. What it showed, and what was done:
   readings, so "First import: 99,217 records" stood beside "98,770 records scanned". The
   core's headline lists each kind from S53; the tile and the review group are now labelled
   for what they count.
+
+**U65. The release pass, third batch: the Body lists the day table's columns, and the raw
+sleep intervals are not a Timeline lane** (5 Dec 2026, interface)
+
+A second walk of the built page on the real core looked inside each Body panel and each
+Timeline lens. The preview's core lists the columns it works out (time asleep, sleep onset,
+overnight HRV) among its recorded metrics; the real core listed them only as columns of the
+day table, and the Body and the Timeline had been built on the list of metrics. So on the
+real core the Head showed "Mindful minutes" and the raw "Sleep" intervals, both without a
+summary, over the line "The daily values could not be loaded: Unknown day-table column
+sleep", and the Timeline drew the raw intervals as a lane of a few minutes a day.
+
+- *The Body lists day-table columns.* `bodyMeasures` (in `views/body/region-state.ts`)
+  starts from `query.dayColumns()`, which is what `evidence.metricStates` summarises and what
+  `query.days` can be asked for, and takes who supplied a column and how many days have it
+  from `query.metrics()`: the metric of the same id, or else the one the column is worked
+  out from ("sleep.asleep" from "sleep", "hr.sleep" from "hr", "hrv.night" from
+  "hrv.sdnn"). A column with no such metric claims no source. Columns about the recording
+  itself (`cov.*`, `mix.*`, a count of readings) are not measures of the body and are left
+  out. A recorded metric with no day column, the raw sleep intervals, is not listed.
+- *Rows with a week summary come first.* The core writes a week fact for 22 columns
+  (`WEEK_FACTS`), so most columns of a region have daily values and no summary: 11 of 15 on
+  the head, 21 of 24 on a leg. Rows with a summary lead, in the core's order. Up to three
+  without one follow in the list; more are folded under "N more without a summary this
+  week", each still with its small line of days. A panel with no summary at all shows every
+  row. The fold is a plain `details`, as on What if?.
+- *A row is a button only when it leads somewhere.* A row with a fact opens the evidence;
+  a row without one opens its lane on the Timeline, when the core lists the column as a
+  metric with a series; otherwise it is plain text beside its small line.
+- *Values are written as the core's sentences write them.* A share of a whole arrives as a
+  bare ratio (sleep efficiency 0.92, unit "none") and is written "92%", its change in
+  points ("+1 point"). A breathing rate keeps its decimal and its own unit ("14.5
+  breaths/min"): the canonical unit is the pulse's, and "15 bpm" read as one. A change gets
+  one decimal more than its value has and no more, so overnight HRV of "49 ms" is "about
+  your normal", not "−0.03 ms" (this narrows the rule of U64).
+- *The raw sleep intervals are not a lane.* Their series counts intervals (the core
+  confirmed this is by design), so `laneMetrics` leaves the metric "sleep" out of every lens,
+  out of the lanes that can be added and out of a lane list kept from before. Chosen on
+  another screen, it leads with the stages lane, which is how the intervals are drawn. The
+  Sleep lens opens with the stages lane when the vault has nights, not whenever it has any
+  record.
+
+The core thread's part (its pull request 87): the day columns for sleep, overnight HRV,
+heart rate asleep, overnight breathing and oxygen, and workouts are also metrics on the real
+core, with day and week series and a usual range, so the Timeline's Time asleep lane works
+there with no further change here.
+
+**U66. Evidence lists what was recorded, and writes a day's totals as the core counts
+them** (5 Dec 2026, interface)
+
+With the day columns listed as metrics (the core's pull request 87), `query.metrics()` on the
+real core returns 76 entries: 61 recorded kinds and 15 worked out by the day table. The
+Evidence screen had been built on that list, so its Inventory tab said "76" beside the
+import's "61 kinds", and Coverage and Duplicates offered Time asleep and its siblings, for
+which the core answers `coverage`, `resolution` and `raw` with "Unknown metric".
+
+- *Evidence reads recorded metrics only.* `recordedMetrics` (in
+  `views/evidence/evidence-rules.ts`) keeps a metric that has a level finer than a day. A
+  day-table metric has day and week levels only, in both cores, so no list of ids is kept
+  here. Inventory, Coverage, Sources and Duplicates all read that one list. The Timeline and
+  the Body still read every metric: a worked-out column is something to look at, and not
+  something that was recorded.
+- *A day's total is written as the core counted it.* `query.resolution()` gives an amount in
+  the metric's unit only for a cumulative metric (steps, energy). For every other kind its
+  totals count samples, and its rule sentence ends "Totals here count samples." The
+  Duplicates section wrote them with the metric's unit, so a night read "Sleep · 29 min".
+  `totalsCountSamples` now decides, and the row reads "29 samples", under a caption that
+  says what was counted.
+- *A source with no records has no dates.* A source named only on workouts has a record
+  count of zero and no first or last day, and was dated "1 Jan 1970 to 1 Jan 1970". It now
+  reads "No records. It is named only on other entries, such as workouts."
+- *A source's rank is written in words.* "Number 7 choice" reads "seventh choice"; words to
+  tenth, then figures.
+- *A ratio lane reads as a percentage.* Sleep efficiency arrives as a ratio with the display
+  unit "%" (unit "none"), and its lane's axis and readout showed "0.9" on every tick.
+  `laneFormat` (in `views/timeline/timeline-rules.ts`) writes such a lane as a percentage,
+  with a decimal only when the value has one. This is the Timeline's side of the rule U65
+  set for the Body's rows.
+
+Left as it is for the Saturday version: at the Day zoom a day-table lane has one value for
+the day, so it draws one wide bar or a line between two days. Reported to the core thread,
+whose files they are: the Ask answer's button that reads "Open 2026-W32"
+(`src/evidence/states.ts`), and the label "HK data type sleep duration goal" for an Apple
+type the catalogue does not know.

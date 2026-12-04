@@ -16,11 +16,11 @@
  * to work out and is not shown yet.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
-import type { DayTable, LogEntry, MetricId, MetricInfo, MetricState, SourceInfo } from "@/contracts";
+import type { DayColumnInfo, DayTable, LogEntry, MetricId, MetricInfo, MetricState, SourceInfo } from "@/contracts";
 import { colorForMetric, type FamilyColor } from "@/design/tokens";
 import { Atlas, LAYER_NAMES, RegionList, isRegionId, regionById, regions, surfacePointOf, wholeBody, type AtlasHandle, type RegionId, type RegionValue } from "@/ui/atlas";
 import { Sparkline } from "@/ui/charts";
-import { formatDay, formatWeek } from "@/ui/format";
+import { formatDay, formatInt, formatWeek } from "@/ui/format";
 import { Button, Chip, Delta, EmptyState, Icon, MaturityGlyph, Skeleton } from "@/ui/kit";
 import { isoDate, localDayOf } from "@/util/tz";
 import { core, invalidateResources, useResource } from "../../core";
@@ -31,7 +31,7 @@ import { NO_WEEK, crumbs, displayZone, propose, refine, selection, setWeek, step
 import { openEvidence } from "../../ui";
 import { RECENT_DAYS, recentRange } from "../log/log-rules";
 import { logClock } from "../log/log-state";
-import { changeWords, directionOf, hasSummary, metricsForHints, readRegion, weekValueWords } from "./region-state";
+import { bodyMeasures, changeWords, directionOf, hasSummary, metricsForHints, panelRows, readRegion, weekValueWords, type Measure } from "./region-state";
 import { PinForm, SoreList } from "./Soreness";
 import { DRAFT_PIN, atlasPins, pinCountWords, pinSpan, soreAt, soreEntries, spotsIn, type SoreEntry } from "./soreness-rules";
 import { cancelPin, logAgainAt, pinChosen, pinDraft, pinMode, placePin } from "./soreness-state";
@@ -49,18 +49,18 @@ interface Model {
   /** Measures of the body as a whole, such as weight: shown while no region is selected. */
   whole: MetricId[];
   states: Map<MetricId, MetricState>;
-  info: Map<MetricId, MetricInfo>;
+  info: Map<MetricId, Measure>;
 }
 
 /** Every metric some region shows, once: what the screen asks the core about. */
-function regionMetrics(metrics: MetricInfo[] | undefined): MetricId[] {
-  const ids = (metrics ?? []).map((m) => m.id);
+function regionMetrics(measures: Measure[] | undefined): MetricId[] {
+  const ids = (measures ?? []).map((m) => m.id);
   return [...new Set([...regions.flatMap((r) => metricsForHints(ids, r.metricHints)), ...metricsForHints(ids, wholeBody.metricHints)])];
 }
 
-function useModel(metrics: MetricInfo[] | undefined, list: MetricState[] | undefined): Model {
+function useModel(measures: Measure[] | undefined, list: MetricState[] | undefined): Model {
   return useMemo(() => {
-    const info = new Map((metrics ?? []).map((m) => [m.id, m]));
+    const info = new Map((measures ?? []).map((m) => [m.id, m]));
     const ids = [...info.keys()];
     const states = new Map((list ?? []).map((s) => [s.metric, s]));
     const values = {} as Record<RegionId, RegionValue>;
@@ -74,19 +74,21 @@ function useModel(metrics: MetricInfo[] | undefined, list: MetricState[] | undef
       values[r.id] = { deviation: reading.deviation, coverage: reading.coverage, verdict: reading.verdict, label: reading.label, colorKey };
     }
     return { values, metricsOf, whole: metricsForHints(ids, wholeBody.metricHints), states, info };
-  }, [metrics, list]);
+  }, [measures, list]);
 }
 
 // ───────────────────────────────────────────────────────────── the panel
 
-function MetricRow(props: { info: MetricInfo; state: MetricState | undefined; trend: Float64Array | undefined; trendLoading: boolean }) {
+function MetricRow(props: { info: Measure; state: MetricState | undefined; trend: Float64Array | undefined; trendLoading: boolean }) {
   const { info } = props;
   const state = hasSummary(props.state) ? props.state : undefined;
   const color = colorForMetric(info.id, info.family);
-  const shown = state ? weekValueWords(state.value, info.unit) : "";
-  const change = state && state.deviation !== null ? changeWords(state.deviation, info.unit) : null;
+  const shown = state ? weekValueWords(state.value, info.unit, info.family) : "";
+  const change = state && state.deviation !== null ? changeWords(state.deviation, info.unit, { value: state.value, family: info.family }) : null;
   // A change that rounds to nothing even with more decimals reads as level, not as an arrow beside a zero.
   const direction = state ? (change === null && directionOf(state) !== undefined ? "flat" : directionOf(state)) : undefined;
+  // A row leads to the week's evidence when the core has a fact for it, else to its lane on the Timeline. A column the Timeline has no lane for leads nowhere, and is not a button.
+  const leads = state?.factId ? "evidence" : info.lane ? "timeline" : null;
   const open = () => {
     if (state?.factId) openEvidence({ fact: state.factId, claim: state.label });
     else {
@@ -96,26 +98,35 @@ function MetricRow(props: { info: MetricInfo; state: MetricState | undefined; tr
   };
   // The button is named by what it shows, so it can be asked for by the words on screen; the core's whole sentence is its description.
   const said = `body-metric-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const words = (
+    <>
+      <span class="body-metric-name t-13 w-500">
+        {info.label} <MaturityGlyph kind={info.maturity} />
+      </span>
+      {state ? (
+        <span class="body-metric-value">
+          <span class="t-20 w-600 num">{shown}</span>
+          {direction ? (
+            <Delta direction={direction} meaning={state.verdict === "better" ? "good" : state.verdict === "worse" ? "watch" : "neutral"}>
+              {direction === "flat" ? (state.deviation === 0 ? "your normal" : "about your normal") : change}
+            </Delta>
+          ) : null}
+        </span>
+      ) : (
+        <span class="t-12 c-3">No summary for this week</span>
+      )}
+    </>
+  );
   return (
     <li class="body-metric">
-      <button type="button" class="body-metric-open" onClick={open} aria-describedby={state?.factId ? said : undefined}>
-        <span class="body-metric-name t-13 w-500">
-          {info.label} <MaturityGlyph kind={info.maturity} />
-        </span>
-        {state ? (
-          <span class="body-metric-value">
-            <span class="t-20 w-600 num">{shown}</span>
-            {direction ? (
-              <Delta direction={direction} meaning={state.verdict === "better" ? "good" : state.verdict === "worse" ? "watch" : "neutral"}>
-                {direction === "flat" ? (state.deviation === 0 ? "your normal" : "about your normal") : change}
-              </Delta>
-            ) : null}
-          </span>
-        ) : (
-          <span class="t-12 c-3">No summary for this week</span>
-        )}
-        <span class="visually-hidden">. {state?.factId ? "Open the evidence." : "Open in Timeline."}</span>
-      </button>
+      {leads ? (
+        <button type="button" class="body-metric-open" onClick={open} aria-describedby={state?.factId ? said : undefined}>
+          {words}
+          <span class="visually-hidden">. {leads === "evidence" ? "Open the evidence." : "Open in Timeline."}</span>
+        </button>
+      ) : (
+        <div class="body-metric-plain">{words}</div>
+      )}
       {state?.factId ? (
         <span id={said} class="visually-hidden">
           {state.label}
@@ -145,14 +156,25 @@ function Measured(props: { metrics: MetricId[]; label: string; model: Model; sou
     return (props.sources ?? []).filter((s) => ids.has(s.id));
   }, [mine, props.model.info, props.sources]);
 
+  const rows = useMemo(() => panelRows(mine, props.model.states), [mine, props.model.states]);
+  const row = (m: MetricId) => {
+    const info = props.model.info.get(m);
+    return info ? <MetricRow key={m} info={info} state={props.model.states.get(m)} trend={table.data?.columns[m]} trendLoading={table.loading} /> : null;
+  };
+
   return (
     <>
       <ul class="body-metrics" aria-label={props.label}>
-        {mine.map((m) => {
-          const info = props.model.info.get(m);
-          return info ? <MetricRow key={m} info={info} state={props.model.states.get(m)} trend={table.data?.columns[m]} trendLoading={table.loading} /> : null;
-        })}
+        {rows.shown.map(row)}
       </ul>
+      {rows.folded.length ? (
+        <details class="body-more">
+          <summary>{formatInt(rows.folded.length)} more without a summary this week</summary>
+          <ul class="body-metrics" aria-label={`${props.label}, without a summary this week`}>
+            {rows.folded.map(row)}
+          </ul>
+        </details>
+      ) : null}
       <p class="t-11 c-3">
         Small lines show one value per day, {formatDay(props.days.from)} to {formatDay(props.days.to)}. A break is a day with no recording.
       </p>
@@ -249,11 +271,14 @@ export function Body() {
   const sel = selection.value;
   const selected = sel.region && isRegionId(sel.region) ? sel.region : null;
 
+  // What is listed comes from the day table's columns; the recorded metrics say who supplied them.
   const metrics = useResource<MetricInfo[]>(c ? `metrics:${snapshot}` : null, () => c!.query.metrics());
-  const asked = useMemo(() => regionMetrics(metrics.data), [metrics.data]);
+  const columns = useResource<DayColumnInfo[]>(c ? `daycolumns:${snapshot}` : null, () => c!.query.dayColumns(snapshot || undefined));
+  const measures = useMemo(() => (metrics.data && columns.data ? bodyMeasures(columns.data, metrics.data) : undefined), [metrics.data, columns.data]);
+  const asked = useMemo(() => regionMetrics(measures), [measures]);
   const states = useResource<MetricState[]>(c && asked.length ? `metricStates:${snapshot}:${w}:${asked.length}` : null, () => c!.evidence.metricStates({ week: w, metrics: asked, snapshot: snapshot || undefined }));
   const sources = useResource<SourceInfo[]>(c ? `sources:${snapshot}` : null, () => c!.query.sources());
-  const model = useModel(metrics.data, states.data);
+  const model = useModel(measures, states.data);
 
   // Soreness pins: every soreness entry in the log, read once; the rules pick what to draw.
   const pinning = pinMode.value;
@@ -362,10 +387,10 @@ export function Body() {
   }, [w, strip.length]);
 
   if (!c) return null;
-  const failed = metrics.error ?? states.error;
+  const failed = metrics.error ?? columns.error ?? states.error;
   // A vault with nothing imported is not a failure: the body shows with nothing measured, and soreness can still be logged on it.
   const nothingImported = failed?.code === "no_snapshot";
-  if (failed && !metrics.data && !nothingImported) {
+  if (failed && !measures && !nothingImported) {
     return (
       <div class="body-empty">
         <EmptyState
@@ -382,7 +407,7 @@ export function Body() {
       </div>
     );
   }
-  const loading = !nothingImported && ((metrics.loading && !metrics.data) || (states.loading && !states.data));
+  const loading = !nothingImported && (((metrics.loading || columns.loading) && !measures) || (states.loading && !states.data));
   const measured = regions.filter((r) => model.values[r.id].deviation !== null).length;
   const pinCount = pinCountWords(spots.length, span.kind, RECENT_DAYS);
   const lastHere = draft ? (soreAt(sore, draft.region).find((e) => e.id !== draft.editing) ?? null) : null;

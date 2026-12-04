@@ -13,7 +13,7 @@ import { FamilyDot, IconButton, MaturityGlyph, maturityInfo, Skeleton, toneStyle
 import { isoDate, localDayOf } from "@/util/tz";
 import { core, useResource } from "../../core";
 import { displayZone, viewSnapshot } from "../../selection";
-import { BAND_LABEL, bandFits, bandKey, bandStep, fetchRange, isSparse, laneSpec, minBinPx, pickStep, STAGES_MAX_SPAN, type BandKey } from "./timeline-rules";
+import { BAND_LABEL, bandFits, bandKey, bandStep, fetchRange, isSparse, laneFormat, laneSpec, minBinPx, pickStep, STAGES_MAX_SPAN, type BandKey } from "./timeline-rules";
 
 /** Space kept for the value axis, so every lane and the shared time axis line up. */
 export const LANE_GUTTER = 52;
@@ -105,6 +105,7 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
   const band = series && res.data && bandFits(res.data.band, series) ? res.data.band : null;
   const key = series ? bandKey(series.step, band, !!res.data?.bandFailed) : null;
   const tone = colorForMetric(m.id, m.family);
+  const format = useMemo(() => laneFormat(m), [m.unit, m.displayUnits[0]]);
   const events = props.events;
 
   const layers = useMemo<Layer[]>(() => {
@@ -139,6 +140,7 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
               legend={false}
               hatchGaps={spec.draw !== "bars" && !isSparse(series.count)}
               yDomain={spec.draw === "bars" ? "zero" : "auto"}
+              format={format}
               ground="bg1"
               ariaLabel={`${m.label} over time`}
               summary={`${maturityInfo[m.maturity].label}.${key?.drawn ? ` The shaded band is your usual range for each ${series.step === 604800 ? "week" : "day"}.` : ""}`}

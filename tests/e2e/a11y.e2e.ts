@@ -48,6 +48,12 @@ const states: State[] = [
   { name: "record sent to Claude", hash: "evidence/claude", open: "demo.ledger()", settle: 900 },
   { name: "region with soreness", hash: "body", open: "demo.soreStory()", settle: 1500 },
   { name: "region with measures", hash: "body", open: "[...document.querySelectorAll('.atlas-list-row')].find((r) => r.textContent.includes('Heart')).click()", settle: 1200 },
+  {
+    name: "region with its other measures unfolded",
+    hash: "body",
+    open: "(async () => { [...document.querySelectorAll('.atlas-list-row')].find((r) => r.textContent.includes('Heart')).click(); await new Promise((r) => setTimeout(r, 900)); document.querySelector('.body-more').open = true; })()",
+    settle: 900,
+  },
   { name: "what if, four nights moved", hash: "whatif", open: "demo.plan('example')", settle: 1200 },
   { name: "what if, a block chosen", hash: "whatif", open: "demo.plan('chosen')", settle: 1200 },
   { name: "what if, a conflict", hash: "whatif", open: "demo.plan('conflict')", settle: 1200 },

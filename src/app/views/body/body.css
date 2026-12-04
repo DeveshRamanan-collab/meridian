@@ -225,7 +225,8 @@
   border-top: 0;
 }
 
-.body-metric-open {
+.body-metric-open,
+.body-metric-plain {
   display: grid;
   gap: 2px;
   min-width: 0;
@@ -271,6 +272,22 @@
 .body-metric-trend {
   flex: none;
   pointer-events: none;
+}
+
+/* Rows the week has no summary for, folded under one line when there are many. */
+.body-more > summary {
+  width: fit-content;
+  font-size: var(--fs-12);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.body-more > summary:hover {
+  color: var(--text-1);
+}
+
+.body-more[open] > summary {
+  margin-bottom: var(--s-1);
 }
 
 .body-sources,
