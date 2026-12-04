@@ -947,6 +947,33 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await errorOf(core.planner.frontier({ week, blocks: u.blocks, priorities: [{ kind: "naps" as "study_hours", weight: 1 }] }))).code).toBe("invalid_query");
     });
 
+    it("saves a scenario for its week, frozen as shown, and reads plan versus actual against it", async () => {
+      const c = await makeCore({ seed: 7 });
+      const week = planWeek();
+      const u = await c.planner.usualWeek(week);
+      const s = await c.planner.save({ title: "Next week", week, base: "usual", blocks: u.blocks, baseBlocks: u.blocks, constraints: [], priorities: [] });
+      const shown = await c.planner.forecast({ week, blocks: u.blocks, base: u.blocks });
+      const saved = await c.planner.saveForWeek({ id: s.id });
+      expect(saved).toMatchObject({ scenarioId: s.id, title: "Next week", week, zone, blocks: u.blocks, withheld: null });
+      expect(saved.forecast).toEqual(shown);
+      expect(saved.history!.snapshot).toBe(headId);
+      expect(saved.versions.snapshot).toBe(headId);
+      expect(await c.planner.savedPlan(saved.id)).toEqual(saved);
+      expect((await c.planner.savedPlans({ week })).map((x) => x.id)).toEqual([saved.id]);
+      expect((await c.planner.scenario(s.id)).saved).toEqual([{ id: saved.id, at: saved.savedAt }]);
+      // the plan is for the week after the import, so nothing is recorded yet
+      const v = await c.planner.versusActual({ saved: saved.id });
+      expect(v).toMatchObject({ saved: saved.id, week, snapshot: headId, modelChanged: false });
+      expect(v.days.map((d) => d.status)).toEqual(Array(7).fill("not_yet"));
+      if (caps.importsAnyFile) {
+        const r = await c.ingest.importArchive({ kind: "file", file: new Blob(["a later export"]), name: "export.zip" }).done;
+        expect(r.outcome).toBe("published");
+        expect(await c.planner.savedPlan(saved.id)).toEqual(saved);
+      }
+      expect((await errorOf(c.planner.savedPlan("saved-000000000000"))).code).toBe("not_found");
+      expect((await errorOf(c.planner.saveForWeek({ id: "plan-000000000000" }))).code).toBe("not_found");
+    });
+
     it("brings a new rating into the history panel without a new import", async () => {
       const c = await makeCore({ seed: 7 });
       const week = planWeek();

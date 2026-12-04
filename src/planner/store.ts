@@ -109,6 +109,13 @@ export class PlanStore {
     return s;
   }
 
+  /** Records a plan saved for the week on its scenario; the scenario's `updatedAt` stays as it was. */
+  async markSaved(id: string, entry: { id: string; at: number }): Promise<void> {
+    const s = await this.read(id);
+    if (!s) throw coreError("not_found", `No scenario ${String(id)}.`);
+    await writeAtomic(this.fs, this.path(s.id), JSON.stringify({ ...s, saved: [...s.saved, entry] }));
+  }
+
   async archive(id: string): Promise<void> {
     const s = await this.read(id);
     if (!s || s.archived) throw coreError("not_found", `No scenario ${String(id)}.`);

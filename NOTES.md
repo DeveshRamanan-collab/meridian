@@ -1222,6 +1222,28 @@ to 8 shown, spread the same way, the plan as it is first. On a small case the re
 brute force over every whole week, with and without a weekly limit and a kept block. A
 realistic week of 4.6 billion combinations takes about 0.4 s exhaustively.
 
+**L10. A saved plan is a file written once, and plan versus actual reads only it.** (4 Dec 2026,
+PLAN.md 21.6, A59.) `planner.saveForWeek` freezes a scenario into `stores/plans/saved/<id>.json`:
+the blocks, the arithmetic, the history and forecast panels computed from the snapshot they were
+shown from (the same pure functions, so they equal what was shown), and the stamps: that
+snapshot and its importer and derive versions, `PLANNER_VERSION` and `FORECAST_VERSION`. The
+store refuses to replace a saved file, every save makes a new one, and the scenario lists them;
+archiving a scenario keeps its saved plans. Before the first import a plan is saved with its
+arithmetic and says no history or forecast was shown. `planner.versusActual` reads the saved
+plan and the recorded week in the plan's zone (the main sleep that ended each morning, the
+workouts that started each day, the outcome columns and your ratings) and never calls the
+forecast. Each day carries three tracks: intended, recorded with the differences (lights-out and
+waking as wall clock, time in bed as real minutes), and each saved estimate against the recorded
+outcome. Workouts pair with the recorded workout of the same day with the closest start (within
+30 minutes is "as planned", further is "moved"), and the rest are "skipped" or "not planned".
+Days after the snapshot's last full day are "not yet". The forecast assumed the planned night,
+and its 80% interval comes from backtests on recorded nights, so its error on a night that was
+not kept is partly the plan not being kept: each day says whether its night was kept to the plan
+(lights-out and waking within 30 minutes) and each outcome's summary counts those nights apart.
+When the code's stamps differ from the saved ones the result says the forecast is shown as it
+was saved. The weekly briefing's plan-versus-actual line still counts the training template; it
+moves onto saved plans when the Week view shows them.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`

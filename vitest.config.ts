@@ -7,5 +7,6 @@ export default defineConfig({
     include: ["tests/**/*.test.ts", "src/**/*.test.ts", "tools/**/*.test.ts"],
     testTimeout: 60_000,
     pool: "forks",
+    setupFiles: ["tests/setup/yield.ts"],
   },
 });

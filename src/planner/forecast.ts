@@ -36,6 +36,9 @@ const PLAN_MATTERS = 0.05;
 /** Training rows are built as if forecast a week ahead, like planning next week. */
 const TRAIN_HORIZON = 7;
 
+/** The forecast model's version: bump it whenever the model, its features or its gate change (a saved plan records it). */
+export const FORECAST_VERSION = "forecast-1";
+
 export const FORECAST_MODEL =
   "ridge regression on your usual value for the weekday, your 28-day median and the planned lights-out, time in bed and workout minutes, refitted weekly on the 180 days before, with split-conformal 80% intervals from the last 8 weeks of out-of-sample errors";
 export const FORECAST_BASELINE = "weekday median of the last 4 comparable weeks";
