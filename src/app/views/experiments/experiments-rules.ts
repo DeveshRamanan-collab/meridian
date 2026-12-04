@@ -770,7 +770,7 @@ export function precisionPicture(p: PrecisionPreview, meaningful: number, unit: 
     rows: p.lengths.map((l) => ({
       days: l.days,
       label: lengthWords(l.days),
-      width: Number.isNaN(l.medianWidth) ? "not available" : amountText(l.medianWidth, unit),
+      width: amountText(l.medianWidth, unit),
       detect: shareText(l.detect),
       onPaper: amountText(l.analyticWidth, unit),
       chosen: l.days === chosenDays,

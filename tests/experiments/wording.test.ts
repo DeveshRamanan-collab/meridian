@@ -74,7 +74,7 @@ describe("precision for an outcome that is rarely recorded", () => {
     const p = precisionPreview(sparse, 14, design);
     const first = p.lengths.findIndex((x) => Number.isNaN(x.medianWidth));
     expect(first).toBeGreaterThanOrEqual(0);
-    expect(p.lines[first]).toBe(`With ${p.lengths[first]!.days / 7} weeks, too few days would usually be recorded to give a readout at all.`);
+    expect(p.lines[first]).toBe(`With ${p.lengths[first]!.days / 7} weeks you would usually have too few counted days to pin the difference down at all.`);
     for (const line of p.lines) expect(line).not.toMatch(/\(0% of simulated trials could\)/);
   });
 });

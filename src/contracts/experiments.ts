@@ -96,11 +96,15 @@ export interface PrecisionPreview {
     days: number;
     /**
      * Median width of the readout's 95% interval across simulated trials with no true difference.
-     * NaN when no simulated trial of this length had two analysed days of each condition with the
-     * outcome recorded; that length's line then says too few days would be recorded.
+     * NaN when at least half the simulated trials of this length could not bound the difference
+     * (too few counted days for an estimate or a 95% interval); that length's line then says so.
      */
     medianWidth: number;
-    /** Share of simulated trials with a true difference of the meaningful size whose interval lay wholly on the right side of zero. */
+    /**
+     * Share of simulated trials with a true difference of the meaningful size whose interval lay
+     * wholly on the right side of zero, smoothed across the simulations (NOTES T14); trials that
+     * could not bound the difference count as unable to tell it.
+     */
     detect: number;
     /** The same width worked out on paper for independent days with no carryover days left out, as a check. */
     analyticWidth: number;

@@ -1841,6 +1841,27 @@ the contract) and its line says too few days would be recorded, instead of "0% o
 could". Not done for v1, as the interface found nothing blocking: an outcome column and stop date
 on `ExperimentSummary`, the day's mark on `today()`, and the outcome's label on `Replication`.
 
+**T14. The precision preview counts trials that cannot tell, and smooths its chance.** (5 Dec 2026,
+Sydney.) On the real export the designer showed "could tell" as 8%, 9% and 4% for 2, 4 and 6 weeks
+of time asleep with 30 minutes mattering: a longer trial looked less able to tell. Two causes. First,
+simulated trials whose readout could not bound the difference were dropped, so the shares and the
+median width came from the few short trials that happened to give an interval: two weeks in weekday
+pairs with the day after each switch left out leave about six counted days, too few re-draws for a
+95% randomisation interval in most simulations, and the old preview still showed a width and 8 to 23%.
+Such trials now count as unable to tell, and the median width is NaN when at least half of them
+could not bound it (the line says "too few counted days to pin the difference down at all"; the
+interface shows "not bounded"). Second, at a low chance one trial in 200 moves the share by half a
+point, so the count jumped about. Each simulated trial is still read out exactly as a real one, and
+the interval still moves by exactly m with a true difference m (T6), so trial i tells m when its
+estimate over the distance a_i down to its interval's low end exceeds 1 − m / a_i. That ratio is
+close to pivotal (the interval scales with the noise), so trial i's chance is read from all trials'
+ratios and their mirror images (with no true difference, minus the estimate over the distance up to
+the high end is as likely), averaged over a_i and the high-end distance. Checked against the plain
+count on four designs (sleep minutes and a 0–10 rating, 0 or 1 day left out, three seeds each): equal
+within the count's own noise where the count was sound (4 to 6 weeks, or nothing left out), and now
+rising with length on every seed with a seed-to-seed spread under 4 points
+(`tests/experiments/engine.test.ts`). Still 200 simulations, about 50 ms a length.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`
