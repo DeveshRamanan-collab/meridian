@@ -1098,6 +1098,17 @@ fact's kind now comes from the day column's maturity, as day facts and metric st
 so weight and steps are "recorded_event" everywhere (the table in `defs.ts` said
 "device_estimate", which the mock still reads and now matches).
 
+**V15. Changes add up as written; times are 12-hour; clock states say later or earlier.** (5 Dec
+2026, found by the interface walking the built page on a real export.) A resting heart rate
+median of 76.5 against a usual 84 read "77 ... your usual 84 ... a change of −8", and a reader
+works out −7. A week fact's change (`comparison.delta` and the `.week.delta` fact, whose `raw` is
+now the same number) is the written week value minus the written usual value (`shownChange` in
+`src/evidence/defs.ts`, which repeats `format`'s rounding); whether the change is meaningful,
+its direction and z still come from the unrounded values. Clock values in sentences, facts and
+region histories read "3:14 am" with a thin space, as the interface writes them, not "03:14";
+the validator already reads both. A state for a clock measure (sleep onset, wake time) says
+"1 h 33 min later than your normal", not "above". Both cores share the code.
+
 ## Engine
 
 **N1. One synchronous entry point.** (30 Nov 2026.) `runEngine(frame, method, params, ctx)` in

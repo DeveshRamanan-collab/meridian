@@ -88,10 +88,14 @@ export function fixed(n: number, digits: number): string {
   return (n < 0 && Number(s) !== 0 ? "−" : "") + s;
 }
 
-/** "00:52" for a clock value (minutes since a local midnight, may exceed 1440). */
+/**
+ * "12:52 am", "11:00 pm" for a clock value (minutes since a local midnight, may exceed 1440), as
+ * the interface writes times, with a thin space before am or pm (NOTES V15).
+ */
 export function formatClock(minutes: number): string {
   const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
-  return `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
+  const h = Math.floor(m / 60);
+  return `${h % 12 === 0 ? 12 : h % 12}:${pad2(m % 60)}\u2009${h < 12 ? "am" : "pm"}`;
 }
 
 /** "7 h 12 min", "48 min" for whole minutes. */

@@ -51,8 +51,8 @@ describe("soreness region history", () => {
     ]);
     expect(e.sessions[1]!.logId).toBe(logged.id);
     expect(e.text).toBe(
-      "Left forearm: sore from Tue 3 Mar 08:00, peak 6 of 10 (tight). Symptom-free 3.5 days later, on Fri 6 Mar 20:00. " +
-        "In the 72 hours before: Strength Sun 1 Mar 06:00 (45 min); Climbing Mon 2 Mar 02:00 (1 h 30 min). During: Running Wed 4 Mar 14:00 (30 min).",
+      "Left forearm: sore from Tue 3 Mar 8:00\u2009am, peak 6 of 10 (tight). Symptom-free 3.5 days later, on Fri 6 Mar 8:00\u2009pm. " +
+        "In the 72 hours before: Strength Sun 1 Mar 6:00\u2009am (45 min); Climbing Mon 2 Mar 2:00\u2009am (1 h 30 min). During: Running Wed 4 Mar 2:00\u2009pm (30 min).",
     );
   });
 
@@ -63,7 +63,7 @@ describe("soreness region history", () => {
       [2, true, null],
       [2, false, 1],
     ]);
-    expect(h.episodes[0]!.text).toMatch(/^This region: sore from .*No symptom-free entry yet; the last pin was Thu 5 Mar 08:00\. No session in the 72 hours before\.$/);
+    expect(h.episodes[0]!.text).toMatch(/^This region: sore from .*No symptom-free entry yet; the last pin was Thu 5 Mar 8:00\u2009am\. No session in the 72 hours before\.$/);
   });
 
   it("ignores a symptom-free pin with nothing to resolve, other regions and withdrawn pins", () => {
