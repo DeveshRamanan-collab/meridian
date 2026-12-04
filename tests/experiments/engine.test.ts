@@ -243,12 +243,34 @@ describe("precision preview", () => {
     expect(six.detect).toBeGreaterThan(two.detect);
   });
 
+  it("gives a chance of telling the difference that rises with length and barely moves with the seed (T14)", () => {
+    // sleep-like minutes: a wide spread, some carry, one day in seven missing, a 30-minute difference that matters
+    const fit = { profile: [400, 400, 400, 400, 400, 430, 430], phi: 0.2, sd: 100, marginalSd: 102, missingShare: 0.14, days: 154 };
+    const at = (L: number, seed: string, m: number) => simulateLength(fit, L, { start: MONDAY, blocking: "weekday", carryoverDays: 1, seed, m, column: "sleep.asleep", unit: "min" }).detect;
+    for (const m of [30, 60]) {
+      const rows = ["a", "b", "c"].map((seed) => [14, 28, 42].map((L) => at(L, seed, m)));
+      for (const r of rows) {
+        expect(r[1]!).toBeGreaterThan(r[0]!);
+        expect(r[2]!).toBeGreaterThan(r[1]!);
+      }
+      for (const j of [1, 2]) {
+        const col = rows.map((r) => r[j]!);
+        expect(Math.max(...col) - Math.min(...col)).toBeLessThan(0.04);
+      }
+    }
+  });
+
   it("says in plain words how often each length could tell the difference that matters", () => {
     const fit = { profile: [5, 5, 5, 5, 5, 4, 4], phi: 0.3, sd: 1.4, marginalSd: 1.47, missingShare: 0.1, days: 160 };
-    const p = precisionPreview(fit, 42, { start: MONDAY, blocking: "weekday", carryoverDays: 1, seed: "w", m: 1, column: "log.fog", unit: "score" });
+    const p = precisionPreview(fit, 42, { start: MONDAY, blocking: "weekday", carryoverDays: 0, seed: "w", m: 1, column: "log.fog", unit: "score" });
     expect(p.lengths.map((l) => l.days)).toEqual([14, 28, 42]);
     expect(p.lines[0]).toMatch(/^With 2 weeks you would usually be unable to tell a 1(\.0)?-point difference \(\d+% of simulated trials could\)\.$/);
     expect(p.lines).toHaveLength(3);
+    // two weeks in weekday pairs with the day after each switch left out: too few re-draws of the days for a 95% interval
+    const left = precisionPreview(fit, 42, { start: MONDAY, blocking: "weekday", carryoverDays: 1, seed: "w", m: 1, column: "log.fog", unit: "score" });
+    expect(Number.isNaN(left.lengths[0]!.medianWidth)).toBe(true);
+    expect(left.lengths[0]!.detect).toBeLessThan(0.05);
+    expect(left.lines[0]).toBe("With 2 weeks you would usually have too few counted days to pin the difference down at all.");
     expect(precisionPreview(null, 42, { start: MONDAY, blocking: "weekday", carryoverDays: 1, seed: "w", m: 1, column: "log.fog", unit: "score" }).lines[0]).toMatch(/^There are fewer than 28 recorded days/);
   });
 });

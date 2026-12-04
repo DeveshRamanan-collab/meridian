@@ -326,11 +326,13 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect(pre.fit).not.toBeNull();
       expect(pre.lengths.map((l) => l.days)).toEqual([14, 28, 42]);
       for (const l of pre.lengths) {
-        expect(l.medianWidth).toBeGreaterThan(0);
+        // NaN when most simulated trials of that length could not bound the difference (NOTES T14)
+        if (!Number.isNaN(l.medianWidth)) expect(l.medianWidth).toBeGreaterThan(0);
         expect(l.detect).toBeGreaterThanOrEqual(0);
         expect(l.detect).toBeLessThanOrEqual(1);
       }
-      expect(pre.lengths[2]!.medianWidth).toBeLessThan(pre.lengths[0]!.medianWidth);
+      expect(pre.lengths[2]!.medianWidth).toBeLessThan(pre.lengths[1]!.medianWidth);
+      expect(pre.lengths[2]!.detect).toBeGreaterThan(pre.lengths[0]!.detect);
       expect(pre.lines[0]).toMatch(/^With 2 weeks /);
       const stopped = await c.experiments.stop({ id: e.id, reason: "Exams moved" });
       expect(stopped).toMatchObject({ status: "stopped", stopped: { reason: "Exams moved" } });
