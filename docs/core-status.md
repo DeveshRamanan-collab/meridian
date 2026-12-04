@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 4 Dec 2026 (about 4:53 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 4 Dec 2026 (about 5:24 PM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -71,17 +71,25 @@ each checkpoint; decisions go in NOTES.md.
   core on the patterns world, including a shift across the night Sydney's clocks go back and two
   overlapping events from a calendar file. "Verified" waits for the same flows on screen.
 - **F1 acceptance tests** (`tests/acceptance/f1.test.ts`, PLAN.md 30): 1 to 10 and 12 pass on
-  the real core; 11 waits for ten daily step totals from Devesh's Health app. A cancel, a crash
+  the real core; 11 passed by hand on Devesh's real export against ten days from his Health app
+  (all within 1%, every gap in the inspector; no margin added, NOTES D17). A cancel, a crash
   or a failed publish at any import step leaves the vault as it was, and the next open removes
   what a crash left (S29).
+- **Forecasts that earn their place** (`src/forecast`, `contracts/forecast.ts`, NOTES K1 to K4,
+  F4): `forecasts.next` gives tomorrow night's sleep onset and time asleep only while a weekly
+  backtest beats the weekday median by 10% (else hidden with the reason); a forecast that passed
+  and then fails four weeks running is retired until four passing weeks; `forecasts.fan` reaches
+  1, 2 and 4 weeks and stops at the first horizon without skill; each published import writes a
+  record once, and `forecasts.calibration` scores the shown ones against the advertised 80%.
+  The backtest's forecast moved to `src/engine/stats/rolling.ts`. F4 tests 1 to 4 pass on the
+  real core (`tests/acceptance/f4.test.ts`); response curves (A54) are F4's remaining core work.
 
 ## Next, in priority order
 
 1. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
-2. The next PLAN.md milestone's core work (F4: earn predictive features), starting with the
-   forecast record made before an import and scored after it.
-3. F1 test 11 once Devesh sends ten daily step totals from Health; then decide whether D16 needs
-   a margin. F0's offline launch once he runs it.
+2. F4's remaining core work: personal response curves (A54, PLAN.md 19.10) that stop at the
+   observed range, built on the engine's response-curve method.
+3. Then F5 (patterns and experiments). F0's offline launch once Devesh runs it.
 
 ## Environment lessons
 

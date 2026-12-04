@@ -5,6 +5,7 @@
  *
  * Runs in a browser, a Web Worker or Node: no Node APIs and no DOM beyond reading a `File`.
  */
+import { forecastClient } from "../../forecast/client";
 import { plannerClient } from "../../planner/client";
 import { MemoryFs } from "../../store/fs";
 import type { MeridianCore, SeriesQuery } from "../clients";
@@ -553,6 +554,27 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
     engine: {
       run: (method, params, o) => engine.run(method, params, o),
     },
+
+    forecasts: (() => {
+      const f = forecastClient({ core: () => core, fs: planFs, now: () => vault.clock() });
+      // The mock's snapshots were never imported through a publish step, so each gets its record
+      // the first time forecasts are read, oldest first, as if made when it was published.
+      const recorded = new Set<string>();
+      const ensure = async () => {
+        const snaps = (await core.vault.info()).snapshots.filter((x) => x.status === "published" || x.status === "superseded").sort((a, b) => a.exportDate - b.exportDate);
+        for (const x of snaps) {
+          if (recorded.has(x.id)) continue;
+          recorded.add(x.id);
+          await f.record(x.id).catch(() => null);
+        }
+      };
+      return {
+        next: (q) => ask(() => f.next(q)),
+        fan: (q) => ask(() => f.fan(q)),
+        calibration: (q) => ask(async () => (await ensure(), f.calibration(q))),
+        records: () => ask(async () => (await ensure(), f.records())),
+      };
+    })(),
 
     planner: (() => {
       const p = plannerClient({ core: () => core, fs: planFs, now: () => vault.clock() });
