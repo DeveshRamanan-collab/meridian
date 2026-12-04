@@ -56,7 +56,7 @@ export function exposureFor(d: EngineData, name: string, outcome: string, window
   if (isTag) {
     return {
       name,
-      rule: `${lowerFirst(d.label(name))} logged${when}`,
+      rule: `${lowerFirst(d.label(name).replace(/ \(tag\)$/, ""))} logged${when}`, // "late coffee logged", not "late coffee (tag) logged"
       exposureDay: (day) => day - off,
       at: (day) => {
         const v = s(day - off);
