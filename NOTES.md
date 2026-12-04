@@ -787,6 +787,16 @@ creation time) over whatever the vault had, and the core then runs the same open
 start, which upgrades it when a later build has steps. Backups need no change to carry the stamp:
 they copy every file outside the rebuildable folders.
 
+**S53. The receipt headline names records apart from workouts and summaries.** (5 Dec 2026,
+Sydney.) The change groups count every item, so a first import's headline said "99,217 records"
+while the receipt's "records scanned" and Evidence said 98,770: the difference was workouts,
+activity summaries and correlations, which are not `<Record>` elements. `reconcile` now marks each
+group with the kind of item it holds (record, workout, daily activity summary, other entry, from
+the bucket kind and the element's tag), and the headline lists them: "First import: 98,454 records,
+163 workouts, 220 daily activity summaries and 60 other entries." and, for a weekly import, "1,204
+new records and 1 new workout". The records number is the one scanned. Group summaries keep their
+wording.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
