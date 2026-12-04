@@ -302,6 +302,10 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect(await c.experiments.schedule(p)).toEqual(s1);
       expect(s1.assignments).toHaveLength(28);
       for (const row of s1.balance) expect(row).toMatchObject({ a: 2, b: 2 });
+      const counted = s1.analysed.a + s1.analysed.b;
+      if (2 * counted < 28) expect(s1.warning).toMatch(new RegExp(`^Only ${counted} of the 28 days count once the day after each switch is left out, `));
+      else expect(s1.warning).toBeNull();
+      expect((await c.experiments.schedule({ ...p, design: { ...p.design, carryoverDays: 0 } })).warning).toBeNull();
       const e = await c.experiments.lock(p);
       expect(e.id).toMatch(/^exp-[0-9a-f]{12}$/);
       expect(e.protocolHash).toMatch(/^[0-9a-f]{64}$/);
@@ -316,7 +320,7 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await c.experiments.get(e.id)).assignments[0]!.shown).toBe(true);
       expect((await errorOf(c.experiments.mark({ id: e.id, date: start, adherence: "done" }))).code).toBe("invalid_query");
       expect((await errorOf(c.experiments.shown({ id: e.id, date: "2030-03-01" }))).code).toBe("invalid_query");
-      expect(await c.experiments.audit(e.id)).toMatchObject({ id: e.id, intact: true, records: 2, brokenAt: null });
+      expect(await c.experiments.audit(e.id)).toMatchObject({ id: e.id, intact: true, records: 2, brokenAt: null, line: "All 2 records of the audit trail hold: nothing has changed since the trial was locked." });
       // precision from the synthetic history of time asleep
       const pre = await c.experiments.precision({ ...p, outcome: { column: "sleep.asleep" }, better: "higher", meaningfulDifference: 30 });
       expect(pre.fit).not.toBeNull();

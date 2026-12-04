@@ -25,10 +25,11 @@ import type {
 } from "../contracts/experiments";
 import type { CanonicalUnit, DayTable } from "../contracts/types";
 import { EngineData } from "../engine/data";
-import { formatDelta } from "../engine/format";
+import { formatDelta, plural } from "../engine/format";
 import { addLogColumns, frameFromDayTable, logKeyWords, RATING_LABELS } from "../engine/frame";
 import { readJson, readText, writeAtomic, type VaultFs } from "../store/fs";
 import { coreError } from "../util/errors";
+import { dayMonthYear } from "../util/format";
 import { createRng } from "../util/random";
 import { dayStartUtc, isoDate, localDayOf, parseIsoDate } from "../util/tz";
 import { checkTrail, encodeRecord, nextRecord, parseTrail } from "./audit";
@@ -229,11 +230,11 @@ export function experimentsClient(d: ExperimentDeps): ExperimentsClient {
     const bootVerdict = Number.isFinite(primary.bootstrap.low) && Number.isFinite(primary.bootstrap.high) ? verdictOf(primary.bootstrap, p.meaningfulDifference, p.better) : null;
     if (bootVerdict && bootVerdict !== verdict) lines.push(`Resampling whole weeks instead gives a 95% interval of ${rangeWords(words, primary.bootstrap)}, under which the verdict would be ${VERDICT_WORDS[bootVerdict]}; with few weeks that check is rough, so treat the verdict with care.`);
     lines.push(carryoverLine(carryover, words));
-    const al = adherenceLine(e.adherence, words);
+    const al = adherenceLine(e.adherence, words, interim);
     if (al) lines.push(al);
     if (e.adherence.warning) lines.push(e.adherence.warning);
-    if (e.stopped) lines.push(`The trial was stopped on ${isoDate(stopDay)}; days after that are not counted.`);
-    else if (interim) lines.push(`The trial has ${Math.max(0, end - now)} days to go, so this is an interim reading.`);
+    if (e.stopped) lines.push(`The trial was stopped on ${dayMonthYear(stopDay)}; days after that are not counted.`);
+    else if (interim) lines.push(end > now ? `The trial has ${plural(end - now, "day")} to go, so this is an interim reading.` : "Today is the trial's last day, so this is an interim reading.");
     if (exploratory.length) lines.push(`Exploratory outcomes (${exploratory.map((x) => x.label.toLowerCase()).join(", ")}) are reported separately and get no verdict.`);
     return {
       id: stored.id,
@@ -268,12 +269,8 @@ export function experimentsClient(d: ExperimentDeps): ExperimentsClient {
       await mustCheck(p);
       const seed = p.seed ?? newSeed();
       const s = drawSchedule(parseIsoDate(p.design.start), p.design.days, p.design.blocking, p.design.carryoverDays, seed);
-      return {
-        seed,
-        assignments: toAssignments(s),
-        balance: weekdayBalance(s),
-        analysed: { a: s.filter((x) => x.analysed && x.condition === "a").length, b: s.filter((x) => x.analysed && x.condition === "b").length },
-      };
+      const analysed = { a: s.filter((x) => x.analysed && x.condition === "a").length, b: s.filter((x) => x.analysed && x.condition === "b").length };
+      return { seed, assignments: toAssignments(s), balance: weekdayBalance(s), analysed, warning: scheduleWarning(s.length, analysed, p.design.carryoverDays) };
     },
 
     precision: async (p, opts) => {
@@ -370,7 +367,7 @@ export function experimentsClient(d: ExperimentDeps): ExperimentsClient {
       const hash = protocolHash(stored.protocol);
       const res = hash !== stored.protocolHash ? { intact: false, brokenAt: 0 } : checkTrail(trail, stored.protocolHash);
       const line = res.intact
-        ? `All ${trail.length} records of the audit trail hold: nothing has changed since the trial was locked.`
+        ? `${trail.length === 1 ? "The audit trail's one record holds" : `All ${plural(trail.length, "record")} of the audit trail hold`}: nothing has changed since the trial was locked.`
         : `The audit trail does not hold from record ${res.brokenAt! + 1} of ${trail.length}: the protocol or a record was changed after it was written.`;
       return { id, records: trail.length, intact: res.intact, brokenAt: res.brokenAt, line } satisfies AuditCheck;
     },
@@ -389,13 +386,21 @@ export function experimentsClient(d: ExperimentDeps): ExperimentsClient {
         trials: rs.map((x, i) => ({ id: x.id, start: x.start, difference: x.r.primary.difference, low: x.r.primary.low, high: x.r.primary.high, weight: c.weights[i]! })),
         combined: { difference: c.difference, low: c.low, high: c.high },
         lines: [
-          ...rs.map((x) => `The trial from ${x.start} found ${f(x.r.primary.difference)} (95% interval ${f(x.r.primary.low)} to ${f(x.r.primary.high)}).`),
+          ...rs.map((x) => `The trial from ${dayMonthYear(parseIsoDate(x.start))} found ${f(x.r.primary.difference)} (95% interval ${f(x.r.primary.low)} to ${f(x.r.primary.high)}).`),
           `Combined, weighting each by its precision: ${f(c.difference)} (95% interval ${f(c.low)} to ${f(c.high)}).`,
         ],
       };
       return out;
     },
   };
+}
+
+/** A warning when leaving out the days after each switch leaves fewer than half of the trial's days counting. */
+export function scheduleWarning(days: number, analysed: { a: number; b: number }, carryoverDays: number): string | null {
+  const n = analysed.a + analysed.b;
+  if (carryoverDays === 0 || 2 * n >= days) return null;
+  const after = carryoverDays === 1 ? "the day after each switch" : `the ${carryoverDays} days after each switch`;
+  return `Only ${n} of the ${days} days count once ${after} ${carryoverDays === 1 ? "is" : "are"} left out, so the readout will be less precise than the trial's length suggests. A longer trial, or leaving out fewer days after a switch, counts more of them.`;
 }
 
 /** The day number of a trial date; `invalid_query` outside the trial. */
