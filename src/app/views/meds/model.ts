@@ -17,6 +17,8 @@ export interface MedLine {
   name: string;
   /** Strength and form as the person wrote them: "50 mcg · tablet". Empty when neither was given. */
   detail: string;
+  /** The word for one of it, after a count: "tablet", "puff", or "dose" when no form was given. */
+  unit: string;
   /** "Every day at 8:00 am and 8:00 pm", or "As needed". */
   schedule: string;
   asNeeded: boolean;

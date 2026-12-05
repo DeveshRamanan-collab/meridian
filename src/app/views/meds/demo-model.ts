@@ -10,13 +10,13 @@ const LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const meds: MedLine[] = [
-  { id: "m1", name: "Levothyroxine", detail: "50 mcg · tablet", schedule: "Every day at 7:30 am", asNeeded: false, health: "In Apple Health as “Levothyroxine 50 mcg”", active: true },
-  { id: "m2", name: "Vitamin D", detail: "1000 IU · capsule", schedule: "Every day at 8:00 am", asNeeded: false, health: "In Apple Health as “Vitamin D3”", active: true },
-  { id: "m3", name: "Magnesium glycinate", detail: "200 mg · tablet", schedule: "Every day at 8:00 am and 9:30 pm", asNeeded: false, health: null, active: true },
-  { id: "m4", name: "Ibuprofen", detail: "200 mg · tablet", schedule: "As needed", asNeeded: true, health: null, active: true },
+  { id: "m1", name: "Levothyroxine", detail: "50 mcg · tablet", unit: "tablet", schedule: "Every day at 7:30 am", asNeeded: false, health: "In Apple Health as “Levothyroxine 50 mcg”", active: true },
+  { id: "m2", name: "Vitamin D", detail: "1000 IU · capsule", unit: "capsule", schedule: "Every day at 8:00 am", asNeeded: false, health: "In Apple Health as “Vitamin D3”", active: true },
+  { id: "m3", name: "Magnesium glycinate", detail: "200 mg · tablet", unit: "tablet", schedule: "Every day at 8:00 am and 9:30 pm", asNeeded: false, health: null, active: true },
+  { id: "m4", name: "Ibuprofen", detail: "200 mg · tablet", unit: "tablet", schedule: "As needed", asNeeded: true, health: null, active: true },
 ];
 
-const archived: MedLine[] = [{ id: "m5", name: "Iron", detail: "65 mg · tablet", schedule: "Was every day at 8:00 am", asNeeded: false, health: null, active: false }];
+const archived: MedLine[] = [{ id: "m5", name: "Iron", detail: "65 mg · tablet", unit: "tablet", schedule: "Was every day at 8:00 am", asNeeded: false, health: null, active: false }];
 
 function row(p: Partial<DayRow> & Pick<DayRow, "key" | "medication" | "time" | "status" | "words">): DayRow {
   const m = meds.find((x) => x.id === p.medication)!;

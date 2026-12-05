@@ -650,6 +650,135 @@
   overflow-wrap: anywhere;
 }
 
+/* ─────────────────────────────────────────────── the two forms */
+
+.md-form {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.md-form-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-3);
+}
+
+.md-form-amount {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.md-form-amount .lg-input {
+  width: 88px;
+}
+
+.md-form-gap {
+  flex: 1;
+}
+
+.md-form-times {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.md-form-times li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.md-form-times .lg-input {
+  width: 132px;
+}
+
+.md-form-health {
+  display: grid;
+  gap: 6px;
+}
+
+.md-form-check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  cursor: pointer;
+}
+
+.md-form-check[data-off] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.md-form-check input {
+  margin: 3px 0 0;
+  accent-color: var(--md-tone, var(--plan));
+}
+
+.md-form-check > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.md-form-check:has(input:checked) {
+  border-color: color-mix(in srgb, var(--plan) 55%, var(--line-strong));
+  background: color-mix(in srgb, var(--plan) 8%, transparent);
+}
+
+.md-form-problem,
+.md-form-near p {
+  display: flex;
+  align-items: start;
+  gap: var(--s-2);
+  margin: 0;
+}
+
+.md-form-problem {
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid color-mix(in srgb, var(--watch) 45%, var(--line));
+  border-radius: var(--r-1);
+}
+
+.md-form-problem .icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--watch);
+}
+
+.md-form-near {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  border: 1px solid color-mix(in srgb, var(--plan) 50%, var(--line));
+  border-radius: var(--r-1);
+  background: color-mix(in srgb, var(--plan) 7%, transparent);
+}
+
+.md-form-near .icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--plan);
+}
+
+.md-form-near > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.md-drawer .drawer-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* ─────────────────────────────────────────────── narrow windows */
 
 @media (max-width: 1040px) {

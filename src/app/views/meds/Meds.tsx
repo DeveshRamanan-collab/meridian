@@ -13,8 +13,21 @@
 import { useState } from "preact/hooks";
 import { Button, EmptyState, Icon, IconButton, Segmented } from "@/ui/kit";
 import { demoModel } from "./demo-model";
+import { DoseDrawer, MedDrawer } from "./Forms";
+import { doseForm, medForm } from "./meds-state";
 import type { DayModel, DayRow, DoseSource, HealthModel, HistoryModel, MedLine, SlotStatus } from "./model";
 import "./meds.css";
+
+/** TEMPORARY, until the rules make these from the core's answers: an empty dose form and an empty medicine form. */
+function openDose(medication: string, date: string): void {
+  doseForm.value = { editing: null, medication, status: "taken", date, time: "14:14", amount: "", note: "" };
+}
+
+function openMed(m?: MedLine): void {
+  medForm.value = m
+    ? { editing: m.id, name: m.name, strength: m.detail.split(" · ")[0] ?? "", form: m.unit === "dose" ? "" : m.unit, asNeeded: m.asNeeded, times: m.asNeeded ? [] : ["08:00"], weekdays: [true, true, true, true, true, true, true], healthNames: [] }
+    : { editing: null, name: "", strength: "", form: "", asNeeded: false, times: ["08:00"], weekdays: [true, true, true, true, true, true, true], healthNames: [] };
+}
 
 const SOURCE_WORDS: Record<DoseSource, string> = {
   app: "Logged here",
@@ -237,7 +250,7 @@ function MedCard(props: { med: MedLine }) {
         <span class="t-15 w-600">{m.name}</span>
         {m.detail ? <span class="t-12 c-2">{m.detail}</span> : null}
       </div>
-      <IconButton icon="log" size="sm" label={`Change ${m.name}`} />
+      <IconButton icon="log" size="sm" label={`Change ${m.name}`} onClick={() => openMed(m)} />
       <p class="t-12 c-2 md-med-line">
         <Icon name={m.asNeeded ? "plus" : "calendar"} size={16} />
         {m.schedule}
@@ -260,7 +273,7 @@ function MedList(props: { medicines: MedLine[]; archived: MedLine[] }) {
             {props.medicines.length} {props.medicines.length === 1 ? "medicine" : "medicines"}
           </h2>
         </div>
-        <Button size="sm" icon="plus">
+        <Button size="sm" icon="plus" onClick={() => openMed()}>
           Add
         </Button>
       </header>
@@ -329,7 +342,7 @@ export function Meds() {
           <h1 class="md-title">What you took, as it was recorded</h1>
           <p class="t-13 c-2 prose">Doses you log here and doses in your Apple Health export, each counted once. Meridian keeps the record and gives no advice about it.</p>
         </div>
-        <Button variant="primary" icon="plus">
+        <Button variant="primary" icon="plus" onClick={() => openDose(model.medicines[0]?.id ?? "", model.day.date)}>
           Log a dose
         </Button>
       </header>
@@ -346,6 +359,9 @@ export function Meds() {
       </div>
 
       <p class="md-foot t-12 c-3">Meridian is a personal record, not a medical device. It does not suggest doses or say what a medicine did.</p>
+
+      <DoseDrawer medicines={model.medicines} today={model.day.date} canSave={false} onSave={() => {}} onRemove={() => {}} />
+      <MedDrawer healthNames={[{ name: "Levothyroxine 50 mcg", words: "83 doses, 1 Sep to 30 Nov", takenBy: "Levothyroxine" }, { name: "Vitamin D3", words: "81 doses, 1 Sep to 30 Nov", takenBy: "Vitamin D" }, { name: "Cetirizine 10 mg", words: "11 doses, 3 Sep to 21 Nov", takenBy: null }]} canSave={false} onSave={() => {}} onArchive={() => {}} />
     </div>
   );
 }
