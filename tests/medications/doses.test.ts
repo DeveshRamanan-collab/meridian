@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { LogEntry } from "@/contracts/types";
-import type { Medication } from "@/contracts/medications";
 import { countDoses, doseDays, dosesSentence, type HealthDose, type MedicationVersion, type PairChoice } from "@/medications/doses";
 import { localToUtc, parseIsoDate } from "@/util/tz";
 
@@ -10,7 +9,7 @@ const t = (date: string, h: number, m: number) => {
   return localToUtc(ZONE, y, mo, d, h, m);
 };
 const D = "2026-11-20";
-const med = (id: string, extra: Partial<Medication> = {}): MedicationVersion => ({ id, version: 1, name: `Medicine ${id}`, createdAt: 0, since: "2026-11-01", recordedAt: 0, ...extra });
+const med = (id: string, extra: Partial<MedicationVersion> = {}): MedicationVersion => ({ id, version: 1, name: `Medicine ${id}`, createdAt: 0, since: "2026-11-01", recordedAt: 0, ...extra });
 let seq = 0;
 const entered = (medication: string, at: number, status: "taken" | "skipped" = "taken", extra: Partial<LogEntry> = {}): LogEntry => ({
   id: `log:${++seq}`,
@@ -110,6 +109,43 @@ describe("scheduled slots day by day (NOTES Rx4)", () => {
     const { days } = doseDays([[v1, v2]], [], parseIsoDate("2026-11-15"), parseIsoDate("2026-11-21"), ZONE, t("2026-11-30", 0, 0));
     // 15 Nov is before `since`; Mon 16 and Wed 18 have a slot; archived from the 19th.
     expect(days.map((d) => d.scheduled)).toEqual([0, 1, 0, 1, 0, 0, 0]);
+  });
+
+  describe("a change during a day applies from that moment (NOTES Rx6)", () => {
+    const times = (versions: MedicationVersion[], from: string, to: string) =>
+      doseDays([versions], [], parseIsoDate(from), parseIsoDate(to), ZONE, t("2026-11-30", 0, 0)).days.map((d) => `${d.date}: ${d.slots.map((s) => s.time).join(" ")}`);
+    const twice = med("med:1", { schedule: { times: ["08:00", "20:00"] }, since: "2026-11-01" });
+
+    it("keeps no later time on the day a medicine is stopped, and resumes from the moment it is started again", () => {
+      const stopped = { ...twice, version: 2, recordedAt: t(D, 14, 0), archived: true as const };
+      const resumed = { ...twice, version: 3, recordedAt: t("2026-11-22", 9, 0) };
+      expect(times([twice, stopped, resumed], "2026-11-19", "2026-11-23")).toEqual([
+        "2026-11-19: 08:00 20:00",
+        "2026-11-20: 08:00",
+        "2026-11-21: ",
+        "2026-11-22: 20:00",
+        "2026-11-23: 08:00 20:00",
+      ]);
+    });
+
+    it("gives the day of a new schedule the old times before it and the new times after", () => {
+      const moved = { ...twice, version: 2, recordedAt: t(D, 12, 0), schedule: { times: ["09:00", "21:00"] } };
+      expect(times([twice, moved], "2026-11-19", "2026-11-21")).toEqual(["2026-11-19: 08:00 20:00", "2026-11-20: 08:00 21:00", "2026-11-21: 09:00 21:00"]);
+    });
+
+    it("starts a medicine added during the day at the moment it was added, unless an earlier first day was given", () => {
+      const added = med("med:1", { schedule: { times: ["08:00", "20:00"] }, since: D, createdAt: t(D, 14, 0), recordedAt: t(D, 14, 0) });
+      expect(times([added], "2026-11-19", "2026-11-21")).toEqual(["2026-11-19: ", "2026-11-20: 20:00", "2026-11-21: 08:00 20:00"]);
+      // This morning's dose, entered with the medicine, still fills this morning's time.
+      const morning = doseDays([[added]], countDoses([entered("med:1", t(D, 8, 10))], [], [added]), parseIsoDate(D), parseIsoDate(D), ZONE, t(D, 14, 5));
+      expect(morning.days[0]!.slots.map((s) => `${s.time} ${s.status}`)).toEqual(["08:00 taken", "20:00 upcoming"]);
+      expect(morning.totals).toMatchObject({ scheduled: 2, taken: 1, upcoming: 1, notLogged: 0, unscheduled: 0 });
+      const earlier = { ...added, since: "2026-11-19" };
+      expect(times([earlier], "2026-11-18", "2026-11-20")).toEqual(["2026-11-18: ", "2026-11-19: 08:00 20:00", "2026-11-20: 08:00 20:00"]);
+      // A first day moved earlier by a later edit holds for the whole history.
+      const backdated = { ...added, version: 2, recordedAt: t("2026-11-21", 10, 0), since: "2026-11-19" };
+      expect(times([added, backdated], "2026-11-18", "2026-11-20")).toEqual(["2026-11-18: ", "2026-11-19: 08:00 20:00", "2026-11-20: 08:00 20:00"]);
+    });
   });
 
   it("puts a slot at the local time on the day clocks go forward", () => {

@@ -51,10 +51,13 @@ export interface Medication {
   schedule?: MedicationSchedule;
   /** The Health app's names for this medicine: Health doses under any of them are this medicine's. At most 8. */
   healthNames?: string[];
-  /** Archived medicines leave the active list and have no slots from then on; their doses stay. */
+  /** Archived medicines leave the active list and have no slots from the moment they are archived; their doses stay. */
   archived?: true;
   createdAt: UtcSeconds;
-  /** The first local day it applies to; no slots before it. */
+  /**
+   * The first local day it applies to; no slots before it. When it is the day the medicine was
+   * added, that day's times before it was added count only if a dose fills them (NOTES Rx6).
+   */
   since: IsoDate;
 }
 
