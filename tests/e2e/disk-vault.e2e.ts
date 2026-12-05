@@ -588,6 +588,22 @@ describe("the menu bar item and the reminders", () => {
       { kind: "desktop-permission", subject: "notifications", answer: "granted" },
     ]);
   });
+
+  it("asks for notifications when dose reminders are turned on, and keeps them off after a no", async () => {
+    const h = (a = await open({ permissions: { "full-access": "granted", notifications: "deny" }, fullAccessImpliesOthers: false }));
+    await settled(h);
+    await h.page.evaluate(() => (location.hash = "prefs"));
+    await untilText(h, "#pf-doses", "Turning this on asks you to allow notifications first.");
+    expect(h.prompts).toEqual([]);
+    await h.page.locator('#pf-doses [role="switch"]').click();
+    await untilText(h, "#pf-doses", "Dose reminders stay off, because notifications are not allowed.");
+    expect(await switchOn(h, "#pf-doses")).toBe("false");
+    expect(h.prompts).toEqual([{ kind: "desktop-permission", subject: "notifications", answer: "denied" }]);
+    expect(await h.page.evaluate(() => localStorage.getItem("meridian.dose-reminders"))).not.toBe("on");
+    await narrow(h);
+    await h.page.locator("#pf-check-ins").evaluate((e: Element) => e.querySelector(".pf-row")?.scrollIntoView({ block: "start" }));
+    await shot(h, "22-dose-reminders-refused");
+  });
 });
 
 describe("along the way", () => {

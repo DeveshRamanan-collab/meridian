@@ -13,8 +13,8 @@ import { useEffect, useRef } from "preact/hooks";
 import { Button, Switch } from "@/ui/kit";
 import { installMeridian, installRun, installShown, installWanted, macApp, quickKey, quickKeyRun, turnOnQuickLogKey } from "../../mac-app";
 import { menuBar, menuBarRun, pressMenuBar } from "../../menu-bar";
-import { checkInWindows, doseReminders, notices, noticesRun, setCheckInWindows, setDoseReminders, setSundayReminder, showsReminders, sundayReminder, turnOnNotices } from "../../reminders";
-import { DOSE_WORDS, MAC_APP_LINE, SUNDAY_WORDS, checkInIds, checkInValue, checkInWords, installWords, menuBarWords, noticeWords, quickKeyWords, showsMacAppLine, type InstallWords } from "./mac-rules";
+import { checkInWindows, doseReminders, doseRun, notices, noticesRun, setCheckInWindows, setSundayReminder, showsReminders, sundayReminder, turnDoseReminders, turnOnNotices } from "../../reminders";
+import { MAC_APP_LINE, SUNDAY_WORDS, checkInIds, checkInValue, checkInWords, doseWords, installWords, menuBarWords, noticeWords, quickKeyWords, showsMacAppLine, type InstallWords } from "./mac-rules";
 
 /** The line under a row that says what became of the last press. */
 function Result(props: { result: InstallWords["result"] }) {
@@ -128,8 +128,8 @@ export function MenuBarRow() {
   return <PressRow id="pf-menu-bar" words={menuBarWords(menuBar.value, menuBarRun.value)} press={pressMenuBar} />;
 }
 
-/** A row whose control is a switch or a select, laid out as the rows above. */
-function ChoiceRow(props: { id: string; title: string; note: string; children: ComponentChildren }) {
+/** A row whose control is a switch or a select, laid out as the rows above, with what became of the last change under it. */
+function ChoiceRow(props: { id: string; title: string; note: string; result?: InstallWords["result"]; children: ComponentChildren }) {
   return (
     <div class="pf-mac" id={props.id}>
       <div class="pf-row">
@@ -139,6 +139,7 @@ function ChoiceRow(props: { id: string; title: string; note: string; children: C
         </div>
         <div class="pf-row-control">{props.children}</div>
       </div>
+      <Result result={props.result ?? null} />
     </div>
   );
 }
@@ -147,11 +148,13 @@ function ChoiceRow(props: { id: string; title: string; note: string; children: C
  * The reminders, in the app's own window only (PLAN.md 8 step 1, 14, 23.2): notifications, which
  * carry them, with the one press that asks for them; the Sunday export reminder (on unless turned
  * off); the windows a check-in prompt comes in (none unless chosen); and dose reminders (off
- * unless turned on). The choices are kept on this Mac.
+ * unless turned on, and only with notifications, which turning them on asks for). The choices
+ * are kept on this Mac.
  */
 export function ReminderRows() {
   if (!showsReminders.value) return null;
   const prompts = checkInWords();
+  const doses = doseWords(notices.value, doseReminders.value, doseRun.value);
   return (
     <>
       <PressRow id="pf-notices" words={noticeWords(notices.value, noticesRun.value)} press={turnOnNotices} />
@@ -170,9 +173,12 @@ export function ReminderRows() {
           </select>
         </label>
       </ChoiceRow>
-      <ChoiceRow id="pf-doses" title={DOSE_WORDS.title} note={DOSE_WORDS.note}>
-        <Switch checked={doseReminders.value} onChange={setDoseReminders} label={DOSE_WORDS.title} />
-      </ChoiceRow>
+      {doses ? (
+        <ChoiceRow id="pf-doses" title={doses.title} note={doses.note} result={doses.result}>
+          {/* They come only as notifications: turning them on asks for those in the same click. */}
+          <Switch checked={doseReminders.value} onChange={turnDoseReminders} label={doses.title} disabled={doses.waiting} />
+        </ChoiceRow>
+      ) : null}
     </>
   );
 }

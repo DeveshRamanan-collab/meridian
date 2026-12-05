@@ -3299,8 +3299,12 @@ helper)
   ("Preventer inhaler, 8:00 pm") and how to reach the quick check-in; no amount, no advice.
   It comes from that time for an hour, only while nothing is recorded for that time: the
   day's times are read again just before a notice, so a dose entered early stops it. Each time
-  is reminded once. They come only as notifications, so they need the permission; Settings'
-  row says macOS may show them on the lock screen. The demo's medicines are never reminded.
+  is reminded once. They come only as notifications, so turning the switch on while
+  notifications are not allowed asks for them in the same click (or opens Meridian's
+  permissions after a no), and the reminders are turned on only if notifications then are;
+  otherwise they stay off and the row says why (the interface thread's suggestion: a switch
+  that is on but can never deliver is the outcome to avoid). Settings' row says macOS may show
+  them on the lock screen. The demo's medicines are never reminded.
 - *Settings.* In the app's own window, after the quick check-in key's row: the menu bar item's
   row and the notifications row, each with one press as that row has; the Sunday reminder
   and dose reminders as switches; the check-in windows as a select of the eight choices. No

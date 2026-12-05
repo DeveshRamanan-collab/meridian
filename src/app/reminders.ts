@@ -42,6 +42,9 @@ export type Notices = { kind: "none" } | { kind: "on" } | { kind: "ask"; denied:
 /** What became of the last press in Settings' row about notifications. */
 export type NoticesRun = "idle" | "asking" | "done";
 
+/** What became of the last turn of the dose reminders' switch: "refused" when notifications were not allowed, so they stayed off. */
+export type DoseRun = "idle" | "asking" | "refused";
+
 /** A check-in prompt that came and has not been answered. `scale` is the rating a trial asks for, null for an ordinary prompt. */
 export interface CheckInDue {
   /** When it came, UTC seconds. */
@@ -90,6 +93,7 @@ const noticesRunSignal = signal<NoticesRun>("idle");
 const sundaySignal = signal(readSunday());
 const windowsSignal = signal<CheckInWindowId[]>(readWindows());
 const dosesSignal = signal(readDoses());
+const doseRunSignal = signal<DoseRun>("idle");
 const dueSignal = signal<CheckInDue | null>(null);
 const exportDueSignal = signal(false);
 const trialsSignal = signal<TodayAssignment[]>([]);
@@ -103,6 +107,7 @@ export const sundayReminder: ReadonlySignal<boolean> = sundaySignal;
 export const checkInWindows: ReadonlySignal<CheckInWindowId[]> = windowsSignal;
 /** Dose reminders are on; off unless the person turns them on. */
 export const doseReminders: ReadonlySignal<boolean> = dosesSignal;
+export const doseRun: ReadonlySignal<DoseRun> = doseRunSignal;
 /** The prompt waiting for an answer, for the menu bar item. */
 export const checkInDue: ReadonlySignal<CheckInDue | null> = dueSignal;
 /** The weekly export is due: the Sunday reminder is on, it has passed, and nothing has arrived since that week's Monday. */
@@ -214,6 +219,35 @@ export function setDoseReminders(on: boolean): void {
   dosesSignal.value = on;
   store(DOSES_KEY, on ? "on" : "off");
   later();
+}
+
+/**
+ * The dose reminders' switch in Settings. They come only as notifications, so turning them on
+ * while notifications are not allowed asks for them in the same click (or opens Meridian's
+ * permissions after a no), and they are turned on only if notifications then are; otherwise
+ * they stay off and the row says why. Call it straight from the click: the request is made
+ * before anything is awaited.
+ */
+export function turnDoseReminders(on: boolean): void {
+  if (doseRunSignal.peek() === "asking") return;
+  const n = noticesSignal.peek();
+  if (!on || n.kind === "on") {
+    doseRunSignal.value = "idle";
+    setDoseReminders(on);
+    return;
+  }
+  if (n.kind !== "ask") return;
+  doseRunSignal.value = "asking";
+  const asked: Promise<unknown> = n.denied ? deps.managePermissions(desktop) : deps.requestNotifications(desktop);
+  void asked
+    .catch(() => undefined)
+    .then(() => deps.notificationsState(desktop).catch(() => "unavailable" as const))
+    .then((state) => {
+      noticesSignal.value = noticesFrom(state);
+      const allowed = state === "granted";
+      doseRunSignal.value = allowed ? "idle" : "refused";
+      setDoseReminders(allowed);
+    });
 }
 
 // ───────────────────────────────────────────────────────────── when things are due
@@ -541,12 +575,13 @@ export function stopReminders(): void {
 }
 
 /** Sets what Settings and the menu bar item show directly. For tests and previews only. */
-export function showReminders(o: { notices?: Notices; run?: NoticesRun; sunday?: boolean; windows?: CheckInWindowId[]; doses?: boolean; running?: boolean; due?: CheckInDue | null; exportDue?: boolean; trials?: TodayAssignment[] }): void {
+export function showReminders(o: { notices?: Notices; run?: NoticesRun; sunday?: boolean; windows?: CheckInWindowId[]; doses?: boolean; doseRun?: DoseRun; running?: boolean; due?: CheckInDue | null; exportDue?: boolean; trials?: TodayAssignment[] }): void {
   if (o.notices) noticesSignal.value = o.notices;
   if (o.run) noticesRunSignal.value = o.run;
   if (o.sunday !== undefined) sundaySignal.value = o.sunday;
   if (o.windows) windowsSignal.value = o.windows;
   if (o.doses !== undefined) dosesSignal.value = o.doses;
+  if (o.doseRun) doseRunSignal.value = o.doseRun;
   if (o.running !== undefined) runningSignal.value = o.running;
   if (o.due !== undefined) dueSignal.value = o.due;
   if (o.exportDue !== undefined) exportDueSignal.value = o.exportDue;
@@ -568,6 +603,7 @@ export function resetReminders(): void {
   sundaySignal.value = readSunday();
   windowsSignal.value = readWindows();
   dosesSignal.value = readDoses();
+  doseRunSignal.value = "idle";
   dueSignal.value = null;
   exportDueSignal.value = false;
   trialsSignal.value = [];

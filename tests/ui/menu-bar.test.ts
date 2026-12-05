@@ -8,10 +8,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { resetMacApp, setMacAppDeps } from "@/app/mac-app";
 import { menuBar, menuBarNow, menuBarRun, menuBarUp, pressMenuBar, resetMenuBar, setMenuBarDeps, showMenuBar, startMenuBar } from "@/app/menu-bar";
-import { checkReminders, doseReminders, measuredAtMinutes, promptAt, reminderSunday, resetReminders, setDoseReminders, setReminderDeps, showReminders, startReminders, weeklyExportDue } from "@/app/reminders";
+import { checkReminders, doseReminders, doseRun, measuredAtMinutes, notices, promptAt, reminderSunday, resetReminders, setDoseReminders, setReminderDeps, showReminders, startReminders, turnDoseReminders, weeklyExportDue } from "@/app/reminders";
 import { core } from "@/app/core";
 import { setDisplayZone } from "@/app/selection";
-import { CHECK_IN_WINDOWS, EXPORT_REMINDER, MENU_BAR_TITLE_MAX, checkInIds, checkInNotice, checkInValue, checkInWords, doseNotice, menuBarContent, menuBarWords, trialMorningNotice, type MenuBarInput } from "@/app/views/prefs/mac-rules";
+import { CHECK_IN_WINDOWS, EXPORT_REMINDER, MENU_BAR_TITLE_MAX, checkInIds, checkInNotice, checkInValue, checkInWords, doseNotice, doseWords, menuBarContent, menuBarWords, trialMorningNotice, type MenuBarInput } from "@/app/views/prefs/mac-rules";
 import type { MeridianCore } from "@/contracts";
 import type { DoseSlot, Medication } from "@/contracts/medications";
 import type { Desktop } from "@/platform/desktop";
@@ -282,6 +282,48 @@ describe("dose reminders (M3, NOTES U49)", () => {
   it("name only the medicines and the time, and say how to reach the quick check-in", () => {
     expect(doseNotice({ key: true, menuBar: false }, ["Preventer inhaler"], 20 * 60)).toBe("Preventer inhaler, 8:00\u202fpm. Press Option-Shift-L to open the quick check-in.");
     expect(doseNotice({ key: false, menuBar: false }, ["Allergy tablet", "Eye drops", "Preventer inhaler"], 8 * 60 + 30)).toBe("Allergy tablet, Eye drops and Preventer inhaler, 8:30\u202fam. Open Meridian and press N.");
+  });
+
+  it("ask for notifications from the switch's click, and stay off with a reason when they are not allowed", async () => {
+    const calls: string[] = [];
+    let state: "prompt" | "granted" | "denied" = "prompt";
+    setReminderDeps({
+      notificationsState: async () => state,
+      requestNotifications: async () => (calls.push("request"), (state = "denied")),
+      managePermissions: async () => (calls.push("manage"), (state = "granted"), true),
+    });
+    showReminders({ notices: { kind: "ask", denied: false } });
+    expect(doseWords(notices.value, false, "idle")!.note).toContain("Turning this on asks you to allow notifications first.");
+    turnDoseReminders(true);
+    // The request is made in the click itself, before anything is awaited.
+    expect(calls).toEqual(["request"]);
+    expect(doseRun.value).toBe("asking");
+    expect(doseWords(notices.value, doseReminders.value, doseRun.value)!.waiting).toBe(true);
+    await tick();
+    await tick();
+    expect(doseReminders.value).toBe(false);
+    expect(doseRun.value).toBe("refused");
+    expect(notices.value).toEqual({ kind: "ask", denied: true });
+    const refused = doseWords(notices.value, doseReminders.value, doseRun.value)!;
+    expect(refused.result).toEqual({ text: "Dose reminders stay off, because notifications are not allowed.", tone: "plain" });
+    expect(refused.note).toContain("turning this on opens Meridian's permissions");
+    // After a no, the switch opens Meridian's permissions, and they are allowed there.
+    turnDoseReminders(true);
+    expect(calls).toEqual(["request", "manage"]);
+    await tick();
+    await tick();
+    expect(doseReminders.value).toBe(true);
+    expect(doseRun.value).toBe("idle");
+    expect(notices.value).toEqual({ kind: "on" });
+    expect(doseWords(notices.value, true, "idle")!.result).toBe(null);
+    // Turned off, and on again while notifications are allowed: nothing is asked.
+    turnDoseReminders(false);
+    turnDoseReminders(true);
+    expect(calls).toHaveLength(2);
+    expect(doseReminders.value).toBe(true);
+    // Notifications taken away later: the switch stays on and the row says nothing can come.
+    expect(doseWords({ kind: "ask", denied: true }, true, "idle")!.note).toContain("no dose reminder can come until they are allowed again");
+    expect(doseWords({ kind: "none" }, true, "idle")).toBe(null);
   });
 
   it("are off until turned on, then come once at each time not yet recorded, for an hour", async () => {

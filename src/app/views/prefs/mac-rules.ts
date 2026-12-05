@@ -9,7 +9,7 @@ import { formatClock, formatDuration, formatValue, formatWeek } from "@/ui/forma
 import { utcToLocal } from "@/util/tz";
 import type { InstallRun, MacApp, QuickKey, QuickKeyRun } from "../../mac-app";
 import type { MenuBar, MenuBarRun } from "../../menu-bar";
-import type { Notices, NoticesRun } from "../../reminders";
+import type { DoseRun, Notices, NoticesRun } from "../../reminders";
 import { scaleOf } from "../log/log-rules";
 
 export interface InstallWords {
@@ -316,11 +316,22 @@ export const SUNDAY_WORDS = {
   note: "At 7 pm on Sunday, if no export has arrived since Monday, Meridian reminds you to export from your iPhone and AirDrop it to this Mac, and its menu bar item says an export is due.",
 };
 
-/** The row that turns dose reminders on (off unless the person turns them on). */
-export const DOSE_WORDS = {
-  title: "Dose reminders",
-  note: "At each time you scheduled for a medicine, Meridian sends a notification with the medicine's name and the time, unless a dose is already recorded. They come only as notifications, which macOS may also show on the lock screen.",
-};
+/**
+ * The row that turns dose reminders on (off unless the person turns them on). They come only as
+ * notifications, so the row says what turning them on asks for, and why they stayed off. Null
+ * where the window has no notifications.
+ */
+export function doseWords(n: Notices, on: boolean, run: DoseRun): { title: string; note: string; waiting: boolean; result: InstallWords["result"] } | null {
+  if (n.kind === "none") return null;
+  const what = "At each time you scheduled for a medicine, Meridian sends a notification with the medicine's name and the time, unless a dose is already recorded. macOS may also show it on the lock screen.";
+  const ask = n.kind !== "ask" ? "" : on ? " Notifications are turned off for Meridian, so no dose reminder can come until they are allowed again." : n.denied ? " Notifications are turned off for Meridian, so turning this on opens Meridian's permissions." : " Turning this on asks you to allow notifications first.";
+  return {
+    title: "Dose reminders",
+    note: what + ask,
+    waiting: run === "asking",
+    result: run === "refused" && !on ? { text: "Dose reminders stay off, because notifications are not allowed.", tone: "plain" } : null,
+  };
+}
 
 export type CheckInWindowId = "morning" | "afternoon" | "evening";
 
