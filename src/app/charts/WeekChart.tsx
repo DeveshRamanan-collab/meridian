@@ -7,6 +7,7 @@
 import { useMemo } from "preact/hooks";
 import type { MetricState } from "@/contracts";
 import { createChartLink, TimeChart, type Layer } from "@/ui/charts";
+import { metricFormat } from "@/ui/format";
 import { Skeleton } from "@/ui/kit";
 import { core, useResource } from "../core";
 import { displayZone, viewSnapshot, weekRange } from "../selection";
@@ -59,5 +60,5 @@ export function WeekChart(props: DayChartProps) {
         No weekly values for this in the chosen snapshot.
       </p>
     );
-  return <TimeChart link={link} layers={layers} height={height} gutter={props.gutter ?? 40} note="one bar per week" ground={props.ground} ariaLabel={props.ariaLabel} onPointClick={props.onPointClick ? () => props.onPointClick!() : undefined} />;
+  return <TimeChart link={link} layers={layers} height={height} gutter={props.gutter ?? 40} note="one bar per week" format={metricFormat(series.unit, column?.family)} ground={props.ground} ariaLabel={props.ariaLabel} onPointClick={props.onPointClick ? () => props.onPointClick!() : undefined} />;
 }

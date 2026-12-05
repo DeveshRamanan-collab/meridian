@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MetricInfo, SourceInfo } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
-import { EVIDENCE_TABS, busiest, byPriority, cellAt, coverageFrom, daysOf, groupByFamily, isEvidenceTab, matchMetric, ordinal, overlapping, promote, shade, snapshotWords, tabFromHash, viewable } from "@/app/views/evidence/evidence-rules";
+import { EVIDENCE_TABS, busiest, byPriority, cellAt, coverageFrom, daySpanWords, daysOf, groupByFamily, hasDatedRecords, isEvidenceTab, matchMetric, nameParts, ordinal, overlapping, promote, recordedMetrics, sampleCountWords, shade, snapshotWords, tabFromHash, totalsCountSamples, viewable } from "@/app/views/evidence/evidence-rules";
 
 const metric = (over: Partial<MetricInfo>): MetricInfo => ({ id: "hr", label: "Heart rate", family: "heart", kind: "discrete", unit: "count/min", displayUnits: ["bpm"], maturity: "recorded_event", appleTypes: ["HKQuantityTypeIdentifierHeartRate"], first: 0, last: 1, sources: ["a"], coverage90: 1, resolutions: [60], ...over });
 const source = (id: string, priority: number, label = id): SourceInfo => ({ id, label, category: "other", name: label, priority, first: 0, last: 1, recordCount: 1 });
@@ -71,13 +71,61 @@ describe("Evidence: the coverage map", () => {
 });
 
 describe("Evidence: sources, duplicates and snapshots", () => {
+  it("writes one day once", () => {
+    expect(daySpanWords("8 Jan 2026", "8 Jan 2026")).toBe("8 Jan 2026");
+    expect(daySpanWords("23 May 2025", "30 Nov 2026")).toBe("23 May 2025 to 30 Nov 2026");
+  });
+
+  it("lets a dotted name break after its dots, and leaves the text as it was", () => {
+    // An app that names itself by an identifier is one long word; a narrow card cut it in the middle of "treadmill".
+    expect(nameParts("com.example.fitness.treadmill")).toEqual(["com.", "example.", "fitness.", "treadmill"]);
+    expect(nameParts("lab_results/2026.csv")).toEqual(["lab_", "results/", "2026.", "csv"]);
+    // A name in words has nowhere new to break, and nothing is ever dropped or added.
+    expect(nameParts("Sleep Cycle")).toEqual(["Sleep Cycle"]);
+    for (const name of ["", "Sleep Cycle", ".hidden", "a..b", "com.example.app", "Dr. Example's Watch", "trailing."]) expect(nameParts(name).join("")).toBe(name);
+  });
+
   it("orders sources by who wins and replays a day with another source first", () => {
     const sources = [source("phone", 1), source("watch", 0), source("scale", 2)];
     expect(byPriority(sources).map((s) => s.id)).toEqual(["watch", "phone", "scale"]);
     expect(promote(["watch", "phone", "scale"], "phone")).toEqual(["phone", "watch", "scale"]);
     expect(promote(["watch", "phone"], "watch")).toEqual(["watch", "phone"]);
+  });
+
+  it("names a place in the order in words up to tenth, then with a number", () => {
     expect(ordinal(0)).toBe("first");
-    expect(ordinal(9)).toBe("number 10");
+    expect(ordinal(6)).toBe("seventh");
+    expect(ordinal(9)).toBe("tenth");
+    expect([10, 11, 12, 20, 21, 22, 100, 110].map(ordinal)).toEqual(["11th", "12th", "13th", "21st", "22nd", "23rd", "101st", "111th"]);
+  });
+
+  it("does not date a source that has no records", () => {
+    // The core gives a source named only on workouts the dates 0 and 0, which is not 1 January 1970.
+    expect(hasDatedRecords({ recordCount: 0, first: 0, last: 0 })).toBe(false);
+    expect(hasDatedRecords({ recordCount: 220, first: 1767657600, last: 1786147200 })).toBe(true);
+  });
+
+  it("reads what was recorded, not what the core works out once a day", () => {
+    // The shape of the real core's list: recorded metrics have levels finer than a day, worked-out ones have day and week only.
+    const list = [
+      metric({ id: "sleep", kind: "interval", unit: "min", sources: ["a", "b"], resolutions: [300, 3600, 86400, 604800] }),
+      metric({ id: "sleep.asleep", kind: "interval", unit: "min", sources: ["a", "b"], resolutions: [86400, 604800] }),
+      metric({ id: "hrv.night", kind: "derived", unit: "ms", resolutions: [86400, 604800] }),
+      metric({ id: "steps", kind: "cumulative", unit: "count", sources: ["a", "b"], resolutions: [60, 300, 3600, 86400, 604800] }),
+      metric({ id: "workout.count", kind: "cumulative", unit: "count", sources: [], resolutions: [86400, 604800] }),
+    ];
+    expect(recordedMetrics(list).map((m) => m.id)).toEqual(["sleep", "steps"]);
+    // Time asleep has the two sources of the sleep records, and still no duplicates of its own to replay.
+    expect(overlapping(list).map((m) => m.id)).toEqual(["sleep", "steps"]);
+  });
+
+  it("writes a day's totals as samples for a metric that does not add up over a day", () => {
+    expect(totalsCountSamples(metric({ id: "steps", kind: "cumulative" }))).toBe(false);
+    expect(totalsCountSamples(metric({ id: "sleep", kind: "interval" }))).toBe(true);
+    expect(totalsCountSamples(metric({ id: "hr", kind: "discrete" }))).toBe(true);
+    expect(sampleCountWords(29)).toBe("29 samples");
+    expect(sampleCountWords(1)).toBe("1 sample");
+    expect(sampleCountWords(1412)).toBe("1,412 samples");
   });
 
   it("offers the duplicates replay only for metrics with more than one source", () => {
@@ -113,5 +161,16 @@ describe("Evidence: against the mock core", () => {
     expect(replay.resolvedTotal).not.toBe(saved.resolvedTotal);
     // The replay did not change what is saved.
     expect((await core.query.resolution({ metric: steps.id, date: "2026-11-25" })).resolvedTotal).toBe(saved.resolvedTotal);
+  });
+
+  it("offers coverage and duplicates only for metrics the core can answer them for", async () => {
+    const core = createMockMeridian({ latencyMs: 0, timeScale: 0 });
+    const metrics = await core.query.metrics();
+    const recorded = recordedMetrics(metrics);
+    expect(recorded.length).toBeGreaterThan(0);
+    expect(recorded.length).toBeLessThan(metrics.length);
+    expect(recorded.map((m) => m.id)).toEqual(expect.arrayContaining(["steps", "hr", "sleep"]));
+    expect(recorded.map((m) => m.id)).not.toContain("sleep.onset");
+    for (const m of overlapping(metrics)) await expect(core.query.resolution({ metric: m.id, date: "2026-11-25" }), m.id).resolves.toBeDefined();
   });
 });

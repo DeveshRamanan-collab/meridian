@@ -97,7 +97,7 @@ export const METRICS: MetricDef[] = [
   // body
   { id: "weight", label: "Weight", family: "body", kind: "discrete", unit: "kg", displayUnits: ["kg", "lb"], maturity: "recorded_event", appleTypes: [`${Q}BodyMass`], agg: "mean", cov: "event", sources: [SCALE] },
   { id: "bodyfat", label: "Body fat", family: "body", kind: "discrete", unit: "%", displayUnits: ["%"], maturity: "device_estimate", appleTypes: [`${Q}BodyFatPercentage`], agg: "mean", cov: "event", sources: [SCALE], accuracyNote: "Bioimpedance estimate; varies with hydration." },
-  { id: "temp.wrist", label: "Sleeping wrist temperature", family: "breathing", kind: "discrete", unit: "degC", displayUnits: ["°C", "°F"], maturity: "device_estimate", appleTypes: [`${Q}AppleSleepingWristTemperature`], agg: "mean", cov: "event", sources: [WATCH], accuracyNote: "Deviation from your own baseline during sleep, not body temperature." },
+  { id: "temp.wrist", label: "Sleeping wrist temperature", family: "breathing", kind: "discrete", unit: "degC", displayUnits: ["°C", "°F"], maturity: "device_estimate", appleTypes: [`${Q}AppleSleepingWristTemperature`], agg: "mean", cov: "event", sources: [WATCH], accuracyNote: "The watch's reading of the skin at the wrist during sleep, not body temperature." },
   // mobility
   { id: "walk.speed", label: "Walking speed", family: "mobility", kind: "discrete", unit: "m/s", displayUnits: ["km/h", "mph"], maturity: "device_estimate", appleTypes: [`${Q}WalkingSpeed`], agg: "mean", cov: "event", sources: [PHONE] },
   { id: "walk.step_length", label: "Walking step length", family: "mobility", kind: "discrete", unit: "m", displayUnits: ["cm", "in"], maturity: "device_estimate", appleTypes: [`${Q}WalkingStepLength`], agg: "mean", cov: "event", sources: [PHONE] },

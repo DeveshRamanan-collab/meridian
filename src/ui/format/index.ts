@@ -9,7 +9,7 @@
  * Conventions (NOTES.md U7): a 12-hour clock written "1:05 am"; durations "7 h 12 min";
  * thousands separators in counts; a real minus sign and an explicit plus on differences.
  */
-import type { CanonicalUnit, IsoDate, IsoWeek, TimeRange, UtcSeconds } from "@/contracts";
+import type { CanonicalUnit, IsoDate, IsoWeek, MetricFamily, TimeRange, UtcSeconds } from "@/contracts";
 import { civilFromDays, daysFromCivil, parseIsoDate, utcToLocal, weekdayOf } from "@/util/tz";
 
 export const DEFAULT_ZONE = "Australia/Sydney";
@@ -90,6 +90,23 @@ export function formatClock(minutesSinceMidnight: number | null | undefined, opt
   return `${h12}:${String(m).padStart(2, "0")}${THIN}${suffix}`;
 }
 
+/**
+ * A start and an end on the clock as one short phrase for a tight label. Where the end is in
+ * the same half of the day as the start and comes after it, the half is said once, after the
+ * end: "3:15–10:15 am". Otherwise both say theirs: "11:15 pm–7:15 am". On the hour the minutes
+ * are left out ("3–10:30 am"). The ends are minutes on one running clock, so an end before
+ * its start or half a day after it is never shortened.
+ */
+export function formatClockSpan(start: number | null | undefined, end: number | null | undefined): string {
+  const a = formatClock(start, { compact: true });
+  const b = formatClock(end, { compact: true });
+  if (start == null || end == null || !Number.isFinite(start) || !Number.isFinite(end)) return `${a}${NDASH}${b}`;
+  const morning = (m: number) => ((Math.round(m) % 1440) + 1440) % 1440 < 720;
+  const length = Math.round(end) - Math.round(start);
+  const shared = length > 0 && length < 720 && morning(start) === morning(end);
+  return `${shared ? a.slice(0, a.lastIndexOf(THIN)) : a}${NDASH}${b}`;
+}
+
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes)) return "—";
   if (bytes < 1024) return `${Math.round(bytes)}${NBSP}B`;
@@ -131,9 +148,63 @@ const unitSuffix: Record<CanonicalUnit, string> = {
 
 const unitDigits: Partial<Record<CanonicalUnit, number>> = { kg: 1, degC: 2, "mL/(kg·min)": 1, "%": 0, ms: 0 };
 
+/**
+ * The decimals `formatValue` writes a plain number of this unit with: the unit's own where it
+ * has them (kilograms keep one), else one for a small value that is not whole and none
+ * otherwise. Durations, clock times, seconds and kilometres have forms of their own.
+ */
+export function valueDigits(v: number, unit: CanonicalUnit): number {
+  return unitDigits[unit] ?? (Math.abs(v) < 10 && !Number.isInteger(v) ? 1 : 0);
+}
+
 /** The unit as written after a value ("bpm", "kg"); empty for counts, clock times and scores. */
 export function unitLabel(unit: CanonicalUnit): string {
   return unitSuffix[unit] ?? "";
+}
+
+/** Breaths a minute share a canonical unit with heartbeats a minute; written "bpm" they would read as a pulse. */
+export const BREATHS_UNIT = "breaths/min";
+
+/** True for a breathing rate: counted a minute, in the breathing family. */
+export function isBreathingRate(unit: CanonicalUnit, family: MetricFamily | undefined): boolean {
+  return unit === "count/min" && family === "breathing";
+}
+
+/** The unit as written for a metric: as `unitLabel`, except that a breathing rate is "breaths/min". */
+export function metricUnitLabel(unit: CanonicalUnit, family: MetricFamily | undefined): string {
+  return isBreathingRate(unit, family) ? BREATHS_UNIT : unitLabel(unit);
+}
+
+/** A breathing rate with its decimal and its own unit: "14.5 breaths/min". */
+export function formatBreaths(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return "—";
+  return `${formatNumber(v, 1)}${NBSP}${BREATHS_UNIT}`;
+}
+
+/**
+ * How a chart writes one metric's values where the canonical unit alone does not say. Called
+ * as it is for a value in full ("14.5 breaths/min"); `axis` is the same value for a tick,
+ * where the unit is said once beside the chart, and `range` is a low and a high as one phrase.
+ * A plain function is a format too: its ticks and both ends of a range are written in full.
+ */
+export interface ValueFormat {
+  (v: number): string;
+  axis?(v: number): string;
+  range?(lo: number, hi: number): string;
+}
+
+const BREATHS_FORMAT: ValueFormat = Object.assign((v: number) => formatBreaths(v), {
+  axis: (v: number) => formatNumber(v, 1),
+  range: (lo: number, hi: number) => `${formatNumber(lo, 1)}${NDASH}${formatBreaths(hi)}`,
+});
+
+/**
+ * The format a chart needs for a metric that `formatValue` would write wrongly from its unit
+ * alone, or undefined where the unit is enough. A breathing rate is counted a minute, as a
+ * pulse is, and would be written "15 bpm".
+ */
+export function metricFormat(unit: CanonicalUnit, family: MetricFamily | undefined): ValueFormat | undefined {
+  return isBreathingRate(unit, family) ? BREATHS_FORMAT : undefined;
 }
 
 /**
@@ -149,7 +220,7 @@ export function formatValue(v: number | null | undefined, unit: CanonicalUnit, o
     return opts.bare ? formatNumber(v / 1000, opts.digits ?? 2) : `${formatNumber(v / 1000, opts.digits ?? 2)}${NBSP}km`;
   }
   if (unit === "%") return opts.bare ? formatNumber(v, opts.digits ?? 0) : `${formatNumber(v, opts.digits ?? 0)}%`;
-  const digits = opts.digits ?? unitDigits[unit] ?? (Math.abs(v) < 10 && !Number.isInteger(v) ? 1 : 0);
+  const digits = opts.digits ?? valueDigits(v, unit);
   const body = digits === 0 ? formatInt(v) : formatNumber(v, digits);
   const suffix = unitSuffix[unit];
   return opts.bare || !suffix ? body : `${body}${NBSP}${suffix}`;
@@ -243,13 +314,21 @@ export function formatRange(range: TimeRange, zone = DEFAULT_ZONE): string {
   return `${day(a)}, ${formatClock(a.hour * 60 + a.minute)}${NDASH}${day(endClock)}, ${formatClock(endClock.hour * 60 + endClock.minute)}`;
 }
 
-/** "2026-W48" as "Week 48"; `dates` adds "23–29 Nov" from the week's Monday. */
-export function formatWeek(week: IsoWeek, opts: { dates?: boolean; year?: boolean } = {}): string {
+/**
+ * "2026-W48" as "Week 48"; `dates` adds "23–29 Nov" from the week's Monday and `year` makes it "Week 48, 2026".
+ *
+ * `beside` names another week, the newest one a vault holds, and the year is then written only when the two
+ * weeks are of different years: "Week 40, 2025 · 29 Sep–5 Oct" beside a week of 2026, and "Week 40 · 28 Sep–4 Oct"
+ * beside another week of the same year. A person stepping back through a year of weeks is told when they have
+ * left this year, and is not told the year on every week of it. An explicit `year` wins.
+ */
+export function formatWeek(week: IsoWeek, opts: { dates?: boolean; year?: boolean; beside?: IsoWeek } = {}): string {
   const m = /^(\d{4})-W(\d{2})$/.exec(week);
   if (!m) return week;
   const year = Number(m[1]);
   const wk = Number(m[2]);
-  const label = `Week ${wk}${opts.year ? `, ${year}` : ""}`;
+  const sayYear = opts.year ?? (opts.beside !== undefined && opts.beside.slice(0, 4) !== m[1]);
+  const label = `Week ${wk}${sayYear ? `, ${year}` : ""}`;
   if (!opts.dates) return label;
   const monday = isoWeekMonday(year, wk);
   const a = civilFromDays(monday);

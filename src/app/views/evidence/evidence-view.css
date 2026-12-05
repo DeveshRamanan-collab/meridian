@@ -140,6 +140,7 @@
   display: grid;
   gap: var(--s-4);
   min-width: 0;
+  container: ev-list / inline-size;
 }
 
 .ev-search {
@@ -180,7 +181,7 @@
   gap: var(--s-2);
 }
 
-.ev-family > h3 {
+.ev-family > h2 {
   display: flex;
   align-items: center;
   gap: var(--s-2);
@@ -435,7 +436,7 @@
   gap: var(--s-3);
 }
 
-.ev-source-head h3 {
+.ev-source-head h2 {
   margin: 0;
 }
 
@@ -594,7 +595,7 @@
   gap: var(--s-2) var(--s-3);
 }
 
-.ev-snap-title h3 {
+.ev-snap-title h2 {
   margin: 0;
 }
 
@@ -734,7 +735,7 @@
   min-width: 0;
 }
 
-.ev-ledger-block h4,
+.ev-ledger-block h2,
 .ev-ledger-block p {
   margin: 0;
 }
@@ -816,6 +817,22 @@
 }
 
 /* ─────────────────────────────────────────────── narrow */
+
+/*
+ * Beside the dictionary entry, in a window at its smallest size, the list is too narrow for a
+ * row to hold both dates in full. The entry beside it says when the metric was recorded, so the
+ * row gives its room to the name.
+ */
+@container ev-list (max-width: 660px) {
+  /* The unit column holds the longest unit written, "breaths/min" (68 px). */
+  .ev-row {
+    grid-template-columns: 10px minmax(0, 1fr) 16px 70px 92px;
+  }
+
+  .ev-row-span {
+    display: none;
+  }
+}
 
 @media (max-width: 1023.98px) {
   .ev-inv {

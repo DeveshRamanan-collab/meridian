@@ -12,6 +12,8 @@ import { App } from "./App";
 import { setCore } from "./core";
 
 export function boot(host: HTMLElement, core?: MeridianCore): void {
+  // The artifact host writes the <html> element, without a language. Screen readers need one to pick a voice.
+  if (!document.documentElement.lang) document.documentElement.lang = "en";
   if (core) setCore(core);
   render(<App />, host);
 }

@@ -14,7 +14,7 @@ import type { CanonicalUnit, SnapshotId } from "../contracts/types";
 import { stableJson } from "../engine/data";
 import { ENGINE_METHOD_NAMES } from "../engine/run";
 import type { Citable } from "../evidence/validate";
-import { parseDateOrThrow } from "../util/format";
+import { lowerLabel, parseDateOrThrow } from "../util/format";
 import { hash32 } from "../util/random";
 import { dayStartUtc } from "../util/tz";
 import { citableFromEngine, citableFromTool } from "./citable";
@@ -106,7 +106,7 @@ export function dataTools(h: ToolHost): AiTool[] {
         return {
           value: { dates: t.dates, columns: t.columns, units },
           citable: (id, v) => citableFromTool(id, v, { units }),
-          status: `Reading ${t.dates.length} days of ${t.info.map((x) => x.label.toLowerCase()).join(", ")}`,
+          status: `Reading ${t.dates.length} days of ${t.info.map((x) => lowerLabel(x.label)).join(", ")}`,
         };
       },
     ),

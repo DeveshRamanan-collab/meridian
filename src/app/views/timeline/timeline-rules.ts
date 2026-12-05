@@ -4,6 +4,9 @@
  * and no statistics (every number on a lane is a bin the core returned).
  */
 import type { BaselineBand, MetricFamily, MetricId, MetricInfo, SeriesSlice, TimeRange } from "@/contracts";
+import { marksMissingDays } from "@/app/charts/day-series";
+import { formatClock, formatDay, formatPercent, metricFormat, metricUnitLabel, type ValueFormat } from "@/ui/format";
+import { isoDate, localDayOf, utcToLocal } from "@/util/tz";
 
 // ───────────────────────────────────────────────────────────── lenses
 
@@ -20,6 +23,24 @@ export interface Lens {
 
 /** A lane that is not one metric: the night-by-night sleep stages. */
 export const STAGES_LANE = "lane:sleep.stages";
+
+/**
+ * The sleep intervals as they were recorded: in bed, core, deep, REM and awake, one after
+ * another. Binned as one series they are a count of intervals, not minutes asleep, so they are
+ * never a lane of their own: the stages lane draws them night by night, and time asleep is a
+ * metric the core works out.
+ */
+export const RAW_SLEEP = "sleep";
+
+/** The metrics that can each be a lane. */
+export function laneMetrics(metrics: readonly MetricInfo[]): MetricInfo[] {
+  return metrics.filter((m) => m.id !== RAW_SLEEP);
+}
+
+/** True when the vault has sleep recordings, so the stages lane has nights to draw. */
+export function hasSleep(metrics: readonly MetricInfo[]): boolean {
+  return metrics.some((m) => (m.id === RAW_SLEEP || m.id.startsWith(RAW_SLEEP + ".")) && m.first != null && m.last != null);
+}
 
 export const LENSES: Lens[] = [
   { id: "mine", label: "My lanes", families: [], first: ["sleep.asleep", "hr.resting", "hrv.sdnn", "steps", "log.energy"] },
@@ -41,12 +62,12 @@ export const LENS_LANES = 6;
 /**
  * The lanes a lens opens with: its leading metrics that the vault has, then the rest of its
  * families by how completely they were recorded. Metrics with no records are left out. The
- * Sleep lens starts with the stages lane.
+ * Sleep lens starts with the stages lane when there are nights to draw.
  */
 export function lensLanes(lens: LensId, metrics: readonly MetricInfo[], max = LENS_LANES): string[] {
   const def = LENSES.find((l) => l.id === lens) ?? LENSES[0]!;
-  const have = new Map(metrics.filter((m) => m.first != null && m.last != null).map((m) => [m.id, m]));
-  const out: string[] = lens === "sleep" && have.size > 0 ? [STAGES_LANE] : [];
+  const have = new Map(laneMetrics(metrics).filter((m) => m.first != null && m.last != null).map((m) => [m.id, m]));
+  const out: string[] = lens === "sleep" && hasSleep(metrics) ? [STAGES_LANE] : [];
   for (const id of def.first) if (have.has(id) && out.length < max) out.push(id);
   const rest = [...have.values()].filter((m) => def.families.includes(m.family) && !out.includes(m.id)).sort((a, b) => b.coverage90 - a.coverage90);
   for (const m of rest) if (out.length < max) out.push(m.id);
@@ -79,13 +100,40 @@ export function raiseLanes(lanes: readonly string[], ids: readonly string[]): st
   return [...top, ...lanes.filter((l) => !top.includes(l))];
 }
 
-/** Lanes that still exist in this snapshot. */
+/** Lanes that still exist in this snapshot. A lane kept from before for the raw sleep intervals is dropped. */
 export function knownLanes(lanes: readonly string[], metrics: readonly MetricInfo[]): string[] {
-  const ids = new Set(metrics.map((m) => m.id));
+  const ids = new Set(laneMetrics(metrics).map((m) => m.id));
   return lanes.filter((l) => l === STAGES_LANE || ids.has(l));
 }
 
+/**
+ * The lanes that metrics chosen on another screen lead with. The raw sleep intervals lead
+ * with the stages lane, which is how they are drawn; a metric the vault does not have is left out.
+ */
+export function wantedLanes(wanted: readonly string[], metrics: readonly MetricInfo[]): string[] {
+  const ids = new Set(laneMetrics(metrics).map((m) => m.id));
+  const out = wanted.map((id) => (id === RAW_SLEEP && hasSleep(metrics) ? STAGES_LANE : id)).filter((id) => id === STAGES_LANE || ids.has(id));
+  return [...new Set(out)];
+}
+
 // ───────────────────────────────────────────────────────────── drawing a lane
+
+/**
+ * How a lane writes its values, where the unit alone does not say. A share of a whole is kept
+ * as a bare ratio (sleep efficiency is 0.92, with the unit "none" and "%" as the unit to show
+ * it in); written as it is kept, every tick of its axis read "0.9". It is written as a
+ * percentage, with a decimal only where a value needs one. A breathing rate is counted a
+ * minute, as a pulse is: it keeps its decimal and says "breaths/min", not "bpm".
+ */
+export function laneFormat(m: Pick<MetricInfo, "unit" | "displayUnits"> & { family?: MetricInfo["family"] }): ValueFormat | undefined {
+  if (m.unit !== "none" || m.displayUnits[0] !== "%") return metricFormat(m.unit, m.family);
+  return (v) => formatPercent(v, Number.isInteger(Math.round(v * 1000) / 10) ? 0 : 1);
+}
+
+/** The unit beside a lane's name. Minutes are written on the axis as hours and minutes, and a distance as metres or kilometres, so those are left to the axis. */
+export function laneUnit(m: Pick<MetricInfo, "unit" | "family">): string | undefined {
+  return m.unit === "min" || m.unit === "m" ? undefined : metricUnitLabel(m.unit, m.family) || undefined;
+}
 
 export interface LaneSpec {
   draw: "bars" | "line";
@@ -117,6 +165,34 @@ export function isSparse(count: ArrayLike<number>): boolean {
   let filled = 0;
   for (let i = 0; i < count.length; i++) if (count[i]! > 0) filled++;
   return filled / count.length < 0.25;
+}
+
+/**
+ * Whether a line lane hatches its empty bins as "nothing recorded". In bins finer than a day
+ * the test is `isSparse`. In day and week bins a missing bin is marked only where at least half
+ * the bins hold a value: a weigh-in twice a week leaves most days empty, and hatching them all
+ * would cover the lane and say nothing. A drawing choice only.
+ */
+export function hatchesGaps(step: number, count: ArrayLike<number>): boolean {
+  return step >= 86400 ? marksMissingDays(count) : !isSparse(count);
+}
+
+/**
+ * True when the slice covers all of the time on screen and holds no sample in it: the lane then
+ * says that nothing was recorded, instead of showing an empty plot that looks broken. A slice
+ * that does not reach both ends of the screen (one still loading, or the edge of what was
+ * imported) answers false, because what lies outside it is not known. A check of presence only:
+ * no figure on screen comes from it.
+ */
+export function nothingOnScreen(s: Pick<SeriesSlice, "t0" | "step" | "count" | "starts">, range: TimeRange): boolean {
+  const n = s.count.length;
+  if (n === 0 || !(range.end > range.start)) return false;
+  const startOf = (i: number) => (s.starts && i < s.starts.length ? s.starts[i]! : s.starts && s.starts.length > 0 ? s.starts[s.starts.length - 1]! + (i - s.starts.length + 1) * s.step : s.t0 + i * s.step);
+  if (startOf(0) > range.start || startOf(n) < range.end) return false;
+  for (let i = 0; i < n; i++) {
+    if (s.count[i]! > 0 && startOf(i + 1) > range.start && startOf(i) < range.end) return false;
+  }
+  return true;
 }
 
 // ───────────────────────────────────────────────────────────── your usual range
@@ -229,27 +305,54 @@ export const SPANS: { id: SpanId; label: string; seconds: number | null }[] = [
   { id: "all", label: "All", seconds: null },
 ];
 
+/** Local days, as the display zone cuts them: which day a moment falls in, and when a day starts. */
+export interface DayGrid {
+  dayOf(t: number): number;
+  startOf(day: number): number;
+}
+
 /**
  * A window of a preset length that keeps `anchor` (the needle, or the middle of the current
  * window) at the same place on screen, pulled inside the data. "All" is the whole data.
+ *
+ * `keep` is a stretch that stays whole when the preset has room for it: the week in the top
+ * bar, which a window anchored at its middle would otherwise cut when that middle sits near an
+ * edge of the screen. `days` makes the window whole days: it starts at the midnight nearest to
+ * where it would have started, and "Day" is the day that holds the anchor. A day's bar is then
+ * never cut by the edge of a lane, and the title is a day or two dates.
  */
-export function spanRange(id: SpanId, range: TimeRange, extent: TimeRange, anchor?: number): TimeRange {
+export function spanRange(id: SpanId, range: TimeRange, extent: TimeRange, anchor?: number, opts: { keep?: TimeRange; days?: DayGrid } = {}): TimeRange {
   const preset = SPANS.find((s) => s.id === id);
   const full = extent.end - extent.start;
   if (!preset || preset.seconds === null || preset.seconds >= full) return { ...extent };
   const cur = range.end - range.start;
   const at = anchor ?? (range.start + range.end) / 2;
   const f = cur > 0 ? Math.min(1, Math.max(0, (at - range.start) / cur)) : 0.5;
-  const start = Math.min(Math.max(at - f * preset.seconds, extent.start), extent.end - preset.seconds);
-  return { start, end: start + preset.seconds };
+  const keep = opts.keep && opts.keep.end - opts.keep.start <= preset.seconds ? opts.keep : undefined;
+  let start = at - f * preset.seconds;
+  if (keep) start = Math.max(Math.min(start, keep.start), keep.end - preset.seconds);
+  const g = opts.days;
+  if (!g) {
+    start = Math.min(Math.max(start, extent.start), extent.end - preset.seconds);
+    return { start, end: start + preset.seconds };
+  }
+  const n = Math.round(preset.seconds / 86400);
+  let day = g.dayOf(at);
+  if (n > 1) {
+    const d = g.dayOf(start);
+    day = start - g.startOf(d) <= g.startOf(d + 1) - start ? d : d + 1;
+    if (keep) day = Math.max(Math.min(day, g.dayOf(keep.start)), g.dayOf(keep.end - 1) + 1 - n);
+  }
+  day = Math.max(Math.min(day, g.dayOf(extent.end - 1) + 1 - n), g.dayOf(extent.start));
+  return { start: g.startOf(day), end: g.startOf(day + n) };
 }
 
-/** The preset the window is showing, within 2%, or null between presets. */
+/** The preset the window is showing, or null between presets. Within 2%, and "Day" within an hour, so a 23 or 25 hour day at a clock change is still a day. */
 export function activeSpan(range: TimeRange, extent: TimeRange): SpanId | null {
   const span = range.end - range.start;
   const full = extent.end - extent.start;
   if (full > 0 && Math.abs(span - full) / full < 0.02) return "all";
-  for (const s of SPANS) if (s.seconds !== null && Math.abs(span - s.seconds) / s.seconds < 0.02) return s.id;
+  for (const s of SPANS) if (s.seconds !== null && Math.abs(span - s.seconds) / s.seconds < (s.id === "day" ? 0.05 : 0.02)) return s.id;
   return null;
 }
 
@@ -284,6 +387,31 @@ export function spanWords(seconds: number): string {
   if (seconds >= 2 * 86400) return plural(Math.round(seconds / 86400), "day");
   if (seconds >= 2 * 3600) return plural(Math.round(seconds / 3600), "hour");
   return plural(Math.max(1, Math.round(seconds / 60)), "minute");
+}
+
+/**
+ * The window as the Timeline's title: days only, so the title keeps its size, and the buttons
+ * under it keep their place, while the window moves. A window inside one day is that day
+ * ("Thu 26 Nov 2026"); a longer one is its first and last day ("27 Oct to 26 Nov 2026").
+ */
+export function windowTitle(range: TimeRange, zone: string): string {
+  const from = isoDate(localDayOf(zone, range.start));
+  const to = isoDate(localDayOf(zone, Math.max(range.start, range.end - 1)));
+  if (from === to) return formatDay(from, { year: true });
+  return `${formatDay(from, { weekday: false, year: from.slice(0, 4) !== to.slice(0, 4) })} to ${formatDay(to, { weekday: false, year: true })}`;
+}
+
+/**
+ * The clock times at the two ends of a short window, for the line under the title:
+ * "12:15 pm to 6:40 pm". Empty for a window of a day and a half or more, where the dates say
+ * enough, and for one that starts and ends at midnight.
+ */
+export function windowClock(range: TimeRange, zone: string): string {
+  if (range.end - range.start >= 36 * 3600) return "";
+  const a = utcToLocal(zone, range.start);
+  const b = utcToLocal(zone, range.end);
+  if (a.hour === 0 && a.minute === 0 && b.hour === 0 && b.minute === 0) return "";
+  return `${formatClock(a.hour * 60 + a.minute)} to ${formatClock(b.hour * 60 + b.minute)}`;
 }
 
 /** The widest window in which sleep stages are drawn night by night. */

@@ -11,6 +11,7 @@ import type { CanonicalUnit } from "../contracts/types";
 import { stableJson } from "../engine/data";
 import { sha256Hex } from "../util/sha256";
 import { parseIsoDate } from "../util/tz";
+import { OUT_OF_BOUNDS } from "../util/bounds";
 
 export const MIN_DAYS = 14;
 export const MAX_DAYS = 84;
@@ -19,12 +20,8 @@ export const MAX_EXPLORATORY = 5;
 const SEED = /^[A-Za-z0-9_-]{1,40}$/;
 const LOG_COLUMN = /^log\.[a-z0-9][a-z0-9_-]{0,39}$/;
 
-/**
- * Words that put a trial outside what Meridian will schedule: medicines and their forms, doses,
- * supplements, alcohol and other drugs, and clinical care. Matched as whole words or word starts.
- */
-const REFUSED =
-  /\b(medic\w*|medicine\w*|drugs?|dos(e|es|ed|ing|age)|\d+\s*mg|milligrams?|micrograms?|pills?|capsules?|supplement\w*|vitamins?|melatonin|magnesium|creatine|ashwagandha|prescri\w*|antidepress\w*|ssris?|insulin|ibuprofen|paracetamol|acetaminophen|aspirin|antihistamine\w*|steroids?|inhalers?|alcohol\w*|beers?|wine|spirits|vodka|whisk(e)?y|nicotine|vap(e|es|ing)|cigarettes?|cannabis|cbd|thc|clinical\w*|injections?)\b/i;
+/** Words that put a trial outside what Meridian will schedule (shared with offline Ask). */
+const REFUSED = OUT_OF_BOUNDS;
 
 export const REFUSAL =
   "Meridian only runs trials of low-risk routines, such as the timing of sleep, meals, caffeine, walks, workouts, screens, light and study blocks; medicines, supplements, doses, alcohol and other drugs are for you and your doctor or pharmacist, so it will not schedule this one.";

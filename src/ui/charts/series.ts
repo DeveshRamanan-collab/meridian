@@ -76,6 +76,56 @@ export function binCenter(s: Bins, i: number): number {
   return (binStart(s, i) + binStart(s, i + 1)) / 2;
 }
 
+/**
+ * Fewer bins than this on screen, and a value that belongs to its whole bin is drawn flat across
+ * the bin. A week of days (seven bins) keeps its line through the middles of the days.
+ */
+export const WHOLE_BIN_LIMIT = 4;
+
+/**
+ * Whether a layer marked `whole` is drawn as flat steps for the time on screen. One night's
+ * sleep onset is a fact about its day, not a point at noon: with one or two days on screen a line
+ * between two noons reads as a change during the day, and the points it joins may be off screen.
+ */
+export function flatAcrossBins(whole: boolean | undefined, step: number, range: TimeRange): boolean {
+  if (!whole || !(step > 0)) return false;
+  return (range.end - range.start) / step < WHOLE_BIN_LIMIT;
+}
+
+/** The widest gap between the bars of two whole bins, in CSS pixels. */
+export const WHOLE_BAR_GAP = 40;
+
+/**
+ * The space between two neighbouring bars whose bins are `pitch` pixels wide. Narrow bars sit
+ * almost shoulder to shoulder; wide ones get air between them, growing smoothly with the pitch.
+ * A whole bin's bar (a day's total with one day on screen) stops at `WHOLE_BAR_GAP`, so the bar
+ * covers its day and does not end at clock times that mean nothing.
+ */
+export function barGap(pitch: number, whole = false): number {
+  const gap = Math.max(pitch >= 8 ? 2 : pitch >= 4 ? 1 : 0, Math.round(pitch * 0.3 - 4));
+  return whole ? Math.min(gap, WHOLE_BAR_GAP) : gap;
+}
+
+/**
+ * The radius of the dot for a value with no neighbour to join a line to, in CSS pixels. Two such
+ * dots are always at least two bins apart, so a dot may be as wide as its bin's pitch allows:
+ * 1.5 px where bins are packed (the weight of the line), up to 2.5 px where there is room, so a
+ * metric recorded a few times a day (HRV, blood oxygen) can be seen at the Day zoom.
+ */
+export function singleRadius(pitch: number): number {
+  if (!Number.isFinite(pitch)) return 1.5;
+  return Math.min(2.5, Math.max(1.5, pitch * 0.9));
+}
+
+/**
+ * The same for a sparkline, which is a fraction of a lane's height: from the weight of its line
+ * (0.75 px) to 1.25 px, always smaller than the dot that marks its last value.
+ */
+export function sparkDotRadius(pitch: number): number {
+  if (!Number.isFinite(pitch)) return 0.75;
+  return Math.min(1.25, Math.max(0.75, pitch * 0.45));
+}
+
 /** A stretch of bins joined by one line: `from` and `to` are bin indexes, both included. */
 export interface Run {
   from: number;
@@ -83,12 +133,33 @@ export interface Run {
 }
 
 /**
+ * How long a space between two readings can be and still be the device's own rhythm, in
+ * seconds of empty bins. A watch takes a background heart-rate reading every five to ten
+ * minutes, so in five-minute bins one or two empty bins between two readings are how the
+ * metric is recorded, not a hole in the record.
+ */
+export const BRIDGE_SECONDS = 600;
+/** The most empty bins a line may cross, whatever the bin. */
+export const MAX_BRIDGE = 2;
+
+/**
+ * How many consecutive empty bins a line crosses at this bin width: two at five minutes, none
+ * from ten minutes up. An empty hour or an empty day is always a gap. A drawing rule only:
+ * the empty bins stay empty in the readout and in the table.
+ */
+export function bridgeBins(step: number): number {
+  if (!(step > 0)) return 0;
+  return Math.min(MAX_BRIDGE, Math.floor(BRIDGE_SECONDS / step));
+}
+
+/**
  * Splits bins [i0, i1] into runs of drawable values. A bin whose value is not finite (count 0
  * or NaN) ends the run, so a line is never drawn across missing data. `maxBridge` is how many
- * consecutive empty bins a run may step over: 0 by default, and never more than 1.
+ * consecutive empty bins a run may step over: 0 by default, and never more than `MAX_BRIDGE`
+ * (see `bridgeBins`).
  */
 export function runs(values: ArrayLike<number>, i0 = 0, i1 = values.length - 1, maxBridge = 0): Run[] {
-  const bridge = Math.max(0, Math.min(1, maxBridge));
+  const bridge = Math.max(0, Math.min(MAX_BRIDGE, Math.floor(maxBridge)));
   const out: Run[] = [];
   const lo = Math.max(0, i0);
   const hi = Math.min(values.length - 1, i1);

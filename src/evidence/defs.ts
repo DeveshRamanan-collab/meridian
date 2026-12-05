@@ -32,17 +32,17 @@ export const WEEK_FACTS: WeekFactDef[] = [
   { column: "sleep.efficiency", label: "Sleep efficiency", kind: "calculated", unit: "none", fmt: "frac", floor: 0.03, nightly: true, minN: 3, up: "sleep efficiency rose", down: "sleep efficiency fell", unitWord: "" },
   { column: "hrv.night", label: "Overnight HRV", kind: "device_estimate", unit: "ms", fmt: "int", floor: 8, nightly: true, minN: 3, up: "overnight HRV was higher", down: "overnight HRV was lower", unitWord: " ms" },
   { column: "resp.night", label: "Overnight respiratory rate", kind: "device_estimate", unit: "count/min", fmt: "dec1", floor: 0.6, nightly: true, minN: 3, up: "breathing rate at night rose", down: "breathing rate at night fell", unitWord: " breaths a minute" },
-  { column: "temp.wrist", label: "Wrist temperature deviation", kind: "device_estimate", unit: "degC", fmt: "temp", floor: 0.3, nightly: true, minN: 3, up: "wrist temperature ran warmer", down: "wrist temperature ran cooler", unitWord: " °C" },
+  { column: "temp.wrist", label: "Sleeping wrist temperature", kind: "device_estimate", unit: "degC", fmt: "temp", floor: 0.3, nightly: true, minN: 3, up: "wrist temperature ran warmer", down: "wrist temperature ran cooler", unitWord: " °C" },
   { column: "hr.resting", label: "Resting heart rate", kind: "device_estimate", unit: "count/min", fmt: "int", floor: 2, nightly: false, minN: 3, up: "resting heart rate was higher", down: "resting heart rate was lower", unitWord: " bpm" },
   { column: "hr.walking", label: "Walking heart rate", kind: "device_estimate", unit: "count/min", fmt: "int", floor: 4, nightly: false, minN: 3, up: "walking heart rate was higher", down: "walking heart rate was lower", unitWord: " bpm" },
-  { column: "steps", label: "Daily steps", kind: "device_estimate", unit: "count", fmt: "int", floor: 2500, nightly: false, minN: 3, up: "you walked more", down: "you walked less", unitWord: " steps" },
+  { column: "steps", label: "Daily steps", kind: "recorded_event", unit: "count", fmt: "int", floor: 2500, nightly: false, minN: 3, up: "you walked more", down: "you walked less", unitWord: " steps" },
   { column: "distance", label: "Walking and running distance", kind: "device_estimate", unit: "m", fmt: "km", floor: 2000, nightly: false, minN: 3, up: "you covered more distance", down: "you covered less distance", unitWord: "" },
   { column: "exercise.min", label: "Exercise minutes", kind: "device_estimate", unit: "min", fmt: "int", floor: 15, nightly: false, minN: 3, up: "exercise minutes rose", down: "exercise minutes fell", unitWord: " minutes" },
   { column: "energy.active", label: "Active energy", kind: "device_estimate", unit: "kcal", fmt: "int", floor: 180, nightly: false, minN: 3, up: "active energy rose", down: "active energy fell", unitWord: " kcal" },
   { column: "daylight.min", label: "Time in daylight", kind: "device_estimate", unit: "min", fmt: "int", floor: 30, nightly: false, minN: 3, up: "you spent more time in daylight", down: "you spent less time in daylight", unitWord: " minutes" },
   { column: "log.fog", label: "Afternoon fog", kind: "recorded_event", unit: "score", fmt: "rating", floor: 1.5, nightly: false, minN: 3, up: "afternoon fog was higher", down: "afternoon fog was lower", unitWord: " out of ten" },
   { column: "log.energy", label: "Energy rating", kind: "recorded_event", unit: "score", fmt: "rating", floor: 1.5, nightly: false, minN: 3, up: "energy ratings rose", down: "energy ratings fell", unitWord: " out of ten" },
-  { column: "weight", label: "Weight", kind: "device_estimate", unit: "kg", fmt: "dec1", floor: 0.8, nightly: false, minN: 2, up: "weight was higher", down: "weight was lower", unitWord: " kg" },
+  { column: "weight", label: "Weight", kind: "recorded_event", unit: "kg", fmt: "dec1", floor: 0.8, nightly: false, minN: 2, up: "weight was higher", down: "weight was lower", unitWord: " kg" },
   { column: "bodyfat", label: "Body fat", kind: "device_estimate", unit: "%", fmt: "dec1", floor: 1, nightly: false, minN: 2, up: "body fat read higher", down: "body fat read lower", unitWord: "%" },
   { column: "vo2max", label: "Cardio fitness (VO2 max)", kind: "device_estimate", unit: "mL/(kg·min)", fmt: "dec1", floor: 2, nightly: false, minN: 1, up: "cardio fitness rose", down: "cardio fitness fell", unitWord: "" },
   { column: "spo2", label: "Blood oxygen", kind: "device_estimate", unit: "%", fmt: "dec1", floor: 1.5, nightly: false, minN: 3, up: "blood oxygen read higher", down: "blood oxygen read lower", unitWord: "%" },
@@ -77,7 +77,8 @@ export function format(fmt: Fmt, v: number): string {
     case "dec1":
       return fixed(v, 1);
     case "temp":
-      return signed(fixed(Math.abs(v), 2), Math.abs(v) < 0.005 ? 0 : v);
+      // Apple records the sleeping wrist temperature itself (about 35 to 36 °C), not a deviation, so a value has no sign.
+      return fixed(v, 2);
     case "rating": {
       const r = Math.round(v * 2) / 2;
       return Number.isInteger(r) ? String(r) : fixed(r, 1);
@@ -87,6 +88,37 @@ export function format(fmt: Fmt, v: number): string {
     case "ml":
       return `${groupThousands(v)} mL`;
   }
+}
+
+/**
+ * A value as its written form shows it, as a number (minutes, a fraction, metres): the rounding
+ * `format` applies, so a change can be worked out from the two numbers a reader sees (NOTES V15).
+ */
+export function shown(fmt: Fmt, v: number): number {
+  switch (fmt) {
+    case "duration":
+      return Math.sign(v) * Math.round(Math.abs(v));
+    case "clock":
+    case "pct":
+    case "int":
+    case "ml":
+      return Math.round(v);
+    case "frac":
+      return Math.round(v * 100) / 100;
+    case "dec1":
+      return Math.sign(v) * Number(Math.abs(v).toFixed(1));
+    case "temp":
+      return Math.sign(v) * Number(Math.abs(v).toFixed(2));
+    case "rating":
+      return Math.round(v * 2) / 2;
+    case "km":
+      return Math.sign(v) * Number((Math.abs(v) / 1000).toFixed(1)) * 1000;
+  }
+}
+
+/** The written week value minus the written usual value, free of floating-point residue. */
+export function shownChange(fmt: Fmt, value: number, baseline: number): number {
+  return Math.round((shown(fmt, value) - shown(fmt, baseline)) * 1e6) / 1e6;
 }
 
 export function formatDelta(fmt: Fmt, d: number): string {

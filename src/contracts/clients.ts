@@ -59,6 +59,7 @@ import type { CsvImportRequest, CsvImportResult, CsvInput, CsvInspection, SavedC
 import type { PlannerClient } from "./planner";
 import type { ForecastClient } from "./forecast";
 import type { ExperimentsClient } from "./experiments";
+import type { MedicationsClient } from "./medications";
 
 export type Unsubscribe = () => void;
 
@@ -279,7 +280,11 @@ export type EngineMethod =
   | "backtest"
   | "baseline"
   | "trend"
-  | "lookalikes";
+  | "lookalikes"
+  | "relationship_map"
+  | "subgroups"
+  | "overlap"
+  | "competing_explanations";
 
 export interface EngineResult<T = unknown> {
   id: ReceiptId; // tool-result id, citable as [r:…]
@@ -313,4 +318,6 @@ export interface MeridianCore {
   forecasts: ForecastClient;
   /** Personal experiments: protocols, schedules, the audit trail and readouts (F5, `contracts/experiments.ts`). */
   experiments: ExperimentsClient;
+  /** Your medicines and doses, counted once across Meridian and Health (`contracts/medications.ts`). */
+  medications: MedicationsClient;
 }

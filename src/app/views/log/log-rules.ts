@@ -297,6 +297,8 @@ export function canEdit(e: LogEntry): boolean {
     case "life_event":
       return typeof v === "string";
     case "soreness":
+    // A dose is changed on the Medications screen (contracts/medications.ts).
+    case "dose":
       return false;
   }
 }
@@ -414,6 +416,9 @@ export function entryWords(e: LogEntry, regionName?: (id: string) => string | un
       // At 0 there is no soreness to describe, so the kind of soreness is left out.
       return { title: where ? `Soreness, ${where.toLowerCase()}` : "Soreness", value: [strength, e.pin && e.pin.intensity > 0 ? e.pin.type : ""].filter(Boolean).join(" · "), prose: false };
     }
+    // Placeholder until the Medications screen names the medicine (the log lists leave doses out).
+    case "dose":
+      return { title: "Dose", value: e.dose?.status === "skipped" ? "Skipped" : "Taken", prose: false };
   }
 }
 

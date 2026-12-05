@@ -7,12 +7,12 @@
 import { useMemo, useState } from "preact/hooks";
 import type { MetricInfo, SourceInfo } from "@/contracts";
 import { colorForMetric } from "@/design/tokens";
-import { formatDay, formatPercent, unitLabel } from "@/ui/format";
+import { formatDay, formatPercent, metricUnitLabel } from "@/ui/format";
 import { Button, EmptyState, FamilyDot, Field, Icon, MaturityBadge, MaturityGlyph, toneStyle } from "@/ui/kit";
 import { isoDate, localDayOf } from "@/util/tz";
 import { go } from "../../routes";
 import { displayZone, propose } from "../../selection";
-import { byPriority, groupByFamily, matchMetric } from "./evidence-rules";
+import { byPriority, daySpanWords, groupByFamily, matchMetric } from "./evidence-rules";
 import { evidenceMetric, setEvidenceTab } from "./state";
 
 /** Units that are not written after a value still have a name in the dictionary. */
@@ -33,6 +33,11 @@ export function CoverageBar(props: { value: number; tone: Parameters<typeof tone
   );
 }
 
+/** Apple's name for a type is one long word. It may break before a capital, so a narrow panel does not cut a word in two. */
+function atCapitals(type: string) {
+  return type.split(/(?=[A-Z][a-z])/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]));
+}
+
 function Detail(props: { m: MetricInfo; sources: SourceInfo[] }) {
   const { m } = props;
   const zone = displayZone.value;
@@ -41,7 +46,7 @@ function Detail(props: { m: MetricInfo; sources: SourceInfo[] }) {
   const from = day(m.first);
   const to = day(m.last);
   const mine = byPriority(props.sources.filter((s) => m.sources.includes(s.id)));
-  const unit = unitLabel(m.unit) || BARE_UNITS[m.unit];
+  const unit = metricUnitLabel(m.unit, m.family) || BARE_UNITS[m.unit];
   return (
     <aside class="ev-detail surface-glass lit" aria-label={`${m.label}: dictionary entry`} style={toneStyle(tone)}>
       <header class="ev-detail-head">
@@ -52,7 +57,7 @@ function Detail(props: { m: MetricInfo; sources: SourceInfo[] }) {
       {m.accuracyNote ? <p class="t-13 c-2 prose">{m.accuracyNote}</p> : null}
       <dl class="ev-fields">
         <Field label="Unit">{unit || "no unit"}</Field>
-        <Field label="Recorded">{from && to ? `${from} to ${to}` : "No records in this snapshot"}</Field>
+        <Field label="Recorded">{from && to ? daySpanWords(from, to) : "No records in this snapshot"}</Field>
         <Field label="Last 90 days">
           <CoverageBar value={m.coverage90} tone={tone} />
           <span class="t-12 c-3"> of days have a sample</span>
@@ -77,7 +82,7 @@ function Detail(props: { m: MetricInfo; sources: SourceInfo[] }) {
           <Field label={m.appleTypes.length === 1 ? "Apple's record type" : "Apple's record types"} mono>
             <ul class="ev-types t-12">
               {m.appleTypes.map((t) => (
-                <li key={t}>{t}</li>
+                <li key={t}>{atCapitals(t)}</li>
               ))}
             </ul>
           </Field>
@@ -119,7 +124,7 @@ export function Inventory(props: { metrics: MetricInfo[]; sources: SourceInfo[] 
   const groups = useMemo(() => groupByFamily(shown), [shown]);
   const selectedId = evidenceMetric.value;
   const selected = metrics.find((m) => m.id === selectedId) ?? shown[0] ?? null;
-  const span = (m: MetricInfo) => (m.first == null || m.last == null ? "no records" : `${formatDay(isoDate(localDayOf(zone, m.first)), { year: true, weekday: false })} to ${formatDay(isoDate(localDayOf(zone, m.last)), { year: true, weekday: false })}`);
+  const span = (m: MetricInfo) => (m.first == null || m.last == null ? "no records" : daySpanWords(formatDay(isoDate(localDayOf(zone, m.first)), { year: true, weekday: false }), formatDay(isoDate(localDayOf(zone, m.last)), { year: true, weekday: false })));
 
   return (
     <div class="ev-inv">
@@ -138,9 +143,9 @@ export function Inventory(props: { metrics: MetricInfo[]; sources: SourceInfo[] 
         ) : null}
         {groups.map((g) => (
           <section key={g.family} class="ev-family" aria-label={g.label}>
-            <h3 class="eyebrow">
+            <h2 class="eyebrow">
               {g.label} <span class="count num">{g.metrics.length}</span>
-            </h3>
+            </h2>
             <ul class="ev-rows surface-glass lit">
               {g.metrics.map((m) => {
                 const tone = colorForMetric(m.id, m.family);
@@ -153,7 +158,7 @@ export function Inventory(props: { metrics: MetricInfo[]; sources: SourceInfo[] 
                       <span class="ev-row-kind">
                         <MaturityGlyph kind={m.maturity} />
                       </span>
-                      <span class="ev-row-unit t-12 c-3">{unitLabel(m.unit)}</span>
+                      <span class="ev-row-unit t-12 c-3">{metricUnitLabel(m.unit, m.family)}</span>
                       <span class="ev-row-span t-12 c-3 num">{span(m)}</span>
                       <CoverageBar value={m.coverage90} tone={tone} />
                     </button>

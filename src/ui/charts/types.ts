@@ -24,16 +24,24 @@ export type Layer =
       label?: string;
       /** What `series.count` counts, for the readout: "sample" unless given. */
       countNoun?: string;
+      /**
+       * A bin's value belongs to the bin as a whole, as one night's sleep onset belongs to its day.
+       * While many bins are on screen the line still runs through their middles. Once a bin is wide
+       * (`flatAcrossBins`) the value is drawn flat across it, so two days are never joined by a slope.
+       */
+      whole?: boolean;
     }
-  | { kind: "bars"; series: SeriesSlice; value?: "sum" | "mean" | "last"; color: ColorKey; label?: string; countNoun?: string }
+  /** `whole`: as for a line. A whole bin's bar keeps a small gap however wide the bin is drawn (`barGap`). */
+  | { kind: "bars"; series: SeriesSlice; value?: "sum" | "mean" | "last"; color: ColorKey; label?: string; countNoun?: string; whole?: boolean }
   /**
    * "Your normal", filled at 8%. Arrays hold one value per bin of width `step` starting at `t0`;
    * `starts`, when given, is the UTC start of each bin and wins, as for a series (local days
    * and weeks are not all the same length). A bin with no band is NaN and leaves a space.
    * `named: false` leaves the band's name off the plot, for a chart whose surroundings say
-   * what the band is; the readout and the table still name it.
+   * what the band is; the readout and the table still name it. `whole`: as for a line, the
+   * band is drawn flat across each bin once a bin is wide.
    */
-  | { kind: "band"; lo: number | Float64Array; hi: number | Float64Array; t0?: number; step?: number; starts?: ArrayLike<number>; color: ColorKey; label?: string; named?: boolean }
+  | { kind: "band"; lo: number | Float64Array; hi: number | Float64Array; t0?: number; step?: number; starts?: ArrayLike<number>; color: ColorKey; label?: string; named?: boolean; whole?: boolean }
   /** One reference value across the lane, such as the usual value a comparison was made against: a dashed rule, named in the legend so it never covers data. */
   | { kind: "rule"; value: number; color: ColorKey; label?: string }
   /** The period a chart is about, such as the week under discussion: a faint backdrop, named in the legend. Not a selection and not a plan. */

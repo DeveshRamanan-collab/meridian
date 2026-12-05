@@ -14,6 +14,7 @@ export function installTooltips(host: HTMLElement = document.body): () => void {
   const tip = document.createElement("div");
   tip.className = "tip surface-float";
   tip.setAttribute("role", "tooltip");
+  tip.setAttribute("aria-hidden", "true");
   tip.id = "meridian-tip";
   const text = document.createElement("span");
   const keys = document.createElement("span");
@@ -23,6 +24,21 @@ export function installTooltips(host: HTMLElement = document.body): () => void {
 
   let current: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // The element the tip describes, while it is shown. Only an element without a description of its own is linked.
+  let described: HTMLElement | null = null;
+
+  // While a tip is shown, its element can change its words (a "Hide" that becomes "Close" when the work ends) or leave the page.
+  const watch = new MutationObserver((records) => {
+    const el = current;
+    if (!el || tip.dataset.show !== "1") return;
+    if (!el.isConnected || !el.dataset.tip) hide();
+    else if (records.some((r) => r.type === "attributes")) show(el);
+  });
+
+  function unlink(): void {
+    if (described?.getAttribute("aria-describedby") === tip.id) described.removeAttribute("aria-describedby");
+    described = null;
+  }
 
   function place(el: HTMLElement): void {
     const r = el.getBoundingClientRect();
@@ -65,12 +81,24 @@ export function installTooltips(host: HTMLElement = document.body): () => void {
     keys.hidden = keys.childElementCount === 0;
     place(el);
     tip.dataset.show = "1";
+    tip.removeAttribute("aria-hidden");
+    watch.disconnect();
+    watch.observe(el, { attributes: true, attributeFilter: ["data-tip", "data-keys"] });
+    watch.observe(host, { childList: true, subtree: true });
+    unlink();
+    if (!el.hasAttribute("aria-describedby") && label.trim() !== (el.getAttribute("aria-label") ?? el.textContent ?? "").trim()) {
+      el.setAttribute("aria-describedby", tip.id);
+      described = el;
+    }
   }
 
   function hide(): void {
     clearTimeout(timer);
+    watch.disconnect();
     current = null;
     tip.dataset.show = "0";
+    tip.setAttribute("aria-hidden", "true");
+    unlink();
   }
 
   function target(e: Event): HTMLElement | null {
@@ -118,6 +146,8 @@ export function installTooltips(host: HTMLElement = document.body): () => void {
     window.removeEventListener("scroll", hide, { capture: true });
     window.removeEventListener("blur", hide);
     clearTimeout(timer);
+    watch.disconnect();
+    unlink();
     tip.remove();
   };
 }

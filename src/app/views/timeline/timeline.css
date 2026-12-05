@@ -189,23 +189,41 @@
   background: none;
 }
 
-/* The move and remove buttons are quiet until the lane is pointed at or one of them has focus. */
+/* The key for the marks along the top of the first lane: the same small triangle, in the colour they are painted in. */
+.tl-mark-swatch {
+  flex: none;
+  width: 0;
+  height: 0;
+  margin-inline: 3px;
+  border-inline: 4px solid transparent;
+  border-top: 6px solid var(--text-2);
+}
+
+/*
+ * The move and remove buttons are quiet until the lane is pointed at or one of them has focus.
+ * Quiet is the tertiary text colour, which stays readable on every surface, not a lowered
+ * opacity (at 45% the icons fell under 3 to 1). Touch screens always show them in full.
+ */
 .tl-label-tools {
   display: flex;
   gap: 2px;
   margin-left: -6px !important;
-  opacity: 0.45;
-  transition: opacity var(--dur-2) var(--ease-out);
 }
 
-.tl-lane:hover .tl-label-tools,
-.tl-label-tools:focus-within {
-  opacity: 1;
-}
+@media (hover: hover) {
+  .tl-label-tools .btn:not(:disabled) {
+    color: var(--text-3);
+    transition: color var(--dur-2) var(--ease-out), background var(--dur-2) var(--ease-out);
+  }
 
-@media (hover: none) {
-  .tl-label-tools {
-    opacity: 1;
+  .tl-lane:hover .tl-label-tools .btn:not(:disabled),
+  .tl-label-tools:focus-within .btn:not(:disabled) {
+    color: var(--text-2);
+  }
+
+  .tl-label-tools .btn:not(:disabled):hover,
+  .tl-label-tools .btn:not(:disabled):focus-visible {
+    color: var(--text-1);
   }
 }
 
@@ -213,6 +231,28 @@
   display: grid;
   gap: 2px;
   min-width: 0;
+}
+
+.tl-plot {
+  position: relative;
+  min-width: 0;
+}
+
+/* Over an empty plot: why it is empty. It takes no clicks, so the chart under it still pans and zooms. */
+.tl-nothing {
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  pointer-events: none;
+}
+
+.tl-nothing > span {
+  padding: 2px var(--s-2);
+  border-radius: var(--r-1);
+  background: var(--bg-1);
 }
 
 .tl-problem {

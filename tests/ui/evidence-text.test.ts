@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { sampleLabel, splitCitations, stripCitations } from "@/app/evidence/text";
+import type { Fact } from "@/contracts";
+import { claimEvidence, sampleLabel, splitCitations, stripCitations } from "@/app/evidence/text";
 
 describe("citations in briefing text", () => {
   it("splits text into runs and citation ids, in order", () => {
@@ -32,6 +33,35 @@ describe("sample counts", () => {
 
   it("falls back to samples, then to nothing", () => {
     expect(sampleLabel({ samples: 1200 })).toBe("1,200 samples");
+    expect(sampleLabel({ samples: 1 })).toBe("1 sample");
     expect(sampleLabel({})).toBeNull();
+  });
+});
+
+describe("what a claim's title opens", () => {
+  const fact = (id: string, receipt: string) => ({ id, receipt }) as Fact;
+  const read = new Map([
+    ["f:sleep.onset.week.median", fact("f:sleep.onset.week.median", "r:onset-w48")],
+    ["f:steps.week.mean", fact("f:steps.week.mean", "r:steps-w48")],
+  ]);
+
+  it("names the first fact it cites and that fact's receipt", () => {
+    expect(claimEvidence(["f:sleep.onset.week.median", "f:steps.week.mean"], read)).toEqual({ fact: "f:sleep.onset.week.median", receipt: "r:onset-w48" });
+    expect(claimEvidence(["r:tool-1", "f:steps.week.mean"], read)).toEqual({ fact: "f:steps.week.mean", receipt: "r:steps-w48" });
+  });
+
+  it("still names its fact before the week's facts have been read", () => {
+    // The briefing is on the page a moment before its facts. A title pressed in that moment opened a drawer with no fact, which never filled in.
+    expect(claimEvidence(["f:sleep.onset.week.median", "f:steps.week.mean"], new Map())).toEqual({ fact: "f:sleep.onset.week.median" });
+    expect(claimEvidence(["r:tool-1", "f:steps.week.mean"], new Map())).toEqual({ fact: "f:steps.week.mean" });
+  });
+
+  it("takes the first fact that was read when an earlier one was not", () => {
+    expect(claimEvidence(["f:gone", "f:steps.week.mean"], read)).toEqual({ fact: "f:steps.week.mean", receipt: "r:steps-w48" });
+  });
+
+  it("opens the first receipt when the claim cites no fact, and nothing when it cites nothing", () => {
+    expect(claimEvidence(["r:tool-1", "r:tool-2"], read)).toEqual({ receipt: "r:tool-1" });
+    expect(claimEvidence([], read)).toEqual({ receipt: undefined });
   });
 });

@@ -8,7 +8,7 @@
  * given (M8). Every count, date and total is read from the core; the screen arranges them
  * and computes nothing.
  */
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import type { AiCallSummary, ImportReceipt, MetricInfo, SourceInfo, VaultInfo } from "@/contracts";
 import { formatDay, formatInstant, formatInt } from "@/ui/format";
 import { Button, Chip, EmptyState, Skeleton } from "@/ui/kit";
@@ -22,7 +22,7 @@ import { Imports, Snapshots } from "./History";
 import { Ledger } from "./Ledger";
 import { Inventory } from "./Inventory";
 import { Sources } from "./Sources";
-import { EVIDENCE_TABS, type EvidenceTab } from "./evidence-rules";
+import { EVIDENCE_TABS, recordedMetrics, type EvidenceTab } from "./evidence-rules";
 import { evidenceTab, setEvidenceTab } from "./state";
 import "./evidence-view.css";
 
@@ -70,6 +70,8 @@ export function Evidence() {
   const vault = useResource<VaultInfo>(c ? "vault.info" : null, () => c!.vault.info());
   const hasData = !!vault.data?.head;
   const metrics = useResource<MetricInfo[]>(c && hasData ? `metrics:${snapshot}` : null, () => c!.query.metrics(snapshot || undefined));
+  // Evidence is about what was recorded: what the core works out once a day from the recordings is left to the Timeline.
+  const recorded = useMemo(() => (metrics.data ? recordedMetrics(metrics.data) : undefined), [metrics.data]);
   const sources = useResource<SourceInfo[]>(c && hasData ? `sources:${snapshot}` : null, () => c!.query.sources(snapshot || undefined));
   const receipts = useResource<ImportReceipt[]>(c && hasData ? `receipts:${snapshot}` : null, () => c!.ingest.receipts());
   // The same list the "Sent to Claude" section reads, so its count is not a second request.
@@ -139,7 +141,7 @@ export function Evidence() {
         ) : null}
       </header>
 
-      <Tabs value={tab} counts={{ inventory: metrics.data?.length, sources: sources.data?.length, snapshots: v.snapshots.length, imports: receipts.data?.length, claude: sent.data?.length }} />
+      <Tabs value={tab} counts={{ inventory: recorded?.length, sources: sources.data?.length, snapshots: v.snapshots.length, imports: receipts.data?.length, claude: sent.data?.length }} />
 
       <div id="ev-panel" class="ev-panel" role="tabpanel" aria-labelledby={`ev-tab-${tab}`} tabIndex={-1}>
         {tab === "claude" ? (
@@ -161,16 +163,16 @@ export function Evidence() {
           <Snapshots vault={v} />
         ) : tab === "imports" ? (
           <Imports receipts={receipts.data} loading={receipts.loading} snapshots={v.snapshots} />
-        ) : !metrics.data || !sources.data ? (
+        ) : !recorded || !sources.data ? (
           <Skeleton shape="block" height={420} label="Loading" />
         ) : tab === "inventory" ? (
-          <Inventory metrics={metrics.data} sources={sources.data} />
+          <Inventory metrics={recorded} sources={sources.data} />
         ) : tab === "coverage" ? (
-          <Coverage metrics={metrics.data} sources={sources.data} />
+          <Coverage metrics={recorded} sources={sources.data} />
         ) : tab === "sources" ? (
-          <Sources metrics={metrics.data} sources={sources.data} />
+          <Sources metrics={recorded} sources={sources.data} />
         ) : (
-          <Duplicates metrics={metrics.data} sources={sources.data} />
+          <Duplicates metrics={recorded} sources={sources.data} />
         )}
       </div>
     </div>

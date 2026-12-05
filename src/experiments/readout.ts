@@ -24,6 +24,7 @@ import { blockReplicates, weekBlocks, widenedInterval } from "../engine/stats/bo
 import { formatAmount, formatDelta, plural } from "../engine/format";
 import type { Rng } from "../util/random";
 import { weekdayOf, weekStartOf } from "../util/tz";
+import { lowerLabel } from "../util/format";
 
 export const ALPHA = 0.05;
 export const PERMUTATIONS = 2000;
@@ -193,7 +194,7 @@ export function adherenceSummary(days: AdherenceDay[], labels: [string, string],
     const [worse, better, w, b] = ra >= rb ? (["a", "b", A, Bc] as const) : (["b", "a", Bc, A] as const);
     if (Math.abs(ra - rb) >= BUSY_GAP && w.lost >= 3) {
       const name = (c: ConditionKey) => `"${labels[c === "a" ? 0 : 1]}"`;
-      warning = `${name(worse)} keeps losing its busiest days: on ${w.lost} of its ${w.n} busiest days ${outcomeLabel.toLowerCase()} was not recorded or the condition was not followed, against ${b.lost} of ${b.n} for ${name(better)}, so the comparison may be biased.`;
+      warning = `${name(worse)} keeps losing its busiest days: on ${w.lost} of its ${w.n} busiest days ${lowerLabel(outcomeLabel)} was not recorded or the condition was not followed, against ${b.lost} of ${b.n} for ${name(better)}, so the comparison may be biased.`;
     }
   }
   return { perCondition: per, warning };
@@ -227,9 +228,9 @@ export function verdictLine(v: Verdict, e: ReadoutEstimate, w: ReadoutWords): st
   const r = range(w, e);
   switch (v) {
     case "better":
-      return `${a} looks better: ${label.toLowerCase()} was ${amt} ${dir} on its days than with ${b}, and the whole 95% interval, ${r}, lies beyond the ${m} you chose in advance.`;
+      return `${a} looks better: ${lowerLabel(label)} was ${amt} ${dir} on its days than with ${b}, and the whole 95% interval, ${r}, lies beyond the ${m} you chose in advance.`;
     case "worse":
-      return `${a} looks worse: ${label.toLowerCase()} was ${amt} ${dir} on its days than with ${b}, and the whole 95% interval, ${r}, lies beyond the ${m} you chose in advance, the wrong way.`;
+      return `${a} looks worse: ${lowerLabel(label)} was ${amt} ${dir} on its days than with ${b}, and the whole 95% interval, ${r}, lies beyond the ${m} you chose in advance, the wrong way.`;
     case "no_meaningful_difference":
       return `No meaningful difference: the 95% interval for ${a} against ${b}, ${r}, stays within the ${m} you chose in advance on both sides.`;
     default:
@@ -250,13 +251,13 @@ export function carryoverLine(rows: { days: number; estimate: ReadoutEstimate | 
   return `After a switch, yesterday's routine may carry over: the difference is ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)} after each switch.`;
 }
 
-/** The adherence sentence, when anything was marked or missed. */
-export function adherenceLine(s: AdherenceSummary, w: ReadoutWords): string | null {
+/** The adherence sentence, when anything was marked or missed; "so far" only while the trial runs. */
+export function adherenceLine(s: AdherenceSummary, w: ReadoutWords, running = true): string | null {
   const [a, b] = w.labels.map((l) => `"${l}"`);
   const pa = s.perCondition.a;
   const pb = s.perCondition.b;
   if (pa.notDone + pb.notDone + pa.outcomeMissing + pb.outcomeMissing === 0) return null;
-  return `${a} was not followed on ${pa.notDone} of its ${pa.assigned} days so far and ${b} on ${pb.notDone} of ${pb.assigned}; ${w.outcome.label.toLowerCase()} is missing on ${pa.outcomeMissing} and ${pb.outcomeMissing} of them.`;
+  return `${a} was not followed on ${pa.notDone} of its ${pa.assigned} days${running ? " so far" : ""} and ${b} on ${pb.notDone} of ${pb.assigned}; ${lowerLabel(w.outcome.label)} is missing on ${pa.outcomeMissing} and ${pb.outcomeMissing} of them.`;
 }
 
 /** A69: inverse-variance combination of trial estimates, each variance from its 95% interval's width. */

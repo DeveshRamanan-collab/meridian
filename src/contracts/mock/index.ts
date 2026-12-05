@@ -10,6 +10,7 @@ import { experimentsClient } from "../../experiments/client";
 import { plannerClient } from "../../planner/client";
 import { csvLogService } from "../../store/csv-logs";
 import { MemoryFs } from "../../store/fs";
+import { mockMedications } from "./medications";
 import type { MeridianCore, SeriesQuery } from "../clients";
 import type { AiCall, AskAnswer, AskDelta, Briefing, BriefingDelta, BriefingReaction, BriefingReactionKind, DayEventKind, DayTable, IsoWeek, MetricInfo, SeriesSlice, Settings, SettingsPreview, SourceInfo } from "../types";
 import { bandQueryProblem, bandsTotals, baselineBand, wideStart } from "../../derive/band";
@@ -49,6 +50,14 @@ export interface MockOptions {
   empty?: boolean;
   /** Whether `ai.status()` reports Claude as available (the demo simulates it). Default true. */
   claude?: boolean;
+  /** Whether the demo starts with medicines and doses (`contracts/medications.ts`). Default true; never with `empty`. */
+  medications?: boolean;
+  /**
+   * Whether the demo's doses also come from Apple Health. Default true, so every pairing case is
+   * there; false is what Devesh sees (his export leaves the medication log out, NOTES Rx5): the
+   * same medicines and days with every dose entered in Meridian and `healthNames()` empty.
+   */
+  medicationsHealth?: boolean;
 }
 
 const STEPS = [60, 300, 3600, 86400, 604800] as const;
@@ -581,6 +590,25 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         fan: (q) => ask(() => f.fan(q)),
         calibration: (q) => ask(async () => (await ensure(), f.calibration(q))),
         records: () => ask(async () => (await ensure(), f.records())),
+      };
+    })(),
+
+    medications: (() => {
+      // the real service over the demo's invented medicines and Health doses (mock/medications.ts)
+      const x = mockMedications({ fs: planFs, logs, world, zone: () => vault.settings.displayZone, now: () => vault.clock(), seed: !opts.empty && opts.medications !== false, health: opts.medicationsHealth !== false }).client;
+      return {
+        list: (q) => ask(() => x.list(q)),
+        add: (m) => ask(() => x.add(m)),
+        edit: (id, patch) => ask(() => x.edit(id, patch)),
+        archive: (id) => ask(() => x.archive(id)),
+        unarchive: (id) => ask(() => x.unarchive(id)),
+        history: (id) => ask(() => x.history(id)),
+        healthNames: () => ask(() => x.healthNames()),
+        addDose: (d) => ask(() => x.addDose(d)),
+        doses: (q) => ask(() => x.doses(q)),
+        pair: (logId, healthRef) => ask(() => x.pair(logId, healthRef)),
+        unpair: (id) => ask(() => x.unpair(id)),
+        days: (q) => ask(() => x.days(q)),
       };
     })(),
 

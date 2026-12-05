@@ -1,5 +1,5 @@
 /**
- * The 15 engine methods, computed on the mock's day table. The statistics are simple but
+ * The engine methods, computed on the mock's day table. The statistics are simple but
  * honest: they run on the same columns the facts use, so the planted patterns show up (the
  * resting-HR change point, short nights and fog, alcohol and HRV). Results are stored by id so
  * `evidence.receipt("r:engine:…")` resolves and `reproduce` can recompute them.
@@ -12,6 +12,8 @@ import type {
   ChangepointsResult,
   CohortCountResult,
   CohortFilter,
+  CompetingExplanation,
+  CompetingExplanationsResult,
   CounterexamplesResult,
   DecomposeChangeResult,
   EngineResultMap,
@@ -19,9 +21,14 @@ import type {
   LagScanResult,
   LookalikesResult,
   MatchedDaysResult,
+  OverlapResult,
   PatternSearchResult,
+  RelationshipEdge,
+  RelationshipMapResult,
   ResponseCurveResult,
   RobustnessResult,
+  SubgroupGroup,
+  SubgroupsResult,
   TrendResult,
   WithinBetweenResult,
 } from "../engine";
@@ -29,11 +36,13 @@ import type { CanonicalUnit, EvidenceReceipt, IsoDate, ReproduceResult } from ".
 import { dayStartUtc, isoDate, weekdayOf, weekStartOf } from "../../util/tz";
 import { MAD_TO_SD, mad, median, normCdf, quantile } from "../../util/num";
 import { smoothCurve } from "../../engine/stats/loess";
+import { groupOf, MAP_VARIABLES } from "../../engine/methods/relationships";
 import { createRng, hash32 } from "../../util/random";
 import { COLUMN_BY_ID, VERSIONS } from "./catalog";
 import { snapKey, type SnapView } from "./data";
 import { format, formatDelta, SHORT_NIGHT_MIN, type Evidence } from "./facts";
 import { coreError, createHandle, delay, fixed, formatDuration, groupThousands, hex8, parseDateOrThrow, weekdayName } from "./util";
+import { lowerLabel } from "../../util/format";
 
 export const ENGINE_VERSION = "mock-engine@1";
 
@@ -53,6 +62,10 @@ export const ENGINE_METHODS: EngineMethod[] = [
   "baseline",
   "trend",
   "lookalikes",
+  "relationship_map",
+  "subgroups",
+  "overlap",
+  "competing_explanations",
 ];
 
 const STEPS: Record<EngineMethod, string[]> = {
@@ -71,6 +84,10 @@ const STEPS: Record<EngineMethod, string[]> = {
   baseline: ["Reading the day table", "Computing the median and spread"],
   trend: ["Reading the day table", "Fitting the Theil–Sen slope", "Testing for a monotone trend"],
   lookalikes: ["Reading the day table", "Scaling the features", "Ranking look-alikes"],
+  relationship_map: ["Reading the day table", "Comparing each variable at each lag", "Checking the strongest links on matched days", "Checking each link on later weeks"],
+  subgroups: ["Reading the day table", "Splitting the days into subgroups", "Estimating each subgroup and the interactions"],
+  overlap: ["Reading the day table", "Judging each condition on each day", "Summarising the outcome in each intersection"],
+  competing_explanations: ["Reading the day table", "Estimating each candidate's effect", "Splitting the change"],
 };
 
 const METHOD_WORDS: Record<EngineMethod, string> = {
@@ -89,6 +106,11 @@ const METHOD_WORDS: Record<EngineMethod, string> = {
   baseline: "Median and 1.4826 × MAD of the daily values in the window.",
   trend: "Theil–Sen slope of the daily values with a Mann–Kendall test.",
   lookalikes: "Nights, days or workouts compared on scaled features; similarity is 1 / (1 + distance).",
+  relationship_map:
+    "The chosen measure is compared with each other measure at each lag by Spearman correlation, corrected across all the map's comparisons with Benjamini–Hochberg; a link needs a clear matched difference too. The mock checks reproduction on the last third of the window only.",
+  subgroups: "The outcome after the exposure against other days within each subgroup, and how much that difference changes between the two subgroups.",
+  overlap: "Each day is placed in exactly one combination of the chosen conditions; days where a condition cannot be judged are listed apart.",
+  competing_explanations: "Each candidate's effect times how much it changed between the windows; the parts and the unexplained rest add up to the change.",
 };
 
 interface Table {
@@ -364,6 +386,14 @@ export class MockEngine implements EngineClient {
         return trend(p, c);
       case "lookalikes":
         return lookalikes(p, c, this.ev);
+      case "relationship_map":
+        return relationshipMap(p, c);
+      case "subgroups":
+        return subgroups(p, c);
+      case "overlap":
+        return overlapDays(p, c);
+      case "competing_explanations":
+        return competingExplanations(p, c);
     }
   }
 }
@@ -522,8 +552,8 @@ function matchedDays(p: Record<string, unknown>, c: Ctx) {
   };
   const ev = c.ev;
   const summary = pairs.length
-    ? `Across ${pairs.length} matched pairs, ${labelOf(outcome).toLowerCase()} after ${ex.rule} differed by ${showDelta(ev, outcome, est)} on average, an association rather than a proven cause.`
-    : `No exposed days with a recorded ${labelOf(outcome).toLowerCase()} were found in the window.`;
+    ? `Across ${pairs.length} matched pairs, ${lowerLabel(labelOf(outcome))} after ${ex.rule} differed by ${showDelta(ev, outcome, est)} on average, an association rather than a proven cause.`
+    : `No exposed days with a recorded ${lowerLabel(labelOf(outcome))} were found in the window.`;
   return { result, summary, days: treated.length + control.length };
 }
 
@@ -684,8 +714,8 @@ function lagScan(p: Record<string, unknown>, c: Ctx) {
   const best = sig.length ? { lag: sig[0]!.lag, rho: sig[0]!.rho, q: sig[0]!.q } : null;
   const result: LagScanResult = { x, y, lags, best, maturity: "association" };
   const summary = best
-    ? `${labelOf(x)} was most strongly linked with ${labelOf(y).toLowerCase()} ${best.lag === 0 ? "on the same day" : `${best.lag} day${best.lag === 1 ? "" : "s"} later`} (Spearman ρ ${fixed(best.rho, 2)}), an association rather than a proven cause.`
-    : `No lag from 0 to ${maxLag} days linked ${labelOf(x).toLowerCase()} with ${labelOf(y).toLowerCase()} after correcting for the number of lags.`;
+    ? `${labelOf(x)} was most strongly linked with ${lowerLabel(labelOf(y))} ${best.lag === 0 ? "on the same day" : `${best.lag} day${best.lag === 1 ? "" : "s"} later`} (Spearman ρ ${fixed(best.rho, 2)}), an association rather than a proven cause.`
+    : `No lag from 0 to ${maxLag} days linked ${lowerLabel(labelOf(x))} with ${lowerLabel(labelOf(y))} after correcting for the number of lags.`;
   return { result, summary, days: b - a + 1 };
 }
 
@@ -721,7 +751,7 @@ function withinBetween(p: Record<string, unknown>, c: Ctx) {
   const r = (i: Interval): Interval => ({ estimate: round(i.estimate, 5), low: round(i.low, 5), high: round(i.high, 5), level: 0.95 });
   const result: WithinBetweenResult = { x, y, within: r(within), between: r(between), days: wx.length, weeks: bx.length, maturity: "association" };
   const per = unitOf(x) === "min" ? 60 : 1;
-  const summary = `Within a week, each extra ${per === 60 ? "hour" : "unit"} of ${labelOf(x).toLowerCase()} went with a change of ${fixed(within.estimate * per, 2)} in ${labelOf(y).toLowerCase()}; between weeks the slope was ${fixed(between.estimate * per, 2)}.`;
+  const summary = `Within a week, each extra ${per === 60 ? "hour" : "unit"} of ${lowerLabel(labelOf(x))} went with a change of ${fixed(within.estimate * per, 2)} in ${lowerLabel(labelOf(y))}; between weeks the slope was ${fixed(between.estimate * per, 2)}.`;
   return { result, summary, days: wx.length };
 }
 
@@ -766,8 +796,8 @@ function responseCurve(p: Record<string, unknown>, c: Ctx) {
   const first = points[0];
   const lastP = points[points.length - 1];
   const summary = first && lastP
-    ? `${labelOf(y)} averaged ${fixed(first.y, 1)} in the lowest band of ${labelOf(x).toLowerCase()} (around ${show(ev, x, first.x)}) and ${fixed(lastP.y, 1)} in the highest (around ${show(ev, x, lastP.x)}).` +
-      (curve.length ? ` The curve covers ${labelOf(x).toLowerCase()} from ${show(ev, x, observed.min)} to ${show(ev, x, observed.max)}, where your days are, and stops there; its shaded band is an 80% range for a single day.` : "")
+    ? `${labelOf(y)} averaged ${fixed(first.y, 1)} in the lowest band of ${lowerLabel(labelOf(x))} (around ${show(ev, x, first.x)}) and ${fixed(lastP.y, 1)} in the highest (around ${show(ev, x, lastP.x)}).` +
+      (curve.length ? ` The curve covers ${lowerLabel(labelOf(x))} from ${show(ev, x, observed.min)} to ${show(ev, x, observed.max)}, where your days are, and stops there; its shaded band is an 80% range for a single day.` : "")
     : `Too few days to draw a response curve.`;
   return { result, summary, days: xs.length };
 }
@@ -919,7 +949,7 @@ function decomposeChange(p: Record<string, unknown>, c: Ctx) {
   };
   const ev = c.ev;
   const lead = [...parts].sort((x, y) => Math.abs(y.contribution) - Math.abs(x.contribution))[0]!;
-  const summary = `${labelOf(metric)} changed by ${showDelta(ev, metric, total)} between the two windows, and the largest part came from ${lead.label.toLowerCase()} (${showDelta(ev, metric, lead.contribution)}).`;
+  const summary = `${labelOf(metric)} changed by ${showDelta(ev, metric, total)} between the two windows, and the largest part came from ${lowerLabel(lead.label)} (${showDelta(ev, metric, lead.contribution)}).`;
   return { result, summary, days: result.before.days + result.after.days };
 }
 
@@ -1162,6 +1192,254 @@ function cohortCount(p: Record<string, unknown>, c: Ctx) {
   return { result, summary: `${dates.length} of ${ofDays} days matched the filters.`, days: ofDays };
 }
 
+// ───────────────────────────────────────────────────────────── interactions, overlaps and explanations
+
+/** Mean difference with a normal-approximation interval (days treated as independent: the mock is simpler than the engine). */
+function meanDiff(xs: number[], ys: number[]): { estimate: number; low: number; high: number; level: number; p: number } | null {
+  if (xs.length < 2 || ys.length < 2) return null;
+  const est = meanOf(xs) - meanOf(ys);
+  const se = Math.sqrt((sdOf(xs) ** 2) / xs.length + (sdOf(ys) ** 2) / ys.length);
+  if (!Number.isFinite(se)) return null;
+  const p = se > 0 ? 2 * (1 - normCdf(Math.abs(est / se))) : est === 0 ? 1 : 0;
+  return { estimate: round(est), low: round(est - 1.96 * se), high: round(est + 1.96 * se), level: 0.95, p: round(p, 6) };
+}
+
+function subgroups(p: Record<string, unknown>, c: Ctx) {
+  const exposure = str(p, "exposure", "alcohol");
+  const outcome = column(c, p, "outcome", exposure === "short_sleep" ? "log.fog" : "hrv.night");
+  const byRaw = p.by === undefined ? ["weekday", "workout.count"] : typeof p.by === "string" ? [p.by] : p.by;
+  if (!Array.isArray(byRaw) || !byRaw.length || byRaw.length > 6 || byRaw.some((x) => typeof x !== "string")) throw coreError("invalid_query", "by must be a split or a list of 1 to 6 splits.");
+  const by = byRaw as string[];
+  for (const x of by) if (x !== "weekday") c.col(x);
+  const { a, b } = c.window(p);
+  const ex = exposureOf(c, exposure);
+  const off = exposure === "alcohol" ? 1 : 0;
+  const days: number[] = [];
+  for (let d = a; d <= b; d++) if (Number.isFinite(c.v(outcome, d)) && ex.on(d) !== null) days.push(d);
+  const exposed = days.filter((d) => ex.on(d));
+  const other = days.filter((d) => !ex.on(d));
+  const ys = (ds: number[]) => ds.map((d) => c.v(outcome, d));
+  const weeks = (ds: number[]) => new Set(ds.map((d) => weekStartOf(d))).size;
+  const all = meanDiff(ys(exposed), ys(other));
+  if (!all) throw coreError("not_found", "Too few exposed or unexposed days to compare.");
+  const splits = by.map((name) => {
+    let groupOf: (d: number) => number;
+    let labels: [string, string];
+    let cut: number | null = null;
+    if (name === "weekday") {
+      groupOf = (d) => (weekdayOf(d) >= 5 ? 1 : 0);
+      labels = ["Weekdays", "Weekend days"];
+    } else {
+      const med = median(finiteVals(days.map((d) => c.v(name, d - off))));
+      cut = Number.isFinite(med) ? round(med) : null;
+      groupOf = (d) => {
+        const v = c.v(name, d - off);
+        return Number.isFinite(v) && Number.isFinite(med) ? (v > med ? 1 : 0) : -1;
+      };
+      labels = [`Days with ${lowerLabel(labelOf(name))} at or below the median`, `Days with ${lowerLabel(labelOf(name))} above the median`];
+    }
+    const groups: SubgroupGroup[] = [0, 1].map((g) => {
+      const e = exposed.filter((d) => groupOf(d) === g);
+      const u = other.filter((d) => groupOf(d) === g);
+      const md = meanDiff(ys(e), ys(u));
+      return {
+        label: labels[g]!,
+        exposedDays: e.length,
+        unexposedDays: u.length,
+        weeks: weeks([...e, ...u]),
+        exposedMean: e.length ? round(meanOf(ys(e))) : null,
+        unexposedMean: u.length ? round(meanOf(ys(u))) : null,
+        effect: md ? { ...md, q: md.p } : null,
+        thin: e.length < 5 || u.length < 5 || weeks(e) < 3 || weeks(u) < 3,
+      };
+    });
+    const [g0, g1] = groups as [SubgroupGroup, SubgroupGroup];
+    let interaction: SubgroupsResult["splits"][number]["interaction"] = null;
+    if (g0.effect && g1.effect && !g0.thin && !g1.thin) {
+      const est = g1.effect.estimate - g0.effect.estimate;
+      const se = Math.hypot((g1.effect.high - g1.effect.low) / 3.92, (g0.effect.high - g0.effect.low) / 3.92);
+      const pv = se > 0 ? 2 * (1 - normCdf(Math.abs(est / se))) : 1;
+      interaction = { estimate: round(est), low: round(est - 1.96 * se), high: round(est + 1.96 * se), level: 0.95, p: round(pv, 6), q: round(pv, 6), detected: false };
+    }
+    const note = g0.thin || g1.thin ? "One of the groups has too few days for a reliable estimate, so the two groups were not compared." : null;
+    return { by: name, rule: name === "weekday" ? "weekday or weekend, by the outcome's date" : `${lowerLabel(labelOf(name))} above its median or not`, cut, groups, interaction, exploratory: false, note };
+  });
+  const tested = splits.filter((x) => x.interaction);
+  const q = bh(tested.map((x) => x.interaction!.p));
+  tested.forEach((x, i) => {
+    x.interaction!.q = round(q[i]!, 6);
+    x.interaction!.detected = q[i]! < 0.05;
+    x.exploratory = x.interaction!.detected && tested.length > 1;
+  });
+  const effs = splits.flatMap((x) => x.groups.filter((g) => g.effect));
+  const qe = bh(effs.map((g) => g.effect!.p));
+  effs.forEach((g, i) => (g.effect!.q = round(qe[i]!, 6)));
+  const result: SubgroupsResult = {
+    exposure,
+    exposureRule: ex.rule,
+    outcome,
+    unit: unitOf(outcome),
+    overall: { ...all, exposedDays: exposed.length, unexposedDays: other.length, weeks: weeks(days) },
+    splits,
+    tested: tested.length,
+    maturity: "association",
+  };
+  const found = tested.filter((x) => x.interaction!.detected).length;
+  const summary = `After ${ex.rule}, ${lowerLabel(labelOf(outcome))} differed by ${showDelta(c.ev, outcome, all.estimate)} overall, and ${found ? `${found} of ${tested.length} splits showed it differing clearly between groups` : "no split showed it differing clearly between groups"}.`;
+  return { result, summary: summary[0]!.toUpperCase() + summary.slice(1), days: days.length };
+}
+
+function overlapDays(p: Record<string, unknown>, c: Ctx) {
+  const { a, b } = c.window(p);
+  const dflt = [
+    { label: "Short night", where: [{ column: "sleep.asleep", op: "<", value: SHORT_NIGHT_MIN }], lag: 0 },
+    { label: "Workout", where: [{ column: "workout.count", op: ">", value: 0 }], lag: 0 },
+    { label: "Alcohol the evening before", where: [{ column: "log.alcohol", op: ">", value: 0 }], lag: 1 },
+  ];
+  const raw = p.sets === undefined ? dflt.filter((x) => x.where.every((f) => c.t.cols[f.column])) : p.sets;
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 6) throw coreError("invalid_query", "sets must be a list of 1 to 6 conditions.");
+  const sets = raw.map((x: unknown, i: number) => {
+    const o = x as { label?: unknown; where?: unknown; lag?: unknown };
+    if (!o || !Array.isArray(o.where) || !o.where.length) throw coreError("invalid_query", `Condition ${i + 1} needs a where list.`);
+    const where = (o.where as CohortFilter[]).map((f) => {
+      if (!f || typeof f.column !== "string") throw coreError("invalid_query", "Each filter needs a column and an operator.");
+      c.col(f.column);
+      return { column: f.column, op: f.op, ...(f.value !== undefined ? { value: f.value } : {}) };
+    });
+    const lag = typeof o.lag === "number" ? o.lag : 0;
+    return { label: typeof o.label === "string" && o.label ? o.label : where.map((f) => `${labelOf(f.column)} ${f.op} ${f.value ?? ""}`.trim()).join(" and "), where, lag };
+  });
+  const outcome = p.outcome === null ? null : typeof p.outcome === "string" ? (c.col(p.outcome), p.outcome) : c.t.cols["log.fog"] ? "log.fog" : null;
+  const state = (k: number, d: number): number => {
+    let unknown = false;
+    for (const f of sets[k]!.where) {
+      const v = c.v(f.column, d - sets[k]!.lag);
+      if (f.op !== "present" && f.op !== "missing" && !Number.isFinite(v)) unknown = true;
+      else if (!passes(c, f, d - sets[k]!.lag)) return 0;
+    }
+    return unknown ? -1 : 1;
+  };
+  const setDates: IsoDate[][] = sets.map(() => []);
+  const byMask = new Map<number, number[]>();
+  const undetermined: IsoDate[] = [];
+  const weekdays = Array.isArray(p.weekdays) ? p.weekdays.map(Number) : null;
+  let ofDays = 0;
+  for (let d = a; d <= b; d++) {
+    if (weekdays && !weekdays.includes(weekdayOf(d))) continue;
+    ofDays++;
+    let mask = 0;
+    let open = false;
+    sets.forEach((_, k) => {
+      const st = state(k, d);
+      if (st === 1) {
+        mask |= 1 << k;
+        setDates[k]!.push(isoDate(d));
+      } else if (st < 0) open = true;
+    });
+    if (open) undetermined.push(isoDate(d));
+    else byMask.set(mask, [...(byMask.get(mask) ?? []), d]);
+  }
+  const intersections: OverlapResult["intersections"] = [...byMask.entries()]
+    .sort((x, y) => y[1].length - x[1].length || x[0] - y[0])
+    .map(([mask, ds]) => {
+      const members = sets.map((_, k) => k).filter((k) => mask & (1 << k));
+      const vals = outcome ? finiteVals(ds.map((d) => c.v(outcome, d))) : [];
+      const sd = sdOf(vals);
+      const o = outcome
+        ? { days: vals.length, mean: vals.length ? round(meanOf(vals)) : 0, median: vals.length ? round(median(vals)) : 0, interval: vals.length >= 5 && Number.isFinite(sd) ? { low: round(meanOf(vals) - (1.96 * sd) / Math.sqrt(vals.length)), high: round(meanOf(vals) + (1.96 * sd) / Math.sqrt(vals.length)), level: 0.95 } : null }
+        : null;
+      return { members, label: members.length ? members.map((k) => sets[k]!.label).join(" and ") : "None of these", days: ds.length, dates: ds.map(isoDate), outcome: o, thin: o ? o.days < 5 : ds.length < 5 };
+    });
+  const result: OverlapResult = { sets: sets.map((x, k) => ({ ...x, days: setDates[k]!.length, dates: setDates[k]! })), outcome, unit: outcome ? unitOf(outcome) : "none", ofDays, intersections, undetermined: { days: undetermined.length, dates: undetermined } };
+  return { result, summary: `Of ${ofDays} days, ${sets.map((x, k) => `${lowerLabel(x.label)} held on ${setDates[k]!.length}`).join(", ")}, in ${intersections.length} combinations.`, days: ofDays };
+}
+
+function competingExplanations(p: Record<string, unknown>, c: Ctx) {
+  const metric = column(c, p, "metric", "hr.resting");
+  const dc = decomposeChange({ metric, ...(p.before !== undefined ? { before: p.before } : {}), ...(p.after !== undefined ? { after: p.after } : {}) }, c).result;
+  const [ba, bb, aa, ab] = [dc.before.from, dc.before.to, dc.after.from, dc.after.to].map((x) => parseDateOrThrow(x, "window"));
+  const ref = c.window({ to: dc.after.to }, 180);
+  const rawC = p.candidates === undefined ? ["alcohol", "short_sleep", "workout.count", "steps"].filter((x) => (x === "alcohol" ? c.t.cols["log.alcohol"] : x === "short_sleep" ? c.t.cols["sleep.asleep"] : c.t.cols[x]) && x !== metric) : p.candidates;
+  if (!Array.isArray(rawC) || rawC.some((x) => typeof x !== "string")) throw coreError("invalid_query", "candidates must be a list of names.");
+  const value = (name: string, d: number): number => {
+    if (name === "alcohol") return c.v("log.alcohol", d - 1) > 0 ? 1 : 0;
+    if (name === "short_sleep") {
+      const v = c.v("sleep.asleep", d);
+      return Number.isFinite(v) ? (v < SHORT_NIGHT_MIN ? 1 : 0) : NaN;
+    }
+    return c.v(name, d);
+  };
+  for (const x of rawC as string[]) if (x !== "alcohol" && x !== "short_sleep") c.col(x);
+  const mean = (name: string, a: number, b: number) => {
+    const vals: number[] = [];
+    for (let d = a; d <= b; d++) if (Number.isFinite(c.v(metric, d))) vals.push(name === metric ? c.v(metric, d) : value(name, d));
+    return meanOf(finiteVals(vals));
+  };
+  const total = mean(metric, aa, ab) - mean(metric, ba, bb);
+  const raws = (rawC as string[]).map((name) => {
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let d = ref.a; d <= ref.b; d++) {
+      const x = value(name, d);
+      const y = c.v(metric, d);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        xs.push(x);
+        ys.push(y);
+      }
+    }
+    const slope = xs.length > 2 ? ols(xs, ys) : { estimate: 0, low: 0, high: 0, level: 0.95 };
+    const change = mean(name, aa, ab) - mean(name, ba, bb);
+    const se = (slope.high - slope.low) / 3.92;
+    const pv = se > 0 ? 2 * (1 - normCdf(Math.abs(slope.estimate / se))) : 1;
+    return { name, xs, slope, change: Number.isFinite(change) ? change : 0, pv };
+  });
+  const q = bh(raws.map((r) => r.pv));
+  const explanations: CompetingExplanation[] = raws.map((r, k) => {
+    const kind = r.name === "alcohol" || r.name === "short_sleep" || r.name.startsWith("log.") ? "exposure" : "measure";
+    const lo = r.slope.low * r.change;
+    const hi = r.slope.high * r.change;
+    const contribution = { estimate: round(r.slope.estimate * r.change), low: round(Math.min(lo, hi)), high: round(Math.max(lo, hi)), level: 0.95, p: round(r.pv, 6), q: round(q[k]!, 6) };
+    const role = q[k]! < 0.05 && contribution.estimate !== 0 ? (contribution.estimate * total > 0 ? "accounts" : "offsets") : "unclear";
+    return {
+      id: `driver:${r.name}`,
+      driver: r.name,
+      label: r.name === "alcohol" ? "Alcohol the evening before" : r.name === "short_sleep" ? "Short night" : labelOf(r.name),
+      rule: r.name,
+      kind,
+      before: round(mean(r.name, ba, bb)) || 0,
+      after: round(mean(r.name, aa, ab)) || 0,
+      change: round(r.change),
+      days: r.xs.length,
+      exposedDays: kind === "exposure" ? r.xs.filter((x) => x > 0).length : null,
+      effect: { estimate: round(r.slope.estimate), low: round(r.slope.low), high: round(r.slope.high), level: 0.95 },
+      contribution,
+      share: round(total !== 0 ? contribution.estimate / total : 0),
+      role,
+      matched: null,
+      summary: `${labelOf(r.name)} changed by ${fixed(r.change, 2)} between the windows.`,
+    };
+  });
+  const totalR = Number.isFinite(total) ? round(total) : 0;
+  const rest = round(totalR - explanations.reduce((s, e) => s + e.contribution.estimate, 0));
+  const result: CompetingExplanationsResult = {
+    metric,
+    label: labelOf(metric),
+    unit: unitOf(metric),
+    before: { ...dc.before, value: Number.isFinite(dc.before.value) ? dc.before.value : 0 },
+    after: { ...dc.after, value: Number.isFinite(dc.after.value) ? dc.after.value : 0 },
+    total: totalR,
+    reference: { from: isoDate(ref.a), to: isoDate(ref.b), days: ref.b - ref.a + 1, weeks: Math.ceil((ref.b - ref.a + 1) / 7) },
+    explanations,
+    weekdayMix: { estimate: 0, low: 0, high: 0, level: 0.95 },
+    unexplained: { estimate: rest, low: rest, high: rest, level: 0.95 },
+    decomposition: { total: dc.total, parts: dc.parts.map((x) => ({ id: `part:${x.factor}`, ...x })), residual: dc.residual, maturity: dc.maturity },
+    skipped: [],
+    maturity: "association",
+  };
+  const summary = `${labelOf(metric)} changed by ${showDelta(c.ev, metric, totalR)} between the two windows; ${explanations.filter((e) => e.role === "accounts").length} of ${explanations.length} candidates clearly account for part of it.`;
+  return { result, summary, days: ba <= aa ? ab - ba + 1 : 0 };
+}
+
 // ───────────────────────────────────────────────────────────── forecasts and normals
 
 function backtest(p: Record<string, unknown>, c: Ctx) {
@@ -1229,7 +1507,7 @@ function backtest(p: Record<string, unknown>, c: Ctx) {
   };
   const ev = c.ev;
   const err = unitOf(target) === "min" || unitOf(target) === "clock" ? formatDuration(mae) : show(ev, target, mae);
-  const summary = `Over ${n} held-out days the forecast of ${labelOf(target).toLowerCase()} was off by ${err} on average, a skill of ${fixed(result.skill, 2)} against the simple median.`;
+  const summary = `Over ${n} held-out days the forecast of ${lowerLabel(labelOf(target))} was off by ${err} on average, a skill of ${fixed(result.skill, 2)} against the simple median.`;
   return { result, summary, days: n };
 }
 
@@ -1262,7 +1540,7 @@ function baseline(p: Record<string, unknown>, c: Ctx, ev: Evidence) {
     threshold: round(threshold, 2),
     rule: `A week counts as a meaningful change when its median moves at least max(0.5 × spread, ${floor}) from this median.`,
   };
-  const summary = `Your usual ${labelOf(metric).toLowerCase()} over ${days} days is ${show(ev, metric, med)}, typically between ${show(ev, metric, med - spread)} and ${show(ev, metric, med + spread)}.`;
+  const summary = `Your usual ${lowerLabel(labelOf(metric))} over ${days} days is ${show(ev, metric, med)}, typically between ${show(ev, metric, med - spread)} and ${show(ev, metric, med + spread)}.`;
   return { result, summary, days: f.length };
 }
 
@@ -1315,4 +1593,120 @@ function trend(p: Record<string, unknown>, c: Ctx) {
       ? `${labelOf(metric)} ${dir} by about ${fixed(Math.abs(est * 7), 2)} a week over ${n} days with a value.`
       : `${labelOf(metric)} ${dir} over ${n} days with a value (slope ${fixed(est * 7, 2)} a week).`;
   return { result, summary, days: n };
+}
+
+// ───────────────────────────────────────────────────────────── relationship map (A10, A49)
+
+/**
+ * A simpler map of the same shape: Spearman at each lag in both orders (no weekday adjustment,
+ * every pair taken as independent), Benjamini–Hochberg over the map, a matched difference of the
+ * top against the bottom third without matching, and reproduction judged once on the last third
+ * of the window against a one-sided 2.5% level.
+ */
+function relationshipMap(p: Record<string, unknown>, c: Ctx) {
+  const metric = column(c, p, "metric", "sleep.deep");
+  const maxLag = int(p, "maxLag", 7, 0, 14);
+  const raw = p.variables;
+  const pool = Array.isArray(raw) ? raw.map(String) : [...MAP_VARIABLES.filter((v) => c.t.cols[v]), ...Object.keys(c.t.cols).filter((v) => v.startsWith("log.")).sort()];
+  for (const v of pool) c.col(v);
+  const variables = pool.filter((v) => v !== metric && groupOf(v) !== groupOf(metric));
+  const { a, b } = c.window(p, 365);
+  const split = b - Math.floor((b - a + 1) / 3);
+  interface T { key: string; variable: string; x: string; y: string; lag: number; rho: number; p: number; q: number; n: number; low: number; high: number }
+  const tests: T[] = [];
+  const corr = (x: string, y: string, lag: number, from: number, to: number) => {
+    const { xs, ys } = pairsFor(c, x, y, from, to, lag);
+    const rho = xs.length >= 10 ? spearman(xs, ys) : NaN;
+    return { rho, n: xs.length, p: Number.isFinite(rho) ? corrP(rho, xs.length) : 1 };
+  };
+  for (const v of variables) {
+    for (let lag = 0; lag <= maxLag; lag++) {
+      for (const [x, y] of lag === 0 ? [[v, metric]] : [[v, metric], [metric, v]]) {
+        const r = corr(x!, y!, lag, a, b);
+        if (!Number.isFinite(r.rho)) continue;
+        const z = Math.atanh(Math.max(-0.999999, Math.min(0.999999, r.rho)));
+        const se = 1 / Math.sqrt(Math.max(1, r.n - 3));
+        tests.push({ key: `${x}>${y}@${lag}`, variable: v, x: x!, y: y!, lag, rho: r.rho, p: r.p, q: 1, n: r.n, low: Math.tanh(z - 1.96 * se), high: Math.tanh(z + 1.96 * se) });
+      }
+    }
+  }
+  const q = bh(tests.map((t) => t.p));
+  tests.forEach((t, i) => (t.q = q[i]!));
+  const unit = unitOf(metric);
+  const edges: RelationshipEdge[] = [];
+  for (const t of tests.filter((u) => u.q <= 0.05)) {
+    const { xs, ys, days } = pairsFor(c, t.x, t.y, a, b, t.lag);
+    const sorted = [...xs].sort((u, v) => u - v);
+    const lo = sorted[Math.floor(sorted.length / 3)]!;
+    const hi = sorted[Math.floor((2 * sorted.length) / 3)]!;
+    const top = ys.filter((_, i) => xs[i]! >= hi);
+    const bottom = ys.filter((_, i) => xs[i]! <= lo);
+    const est = meanOf(top) - meanOf(bottom);
+    const se = Math.sqrt((sdOf(top) ** 2 || 0) / Math.max(1, top.length) + (sdOf(bottom) ** 2 || 0) / Math.max(1, bottom.length));
+    const supports = Number.isFinite(est) && Math.sign(est) === Math.sign(t.rho) && Math.abs(est) > 1.96 * se;
+    if (!supports) continue;
+    const later = corr(t.x, t.y, t.lag, split + 1, b);
+    const pOne = Number.isFinite(later.rho) && Math.sign(later.rho) === Math.sign(t.rho) ? later.p / 2 : 1 - later.p / 2;
+    const replicated = pOne <= 0.025;
+    const yUnit = unitOf(t.y);
+    const tDays = days.filter((_, i) => xs[i]! >= hi);
+    const bDays = days.filter((_, i) => xs[i]! <= lo);
+    edges.push({
+      key: t.key,
+      variable: t.variable,
+      x: t.x,
+      y: t.y,
+      lag: t.lag,
+      rho: round(t.rho, 4),
+      low: round(t.low, 4),
+      high: round(t.high, 4),
+      p: round(t.p, 8),
+      q: round(t.q, 8),
+      n: t.n,
+      nEff: t.n,
+      matched: {
+        exposure: `${lowerLabel(labelOf(t.x))} in its top third`,
+        comparison: "its bottom third",
+        exposedDays: top.length,
+        comparisonDays: bottom.length,
+        matchedDays: Math.min(top.length, bottom.length),
+        pairs: tDays.slice(0, Math.min(tDays.length, bDays.length)).map((d, i) => ({ treated: isoDate(d + t.lag), control: isoDate(bDays[i]! + t.lag), distance: 0, xTreated: round(c.v(t.x, d)), xControl: round(c.v(t.x, bDays[i]!)), yTreated: round(c.v(t.y, d + t.lag)), yControl: round(c.v(t.y, bDays[i]! + t.lag)) })),
+        difference: { estimate: round(est), low: round(est - 1.96 * se), high: round(est + 1.96 * se), level: 0.95, unit: yUnit },
+        against: 0,
+        of: Math.min(top.length, bottom.length),
+        supports,
+        counterexample: null,
+        influence: null,
+      },
+      status: replicated ? "replicated" : "exploratory",
+      found: { from: isoDate(a), to: isoDate(split), weeks: Math.ceil((split - a + 1) / 7) },
+      holdout: Number.isFinite(later.rho) ? { from: isoDate(split + 1), to: isoDate(b), weeks: Math.floor((b - split) / 7), days: later.n, rho: round(later.rho, 4), pOneSided: round(pOne, 8), level: 0.025, look: 1 } : null,
+      promotion: replicated ? "Replicated: it went the same way again on the last third of the window." : "Exploratory: it has not yet gone the same way clearly on later weeks.",
+      words: `${labelOf(t.x)} went with ${t.rho > 0 ? "more" : "less"} ${lowerLabel(labelOf(t.y))} ${t.lag === 0 ? "the same day" : `${t.lag} day${t.lag === 1 ? "" : "s"} later`} (Spearman ρ ${fixed(t.rho, 2)}), an association rather than a proven cause.`,
+    });
+  }
+  const result: RelationshipMapResult = {
+    metric,
+    unit,
+    window: { from: isoDate(a), to: isoDate(b) },
+    maxLag,
+    family: `map:${metric}`,
+    tests: tests.length,
+    fdr: 0.05,
+    nodes: variables.map((v) => {
+      const ts = tests.filter((t) => t.variable === v);
+      const s = ts.length ? ts.reduce((u, w) => (w.p < u.p ? w : u)) : null;
+      const e = edges.filter((x) => x.variable === v);
+      return { variable: v, label: labelOf(v), group: groupOf(v), days: pairsFor(c, v, v, a, b).xs.length, strongest: s ? { x: s.x, y: s.y, lag: s.lag, rho: round(s.rho, 4), q: round(s.q, 8) } : null, edge: e.length ? (e.some((x) => x.status === "replicated") ? "replicated" : "exploratory") : "none" };
+    }),
+    skipped: [],
+    edges,
+    unsupported: [],
+    replication: { fdr: 0.05, level: 0.025, minHoldoutWeeks: 4, rule: "The mock checks each link once, on the last third of the window." },
+    maturity: "association",
+  };
+  const summary = edges.length
+    ? `${labelOf(metric)} has ${edges.length} link${edges.length === 1 ? "" : "s"} that cleared the false-discovery threshold across ${tests.length} comparisons; these are associations, not proven causes.`
+    : `None of the ${tests.length} comparisons with ${lowerLabel(labelOf(metric))} cleared the false-discovery threshold, so the map has no links.`;
+  return { result, summary, days: b - a + 1 };
 }

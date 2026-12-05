@@ -302,6 +302,10 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect(await c.experiments.schedule(p)).toEqual(s1);
       expect(s1.assignments).toHaveLength(28);
       for (const row of s1.balance) expect(row).toMatchObject({ a: 2, b: 2 });
+      const counted = s1.analysed.a + s1.analysed.b;
+      if (2 * counted < 28) expect(s1.warning).toMatch(new RegExp(`^Only ${counted} of the 28 days count once the day after each switch is left out, `));
+      else expect(s1.warning).toBeNull();
+      expect((await c.experiments.schedule({ ...p, design: { ...p.design, carryoverDays: 0 } })).warning).toBeNull();
       const e = await c.experiments.lock(p);
       expect(e.id).toMatch(/^exp-[0-9a-f]{12}$/);
       expect(e.protocolHash).toMatch(/^[0-9a-f]{64}$/);
@@ -316,17 +320,19 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await c.experiments.get(e.id)).assignments[0]!.shown).toBe(true);
       expect((await errorOf(c.experiments.mark({ id: e.id, date: start, adherence: "done" }))).code).toBe("invalid_query");
       expect((await errorOf(c.experiments.shown({ id: e.id, date: "2030-03-01" }))).code).toBe("invalid_query");
-      expect(await c.experiments.audit(e.id)).toMatchObject({ id: e.id, intact: true, records: 2, brokenAt: null });
+      expect(await c.experiments.audit(e.id)).toMatchObject({ id: e.id, intact: true, records: 2, brokenAt: null, line: "All 2 records of the audit trail hold: nothing has changed since the trial was locked." });
       // precision from the synthetic history of time asleep
       const pre = await c.experiments.precision({ ...p, outcome: { column: "sleep.asleep" }, better: "higher", meaningfulDifference: 30 });
       expect(pre.fit).not.toBeNull();
       expect(pre.lengths.map((l) => l.days)).toEqual([14, 28, 42]);
       for (const l of pre.lengths) {
-        expect(l.medianWidth).toBeGreaterThan(0);
+        // NaN when most simulated trials of that length could not bound the difference (NOTES T14)
+        if (!Number.isNaN(l.medianWidth)) expect(l.medianWidth).toBeGreaterThan(0);
         expect(l.detect).toBeGreaterThanOrEqual(0);
         expect(l.detect).toBeLessThanOrEqual(1);
       }
-      expect(pre.lengths[2]!.medianWidth).toBeLessThan(pre.lengths[0]!.medianWidth);
+      expect(pre.lengths[2]!.medianWidth).toBeLessThan(pre.lengths[1]!.medianWidth);
+      expect(pre.lengths[2]!.detect).toBeGreaterThan(pre.lengths[0]!.detect);
       expect(pre.lines[0]).toMatch(/^With 2 weeks /);
       const stopped = await c.experiments.stop({ id: e.id, reason: "Exams moved" });
       expect(stopped).toMatchObject({ status: "stopped", stopped: { reason: "Exams moved" } });
@@ -364,10 +370,11 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect(head.archiveDigest).toBe(headReceipt.archiveDigest);
       expect(head.recordCount).toBe(headReceipt.recordsScanned);
       expect(info.snapshots.filter((s) => s.status === "published").length).toBe(1);
-      // a first import's headline counts what the receipt's change table counts
+      // a first import's headline counts what the receipt's change table counts, naming records apart from workouts and summaries
       for (const r of rs.filter((x) => x.headline.startsWith("First import"))) {
-        const n = Number(/First import: ([\d,]+)/.exec(r.headline)![1]!.replace(/,/g, ""));
-        expect(n, r.headline).toBe(r.changes.reduce((sum, g) => sum + g.count, 0));
+        const ns = [...r.headline.matchAll(/([\d,]+) /g)].map((m) => Number(m[1]!.replace(/,/g, "")));
+        expect(ns.reduce((a, b) => a + b, 0), r.headline).toBe(r.changes.reduce((sum, g) => sum + g.count, 0));
+        expect(r.headline).toMatch(/^First import: [\d,]+ records?(, [\d,]+ [a-z ]+)*( and [\d,]+ [a-z ]+)?\.$/);
       }
     });
 

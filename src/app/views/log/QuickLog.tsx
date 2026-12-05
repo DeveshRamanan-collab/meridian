@@ -112,13 +112,13 @@ export function QuickLog() {
   return (
     <div class="quicklog-layer" ref={(el) => void (layerEl = el)} data-open={open ? "1" : "0"} inert={!open}>
       <div ref={(el) => void (panelEl = el)} class="quicklog surface-float" role="dialog" aria-label="Quick check-in" tabIndex={-1} data-done={done ? "1" : undefined} onKeyDown={onKey}>
-        <header class="quicklog-head">
+        <div class="quicklog-head">
           <div>
             <p class="eyebrow">Quick check-in · now</p>
             <h2 class="t-15 w-600">{scale.ask}</h2>
           </div>
           <IconButton icon="close" size="sm" label="Close" keys="Esc" onClick={closeQuickLog} />
-        </header>
+        </div>
 
         <div class="lg-chips" role="group" aria-label="What to rate">
           {SCALES.map((s) => (

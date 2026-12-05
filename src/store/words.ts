@@ -7,6 +7,7 @@ const PREFIXES = [
   "HKCategoryTypeIdentifier",
   "HKCorrelationTypeIdentifier",
   "HKDataTypeIdentifier",
+  "HKDataType",
   "HKWorkoutActivityType",
 ];
 

@@ -14,6 +14,7 @@ import type { DataStore, SnapView } from "./data";
 import { coreError, createHandle, delay, groupThousands, hex8, isoInstant, shortDate } from "./util";
 import type { World } from "./world";
 import { applySettingsPatch, defaultSettings } from "../../store/settings";
+import { lowerLabel } from "../../util/format";
 
 /** About this many bytes of zipped export per record (Apple's exports compress to roughly this). */
 const BYTES_PER_RECORD = 38;
@@ -315,7 +316,7 @@ export class MockVault {
         count,
         range,
         sources: def.sources.map((s) => SOURCES[s]!.label),
-        summary: `${groupThousands(count)} new ${def.label.toLowerCase()} ${count === 1 ? "record" : "records"}`,
+        summary: `${groupThousands(count)} new ${lowerLabel(def.label)} ${count === 1 ? "record" : "records"}`,
         ambiguous: false,
       });
     }

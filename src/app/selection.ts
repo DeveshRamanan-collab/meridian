@@ -95,6 +95,9 @@ export const week: ReadonlySignal<IsoWeek> = weekSignal;
 /** Weeks that have a briefing, oldest first. Empty until the core has answered. */
 export const weeks: ReadonlySignal<IsoWeek[]> = weeksSignal;
 
+/** The newest of those weeks. A week's label is written beside it, so a week of an earlier year says its year. */
+export const latestWeek: ReadonlySignal<IsoWeek | undefined> = computed(() => weeksSignal.value[weeksSignal.value.length - 1]);
+
 /** The path from the week to the current selection. Never empty once a week is set. */
 export const crumbs: ReadonlySignal<Crumb[]> = crumbsSignal;
 

@@ -8,12 +8,11 @@ import { useMemo } from "preact/hooks";
 import type { BaselineBand, DayEvent, MetricInfo, SeriesSlice, SleepSession, TimeRange } from "@/contracts";
 import { colorForMetric } from "@/design/tokens";
 import { CoverageRibbon, Hypnogram, TimeChart, type ChartLink, type Layer } from "@/ui/charts";
-import { unitLabel } from "@/ui/format";
 import { FamilyDot, IconButton, MaturityGlyph, maturityInfo, Skeleton, toneStyle } from "@/ui/kit";
 import { isoDate, localDayOf } from "@/util/tz";
 import { core, useResource } from "../../core";
 import { displayZone, viewSnapshot } from "../../selection";
-import { BAND_LABEL, bandFits, bandKey, bandStep, fetchRange, isSparse, laneSpec, minBinPx, pickStep, STAGES_MAX_SPAN, type BandKey } from "./timeline-rules";
+import { BAND_LABEL, bandFits, bandKey, bandStep, fetchRange, hatchesGaps, laneFormat, laneSpec, laneUnit, minBinPx, nothingOnScreen, pickStep, STAGES_MAX_SPAN, type BandKey } from "./timeline-rules";
 
 /** Space kept for the value axis, so every lane and the shared time axis line up. */
 export const LANE_GUTTER = 52;
@@ -43,7 +42,10 @@ interface LaneRead {
   bandFailed: boolean;
 }
 
-function LaneLabel(props: { name: string; detail?: string; tone?: Parameters<typeof toneStyle>[0]; maturity?: MetricInfo["maturity"]; band?: BandKey | null; common: LaneCommon }) {
+/** What the small triangles along the top of the first lane are. */
+const EVENTS_TIP = "Each mark is something recorded in this window: a workout, a life event, travel, a change of device, an experiment or a heart notification. Point at a mark to read it.";
+
+function LaneLabel(props: { name: string; detail?: string; tone?: Parameters<typeof toneStyle>[0]; maturity?: MetricInfo["maturity"]; band?: BandKey | null; marked?: boolean; common: LaneCommon }) {
   const { common } = props;
   return (
     <div class="tl-label" style={toneStyle(props.tone)}>
@@ -64,6 +66,12 @@ function LaneLabel(props: { name: string; detail?: string; tone?: Parameters<typ
         <p class={"tl-label-band t-12 " + (props.band.drawn ? "c-2" : "c-3")} data-tip={props.band.tip} tabIndex={0}>
           <span class="tl-band-swatch" data-drawn={props.band.drawn ? "1" : "0"} aria-hidden="true" />
           <span>{props.band.label}</span>
+        </p>
+      ) : null}
+      {props.marked ? (
+        <p class="tl-label-band t-12 c-2" data-tip={EVENTS_TIP} tabIndex={0}>
+          <span class="tl-mark-swatch" aria-hidden="true" />
+          <span>Events</span>
         </p>
       ) : null}
       <p class="tl-label-tools">
@@ -96,6 +104,7 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
   const band = series && res.data && bandFits(res.data.band, series) ? res.data.band : null;
   const key = series ? bandKey(series.step, band, !!res.data?.bandFailed) : null;
   const tone = colorForMetric(m.id, m.family);
+  const format = useMemo(() => laneFormat(m), [m.unit, m.displayUnits[0], m.family]);
   const events = props.events;
 
   const layers = useMemo<Layer[]>(() => {
@@ -103,17 +112,19 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
     const out: Layer[] = [{ kind: "span", range: common.weekSpan, label: common.weekLabel }];
     // Behind the data: the band is the first thing drawn after the week's backdrop.
     // The lane's label names the band, so the plot does not repeat the words on every lane.
-    if (band && key?.drawn) out.push({ kind: "band", lo: band.low, hi: band.high, t0: band.t0, step: band.step, starts: band.starts, color: tone, label: BAND_LABEL, named: false });
-    if (spec.draw === "bars") out.push({ kind: "bars", series, value: "sum", color: tone, label: m.label });
-    else out.push({ kind: "line", series, value: "mean", color: tone, envelope: spec.envelope, label: m.label });
+    // A day's or a week's bin holds one value for the whole of it (a night's sleep onset, a day's steps). With only a
+    // day or two on screen the chart draws that value flat across its day, and not as a slope between two noons.
+    const whole = series.step >= 86400;
+    if (band && key?.drawn) out.push({ kind: "band", lo: band.low, hi: band.high, t0: band.t0, step: band.step, starts: band.starts, color: tone, label: BAND_LABEL, named: false, whole: band.step >= 86400 });
+    if (spec.draw === "bars") out.push({ kind: "bars", series, value: "sum", color: tone, label: m.label, whole });
+    else out.push({ kind: "line", series, value: "mean", color: tone, envelope: spec.envelope, label: m.label, whole });
     if (events && events.length > 0) out.push({ kind: "events", events });
     return out;
   }, [series, band, key?.drawn, spec.draw, spec.envelope, tone, m.label, common.weekSpan.start, common.weekSpan.end, common.weekLabel, events]);
 
   return (
     <div class="tl-lane" data-lane={m.id} data-band={key ? (key.drawn ? "drawn" : "none") : undefined}>
-      {/* Minutes are written on the axis as hours and minutes, and a distance as metres or kilometres, so those units are left to the axis. */}
-      <LaneLabel name={m.label} detail={m.unit === "min" || m.unit === "m" ? undefined : unitLabel(m.unit) || undefined} tone={tone} maturity={m.maturity} band={key} common={common} />
+      <LaneLabel name={m.label} detail={laneUnit(m)} tone={tone} maturity={m.maturity} band={key} marked={!!events && events.length > 0} common={common} />
       <div class="tl-track">
         {res.error ? (
           <p class="tl-problem t-12 c-2" role="status">
@@ -121,20 +132,29 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
           </p>
         ) : series ? (
           <>
-            <TimeChart
-              link={common.link}
-              layers={layers}
-              height={LANE_HEIGHT}
-              gutter={LANE_GUTTER}
-              xAxis={false}
-              legend={false}
-              hatchGaps={spec.draw !== "bars" && !isSparse(series.count)}
-              yDomain={spec.draw === "bars" ? "zero" : "auto"}
-              ground="bg1"
-              ariaLabel={`${m.label} over time`}
-              summary={`${maturityInfo[m.maturity].label}.${key?.drawn ? ` The shaded band is your usual range for each ${series.step === 604800 ? "week" : "day"}.` : ""}`}
-              onRangeSettled={common.onSettled}
-            />
+            <div class="tl-plot">
+              <TimeChart
+                link={common.link}
+                layers={layers}
+                height={LANE_HEIGHT}
+                gutter={LANE_GUTTER}
+                xAxis={false}
+                legend={false}
+                hatchGaps={spec.draw !== "bars" && hatchesGaps(series.step, series.count)}
+                yDomain={spec.draw === "bars" ? "zero" : "auto"}
+                format={format}
+                ground="bg1"
+                ariaLabel={`${m.label} over time`}
+                summary={`${maturityInfo[m.maturity].label}.${key?.drawn ? ` The shaded band is your usual range for each ${series.step === 604800 ? "week" : "day"}.` : ""}`}
+                onRangeSettled={common.onSettled}
+              />
+              {nothingOnScreen(series, common.view.range) ? (
+                // Over the plot itself: the chart keeps 10 px above its plot and 4 px below it.
+                <p class="tl-nothing t-12 c-3" style={{ left: `${LANE_GUTTER}px`, height: `${LANE_HEIGHT - 14}px` }}>
+                  <span>Nothing recorded in this stretch</span>
+                </p>
+              ) : null}
+            </div>
             <CoverageRibbon bare link={common.link} series={series} color={tone} gutter={LANE_GUTTER} height={5} ground="bg1" ariaLabel={`How completely ${m.label} was recorded: the fraction of each bin that has samples`} />
           </>
         ) : (

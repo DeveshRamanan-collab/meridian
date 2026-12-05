@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DayTable } from "@/contracts";
-import { daySeries, daysRange, spanForScope } from "@/app/charts/day-series";
+import { daySeries, daysRange, marksMissingDays, spanForScope } from "@/app/charts/day-series";
 import { dayStartUtc, parseIsoDate } from "@/util/tz";
 
 const ZONE = "Australia/Sydney";
@@ -63,5 +63,25 @@ describe("the days a chart covers", () => {
     const never = () => ({ start: 0, end: 0 });
     expect(spanForScope({ date: "2026-11-25" }, ZONE, never, 14)).toEqual({ from: "2026-11-11", to: "2026-11-25", focus: { from: "2026-11-25", to: "2026-11-25" } });
     expect(spanForScope({}, ZONE, never)).toBeNull();
+  });
+});
+
+describe("whether a daily chart hatches the days without a value", () => {
+  it("marks a missing day where at least half the days have a value", () => {
+    expect(marksMissingDays(Uint32Array.from([1, 1, 0, 1, 1, 1, 1]))).toBe(true);
+    expect(marksMissingDays(Uint32Array.from([1, 0, 1, 0]))).toBe(true);
+  });
+
+  it("leaves the spaces alone where most days have none, as with a weigh-in twice a week", () => {
+    expect(marksMissingDays(Uint32Array.from([1, 0, 0, 1, 0, 0, 0]))).toBe(false);
+    expect(marksMissingDays(Uint32Array.from([0, 0, 0, 0]))).toBe(false);
+    expect(marksMissingDays(new Uint32Array(0))).toBe(false);
+  });
+
+  it("reads a day table's column the same way", () => {
+    const sparse = daySeries(table(["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27"], [NaN, 55, NaN, NaN, NaN]), "hr.resting", ZONE)!;
+    const full = daySeries(table(["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27"], [54, 55, NaN, 56, 55]), "hr.resting", ZONE)!;
+    expect(marksMissingDays(sparse.count)).toBe(false);
+    expect(marksMissingDays(full.count)).toBe(true);
   });
 });

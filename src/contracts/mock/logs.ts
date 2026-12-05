@@ -111,7 +111,7 @@ export class LogStore {
     const from = Math.max(w.firstDay, localDayOf(w.zone, Math.max(range.start, -1e10)) - 1);
     const to = Math.min(w.lastDay, localDayOf(w.zone, Math.min(range.end, 1e10)) + 1);
     const out: LogEntry[] = [];
-    const keep = (e: LogEntry) => !e.withdrawn && logInRange(e, range) && (!kinds || kinds.includes(e.kind)) && e.recordedAt <= recordedBefore;
+    const keep = (e: LogEntry) => !e.withdrawn && logInRange(e, range) && (kinds ? kinds.includes(e.kind) : e.kind !== "dose") && e.recordedAt <= recordedBefore;
     for (let d = from; d <= to; d++) {
       for (const b of this.base(d)) {
         const cur = this.versions.get(b.id);
@@ -181,7 +181,7 @@ export class LogStore {
     const out: LogEntry[] = [];
     for (const vs of this.versions.values()) {
       const e = vs[vs.length - 1]!;
-      if (e.withdrawn && (!range || logInRange(e, range))) out.push(structuredClone(e));
+      if (e.withdrawn && e.kind !== "dose" && (!range || logInRange(e, range))) out.push(structuredClone(e));
     }
     return out.sort((a, b) => b.refersTo.start - a.refersTo.start || b.recordedAt - a.recordedAt || (a.id < b.id ? -1 : 1));
   }

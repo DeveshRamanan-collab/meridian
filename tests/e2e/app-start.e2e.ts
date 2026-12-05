@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildPage } from "../../scripts/build.mjs";
+import { DAY_METRICS } from "@/derive/daymetrics";
 import { generate } from "../../tools/generate/index";
 import { openArtifact, type ArtifactHandle } from "../harness";
 import type { SampleCall, SampleReply } from "../harness/types";
@@ -385,7 +386,7 @@ describe("soreness pins on the real core", () => {
     await expect.poll(episodeText, { timeout: 30_000 }).toMatch(/Not marked as gone .*Peak 3 of 10 .*No session recorded just before it\./);
 
     // An entry of 0 at the same spot closes the episode.
-    await p.locator(".body-sore-row").getByRole("button", { name: /^Log this spot again: 3 of 10 · tight/ }).click();
+    await p.locator(".body-sore-row").getByRole("button", { name: /^Log again at this spot: 3 of 10 · tight/ }).click();
     await form.waitFor({ timeout: 30_000 });
     await expect.poll(() => p.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("radio");
     await p.keyboard.press("0");
@@ -444,9 +445,405 @@ describe("the Timeline on the real core", () => {
     // The window opens on the week in the top bar straight away, with no slide across the history.
     expect(await page.page.evaluate(() => (document.querySelector(".tl-hero-text [role=status]") as HTMLElement).innerText)).toContain("The lighter column is week");
     // A day on screen is drawn in hours or minutes, where a daily range would hide the day's own rhythm.
+    // Values worked out once a night or a day (Time asleep, overnight HRV) have only day and week
+    // levels (NOTES D18), so their lane still shows the day, and may keep its range.
     await page.page.getByRole("radio", { name: "Day", exact: true }).click();
-    await expect.poll(async () => (await lanes()).filter((l) => l.band !== null).length, { timeout: 30_000 }).toBe(0);
-    expect((await lanes()).length).toBeGreaterThan(1);
+    await expect.poll(async () => (await lanes()).filter((l) => l.band !== null && !(l.lane! in DAY_METRICS)).length, { timeout: 30_000 }).toBe(0);
+    expect((await lanes()).filter((l) => !(l.lane! in DAY_METRICS)).length).toBeGreaterThan(1);
+  }, 240_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});
+
+describe("screens that come later", () => {
+  afterEach(closePage);
+
+  it("offers no Lab and no Canvas, and opens the Week at their addresses", async () => {
+    const page = await open();
+    const p = page.page;
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    const offered: string[] = await p.evaluate(() => [...document.querySelectorAll(".rail a[href^='#'], .rail button")].map((a) => a.getAttribute("aria-label") ?? a.textContent ?? ""));
+    expect(offered.join(" | ")).toMatch(/Experiments/);
+    expect(offered.join(" | ")).not.toMatch(/Lab|Canvas/);
+    for (const address of ["lab", "canvas"]) {
+      await p.evaluate((a: string) => (location.hash = a), address);
+      await expect.poll(() => p.evaluate(() => document.querySelector(".hud-title")?.textContent)).toBe("Week");
+      expect(await p.evaluate(() => !!document.querySelector(".view-soon"))).toBe(false);
+    }
+    // Their number keys do nothing in this version; Evidence keeps 8.
+    await p.locator("main").focus();
+    await p.keyboard.press("6");
+    await p.keyboard.press("7");
+    expect(await p.evaluate(() => document.querySelector(".hud-title")?.textContent)).toBe("Week");
+    await p.keyboard.press("8");
+    await expect.poll(() => p.evaluate(() => document.querySelector(".hud-title")?.textContent)).toBe("Evidence");
+    // Search offers neither.
+    const found = () => p.evaluate(() => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent ?? "").join(" | "));
+    await p.keyboard.press("Control+k");
+    const search = p.getByRole("combobox");
+    await search.fill("journal");
+    await expect.poll(found).toMatch(/Quick capture and the journal/);
+    for (const words of ["lab", "canvas", "pattern tools"]) {
+      await search.fill(words);
+      await expect.poll(found).not.toMatch(/Quick capture and the journal/);
+      expect(await found()).not.toMatch(/Pattern tools|comparison board/);
+    }
+  }, 120_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});
+
+describe("What if? on the real core", () => {
+  const zoneBefore = process.env.TZ;
+  afterEach(async () => {
+    await closePage();
+    if (zoneBefore === undefined) delete process.env.TZ;
+    else process.env.TZ = zoneBefore;
+  });
+
+  /** "+2 h 15 min" or "+45 min" as minutes. */
+  const minutesOf = (text: string): number => {
+    const m = /^([+−])(?:(\d+) h )?(\d+) min$/.exec(text.replace(/\s+/g, " ").trim());
+    if (!m) return Number.NaN;
+    return (m[1] === "−" ? -1 : 1) * (Number(m[2] ?? 0) * 60 + Number(m[3]));
+  };
+
+  it("lays out the usual week from an import, adds up the four-night example, keeps the sums in step with a night dragged by hand, reads the history and forecast again, and saves the plan", async () => {
+    // The browser is in the zone the export was recorded in, as the person's own computer is: in any other zone every recorded week counts as travel.
+    process.env.TZ = "Australia/Sydney";
+    const page = await open();
+    const p = page.page;
+    expect(await p.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("Australia/Sydney");
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => (location.hash = "whatif"));
+    const started = Date.now();
+    await p.waitForSelector('.wi-block[data-kind="sleep"]', { timeout: 60_000 });
+    console.log(`what if on the real core: the usual week on the calendar after ${Date.now() - started} ms`);
+    const lines = (answer: string): Promise<string> => p.evaluate((a: string) => [...document.querySelectorAll(`[data-answer="${a}"] .wi-lines li`)].map((l) => (l.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | "), answer);
+    const change = (): Promise<string> => p.evaluate(() => (document.querySelector('[data-answer="sums"] .wi-figure-change') as HTMLElement | null)?.textContent?.replace(/\s+/g, " ").trim() ?? "");
+    const settled = (answer: string) => p.waitForFunction((a: string) => ((el) => !!el && el.getAttribute("aria-busy") !== "true" && !el.hasAttribute("data-stale"))(document.querySelector(`[data-answer="${a}"]`)), answer, { timeout: 120_000 });
+
+    // The usual week comes from the weeks of the import, and nothing has changed yet.
+    expect(await p.evaluate(() => document.querySelector(".wi-started")?.textContent ?? "")).toMatch(/Started from your usual week: typical bedtimes, wake times and workouts by weekday, from your last \d+ comparable weeks?\./);
+    expect(await p.locator('.wi-block[data-kind="sleep"]').count()).toBeGreaterThanOrEqual(7);
+    expect(await change()).toBe("no change");
+    await expect.poll(() => lines("sums"), { timeout: 30_000 }).toMatch(/Sleep opportunity = \d+ h \d\d min this week\./);
+    await settled("history");
+    expect(await p.locator('[data-answer="history"] .wi-night').count()).toBe(0);
+
+    // The plan's worked example (PLAN.md 21.1), from the keyboard: lights-out 45 minutes earlier on four nights is 3 hours more
+    // sleep opportunity. The first night is chosen with a click, the others by focus; the sums are the core's once a block lands.
+    const starts = p.locator('.wi-block[data-kind="sleep"]:has(.wi-edge[data-grip="start"])');
+    const night = starts.nth(1);
+    await night.click();
+    expect(await night.getAttribute("data-chosen")).not.toBeNull();
+    for (let i = 0; i < 3; i++) await p.keyboard.press("Alt+ArrowUp");
+    await expect.poll(change, { timeout: 30_000 }).toBe("+45 min");
+    for (const n of [2, 3, 4]) {
+      await starts.nth(n).focus();
+      expect(await starts.nth(n).getAttribute("data-chosen")).not.toBeNull();
+      for (let i = 0; i < 3; i++) await p.keyboard.press("Alt+ArrowUp");
+    }
+    await expect.poll(change, { timeout: 30_000 }).toBe("+3 h 00 min");
+    await expect.poll(() => lines("sums"), { timeout: 30_000 }).toContain("Change = +3 h 00 min (45 min × 4 nights).");
+
+    // The history lists those four nights, each with the recorded nights most like it, and the forecast answers for the plan.
+    await settled("history");
+    const nightsListed: { name: string; nights: number }[] = await p.evaluate(() => [...document.querySelectorAll('[data-answer="history"] .wi-night')].map((n) => ({ name: n.querySelector(".wi-night-name")?.textContent ?? "", nights: n.querySelectorAll(".wi-analogues li").length })));
+    expect(nightsListed).toHaveLength(4);
+    for (const listed of nightsListed) {
+      expect(listed.name).toMatch(/^\w{3} night, to \w{3} \d{1,2} \w{3}$/);
+      expect(listed.nights).toBeGreaterThan(0);
+    }
+    expect(await p.evaluate(() => (document.querySelector('[data-answer="history"]') as HTMLElement).innerText)).toMatch(/From \d+ recorded nights, /);
+    await settled("forecast");
+    const outcomes: { earned?: string; name: string; chart: boolean }[] = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-answer="forecast"] .wi-outcome')].map((o) => ({ earned: o.dataset.earned, name: o.querySelector("h3")?.textContent ?? "", chart: !!o.querySelector(".wi-fc") })));
+    console.log(`what if on the real core: forecast outcomes ${JSON.stringify(outcomes)}`);
+    expect(outcomes.length).toBeGreaterThan(0);
+    // No chart is drawn for an outcome whose forecast did not earn its place.
+    expect(outcomes.filter((o) => o.earned === "no" && o.chart)).toEqual([]);
+
+    // The same night dragged earlier by its top edge: the sums follow the hand, and the other two answers wait for the block to land.
+    const edge = await night.locator('.wi-edge[data-grip="start"]').boundingBox();
+    expect(edge).not.toBeNull();
+    const x = edge!.x + edge!.width / 2;
+    const y = edge!.y + edge!.height / 2;
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    for (let i = 1; i <= 6; i++) await p.mouse.move(x, y - i * 6);
+    expect(await p.evaluate(() => document.documentElement.hasAttribute("data-plan-drag"))).toBe(true);
+    const during = minutesOf(await change());
+    expect(during).toBeGreaterThan(180);
+    expect(during % 15).toBe(0);
+    expect(await p.evaluate(() => document.querySelector('[data-answer="history"]')?.hasAttribute("data-stale"))).toBe(true);
+    await p.mouse.up();
+    expect(await p.evaluate(() => document.documentElement.hasAttribute("data-plan-drag"))).toBe(false);
+    expect(minutesOf(await change())).toBe(during);
+    await settled("history");
+    await settled("forecast");
+    await expect.poll(() => lines("sums"), { timeout: 30_000 }).toContain((await change()).replace(/\s+/g, " "));
+
+    // One undo puts the dragged edge back; each night's three key presses were one step before it.
+    await p.keyboard.press("Control+z");
+    await expect.poll(change, { timeout: 30_000 }).toBe("+3 h 00 min");
+
+    // Saving keeps the plan in the vault as a scenario, under the name the screen suggests.
+    expect(await p.evaluate(() => document.querySelector(".wi-saved")?.textContent?.trim())).toBe("Not saved yet");
+    await p.keyboard.press("Control+s");
+    await p.waitForFunction(() => document.querySelector(".wi-saved")?.textContent?.trim() === "Saved", undefined, { timeout: 30_000 });
+    await p.waitForSelector(".wi-scenario-list li[data-open]", { timeout: 30_000 });
+    const row = await p.evaluate(() => (document.querySelector(".wi-scenario-list li[data-open]") as HTMLElement).innerText.replace(/\s+/g, " "));
+    expect(row).toMatch(/^Plan for week \d+ /);
+    expect(row).toContain("On screen");
+  }, 300_000);
+
+  it("says why the usual week is empty when every recorded week counts as travel, and counts those weeks when asked", async () => {
+    // A browser in another zone than the export's: every recorded day is a day away from home.
+    process.env.TZ = "UTC";
+    const page = await open();
+    const p = page.page;
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => (location.hash = "whatif"));
+    await p.waitForSelector(".wi-started", { timeout: 60_000 });
+    const words = () => p.evaluate(() => (document.querySelector(".wi-started p")?.textContent ?? "").replace(/\s+/g, " ").trim());
+    await expect.poll(words, { timeout: 30_000 }).toMatch(/^Your usual week is empty: no comparable week was found in the 26 weeks before your last import\. 26 weeks were left out for travel\. Days recorded outside your time zone count as travel, so if every week is left out, check the time zone in Settings\.$/);
+    expect(await p.locator(".wi-block").count()).toBe(0);
+    await p.getByRole("button", { name: "Count travel and exam weeks" }).click();
+    await p.waitForSelector('.wi-block[data-kind="sleep"]', { timeout: 60_000 });
+    await expect.poll(words, { timeout: 30_000 }).toMatch(/^Started from your usual week: .* from your last 8 comparable weeks\. Weeks with travel or an exam tag are counted\. Outlined shapes/);
+    expect(await p.getByRole("button", { name: "Leave out travel and exam weeks" }).count()).toBe(1);
+  }, 300_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});
+
+// ───────────────────────────────────────────── one investigation, keys only (PLAN.md 30, F2 test 3)
+
+describe("one investigation by keyboard alone, on the real core", () => {
+  afterEach(closePage);
+
+  it("follows a sentence on the Week to its evidence, to the Timeline with a range chosen by arrow keys, to a body region and its evidence, and back, with no pointer press", async () => {
+    const page = await open();
+    const p = page.page;
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    await p.keyboard.press("Escape");
+    // From here on only keys are pressed. Every pointer press on the page is counted, and none is expected.
+    await p.evaluate(() => {
+      const w = window as unknown as { presses: number };
+      w.presses = 0;
+      for (const type of ["pointerdown", "mousedown", "touchstart"]) window.addEventListener(type, () => w.presses++, true);
+    });
+    /** What has focus: its class, its name as a screen reader says it (the label, else the text), and whether it sits in the open drawer. */
+    const focused = (): Promise<{ cls: string; name: string; drawer: boolean }> =>
+      p.evaluate(() => {
+        const e = document.activeElement as HTMLElement | null;
+        return { cls: e ? String(e.className) : "", name: (e?.getAttribute("aria-label") || e?.innerText || "").replace(/\s+/g, " ").trim(), drawer: !!e?.closest("aside.drawer[data-open='1']") };
+      });
+    /** Tab, or Shift+Tab, until the element with focus matches by class or by name. */
+    const tabTo = async (what: RegExp, o: { back?: boolean; limit?: number } = {}) => {
+      const limit = o.limit ?? 120;
+      const passed: string[] = [];
+      for (let i = 0; i < limit; i++) {
+        await p.keyboard.press(o.back ? "Shift+Tab" : "Tab");
+        const f = await focused();
+        if (what.test(f.cls) || what.test(f.name)) return f;
+        passed.push(f.name.slice(0, 40) || f.cls.slice(0, 40) || "(the page)");
+      }
+      // The names focus passed through say where it went instead: out of a drawer and round the page, or past a button that could not take it.
+      throw new Error(`Nothing matching ${what} took focus within ${limit} presses of ${o.back ? "Shift+Tab" : "Tab"}. Focus passed: ${passed.join(" | ")}`);
+    };
+    const title = () => p.evaluate(() => document.querySelector(".hud-title")?.textContent ?? "");
+    const trail = (): Promise<string[]> => p.evaluate(() => [...document.querySelectorAll(".crumbs .crumb")].map((c) => (c.textContent ?? "").trim()));
+    const chosen = () => p.evaluate(() => document.querySelector(".tl-chosen .num")?.textContent ?? null);
+    const drawerHead = () => p.evaluate(() => (document.querySelector("aside.drawer[data-open='1'] .drawer-head") as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? null);
+
+    // 1. The Week: the first thing that changed, opened where it stands.
+    await p.keyboard.press("1");
+    await expect.poll(title).toBe("Week");
+    await p.waitForSelector(".claim-open", { timeout: 60_000 });
+    const claim = await tabTo(/\bclaim-open\b/);
+    expect(claim.name).not.toBe("");
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => (await focused()).drawer).toBe(true);
+    const fact = (await drawerHead())!.replace(/^Evidence\s+/i, "");
+    expect(fact).not.toBe("");
+
+    // 2. From its evidence to the Timeline: the selection trail names the fact, and its week is the chosen range.
+    // The button is in the drawer from the start and cannot be used until the fact has been read; a person waits for it before tabbing on.
+    // Tab skips a button that is not ready, leaves the drawer after its last one, and goes round the page behind it.
+    await p.waitForFunction(() => [...document.querySelectorAll<HTMLButtonElement>("aside.drawer[data-open='1'] button")].some((b) => b.textContent?.trim() === "Open in Timeline" && !b.disabled), undefined, { timeout: 30_000 });
+    await tabTo(/^Open in Timeline$/, { limit: 40 });
+    await p.keyboard.press("Enter");
+    await expect.poll(title).toBe("Timeline");
+    await p.waitForSelector(".tl-lane[data-lane]", { timeout: 60_000 });
+    await expect.poll(async () => (await trail()).length).toBeGreaterThan(1);
+    expect(await drawerHead()).toBeNull();
+
+    // 3. A range chosen on a lane with Shift and the arrow keys.
+    // The window glides to the fact's week on arrival; a person reaches the lane after it has stopped.
+    const hero = () => p.evaluate(() => (document.querySelector(".tl-hero-text") as HTMLElement | null)?.innerText.replace(/\s+/g, " ") ?? "");
+    for (let same = 0, last = ""; same < 3; ) {
+      await p.waitForTimeout(300);
+      const now = await hero();
+      same = now === last ? same + 1 : 0;
+      last = now;
+    }
+    await tabTo(/ over time$/);
+    const before = await chosen();
+    // Each press widens the range by one bin of the lane. The first presses are let go while the lane's bins are still being read.
+    await expect.poll(async () => (await p.keyboard.press("Shift+ArrowRight"), chosen()), { timeout: 20_000, interval: 250 }).not.toBe(before);
+    for (let i = 0; i < 2; i++) await p.keyboard.press("Shift+ArrowRight");
+    const range = (await chosen())!;
+    expect(range).toMatch(/\d/);
+
+    // 4. That range sent to every screen: the trail gains it as a step, and the Body screen opens with the same trail.
+    await tabTo(/^Focus every screen$/, { back: true, limit: 60 });
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => (await trail()).join(" › ")).toContain(range);
+    const kept = await trail();
+    await p.keyboard.press("2");
+    await expect.poll(title).toBe("Body");
+    expect(await trail()).toEqual(kept);
+
+    // 5. Down the region list to the first region whose value has a fact behind it, and into that fact's evidence.
+    await tabTo(/\batlas-list\b/, { limit: 200 });
+    let opened = false;
+    for (let i = 0; i < 40 && !opened; i++) {
+      await p.keyboard.press("ArrowDown");
+      await p.keyboard.press("Enter");
+      // The region's panel reads its values from the core; give each one a moment to arrive. (The whole-body panel, shown before any region is chosen, does not count.)
+      opened = await p
+        .waitForFunction(() => [...document.querySelectorAll('.body-panel:not([aria-label="Whole body"]) .body-metric-open')].some((b) => /Open the evidence\.\s*$/.test(b.textContent ?? "")), undefined, { timeout: 1_500 })
+        .then(() => true, () => false);
+    }
+    expect(opened, "a region with a week fact").toBe(true);
+    const value = await tabTo(/Open the evidence\.$/, { back: true, limit: 24 });
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => (await focused()).drawer).toBe(true);
+    expect(await drawerHead()).toMatch(/^Evidence \S/i);
+    // Escape closes the drawer and puts focus back on the value it was opened from.
+    await p.keyboard.press("Escape");
+    await expect.poll(async () => (await focused()).name).toBe(value.name);
+    expect(await drawerHead()).toBeNull();
+
+    // 6. Back out of the selection a step at a time, then to the whole week, and home to the Week.
+    const deep = (await trail()).length;
+    await p.keyboard.press("Backspace");
+    await expect.poll(async () => (await trail()).length).toBeLessThan(deep);
+    await p.keyboard.press("Shift+Backspace");
+    await expect.poll(async () => (await trail()).length).toBeLessThanOrEqual(1);
+    await p.keyboard.press("1");
+    await expect.poll(title).toBe("Week");
+    expect(await p.evaluate(() => (window as unknown as { presses: number }).presses)).toBe(0);
+  }, 240_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});
+
+// ───────────────────────────────────────────── Experiments (PLAN.md 10.6, A61 to A68)
+
+describe("Experiments on the real core", () => {
+  afterEach(closePage);
+
+  it("designs a trial on an imported measure, locks the schedule that was shown, shows today's routine on the Week, takes the day's mark, and has nothing to read on day one", async () => {
+    const page = await open();
+    const p = page.page;
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    await p.keyboard.press("Escape");
+    const title = () => p.evaluate(() => document.querySelector(".hud-title")?.textContent ?? "");
+    const main = () => p.evaluate(() => (document.querySelector("main") as HTMLElement).innerText.replace(/\s+/g, " "));
+    const next = () => p.getByRole("button", { name: "Continue", exact: true }).click();
+
+    // No trial yet: how one works, and a way in.
+    await p.keyboard.press("5");
+    await expect.poll(title).toBe("Experiments");
+    await p.waitForSelector(".ex-first", { timeout: 30_000 });
+    await p.getByRole("button", { name: "Design a trial" }).click();
+
+    // 1. A medicine is turned down in the core's words, and the plan cannot go on.
+    await p.locator("textarea.ex-words").fill("Does 0.5 mg of melatonin help me fall asleep sooner?");
+    await next();
+    await p.waitForSelector(".ex-problems", { timeout: 15_000 });
+    expect(await p.evaluate(() => (document.querySelector(".ex-problems") as HTMLElement).innerText)).toMatch(/Meridian will not run this one/);
+    expect(await p.evaluate(() => document.querySelectorAll(".ex-conds input").length)).toBe(0);
+
+    // 2. An everyday routine goes through: the question, the two routines, an outcome the export has, and the smallest difference that matters.
+    const question = "Does a ten-minute walk after lunch change how long I sleep?";
+    await p.locator("textarea.ex-words").fill(question);
+    await next();
+    await p.waitForSelector(".ex-conds input", { timeout: 15_000 });
+    await p.locator(".ex-conds input").nth(0).fill("Walk after lunch");
+    await p.locator(".ex-conds input").nth(1).fill("No walk");
+    await next();
+    await p.getByLabel("Find a rating or a measure").fill("asleep");
+    await p.locator(".ex-outcome", { hasText: /^Time asleep$/ }).click();
+    await p.locator('[aria-label="Which way is better"] [role="radio"]').first().click();
+    await next();
+    await p.waitForSelector(".ex-input-number", { timeout: 15_000 });
+    await p.locator(".ex-input-number").fill("30");
+    await next();
+
+    // 3. The precision preview is the core's, from this vault's own nights; then the schedule, starting today.
+    await p.waitForSelector(".ex-prec", { timeout: 60_000 });
+    console.log(`experiments on the real core, precision step: ${(await main()).slice(0, 400)}`);
+    await next();
+    await p.waitForSelector('input[type="date"]', { timeout: 30_000 });
+    const today: string = await p.evaluate(() => (document.querySelector('input[type="date"]') as HTMLInputElement).min);
+    expect(today).toMatch(/^\d{4}-\d\d-\d\d$/);
+    await p.locator('input[type="date"]').fill(today);
+    await p.waitForSelector(".ex-cal", { timeout: 30_000 });
+    /** Which routine each day has, in day order, as the calendar on screen draws it. */
+    const days = (): Promise<string> => p.evaluate(() => [...document.querySelectorAll(".ex-cal .ex-day")].map((d) => /ex-day-(a|b)/.exec(d.className)?.[1] ?? "?").join(""));
+    await expect.poll(async () => (await days()).length, { timeout: 30_000 }).toBe(28);
+    // The first day was moved to today, so the days were drawn again; wait for that draw before reading them.
+    await p.waitForFunction(() => !document.querySelector(".ex-cal-box.is-busy"), undefined, { timeout: 30_000 });
+    const drawn = await days();
+    expect(drawn).toMatch(/^[ab]{28}$/);
+    console.log(`experiments on the real core, the schedule drawn: ${drawn}`);
+    await next();
+
+    // 4. Locked: the trial runs from today with the days that were on screen, and its record holds.
+    await p.getByRole("button", { name: "Lock and start" }).click();
+    await p.waitForSelector(".ex-today", { timeout: 30_000 });
+    expect(await p.evaluate(() => document.querySelector("h1.ex-title")?.textContent)).toBe(question);
+    expect(await main()).toMatch(/Day 1 of 28/);
+    await expect.poll(main, { timeout: 15_000 }).toMatch(/The record holds/);
+    const routine: string = await p.evaluate(() => (document.querySelector(".ex-today-label") as HTMLElement).innerText);
+    expect(["Walk after lunch", "No walk"]).toContain(routine);
+    expect(await days()).toBe(drawn);
+
+    // 5. The Week carries today's routine; marking it there is the trial's mark.
+    await p.keyboard.press("1");
+    await expect.poll(title).toBe("Week");
+    await p.waitForSelector(".week .ex-today", { timeout: 30_000 });
+    expect(await p.evaluate(() => (document.querySelector(".week .ex-today-label") as HTMLElement).innerText)).toBe(routine);
+    await p.locator(".week .ex-markbtn-done").click();
+    await expect.poll(() => p.evaluate(() => document.querySelector(".week .ex-markbtn-done")?.getAttribute("aria-pressed"))).toBe("true");
+    expect(await p.evaluate(() => (document.querySelector(".week .ex-today-state") as HTMLElement).innerText)).toMatch(/^Marked done/);
+
+    // 6. The list has it as running, and its readout says in the core's words that there is nothing to read yet.
+    await p.keyboard.press("5");
+    await p.waitForSelector(".ex-trials", { timeout: 15_000 });
+    expect(await main()).toMatch(/Running.*Day 1 of 28/);
+    await p.getByRole("button", { name: "Readout so far" }).click();
+    await p.waitForSelector(".ex .empty", { timeout: 30_000 });
+    const readout = await main();
+    console.log(`experiments on the real core, readout on day one: ${readout.slice(0, 300)}`);
+    expect(readout).toMatch(/Nothing to read yet/);
   }, 240_000);
 
   it("logs no errors along the way", () => {

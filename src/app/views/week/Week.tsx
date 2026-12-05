@@ -20,10 +20,11 @@ import { MetricChart } from "../../charts/DayChart";
 import { core, invalidateResources, useResource } from "../../core";
 import { Cited, stripCitations, type FactMap } from "../../evidence/Cited";
 import { sampleLabel } from "../../evidence/EvidenceDrawer";
-import { windowWords } from "../../evidence/text";
+import { claimEvidence, windowWords } from "../../evidence/text";
 import { openImport, openReceipt } from "../../import/state";
 import { go } from "../../routes";
-import { displayZone, propose, viewSnapshot, week, weekRange, weeks } from "../../selection";
+import { displayZone, latestWeek, propose, viewSnapshot, week, weekRange, weeks } from "../../selection";
+import { TodayTrial } from "../experiments/TodayTrial";
 import { useMetricName, useTones } from "../../tones";
 import { openEvidence } from "../../ui";
 import { openEvidenceSection } from "../evidence/state";
@@ -91,7 +92,7 @@ function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: s
   const samples = primary ? sampleLabel(primary.n) : null;
   const thin = primary?.coverage != null && primary.coverage < 0.75;
   const claim = stripCitations(item.body);
-  const open = () => openEvidence({ fact: primary?.id, receipt: primary?.receipt ?? item.ids.find((id) => id.startsWith("r:")), claim });
+  const open = () => openEvidence({ ...claimEvidence(item.ids, facts), claim });
   const toTimeline = () => {
     if (metric) propose({ metrics: [metric] }, { view: "week", gesture: "link" }, primary?.label ?? item.title);
     go("timeline");
@@ -418,7 +419,7 @@ export function Week() {
     <div class={"week" + (briefing.stale ? " is-stale" : "")} aria-busy={briefing.stale || pick.from === "writing"}>
       <header class="week-hero">
         <div class="week-kicker">
-          <p class="eyebrow">{formatWeek(b.week, { dates: true })}</p>
+          <p class="eyebrow">{formatWeek(b.week, { dates: true, beside: latestWeek.value })}</p>
           <Chip icon={author.claude ? "spark" : "shield"} dot={false} tone={author.claude ? "plan" : undefined} tip={author.tip}>
             {author.label}
           </Chip>
@@ -435,6 +436,9 @@ export function Week() {
           </div>
         ) : null}
       </header>
+
+      {/* Today's routine of a running trial belongs to today, so it sits on the newest week and not on an older one being read. */}
+      {b.week === weeks.value[weeks.value.length - 1] ? <TodayTrial /> : null}
 
       <div class="week-cols">
         <Column title="Changed enough to investigate" count={b.changed.length} class="week-col-changed">

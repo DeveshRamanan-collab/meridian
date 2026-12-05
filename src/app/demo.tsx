@@ -10,6 +10,7 @@ import { askQuestion } from "./ask/state";
 import { boot } from "./boot";
 import { core, invalidateResources, startProblem } from "./core";
 import { showBackups, type BackupFile, type BackupList, type BackupRun, type RestoreRun } from "./backups";
+import { experimentsDemo } from "./demo-experiments";
 import { showFound, type FoundState } from "./downloads";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
 import { showMacApp, type InstallRun, type QuickKey, type QuickKeyRun } from "./mac-app";
@@ -20,7 +21,10 @@ import { raycastBody, regionById, surfacePointOf, type RegionId } from "@/ui/atl
 import type { PinDraft } from "./views/body/soreness-rules";
 import { patchPin, pinChosen, pinMode, placePin, savePin } from "./views/body/soreness-state";
 import { openLedger } from "./views/evidence/state";
+import { trialClock } from "./views/experiments/experiments-state";
 import { chooseForm, logClock, patchDraft, saveDraft } from "./views/log/log-state";
+import { inOrder, weekAfter } from "./views/whatif/plan-rules";
+import { addBlock, choose as choosePlanBlock, nudge, plan as planOnScreen, planNow, renameBlock, saveScenario, setBuffer, setTitle, startPlan } from "./views/whatif/plan-state";
 import { openQuickLog } from "./views/log/QuickLog";
 import type { Draft, FormId } from "./views/log/log-rules";
 import { openOnboarding } from "./views/prefs/onboarding-state";
@@ -31,17 +35,21 @@ const host = document.getElementById("app")!;
 // The invented person's data ends at a fixed moment. The Log reads its clock from there, so "today" in a preview is the last day that has data.
 const opened = Date.now();
 logClock.now = () => DEFAULT_NOW + Math.floor((Date.now() - opened) / 1000);
+trialClock.now = logClock.now;
+planNow.now = logClock.now;
 const empty = new URLSearchParams(location.search).has("empty");
 // `?noclaude` is a window where Claude cannot be asked: the app hides Claude's controls and answers offline.
 const claude = !new URLSearchParams(location.search).has("noclaude");
 boot(host, createMockMeridian({ empty, claude }));
 // As on the real page, "Look around with demo data" in the first-run setup swaps the vault the
 // preview started with for the invented one, and "Leave demo" brings the first one back.
-// `?fail` makes the own vault refuse to open, to show what the app says then.
-const fail = new URLSearchParams(location.search).has("fail");
+// `?fail` makes the own vault refuse to open, to show what the app says then; `?fail=newer`
+// is a vault saved by a newer Meridian, in the core's words (NOTES S49).
+const fail = new URLSearchParams(location.search).get("fail");
 setVaultStarters({
   own: async () => {
-    if (fail) throw { code: "storage_unavailable", message: "The vault folder could not be read (preview)." };
+    if (fail === "newer") throw { code: "storage_unavailable", message: "This vault was saved by a newer version of Meridian. Update Meridian to open it; nothing in the vault was changed.", detail: { kind: "newer_format", found: 2, supported: 1 } };
+    if (fail !== null) throw { code: "storage_unavailable", message: "The vault folder could not be read (preview)." };
     return createMockMeridian({ empty, claude });
   },
   demo: async () => createMockMeridian(),
@@ -105,6 +113,52 @@ Object.assign(window, {
       propose({ region }, { view: "body", gesture: "click" }, regionById[region].label);
     },
     soreChoose: (id: string | null) => (pinChosen.value = id),
+    /**
+     * What if?: the usual week; the plan's worked example (lights-out 45 minutes earlier on four
+     * nights); a chosen workout with time needed around it; a class that runs into a workout; the
+     * example saved as a scenario; or a usual week that is empty because every recent week counts
+     * as travel (the usual week comes back once those weeks are counted); or a night like none
+     * recorded, for which only the arithmetic is given.
+     */
+    plan: async (state: "usual" | "example" | "chosen" | "conflict" | "saved" | "away" | "outside" = "usual") => {
+      location.hash = "whatif";
+      const c = core.peek();
+      if (state === "away" && c) {
+        const read = c.planner.usualWeek.bind(c.planner);
+        c.planner.usualWeek = async (week, o) => {
+          const u = await read(week, o);
+          if (o?.includeMarked) return u;
+          const excluded = Array.from({ length: 26 }, (_, i) => ({ week: weekAfter(week, -(i + 1)) ?? week, reason: "travel" }));
+          return { ...u, fromWeeks: [], excluded, nights: u.nights.map((n) => ({ ...n, bedtime: null, wake: null })), workouts: [], blocks: [] };
+        };
+      }
+      await startPlan("usual");
+      const blocks = inOrder(planOnScreen.peek()?.blocks ?? []);
+      const nights = blocks.filter((b) => b.kind === "sleep");
+      const workout = blocks.find((b) => b.kind === "workout");
+      if (state === "example" || state === "saved") for (const n of nights.slice(1, 5)) nudge(n.id, "start", -45);
+      if (state === "chosen" && workout) {
+        renameBlock(workout.id, "Gym with Priya");
+        setBuffer(workout.id, "before", 20);
+        setBuffer(workout.id, "after", 30);
+      }
+      if (state === "conflict") {
+        addBlock("class", 1, 18 * 60);
+        choosePlanBlock(null);
+      }
+      if (state === "saved") {
+        setTitle("Earlier nights");
+        await saveScenario();
+        choosePlanBlock(null);
+      }
+      // A night like none recorded: lights-out at 4 am, up at 6.
+      if (state === "outside" && nights[2]) {
+        nudge(nights[2].id, "start", 5 * 60);
+        nudge(nights[2].id, "end", -60);
+        choosePlanBlock(null);
+      }
+      if (state === "example") choosePlanBlock(null);
+    },
     /** Vault switching: the demo vault, back to the vault the preview started with, or a failed start. */
     demoVault: () => openDemoVault(),
     ownVault: () => openOwnVault(),
@@ -219,6 +273,12 @@ Object.assign(window, {
       const [latest] = await core.peek()!.ai.ledger();
       if (latest) openLedger(latest.id);
     },
+    /**
+     * Experiments: `experiment(step, variant)` is the designer at a step; `trial(state)` a trial's page or the list;
+     * `readout(kind)` a readout with each verdict; `replication()` the original, its repeat and both combined.
+     * Each resolves once the state is on screen. See demo-experiments.ts for the states.
+     */
+    ...experimentsDemo,
     narrow: () => {
       propose({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Sleep onset");
       refine({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Thursday night");
