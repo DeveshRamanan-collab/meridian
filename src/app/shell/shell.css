@@ -224,6 +224,24 @@ html[data-window="mac"] :is(a, button, input, select, textarea, summary, [role="
   flex: none;
 }
 
+/* Above the import layer: an import into memory is what the note is about. */
+.keep-note {
+  z-index: 52;
+  align-items: center;
+}
+
+.keep-note-actions {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-1);
+}
+
+.keep-note-problem {
+  color: var(--watch, currentColor);
+}
+
 @keyframes window-note-in {
   from {
     opacity: 0;

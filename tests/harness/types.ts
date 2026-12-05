@@ -53,6 +53,12 @@ export interface DesktopMockOptions {
   fullAccessImpliesOthers?: boolean;
   /** How long a permission dialog stays up before the policy answers. Default 0. */
   promptDelayMs?: number;
+  /**
+   * For this long after each page load every desktop permission reads `"unavailable"` and a call
+   * that needs one rejects `EPERM`, as in the real app while it signs in or learns the page's
+   * version after a launch. Default 0.
+   */
+  permissionsUnknownMs?: number;
   /** What the person does in the Permissions dialog that `permissions.manage()` opens. */
   onManage?: (
     states: Record<DesktopPermission, PermissionState>,

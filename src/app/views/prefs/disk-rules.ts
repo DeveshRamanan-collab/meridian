@@ -73,3 +73,48 @@ export function backupWords(info: Pick<VaultInfo, "location" | "persistent">, st
   if (state.kind === "ask") return "A vault held in memory cannot be backed up. Backups come with the vault folder on this Mac.";
   return info.persistent ? "Backups and restore come with the Mac app's own vault folder." : "This storage is not permanent, so there is nothing to back up. Backups and restore come with the Mac app's own vault folder.";
 }
+
+/** The note at the foot of the installed app's window while its vault is held in memory. */
+export interface KeepNote {
+  title: string;
+  body: string;
+  /** The one button that fixes it. */
+  action: string;
+  /** Said before the button is pressed a second time, when the vault in memory has data that stays behind. */
+  warning: string | null;
+}
+
+/**
+ * The installed app holds the vault in memory only until full access is allowed, so anything
+ * imported is gone when the app closes. While that is so, a note at the foot of every screen says
+ * it and offers the one press that keeps the vault on this Mac. `wasOnMac`: this device has
+ * opened the vault from its folder before, which happens again once access is allowed again
+ * (each update of Meridian asks once more). Null when there is nothing to say: the vault is on
+ * this Mac, this is not the app's own window, or this is the demo.
+ */
+export function keepNoteWords(state: DiskVault, info: Pick<VaultInfo, "location" | "head"> | undefined, demo: boolean, wasOnMac: boolean): KeepNote | null {
+  if (demo || state.kind !== "ask" || !info || info.location === "desktop") return null;
+  const warning = info.head ? "What was imported in this window stays in memory and is not moved. Once the vault is on this Mac, import the export again." : null;
+  if (state.denied) {
+    return {
+      title: "Nothing you import is being saved",
+      body: "Full access was refused, so Meridian holds your data in memory and it is gone when the app closes. Allow full access in Meridian's permissions to keep the vault in a folder on this Mac.",
+      action: "Open permissions",
+      warning,
+    };
+  }
+  if (wasOnMac) {
+    return {
+      title: "Allow Meridian to open your vault",
+      body: "Your vault is in a folder on this Mac. After an update, Claude asks once more for full access before Meridian can open it. Until then nothing is saved.",
+      action: "Open my vault",
+      warning,
+    };
+  }
+  return {
+    title: "Nothing you import is being saved yet",
+    body: "Meridian holds your data in memory, so it is gone when the app closes. Allow full access once and Meridian keeps the vault in a folder on this Mac.",
+    action: "Keep it on this Mac",
+    warning,
+  };
+}

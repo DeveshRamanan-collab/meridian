@@ -22,6 +22,7 @@ import { Palette } from "./shell/Palette";
 import { Hud, MoreSheet, Rail, TabBar } from "./shell/Shell";
 import { Shortcuts } from "./shell/Shortcuts";
 import { StartProblem } from "./shell/StartProblem";
+import { KeepNote } from "./shell/KeepNote";
 import { WindowNote } from "./shell/WindowNote";
 import { announce, announcement, askOpen, closeTopOverlay, cycleAppearance, evidenceTarget, installAppearance, moreOpen, motionChoice, paletteOpen, quickLogOpen, shortcutsOpen } from "./ui";
 import { views } from "./views";
@@ -196,6 +197,7 @@ export function App() {
       <Palette />
       <Shortcuts />
       <WindowNote />
+      <KeepNote />
       <div class="visually-hidden" role="status" aria-live="polite">
         {announcement.value}
       </div>

@@ -12,12 +12,13 @@
  */
 import { signal, type ReadonlySignal } from "@preact/signals";
 import type { CoreError, MeridianCore, VaultInfo } from "@/contracts";
-import { accessState, errorCode, openDesktop, requestAccess, type AccessState, type Desktop } from "@/platform/desktop";
+import { accessState, errorCode, managePermissions, openDesktop, requestAccess, type AccessState, type Desktop } from "@/platform/desktop";
 import { openMacPlatform, type MacPlatform } from "@/platform/mac";
 import type { StartOptions } from "@/workers/start";
 import { core } from "./core";
+import { importView } from "./import/state";
 import { announce } from "./ui";
-import { openOwnVault } from "./vaults";
+import { onDemo, openOwnVault } from "./vaults";
 
 /** What this window can do about keeping the vault on disk. */
 export type DiskVault =
@@ -35,6 +36,7 @@ export interface DiskDeps {
   openDesktop(): Promise<Desktop | null>;
   accessState(d: Desktop | null): Promise<AccessState>;
   requestAccess(d: Desktop | null): Promise<AccessState>;
+  managePermissions(d: Desktop | null): Promise<boolean>;
   openMacPlatform(d?: Desktop | null): Promise<MacPlatform | null>;
   createCore(o?: StartOptions): Promise<MeridianCore>;
 }
@@ -59,9 +61,43 @@ export function macPlatform(): MacPlatform | null {
 }
 
 /** Says how the Mac and the core are reached. The page's entry point calls this once, before the first vault opens. */
-export function setDiskDeps(next: Omit<DiskDeps, "openDesktop" | "accessState" | "requestAccess" | "openMacPlatform"> & Partial<DiskDeps>): void {
-  deps = { openDesktop, accessState, requestAccess, openMacPlatform, ...next };
+export function setDiskDeps(next: Omit<DiskDeps, "openDesktop" | "accessState" | "requestAccess" | "managePermissions" | "openMacPlatform"> & Partial<DiskDeps>): void {
+  deps = { openDesktop, accessState, requestAccess, managePermissions, openMacPlatform, ...next };
 }
+
+/**
+ * Right after the app is opened, Claude may not know this page's permissions yet (it is signing
+ * in, or learning which version of the page this is), and full access reads "unavailable" for a
+ * moment although it was allowed. The launch waits this long for a real answer before it holds
+ * the vault in memory, and then keeps looking for a while, so that a vault on this Mac is never
+ * taken for one that is not there.
+ */
+const SETTLE_MS = 8000;
+const SETTLE_STEP_MS = 250;
+const WATCH_MS = 120_000;
+const WATCH_STEP_MS = 2000;
+
+/** Remembered on this device once the vault has been opened from its folder, so a later launch without access can say the vault is there. */
+const ON_MAC_KEY = "meridian.vault-on-mac";
+
+function rememberOnMac(): void {
+  try {
+    localStorage.setItem(ON_MAC_KEY, "1");
+  } catch {
+    // Without storage the note says only that nothing is being kept.
+  }
+}
+
+/** True when the vault was opened from its folder on this Mac before, as far as this device remembers. */
+export function vaultWasOnMac(): boolean {
+  try {
+    return localStorage.getItem(ON_MAC_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** The sentences for a failed call to the Mac, by the code its message starts with. */
 const PROBLEMS: Record<string, string> = {
@@ -88,12 +124,21 @@ export function protectionOf(state: DiskVault): VaultInfo["encrypted"] | null {
   return state.fileVault === "on" ? "filevault" : state.fileVault === "off" ? "no" : "unknown";
 }
 
-/** Whether this window may use the Mac now. Asks the person nothing. */
-async function look(): Promise<Exclude<DiskVault, { kind: "on" }> | "granted"> {
+/** Whether this window may use the Mac now. Asks the person nothing. `settle`: at a launch, wait out the moment the answer is not known yet. */
+async function look(settle = false): Promise<Exclude<DiskVault, { kind: "on" }> | "granted"> {
   const d = deps;
   if (!d) return { kind: "none" };
   desktop = desktop ?? (await d.openDesktop().catch(() => null));
-  const access = desktop ? await d.accessState(desktop).catch(() => "unavailable" as const) : "unavailable";
+  const state = () => (desktop ? d.accessState(desktop).catch(() => "unavailable" as const) : Promise.resolve("unavailable" as const));
+  let access = await state();
+  // Only the app's own window has files; anywhere else "unavailable" is the final answer.
+  if (settle && access === "unavailable" && desktop?.fs) {
+    const until = Date.now() + SETTLE_MS;
+    while (access === "unavailable" && Date.now() < until) {
+      await sleep(SETTLE_STEP_MS);
+      access = await state();
+    }
+  }
   if (access !== "granted") {
     mac = null;
     return access === "prompt" || access === "denied" ? { kind: "ask", denied: access === "denied" } : { kind: "none" };
@@ -119,9 +164,11 @@ export async function probeDisk(): Promise<DiskVault> {
 export async function startOwnVault(): Promise<MeridianCore> {
   const d = deps;
   if (!d) throw { code: "internal", message: "The page did not say how its vault is started." } satisfies CoreError;
-  const seen = await look();
+  const seen = await look(true);
   if (seen !== "granted" || !mac) {
     stateSignal.value = seen === "granted" ? { kind: "none" } : seen;
+    // Still not known in the app's own window: keep looking, and move to the folder once it is.
+    if (seen !== "granted" && seen.kind === "none" && desktop?.fs) watchAccess();
     return d.createCore();
   }
   let vault: Awaited<ReturnType<MacPlatform["openVault"]>>;
@@ -133,7 +180,41 @@ export async function startOwnVault(): Promise<MeridianCore> {
   }
   // What the vault was opened with is what the screens say, so the two cannot disagree.
   stateSignal.value = { kind: "on", fileVault: vault.encrypted === "filevault" ? "on" : vault.encrypted === "no" ? "off" : "unknown", volume: vault.encrypted === "volume" };
+  rememberOnMac();
   return d.createCore({ ...vault });
+}
+
+let watching = false;
+
+/**
+ * After a launch that could not learn whether full access is allowed: asks again every two
+ * seconds for two minutes. Allowed: an empty vault in memory is replaced by the one in its
+ * folder (nothing is lost, and a vault with data is never replaced unasked). Not allowed yet or
+ * refused: the offer to keep the vault on this Mac appears.
+ */
+function watchAccess(): void {
+  if (watching) return;
+  watching = true;
+  const until = Date.now() + WATCH_MS;
+  const tick = async (): Promise<void> => {
+    const d = deps;
+    if (!d || !desktop || Date.now() > until || stateSignal.peek().kind !== "none") {
+      watching = false;
+      return;
+    }
+    const access = await d.accessState(desktop).catch(() => "unavailable" as const);
+    if (access === "unavailable") {
+      setTimeout(() => void tick(), WATCH_STEP_MS);
+      return;
+    }
+    watching = false;
+    if (access === "granted" && !onDemo.peek() && importView.peek().state !== "importing" && !(await vaultHasData())) {
+      await openOwnVault();
+      return;
+    }
+    stateSignal.value = { kind: "ask", denied: access === "denied" };
+  };
+  setTimeout(() => void tick(), WATCH_STEP_MS);
 }
 
 /** True when the vault on screen has anything in it. An unreadable vault counts as full, to be safe. */
@@ -161,7 +242,15 @@ export async function keepOnThisMac(): Promise<DiskOutcome> {
   problemSignal.value = null;
   try {
     // The question has to be asked straight from the click, so nothing is awaited before it.
-    const access = await d.requestAccess(desktop).catch(() => "unavailable" as const);
+    // A "Don't allow" is kept, and then no question appears: the app's Permissions dialog is where it is changed.
+    const before = stateSignal.peek();
+    const access =
+      before.kind === "ask" && before.denied
+        ? await d.managePermissions(desktop).then(
+            () => d.accessState(desktop),
+            () => "denied" as const,
+          )
+        : await d.requestAccess(desktop).catch(() => "unavailable" as const);
     if (access !== "granted") {
       stateSignal.value = access === "unavailable" ? { kind: "none" } : { kind: "ask", denied: access === "denied" };
       // After a refusal the row itself says so and how to allow it; the line underneath is for what the row does not say.

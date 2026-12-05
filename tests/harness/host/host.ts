@@ -55,6 +55,8 @@ export class Host {
   private readonly slots = new Map<string, string>();
   private readonly permissionState: Record<DesktopPermission, PermissionState>;
   private readonly pendingAsks = new Map<DesktopPermission, Promise<PermissionState>>();
+  /** Until when (ms since the epoch) every desktop permission reads "unavailable" (`permissionsUnknownMs`). */
+  private unknownUntil = 0;
   private readonly pageSideCalls = new Map<number, RuntimeCall>();
   private page: PageLike | null = null;
 
@@ -91,6 +93,7 @@ export class Host {
   async pageLoaded(): Promise<void> {
     this.loadId += 1;
     this.windowVisible = !this.desktopOptions.window?.installing;
+    this.unknownUntil = Date.now() + (this.desktopOptions.permissionsUnknownMs ?? 0);
     for (const listener of this.loadListeners) await listener();
   }
 
@@ -231,11 +234,17 @@ export class Host {
   }
 
   permission(name: DesktopPermission): PermissionState {
-    return this.permissionState[name];
+    return this.permissionsUnknown() ? "unavailable" : this.permissionState[name];
   }
 
   permissions(): Record<DesktopPermission, PermissionState> {
+    if (this.permissionsUnknown()) return Object.fromEntries(DESKTOP_PERMISSIONS.map((name) => [name, "unavailable"])) as Record<DesktopPermission, PermissionState>;
     return { ...this.permissionState };
+  }
+
+  /** True in the moment after a load while the app does not know the page's permissions yet (`permissionsUnknownMs`). */
+  private permissionsUnknown(): boolean {
+    return Date.now() < this.unknownUntil;
   }
 
   setPermission(name: DesktopPermission, state: PermissionState): void {
@@ -256,7 +265,7 @@ export class Host {
    * is hidden and the person cannot be asked).
    */
   async need(name: DesktopPermission): Promise<void> {
-    let state = this.permissionState[name];
+    let state = this.permission(name);
     if (state === "prompt") state = await this.ask(name);
     if (state === "granted") return;
     const why = !this.declared.has(name)
@@ -269,7 +278,7 @@ export class Host {
 
   /** Opens the dialog for one permission still at `"prompt"` and returns the new state. */
   ask(name: DesktopPermission): Promise<PermissionState> {
-    if (this.permissionState[name] !== "prompt") return Promise.resolve(this.permissionState[name]);
+    if (this.permission(name) !== "prompt") return Promise.resolve(this.permission(name));
     if (!this.windowVisible) {
       return Promise.reject(
         new ErrnoError("ENOTSUP", `the window is hidden, so the person cannot be asked for "${name}"`),
