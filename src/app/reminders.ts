@@ -2,7 +2,7 @@
  * Reminders in the installed app's own window (PLAN.md 8 step 1, 14, 22.5, 23.2): the Sunday
  * export reminder, check-in prompts at a random time inside each window the person chose, and
  * on a trial day the day's condition in the morning and a prompt for the outcome's rating at
- * its measurement time.
+ * its measurement time, and, when the person turns them on, a notice at each scheduled dose time.
  *
  * Nothing runs while the app is quit (PLAN.md 5.5), so what is due is looked at when the page
  * starts, every 30 seconds after, and whenever the vault or a choice changes. A reminder whose
@@ -12,12 +12,13 @@
  * the menu bar item, or N in the window). Without the notifications permission, which is asked
  * for only from a click in Settings, a reminder shows only in the menu bar item.
  *
- * The choices (the Sunday reminder, the check-in windows) are about this Mac, so the window
+ * The choices (the Sunday reminder, the check-in windows, dose reminders) are about this Mac, so the window
  * keeps them, like the backup folder (NOTES U35, U43); so is what has been given, so a reload
  * does not repeat a reminder. Every call to the Mac goes through `src/platform`.
  */
 import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 import type { IsoDate, MeridianCore, TodayAssignment } from "@/contracts";
+import type { DoseSlot } from "@/contracts/medications";
 import { RETROSPECTIVE_AFTER_S } from "@/contracts/log-rules";
 import { managePermissions, notificationsState, notify, requestNotifications, type AccessState, type Desktop } from "@/platform/desktop";
 import { civilFromDays, dayStartUtc, isoDate, localDayOf, localToUtc, utcToLocal, weekdayOf } from "@/util/tz";
@@ -29,7 +30,7 @@ import { displayZone } from "./selection";
 import { onDemo } from "./vaults";
 import { chooseQuickScale, saved } from "./views/log/log-state";
 import { scaleOf } from "./views/log/log-rules";
-import { CHECK_IN_WINDOWS, EXPORT_REMINDER, checkInIds, checkInNotice, trialMorningNotice, type CheckInReach, type CheckInWindowId } from "./views/prefs/mac-rules";
+import { CHECK_IN_WINDOWS, EXPORT_REMINDER, checkInIds, checkInNotice, doseNotice, trialMorningNotice, type CheckInReach, type CheckInWindowId } from "./views/prefs/mac-rules";
 
 /**
  * Notifications in the app's own window. "none": the window has none (or this is not the app's
@@ -56,12 +57,17 @@ export const SUNDAY_AT_MIN = 19 * 60;
 export const TRIAL_MORNING = { from: 8 * 60, to: 12 * 60 };
 /** How long after Sunday 7 pm the export reminder is still given when Meridian was not running then. */
 export const SUNDAY_GRACE_S = 24 * 3600;
+/** How long after a dose's scheduled time its reminder is still given when Meridian was not looking then. */
+export const DOSE_GRACE_S = 3600;
 const TICK_MS = 30_000;
 /** How often today's trials are read again, besides when the day or the vault changes. */
 const TRIALS_EVERY_S = 10 * 60;
+/** How often today's dose times are read again, besides when the day or the vault changes and just before a notice. */
+const DOSES_EVERY_S = 10 * 60;
 
 const SUNDAY_KEY = "meridian.sunday-reminder";
 const WINDOWS_KEY = "meridian.check-in-windows";
+const DOSES_KEY = "meridian.dose-reminders";
 const SEED_KEY = "meridian.prompt-seed";
 const GIVEN_KEY = "meridian.reminders-given";
 /** How many given reminders are remembered: about two months of daily ones. */
@@ -83,6 +89,7 @@ const noticesSignal = signal<Notices>({ kind: "none" });
 const noticesRunSignal = signal<NoticesRun>("idle");
 const sundaySignal = signal(readSunday());
 const windowsSignal = signal<CheckInWindowId[]>(readWindows());
+const dosesSignal = signal(readDoses());
 const dueSignal = signal<CheckInDue | null>(null);
 const exportDueSignal = signal(false);
 const trialsSignal = signal<TodayAssignment[]>([]);
@@ -94,6 +101,8 @@ export const noticesRun: ReadonlySignal<NoticesRun> = noticesRunSignal;
 export const sundayReminder: ReadonlySignal<boolean> = sundaySignal;
 /** The windows a check-in prompt comes in; none by default. */
 export const checkInWindows: ReadonlySignal<CheckInWindowId[]> = windowsSignal;
+/** Dose reminders are on; off unless the person turns them on. */
+export const doseReminders: ReadonlySignal<boolean> = dosesSignal;
 /** The prompt waiting for an answer, for the menu bar item. */
 export const checkInDue: ReadonlySignal<CheckInDue | null> = dueSignal;
 /** The weekly export is due: the Sunday reminder is on, it has passed, and nothing has arrived since that week's Monday. */
@@ -114,6 +123,8 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let lastImport: number | null = null;
 /** Today's trials as last read, with each one's prompt for its outcome, when it has one. */
 let trialDay: { core: MeridianCore; date: IsoDate; at: number; prompts: { id: string; at: number; scale: string }[] } | null = null;
+/** Today's scheduled dose times as last read. */
+let doseDay: { core: MeridianCore; date: IsoDate; at: number; slots: DoseSlot[] } | null = null;
 let ticking: Promise<void> | null = null;
 let again = false;
 const givenHere = new Set<string>();
@@ -147,6 +158,10 @@ function readSunday(): boolean {
 
 function readWindows(): CheckInWindowId[] {
   return checkInIds(stored(WINDOWS_KEY) ?? "");
+}
+
+function readDoses(): boolean {
+  return stored(DOSES_KEY) === "on";
 }
 
 /** This Mac's seed for the prompts' random times: made once and kept, so a reload keeps the day's times. */
@@ -191,6 +206,13 @@ export function setSundayReminder(on: boolean): void {
 export function setCheckInWindows(ids: CheckInWindowId[]): void {
   windowsSignal.value = checkInIds(ids.join(","));
   store(WINDOWS_KEY, windowsSignal.peek().join(","));
+  later();
+}
+
+/** Turns dose reminders on or off for this Mac. */
+export function setDoseReminders(on: boolean): void {
+  dosesSignal.value = on;
+  store(DOSES_KEY, on ? "on" : "off");
   later();
 }
 
@@ -292,6 +314,40 @@ async function trialsFor(c: MeridianCore, now: number, zone: string): Promise<No
   return next;
 }
 
+/** Today's dose times, read again when the day, the vault or ten minutes have passed, or when `fresh`. */
+async function doseSlots(c: MeridianCore, now: number, date: IsoDate, fresh: boolean): Promise<DoseSlot[] | null> {
+  if (!fresh && doseDay && doseDay.core === c && doseDay.date === date && now - doseDay.at < DOSES_EVERY_S) return doseDay.slots;
+  const read = await c.medications.days({ from: date, to: date }).catch(() => null);
+  if (!read || core.peek() !== c) return null;
+  const slots = read.days[0]?.slots ?? [];
+  doseDay = { core: c, date, at: now, slots };
+  return slots;
+}
+
+/**
+ * Dose reminders: one notice for the medicines scheduled at the same time, from that time for an
+ * hour, while nothing is recorded for them. The day's times are read again just before a notice,
+ * so a dose entered since the last read stops it. Each time is reminded once.
+ */
+async function remindDoses(c: MeridianCore, d: Desktop | null, now: number, date: IsoDate): Promise<void> {
+  const keyOf = (s: DoseSlot) => `dose:${s.medication}:${s.at}`;
+  const dueIn = (slots: DoseSlot[]) => slots.filter((s) => s.status === "upcoming" && now >= s.at && now < s.at + DOSE_GRACE_S && !given(keyOf(s)));
+  const cached = await doseSlots(c, now, date, false);
+  if (!cached || !dueIn(cached).length) return;
+  const fresh = await doseSlots(c, now, date, true);
+  const due = fresh ? dueIn(fresh) : [];
+  if (!due.length) return;
+  const names = new Map((await c.medications.list({ includeArchived: true }).catch(() => [])).map((m) => [m.id, m.name]));
+  if (core.peek() !== c) return;
+  const times = [...new Set(due.map((s) => s.at))].sort((a, b) => a - b);
+  for (const at of times) {
+    const group = due.filter((s) => s.at === at);
+    const [h, m] = group[0]!.time.split(":").map(Number) as [number, number];
+    const text = doseNotice(reach(), group.map((s) => names.get(s.medication) ?? "Your medicine"), h * 60 + m);
+    if (await deps.notify(d, text).catch(() => false)) for (const s of group) markGiven(keyOf(s));
+  }
+}
+
 /** A prompt came: it waits in the menu bar item, and in a notification when they are allowed. */
 async function prompt(key: string, due: CheckInDue, allowed: boolean): Promise<void> {
   markGiven(key);
@@ -338,6 +394,10 @@ async function look(): Promise<void> {
     const w = CHECK_IN_WINDOWS.find((x) => x.id === id)!;
     if (now >= at && now < wallClock(zone, day, w.to) && !given(key)) await prompt(key, { at, until: at + RETROSPECTIVE_AFTER_S, scale: null }, allowed);
   }
+
+  // Dose reminders, when turned on: only as notifications, so only when they are allowed.
+  if (dosesSignal.peek() && allowed) await remindDoses(c, d, now, date);
+  if (core.peek() !== c) return;
 
   // A trial day: the condition in the morning, and the outcome's rating at its measurement time.
   const trials = await trialsFor(c, now, zone);
@@ -390,6 +450,7 @@ function followVault(): () => void {
     unsubscribe = null;
     lastImport = null;
     trialDay = null;
+    doseDay = null;
     trialsSignal.value = [];
     if (!c) return;
     const newest = (info: { snapshots: { importedAt: number }[] }) => info.snapshots.reduce((t, s) => Math.max(t, s.importedAt), 0);
@@ -405,6 +466,7 @@ function followVault(): () => void {
       if (core.peek() !== c) return;
       lastImport = newest(info);
       trialDay = null;
+      doseDay = null;
       later();
     });
   });
@@ -427,6 +489,7 @@ export async function startReminders(howToReach: () => CheckInReach): Promise<vo
   reach = howToReach;
   sundaySignal.value = readSunday();
   windowsSignal.value = readWindows();
+  dosesSignal.value = readDoses();
   runningSignal.value = true;
   stops = [
     followVault(),
@@ -478,11 +541,12 @@ export function stopReminders(): void {
 }
 
 /** Sets what Settings and the menu bar item show directly. For tests and previews only. */
-export function showReminders(o: { notices?: Notices; run?: NoticesRun; sunday?: boolean; windows?: CheckInWindowId[]; running?: boolean; due?: CheckInDue | null; exportDue?: boolean; trials?: TodayAssignment[] }): void {
+export function showReminders(o: { notices?: Notices; run?: NoticesRun; sunday?: boolean; windows?: CheckInWindowId[]; doses?: boolean; running?: boolean; due?: CheckInDue | null; exportDue?: boolean; trials?: TodayAssignment[] }): void {
   if (o.notices) noticesSignal.value = o.notices;
   if (o.run) noticesRunSignal.value = o.run;
   if (o.sunday !== undefined) sundaySignal.value = o.sunday;
   if (o.windows) windowsSignal.value = o.windows;
+  if (o.doses !== undefined) dosesSignal.value = o.doses;
   if (o.running !== undefined) runningSignal.value = o.running;
   if (o.due !== undefined) dueSignal.value = o.due;
   if (o.exportDue !== undefined) exportDueSignal.value = o.exportDue;
@@ -497,11 +561,13 @@ export function resetReminders(): void {
   reach = () => ({ key: false, menuBar: false });
   lastImport = null;
   trialDay = null;
+  doseDay = null;
   givenHere.clear();
   noticesSignal.value = { kind: "none" };
   noticesRunSignal.value = "idle";
   sundaySignal.value = readSunday();
   windowsSignal.value = readWindows();
+  dosesSignal.value = readDoses();
   dueSignal.value = null;
   exportDueSignal.value = false;
   trialsSignal.value = [];

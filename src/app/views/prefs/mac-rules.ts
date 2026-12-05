@@ -316,6 +316,12 @@ export const SUNDAY_WORDS = {
   note: "At 7 pm on Sunday, if no export has arrived since Monday, Meridian reminds you to export from your iPhone and AirDrop it to this Mac, and its menu bar item says an export is due.",
 };
 
+/** The row that turns dose reminders on (off unless the person turns them on). */
+export const DOSE_WORDS = {
+  title: "Dose reminders",
+  note: "At each time you scheduled for a medicine, Meridian sends a notification with the medicine's name and the time, unless a dose is already recorded. They come only as notifications, which macOS may also show on the lock screen.",
+};
+
 export type CheckInWindowId = "morning" | "afternoon" | "evening";
 
 /** The windows a check-in prompt can come in (PLAN.md 23.2), in minutes after local midnight. One prompt a day in each window chosen. */
@@ -370,7 +376,7 @@ export function noticeWords(n: Notices, run: NoticesRun): InstallWords | null {
     case "on":
       return {
         title,
-        note: "Meridian reminds you with notifications while it is running, in its window or in the menu bar: the Sunday export, check-in prompts, and the day's condition when a trial is running.",
+        note: "Meridian reminds you with notifications while it is running, in its window or in the menu bar: the Sunday export, check-in prompts, the day's condition when a trial is running, and dose times if you turn them on.",
         button: null,
         waiting: false,
         result: run === "done" ? { text: "Notifications are on.", tone: "good" } : null,
@@ -386,7 +392,7 @@ export function noticeWords(n: Notices, run: NoticesRun): InstallWords | null {
           }
         : {
             title,
-            note: "Meridian can remind you with notifications: the Sunday export, check-in prompts, and the day's condition when a trial is running. Claude asks you first. Without them, reminders show only in the menu bar.",
+            note: "Meridian can remind you with notifications: the Sunday export, check-in prompts, the day's condition when a trial is running, and dose times if you turn them on. Claude asks you first. Without them, reminders show only in the menu bar.",
             button: press("Allow notifications"),
             waiting,
             result: null,
@@ -417,6 +423,16 @@ function howToCheckIn(reach: CheckInReach): string {
 export function checkInNotice(reach: CheckInReach, scale: string | null = null): string {
   const s = scale ? scaleOf(scale) : undefined;
   return `${s ? `Time to rate your ${s.label.toLowerCase()} for your trial.` : "Time for a quick check-in."} ${howToCheckIn(reach)}`;
+}
+
+/**
+ * A dose reminder at a scheduled time: the medicines due then and the time, nothing else (no
+ * amount, no advice), and how to open the quick check-in. Names are the person's own, cut to fit.
+ */
+export function doseNotice(reach: CheckInReach, names: readonly string[], minutes: number): string {
+  const list = names.map((n) => cut(n, 60));
+  const who = list.length <= 1 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
+  return `${who}, ${formatClock(minutes)}. ${howToCheckIn(reach)}`;
 }
 
 /** The morning notification on a trial day: today's condition in each running trial, with its question. */

@@ -3267,7 +3267,9 @@ helper)
   (like the backup folder, U35); a hidden item is not put up on the next load.
 - *Not in it.* Showing the vault in Finder (the folder moves into the encrypted volume, and
   Settings already offers it) and Listen to briefing (X13 is not built).
-- *Tests.* `tests/ui/menu-bar.test.ts` under Node against a stand-in desktop.
+- *Tests.* `tests/ui/menu-bar.test.ts` under Node against a stand-in desktop, and
+  `tests/e2e/disk-vault.e2e.ts` in the built page as the installed app (put up on load, a pick,
+  hiding, and asking only from Settings' press).
 
 **U49. Reminders come only while Meridian runs, and each is given once**
 (5 Dec 2026, core thread; PLAN.md 5.5, 8 step 1, 22.5, 23.2, M3.)
@@ -3285,6 +3287,18 @@ helper)
 - *Trial days.* The day's condition in a notification between 8 am and noon, which is recorded
   as shown (PLAN.md 22.3), and the outcome's rating asked at its measurement time when that is
   a clock time that can be read without guessing ("3 pm", "15:00"; not "after lunch").
+- *Dose reminders.* Off unless turned on (the interface thread's suggestion). At each
+  scheduled time of a medicine in the person's own vault (`medications.days`, NOTES Rx4 and
+  Rx6), one notification for the medicines due then, naming only them and the time
+  ("Preventer inhaler, 8:00 pm") and how to reach the quick check-in; no amount, no advice.
+  It comes from that time for an hour, only while nothing is recorded for that time: the
+  day's times are read again just before a notice, so a dose entered early stops it. Each time
+  is reminded once. They come only as notifications, so they need the permission; Settings'
+  row says macOS may show them on the lock screen. The demo's medicines are never reminded.
+- *Settings.* In the app's own window, after the quick check-in key's row: the menu bar item's
+  row and the notifications row, each with one press as that row has; the Sunday reminder
+  and dose reminders as switches; the check-in windows as a select of the eight choices. No
+  new styles: the rows reuse the existing row, switch and select.
 - *How.* Nothing runs while the app is quit, so what is due is looked at on load, every 30
   seconds, and when the vault, an export in Downloads or the zone changes. Notifications cannot
   be clicked, so each says how to reach the quick check-in (Option-Shift-L, the menu bar item,

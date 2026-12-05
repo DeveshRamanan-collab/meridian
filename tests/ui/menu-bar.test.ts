@@ -8,8 +8,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { resetMacApp, setMacAppDeps } from "@/app/mac-app";
 import { menuBar, menuBarNow, menuBarRun, menuBarUp, pressMenuBar, resetMenuBar, setMenuBarDeps, showMenuBar, startMenuBar } from "@/app/menu-bar";
-import { measuredAtMinutes, promptAt, reminderSunday, resetReminders, showReminders, weeklyExportDue } from "@/app/reminders";
-import { CHECK_IN_WINDOWS, EXPORT_REMINDER, MENU_BAR_TITLE_MAX, checkInIds, checkInNotice, checkInValue, checkInWords, menuBarContent, menuBarWords, trialMorningNotice, type MenuBarInput } from "@/app/views/prefs/mac-rules";
+import { checkReminders, doseReminders, measuredAtMinutes, promptAt, reminderSunday, resetReminders, setDoseReminders, setReminderDeps, showReminders, startReminders, weeklyExportDue } from "@/app/reminders";
+import { core } from "@/app/core";
+import { setDisplayZone } from "@/app/selection";
+import { CHECK_IN_WINDOWS, EXPORT_REMINDER, MENU_BAR_TITLE_MAX, checkInIds, checkInNotice, checkInValue, checkInWords, doseNotice, menuBarContent, menuBarWords, trialMorningNotice, type MenuBarInput } from "@/app/views/prefs/mac-rules";
+import type { MeridianCore } from "@/contracts";
+import type { DoseSlot, Medication } from "@/contracts/medications";
 import type { Desktop } from "@/platform/desktop";
 import { isoDate, localDayOf, localToUtc } from "@/util/tz";
 
@@ -83,7 +87,7 @@ const input = (o: Partial<MenuBarInput> = {}): MenuBarInput => ({
     states: [
       { metric: "hrv.night", value: 64.2, deviation: 6, verdict: "better", label: "Overnight HRV 64 ms, 6 above your normal", unit: "ms" },
       { metric: "sleep.asleep", value: 444, deviation: -10, label: "Time asleep 7 h 24 min, about your normal", unit: "min" },
-      { metric: "hr.resting", value: 52, deviation: -2, verdict: "better", label: "Resting heart rate 52 bpm, 2 below your normal", unit: "bpm" },
+      { metric: "hr.resting", value: 52, deviation: -2, verdict: "better", label: "Resting heart rate 52 bpm, 2 below your normal", unit: "count/min" },
     ],
   },
   trials: [],
@@ -263,5 +267,79 @@ describe("the menu bar item (PLAN.md 14, M2)", () => {
     setMacAppDeps({ openDesktop: async () => ({ install: { state: async () => "available", request: async () => "installed" } }) as unknown as Desktop });
     expect(await startMenuBar(() => undefined)).toEqual({ kind: "none" });
     expect(menuBarWords(menuBar.value, menuBarRun.value)).toBeNull();
+  });
+});
+
+describe("dose reminders (M3, NOTES U49)", () => {
+  afterEach(async () => {
+    resetReminders();
+    resetMacApp();
+    core.value = null;
+    store.clear();
+    delete (globalThis as { localStorage?: unknown }).localStorage;
+  });
+
+  it("name only the medicines and the time, and say how to reach the quick check-in", () => {
+    expect(doseNotice({ key: true, menuBar: false }, ["Preventer inhaler"], 20 * 60)).toBe("Preventer inhaler, 8:00\u202fpm. Press Option-Shift-L to open the quick check-in.");
+    expect(doseNotice({ key: false, menuBar: false }, ["Allergy tablet", "Eye drops", "Preventer inhaler"], 8 * 60 + 30)).toBe("Allergy tablet, Eye drops and Preventer inhaler, 8:30\u202fam. Open Meridian and press N.");
+  });
+
+  it("are off until turned on, then come once at each time not yet recorded, for an hour", async () => {
+    store.clear();
+    (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    const d = withTray({ permission: "granted" });
+    setMacAppDeps({ openDesktop: async () => d.desktop });
+    setDisplayZone(ZONE);
+    let now = at(2026, 12, 7, 8, 5);
+    const sent: string[] = [];
+    setReminderDeps({ now: () => now, notify: async (_d, body) => (sent.push(body), true), notificationsState: async () => "granted" });
+    const slot = (medication: string, h: number, status: DoseSlot["status"] = "upcoming"): DoseSlot => ({ medication, time: `${String(h).padStart(2, "0")}:00`, at: at(2026, 12, 7, h), status });
+    let slots = [slot("med:1", 8), slot("med:2", 8), slot("med:2", 20)];
+    let reads = 0;
+    const meds = [
+      { id: "med:1", name: "Allergy tablet" },
+      { id: "med:2", name: "Preventer inhaler" },
+    ] as Medication[];
+    core.value = {
+      vault: { info: async () => ({ snapshots: [] }), onChange: () => () => undefined },
+      experiments: { today: async () => [] },
+      medications: {
+        days: async () => (reads++, { days: [{ date: "2026-12-07", slots }], totals: {}, summary: "" }),
+        list: async () => meds,
+      },
+    } as unknown as MeridianCore;
+    await startReminders(() => ({ key: true, menuBar: false }));
+    expect(doseReminders.value).toBe(false);
+    expect(sent).toEqual([]);
+    expect(reads).toBe(0);
+
+    setDoseReminders(true);
+    await checkReminders();
+    // One notice for the two medicines due at 8 am; the evening time has not come.
+    expect(sent).toEqual(["Allergy tablet and Preventer inhaler, 8:00\u202fam. Press Option-Shift-L to open the quick check-in."]);
+    expect(store.get("meridian.dose-reminders")).toBe("on");
+    now += 60;
+    await checkReminders();
+    expect(sent).toHaveLength(1);
+
+    // The evening dose was entered before its time came: nothing is sent for it.
+    slots = [slot("med:1", 8, "taken"), slot("med:2", 8, "taken"), slot("med:2", 20, "taken")];
+    now = at(2026, 12, 7, 20, 2);
+    await checkReminders();
+    expect(sent).toHaveLength(1);
+
+    // Opened more than an hour after a time: too late to remind.
+    slots = [slot("med:2", 20)];
+    now = at(2026, 12, 7, 21, 5);
+    await checkReminders();
+    expect(sent).toHaveLength(1);
+
+    // Turned off: nothing more, and nothing is read.
+    setDoseReminders(false);
+    const before = reads;
+    now = at(2026, 12, 7, 20, 30);
+    await checkReminders();
+    expect(sent).toHaveLength(1);
+    expect(reads).toBe(before);
   });
 });
