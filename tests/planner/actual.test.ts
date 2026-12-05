@@ -186,9 +186,36 @@ describe("plan versus actual", () => {
     expect(v.lines).toEqual([
       "Nights: kept to the plan (lights-out and waking within 30 minutes) on 4 of 5 recorded nights; lights-out was 10 min later than planned on average; 1 planned night has no main sleep recorded.",
       "Workouts: 2 of 3 planned were recorded (1 at another time; 1 not planned).",
+      "Sleep opportunity over the 6 recorded days: planned in bed 48 h 00 min and recorded in bed 39 h 15 min.",
       "Time asleep: 3 of 4 recorded days inside the saved 80% range (2 of the 3 nights kept to the plan); the forecast missed by 18 min on average, and outcomes ran 5 min above it.",
       "Sun 14 Mar is after the import read, which ends Sat 13 Mar.",
     ]);
+  });
+
+  it("keeps planned time in bed, recorded time in bed, recorded sleep and unaccounted time apart (A13, NOTES L13)", () => {
+    const week = recorded();
+    const asleep: Record<string, number> = { s0: 400, s1: 450, s3: 420, s4: 460, s5: 455 };
+    week.sessions = week.sessions.map((x) => ({ ...x, asleepMin: asleep[x.id]! }));
+    const w = planVersusActual(saved, week, { planner: "planner-1", forecast: "forecast-1" });
+    expect(w.days.map((d) => d.sleep)).toEqual([
+      { plannedInBedMin: 480, recordedInBedMin: 435, asleepMin: 400, unaccountedMin: 35 },
+      { plannedInBedMin: 480, recordedInBedMin: 480, asleepMin: 450, unaccountedMin: 30 },
+      { plannedInBedMin: 480, recordedInBedMin: null, asleepMin: null, unaccountedMin: null }, // nothing recorded is not zero
+      { plannedInBedMin: 480, recordedInBedMin: 460, asleepMin: 420, unaccountedMin: 40 },
+      { plannedInBedMin: 480, recordedInBedMin: 490, asleepMin: 460, unaccountedMin: 30 },
+      { plannedInBedMin: 480, recordedInBedMin: 490, asleepMin: 455, unaccountedMin: 35 },
+      { plannedInBedMin: 480, recordedInBedMin: null, asleepMin: null, unaccountedMin: null }, // not yet
+    ]);
+    expect(w.sleep).toEqual({
+      plannedInBedMin: 2880,
+      recordedInBedMin: 2355,
+      asleepMin: 2185,
+      unaccountedMin: 170,
+      nights: 5,
+      text: "Sleep opportunity over the 6 recorded days: planned in bed 48 h 00 min, recorded in bed 39 h 15 min, recorded asleep 36 h 25 min (the watch's estimate) and 2 h 50 min in bed not recorded as asleep.",
+    });
+    // Each quantity adds up on its own: recorded in bed is asleep plus unaccounted, night by night.
+    for (const d of w.days) if (d.sleep.asleepMin !== null) expect(d.sleep.asleepMin + d.sleep.unaccountedMin!).toBe(d.sleep.recordedInBedMin);
   });
 
   it("says when the model has changed since, and shows the forecast as saved", () => {

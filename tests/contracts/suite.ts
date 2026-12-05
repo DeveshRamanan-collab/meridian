@@ -959,6 +959,24 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await errorOf(core.planner.arithmetic({ week, blocks: [{ ...shift, end: shift.start }] }))).code).toBe("invalid_query");
     });
 
+    it("A52: compares the usual week with two alternatives, with a locked class identical in all three", async () => {
+      const week = planWeek();
+      const u = await core.planner.usualWeek(week);
+      const klass = { id: "class-wed", kind: "class" as const, start: 2 * 1440 + 600, end: 2 * 1440 + 720, locked: true, source: "calendar" as const };
+      const usual = [...u.blocks, klass];
+      const earlier = usual.map((b) => (b.kind === "sleep" ? { ...b, start: b.start - 30 } : b));
+      const moved = usual.map((b) => (b.id === "class-wed" ? { ...b, start: b.start + 120, end: b.end + 120 } : b));
+      const c = await core.planner.compare({ week, plans: [{ title: "Usual week", blocks: usual }, { title: "Earlier", blocks: earlier }, { title: "Moved class", blocks: moved }], constraints: [{ type: "noOverlap" }] });
+      expect(c.columns).toHaveLength(3);
+      for (const col of c.columns) expect(col.blocks.filter((b) => b.kind === "class")).toEqual([klass]);
+      expect(c.columns[2]!.restored).toEqual([expect.objectContaining({ id: "class-wed", was: "moved" })]);
+      // every night 30 minutes earlier, measured against the usual week exactly as the arithmetic measures it
+      expect(c.columns[1]!.arithmetic.sleepChangeMin).toBe((await core.planner.arithmetic({ week, blocks: earlier, base: usual })).sleepChangeMin);
+      expect(c.columns[1]!.arithmetic.sleepChangeMin).toBe(30 * c.columns[0]!.arithmetic.nights.filter((n) => n.inBedMin > 0).length);
+      expect(c.columns[0]!.arithmetic).toEqual(await core.planner.arithmetic({ week, blocks: c.columns[0]!.blocks, constraints: [{ type: "noOverlap" }] }));
+      expect((await errorOf(core.planner.compare({ week, plans: [{ title: "Only one", blocks: usual }] }))).code).toBe("invalid_query");
+    });
+
     it("saves, lists, reads, updates and archives a scenario, and leaves history as it was", async () => {
       const c = await makeCore({ seed: 7 });
       const week = planWeek();

@@ -11,6 +11,7 @@ import { isValidZone } from "../util/tz";
 import { planArithmetic } from "./arithmetic";
 import { loadActualWeek, planVersusActual } from "./actual";
 import { CalendarRuleStore, calendarWeek, checkCalendarRules } from "./calendar";
+import { comparePlans } from "./compare";
 import { FORECAST_VERSION, planForecast } from "./forecast";
 import { loadPlanData, planHistory, type PlanData } from "./history";
 import { frontier } from "./frontier";
@@ -84,6 +85,15 @@ export function plannerClient(d: PlannerDeps): PlannerClient {
       if (!isValidZone(z)) throw coreError("invalid_query", `"${String(z)}" is not a time zone.`);
       try {
         return substitute({ week: q.week, zone: z, blocks: q.blocks, add: q.add, constraints: q.constraints });
+      } catch (e) {
+        throw asInvalid(e);
+      }
+    },
+    compare: async (q) => {
+      const z = q?.zone ?? (await zone());
+      if (!isValidZone(z)) throw coreError("invalid_query", `"${String(z)}" is not a time zone.`);
+      try {
+        return comparePlans({ week: q.week, zone: z, plans: q.plans, constraints: q.constraints, pinned: q.pinned });
       } catch (e) {
         throw asInvalid(e);
       }
