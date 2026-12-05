@@ -1787,6 +1787,12 @@ read the snapshot and cost far more than the arithmetic.
 
 ## Forecasts
 
+**L15. The planner's sentences write times as the screens do.** (5 Dec 2026, found by the
+interface thread.) What if? sentences said "Sun 23:00 → Sun 21:30" while its screen and every
+other sentence (V15) say "11:00 pm". `planClock` now writes "Sun 11:00 pm" with a thin space,
+and `planSpan` writes a span with the end's day only when it differs ("Thu 10:00 am–11:30 am",
+"Mon 11:00 pm–Tue 7:00 am"). Calendar lines keep "to" between their two times.
+
 **K1. A forecast is shown only while its next-night backtest beats the weekday median by 10%.** (4
 Dec 2026, PLAN.md 19.9, A20.) The model is the engine backtest's own: a ridge regression on the
 weekday median of the last 4 comparable weeks, the 28-day median, the latest value and the 7-day
