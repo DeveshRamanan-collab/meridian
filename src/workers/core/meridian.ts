@@ -250,7 +250,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   };
 
   const frameLogs = () =>
-    logs.all().map((e) => ({ at: e.refersTo.start, kind: e.kind, key: e.key, value: typeof e.value === "number" ? e.value : null }));
+    // Doses never enter the day frame (NOTES Rx2).
+    logs.all().filter((e) => e.kind !== "dose").map((e) => ({ at: e.refersTo.start, kind: e.kind, key: e.key, value: typeof e.value === "number" ? e.value : null }));
 
   /**
    * Plan versus actual for the newest plan saved for each week this snapshot has recorded to the
