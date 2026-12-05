@@ -61,6 +61,7 @@ import type { ForecastClient } from "./forecast";
 import type { ExperimentsClient } from "./experiments";
 import type { InsightsClient } from "./insights";
 import type { MedicationsClient } from "./medications";
+import type { LabClient } from "./lab";
 
 export type Unsubscribe = () => void;
 
@@ -325,4 +326,6 @@ export interface MeridianCore {
   insights: InsightsClient;
   /** Your medicines and doses, counted once across Meridian and Health (`contracts/medications.ts`). */
   medications: MedicationsClient;
+  /** Lab: the question workbench and the pattern tools, one query shape for all (`contracts/lab.ts`). */
+  lab: LabClient;
 }

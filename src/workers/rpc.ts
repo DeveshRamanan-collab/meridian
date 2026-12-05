@@ -25,7 +25,7 @@ export const HANDLE_PATHS = ["ingest.importArchive", "vault.backup", "vault.rest
 /** Members that take a callback and return an `Unsubscribe`. */
 export const SUBSCRIPTION_PATHS = ["ingest.onImported", "vault.onChange"] as const;
 
-const SERVICES = ["ingest", "vault", "query", "evidence", "briefing", "ask", "ai", "logs", "engine", "planner", "forecasts", "experiments", "insights", "medications"] as const;
+const SERVICES = ["ingest", "vault", "query", "evidence", "briefing", "ask", "ai", "logs", "engine", "planner", "forecasts", "experiments", "insights", "medications", "lab"] as const;
 
 type Msg =
   | { t: "call"; id: number; path: string; args: unknown[] }
@@ -260,6 +260,7 @@ export function connectCore(port: Port, mode: MeridianCore["mode"] = "real", o: 
     experiments: service("experiments", ["check", "schedule", "precision", "lock", "list", "get", "today", "shown", "mark", "stop", "readout", "audit", "replication"]),
     insights: service("insights", ["inbox", "list", "get", "report", "dismiss", "snooze", "restore", "pin", "thresholds", "setThreshold", "answer", "saveQuestion", "editQuestion", "questions", "question", "removeQuestion", "bookmark", "bookmarks", "openBookmark", "rerunBookmark", "removeBookmark"]),
     medications: service("medications", ["list", "add", "edit", "archive", "unarchive", "history", "healthNames", "addDose", "doses", "pair", "unpair", "days"]),
+    lab: service("lab", ["vocabulary", "parse", "describe", "amend", "run"]),
   } as unknown as MeridianCore;
 }
 

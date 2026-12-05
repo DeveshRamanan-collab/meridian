@@ -65,6 +65,12 @@ function magnitude(col: string, unit: CanonicalUnit, v: number): string {
     case "none":
       if (col === "sleep.efficiency" || col.startsWith("cov.")) return `${fixed(a * 100, 0)}%`;
       return fixed(a, 2);
+    case "dBASPL":
+      return `${fixed(a, a < 10 ? 1 : 0)} dB`;
+    case "mL/(kg·min)":
+      return `${fixed(a, 1)} mL/kg/min`;
+    case "kcal/(kg·h)":
+      return `${fixed(a, 1)} METs`;
     default:
       return `${fixed(a, a >= 100 ? 0 : 1)} ${unit}`;
   }

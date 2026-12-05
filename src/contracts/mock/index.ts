@@ -6,6 +6,7 @@
  * Runs in a browser, a Web Worker or Node: no Node APIs and no DOM beyond reading a `File`.
  */
 import { forecastClient } from "../../forecast/client";
+import { labClient } from "../../lab/client";
 import { experimentsClient } from "../../experiments/client";
 import { insightsClient } from "../../insights/client";
 import { plannerClient } from "../../planner/client";
@@ -594,6 +595,18 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         calibration: (q) => ask(async () => (await ensure(), f.calibration(q))),
         records: () => ask(async () => (await ensure(), f.records())),
         trends: (q) => ask(() => f.trends(q)),
+      };
+    })(),
+
+    lab: (() => {
+      // the real service on the mock's own contract; its answers run the real engine on the demo's day table
+      const x = labClient({ core: () => core });
+      return {
+        vocabulary: (q) => ask(() => x.vocabulary(q)),
+        parse: (q) => ask(() => x.parse(q)),
+        describe: (q) => ask(() => x.describe(q)),
+        amend: (q) => ask(() => x.amend(q)),
+        run: (q) => ask(() => x.run(q)),
       };
     })(),
 

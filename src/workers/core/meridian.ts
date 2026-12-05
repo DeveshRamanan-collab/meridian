@@ -8,6 +8,7 @@
  * file system, a backup folder, a clock), so `src/platform/` decides where those live.
  */
 import { forecastClient } from "../../forecast/client";
+import { labClient } from "../../lab/client";
 import { experimentsClient } from "../../experiments/client";
 import { insightsClient } from "../../insights/client";
 import { medicationsService, PairStore } from "../../medications/service";
@@ -185,6 +186,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   const experiments = experimentsClient({ core: () => core, fs: o.fs, now });
   /** Insights across imports, saved questions and bookmarks (F5, NOTES I1 to I10); built on the contract like the experiments. */
   const insights = insightsClient({ core: () => core, fs: o.fs, now });
+  /** Lab (NOTES LC1); built on the contract, so its answers run through the engine and have receipts. */
+  const lab = labClient({ core: () => core });
   // Medicines and hand pairings open on first use and again after a restore (NOTES Rx1).
   let medsP: Promise<MedicationStore> | null = null;
   let pairsP: Promise<PairStore> | null = null;
@@ -968,6 +971,14 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
     },
 
     engine,
+
+    lab: {
+      vocabulary: (q) => guard(() => lab.vocabulary(q)),
+      parse: (q) => guard(() => lab.parse(q)),
+      describe: (q) => guard(() => lab.describe(q)),
+      amend: (q) => guard(() => lab.amend(q)),
+      run: (q) => guard(() => lab.run(q)),
+    },
 
     forecasts: {
       next: (q) => guard(() => forecasts.next(q)),
