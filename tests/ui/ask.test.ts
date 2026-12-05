@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { AskAnswer } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
+import { askExamples } from "@/app/ask/examples";
 import { applyDelta, askMode, askQuestion, claudeCanAnswer, finish, isAnswering, newConversation, resetAsk, setAskMode, setClaudeAvailable, stopAnswer, turns, type Turn } from "@/app/ask/state";
 
 const blank = (): Turn => ({ key: 1, question: "How did I sleep?", mode: "fable", state: "running", status: "Starting", queries: [], body: "", charts: [], removed: [], answer: null, problem: null });
@@ -151,5 +152,27 @@ describe("a conversation on the mock core", () => {
     await settled();
     expect(turns.value[0]!.state).toBe("stopped");
     expect(turns.value[0]!.answer).toBeNull();
+  });
+});
+
+describe("the questions offered before anything is asked", () => {
+  const columns = (...ids: string[]) => new Set(ids);
+
+  it("offers four, each about something every vault holds", () => {
+    const offered = askExamples(columns("sleep.asleep", "hr.resting", "steps"));
+    expect(offered).toHaveLength(4);
+    expect(offered).toContain("Were my steps different this week?");
+    expect(offered.join(" ")).not.toMatch(/fog/i);
+  });
+
+  it("asks about afternoon fog only where the vault holds that rating", () => {
+    const offered = askExamples(columns("sleep.asleep", "log.fog"));
+    expect(offered).toHaveLength(4);
+    expect(offered).toContain("Was my afternoon fog different this week?");
+    expect(offered).not.toContain("Were my steps different this week?");
+  });
+
+  it("offers the same first three either way, so the panel does not reshuffle when a rating is first logged", () => {
+    expect(askExamples(columns()).slice(0, 3)).toEqual(askExamples(columns("log.fog")).slice(0, 3));
   });
 });

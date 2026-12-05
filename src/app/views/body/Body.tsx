@@ -27,7 +27,7 @@ import { core, invalidateResources, useResource } from "../../core";
 import { useHotkeys } from "../../hotkeys";
 import { overlayOpen } from "../../overlays";
 import { go } from "../../routes";
-import { NO_WEEK, crumbs, displayZone, propose, refine, selection, setWeek, stepBack, viewSnapshot, week, weekRange, weeks } from "../../selection";
+import { NO_WEEK, crumbs, displayZone, latestWeek, propose, refine, selection, setWeek, stepBack, viewSnapshot, week, weekRange, weeks } from "../../selection";
 import { openEvidence } from "../../ui";
 import { RECENT_DAYS, recentRange } from "../log/log-rules";
 import { logClock } from "../log/log-state";
@@ -419,7 +419,7 @@ export function Body() {
       <div class="body-stage surface-glass">
         <div class="body-stage-head">
           <div>
-            <p class="eyebrow">{w === NO_WEEK ? "No weeks yet" : formatWeek(w, { dates: true })}</p>
+            <p class="eyebrow">{w === NO_WEEK ? "No weeks yet" : formatWeek(w, { dates: true, beside: latestWeek.value })}</p>
             <p class="t-13 c-2" role="status">
               {recent
                 ? `Click the body where it is sore. ${pinCount}.`
@@ -473,7 +473,7 @@ export function Body() {
         {strip.length > 1 ? (
           <nav class="body-weeks" aria-label="Week" ref={weekStrip}>
             {strip.map((wk) => (
-              <button key={wk} type="button" class={"body-week t-11 num" + (wk === w ? " is-on" : "")} aria-current={wk === w ? "true" : undefined} aria-label={formatWeek(wk, { dates: true })} data-tip={formatWeek(wk, { dates: true })} onClick={() => setWeek(wk, VIEW)}>
+              <button key={wk} type="button" class={"body-week t-11 num" + (wk === w ? " is-on" : "")} aria-current={wk === w ? "true" : undefined} aria-label={formatWeek(wk, { dates: true, beside: latestWeek.value })} data-tip={formatWeek(wk, { dates: true, beside: latestWeek.value })} onClick={() => setWeek(wk, VIEW)}>
                 {wk.slice(6)}
               </button>
             ))}
