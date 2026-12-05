@@ -207,6 +207,25 @@ function HistoryCard(props: { history: HistoryModel | null; failed: string | nul
     seen.observe(el);
     return () => seen.disconnect();
   }, [h?.days.length, h?.rows.length]);
+  // The grid is one stop for the Tab key: the arrow keys move between its days, as in a calendar.
+  const stop = h ? (h.days.some((d) => d.date === props.inView) ? props.inView : (h.days.find((d) => d.today)?.date ?? null)) : null;
+  const onKey = (e: KeyboardEvent) => {
+    const cell = (e.target as HTMLElement).closest(".md-cell");
+    const td = cell?.parentElement;
+    const tr = td?.parentElement;
+    const body = tr?.parentElement;
+    if (!cell || !td || !tr || !body) return;
+    let col = [...tr.children].indexOf(td);
+    let row = [...body.children].indexOf(tr);
+    if (e.key === "ArrowLeft") col -= 1;
+    else if (e.key === "ArrowRight") col += 1;
+    else if (e.key === "ArrowUp") row -= 1;
+    else if (e.key === "ArrowDown") row += 1;
+    else return;
+    e.preventDefault();
+    const next = body.children[row]?.children[col]?.querySelector<HTMLButtonElement>(".md-cell:not(:disabled)");
+    next?.focus();
+  };
   return (
     <section class="md-card md-history surface-glass" aria-label="History" data-dense={props.weeks === "12" ? "1" : undefined}>
       <header class="md-card-head">
@@ -237,7 +256,8 @@ function HistoryCard(props: { history: HistoryModel | null; failed: string | nul
       ) : h.rows.length ? (
         <>
           <div class="md-grid-scroll" ref={scroller}>
-            <table class="md-grid" style={{ "--md-days": h.days.length }}>
+            <table class="md-grid" style={{ "--md-days": h.days.length }} onKeyDown={onKey}>
+              <caption class="visually-hidden">Doses by day. The arrow keys move between days, and Return shows a day's doses.</caption>
               <thead>
                 <tr class="md-grid-months t-11 c-3" aria-hidden="true">
                   <td />
@@ -260,7 +280,7 @@ function HistoryCard(props: { history: HistoryModel | null; failed: string | nul
                 </tr>
               </thead>
               <tbody>
-                {h.rows.map((row) => (
+                {h.rows.map((row, r) => (
                   <tr key={row.medication}>
                     <th scope="row" class="md-grid-name" data-tip={row.summary} data-stopped={row.stopped ? "1" : undefined}>
                       <span class="t-13 w-500 truncate">{row.name}</span>
@@ -271,7 +291,7 @@ function HistoryCard(props: { history: HistoryModel | null; failed: string | nul
                     </th>
                     {row.cells.map((c, i) => (
                       <td key={c.date} data-today={c.today ? "1" : undefined} data-week={h.days[i]!.weekStart ? "1" : undefined}>
-                        <button type="button" class="md-cell" aria-label={c.label} data-tip={c.label} disabled={c.future} aria-pressed={c.date === props.inView} onClick={() => props.onDay(c.date)}>
+                        <button type="button" class="md-cell" aria-label={c.label} data-tip={c.label} disabled={c.future} tabIndex={r === 0 && c.date === stop ? 0 : -1} aria-pressed={c.date === props.inView} onClick={() => props.onDay(c.date)}>
                           {c.marks.map((m, k) => (
                             <Pip key={k} status={m} />
                           ))}
@@ -502,7 +522,8 @@ export function Meds() {
           <p class="t-13 c-2 prose">The doses you log here, each at the time you give it. Meridian keeps the record and gives no advice about it.</p>
         </div>
         {active.length ? (
-          <Button variant="primary" icon="plus" onClick={() => (doseForm.value = newDoseForm(active[0]!.id, date === today ? now : dayRange(date, zone).start + 8 * 3600, zone))}>
+          // The form starts at the first dose that is open on the day in view, if there is one: the likeliest thing to be written down.
+          <Button variant="primary" icon="plus" onClick={() => (doseForm.value = newDoseForm(day?.rows.find((r) => r.take !== null && active.some((m) => m.id === r.medication))?.medication ?? active[0]!.id, date === today ? now : dayRange(date, zone).start + 8 * 3600, zone))}>
             Log a dose
           </Button>
         ) : null}

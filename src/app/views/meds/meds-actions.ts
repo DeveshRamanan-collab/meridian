@@ -3,6 +3,7 @@
  * medicine, link a name from Apple Health, pair two records or part them. Each ends by reading
  * everything again, so the day, the grid and the lists always show what the core now holds.
  */
+import type { IsoDate } from "@/contracts";
 import type { Dose, Medication, MedicationId, NewMedication } from "@/contracts/medications";
 import { core, invalidateResources, toCoreError } from "../../core";
 import { go } from "../../routes";
@@ -10,7 +11,7 @@ import { displayZone } from "../../selection";
 import { announce } from "../../ui";
 import { logClock } from "../log/log-state";
 import { doseEdit, doseRequest, medRequest, nearWords, newDoseForm } from "./meds-rules";
-import { aboutBusy, aboutProblem, busyRow, closeDose, closeMed, dayProblem, doseAbout, doseForm, doseNear, doseProblem, doseSaving, medForm, medProblem, medSaving } from "./meds-state";
+import { aboutBusy, aboutProblem, busyRow, closeDose, closeMed, dayInView, dayProblem, doseAbout, doseForm, doseNear, doseProblem, doseSaving, medForm, medProblem, medSaving } from "./meds-state";
 import type { DayRow, MedLine } from "./model";
 
 const NEAR_FALLBACK = "A dose of this medicine is already logged close to this time. Is this a second dose?";
@@ -23,6 +24,12 @@ export function openDoseForm(medication: MedicationId): void {
   doseProblem.value = null;
   doseNear.value = null;
   go("meds");
+}
+
+/** Turns the day card to the day a dose was saved for, so what was just written is what is on screen. Today and later mean today. */
+function showDayOf(date: string): void {
+  dayInView.value = /^\d{4}-\d{2}-\d{2}$/.test(date) ? (date as IsoDate) : null;
+  dayProblem.value = null;
 }
 
 /** Saves the dose form: a new dose, or a change to one that was entered here. */
@@ -40,6 +47,7 @@ export async function saveDose(medicines: readonly Medication[], allowNear: bool
     try {
       await c.logs.edit(f.editing, asked.ask);
       closeDose();
+      showDayOf(f.date);
       invalidateResources();
       announce("Dose changed");
     } catch (e) {
@@ -59,6 +67,7 @@ export async function saveDose(medicines: readonly Medication[], allowNear: bool
       return;
     }
     closeDose();
+    showDayOf(f.date);
     invalidateResources();
     announce(asked.ask.status === "taken" ? "Dose logged as taken" : "Dose logged as skipped");
   } catch (e) {

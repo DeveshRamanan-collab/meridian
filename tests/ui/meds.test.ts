@@ -50,7 +50,7 @@ import {
   totalWords,
   unitWord,
 } from "@/app/views/meds/meds-rules";
-import { busyRow, closeDose, closeMed, dayProblem, doseForm, doseNear, doseProblem, medForm, medProblem, patchDose, patchMed, type DoseForm, type MedForm } from "@/app/views/meds/meds-state";
+import { busyRow, closeDose, closeMed, dayInView, dayProblem, doseForm, doseNear, doseProblem, medForm, medProblem, patchDose, patchMed, type DoseForm, type MedForm } from "@/app/views/meds/meds-state";
 import { localToUtc } from "@/util/tz";
 
 const ZONE = "Australia/Sydney";
@@ -366,6 +366,7 @@ async function open(o: { medications?: boolean; medicationsHealth?: boolean } = 
   closeDose();
   closeMed();
   dayProblem.value = null;
+  dayInView.value = null;
   return c;
 }
 
@@ -566,6 +567,8 @@ describe("logging a dose by hand", () => {
     await saveDose(before.medicines, false);
     expect(doseProblem.value).toBeNull();
     expect(doseForm.value).toBeNull();
+    // The day card turns to the day the dose was saved for, so what was written is what is on screen.
+    expect(dayInView.value).toBe("2026-11-29");
     const saved = await dayOf(c, "2026-11-29" as IsoDate);
     const row = saved.model.rows.find((r) => !r.scheduled && plain(r.time) === "4:30 pm")!;
     expect(row).toMatchObject({ name: "Pain relief", words: "Taken, 2 tablets", editable: true });

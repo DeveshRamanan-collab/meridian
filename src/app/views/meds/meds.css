@@ -742,6 +742,16 @@
   color: var(--watch);
 }
 
+.md-quick-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.md-quick ul:empty {
+  display: none;
+}
+
 /* ─────────────────────────────────────────────── the two forms */
 
 .md-form {

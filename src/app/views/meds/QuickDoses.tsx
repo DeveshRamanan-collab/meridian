@@ -9,6 +9,7 @@
 import type { IsoDate } from "@/contracts";
 import type { DoseDays, Medication } from "@/contracts/medications";
 import { Button, Icon } from "@/ui/kit";
+import { useState } from "preact/hooks";
 import { isoDate, localDayOf } from "@/util/tz";
 import { core, useResource } from "../../core";
 import { displayZone, viewSnapshot } from "../../selection";
@@ -32,9 +33,11 @@ export function QuickDoses(props: { onOpenScreen(): void }) {
   const day = useResource<DoseDays>(c ? `meds:day:${snapshot}:${zone}:${today}:${Math.floor(now / 300)}` : null, () => c!.medications.days({ from: today, to: today }));
   const dayOf = day.data?.days.find((d) => d.date === today);
   const medicines = listed.data;
+  // What was logged from this panel since it opened, said back in words: the row itself leaves the list.
+  const [logged, setLogged] = useState<string[]>([]);
   if (!medicines || !dayOf) return null;
   const rows = openDoses({ date: today, day: dayOf, doses: [], medicines, now, zone });
-  if (!rows.length) return null;
+  if (!rows.length && !logged.length) return null;
   const busy = busyRow.value;
   const problem = dayProblem.value;
   const more = rows.length - SHOWN;
@@ -43,13 +46,19 @@ export function QuickDoses(props: { onOpenScreen(): void }) {
     await quickSlot(row, "taken", medicines);
     // Another dose of it is already logged close by: the form on the Medications screen asks before a second is written.
     if (doseForm.peek()) props.onOpenScreen();
+    else if (!dayProblem.peek()) setLogged((was) => [...was, `${row.name}, taken ${row.take === "now" ? "now" : `at ${row.time}`}`]);
   };
 
   return (
     <section class="md-quick" aria-label="Doses open now">
       <p class="eyebrow">
-        <Icon name="pill" size={16} /> Doses open now
+        <Icon name="pill" size={16} /> {rows.length ? "Doses open now" : "Doses"}
       </p>
+      {logged.map((words) => (
+        <p key={words} class="t-12 c-2 md-quick-done">
+          <Icon name="check" size={16} /> Logged: {words}
+        </p>
+      ))}
       <ul>
         {rows.slice(0, SHOWN).map((r) => (
           <li key={r.key}>

@@ -61,6 +61,22 @@ describe("Medications in a browser", () => {
       expect(await rows(page)).toContain("8:00 am | Preventer inhaler | Taken 8:00 am | taken");
       // The time still to come has no "Taken" yet: it is six hours off.
       expect(await page.evaluate(() => document.querySelectorAll(".md-slot[data-status=upcoming] button").length)).toBe(0);
+
+      // The history is one stop for the Tab key; the arrow keys move between its days and Return shows a day.
+      expect(await page.evaluate(() => document.querySelectorAll(".md-cell[tabindex='0']").length)).toBe(1);
+      await page.focus(".md-cell[tabindex='0']");
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.replace(/\s+/g, " ") ?? "")).toMatch(/^Mon 30 Nov: /);
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowDown");
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.replace(/\s+/g, " ") ?? "")).toMatch(/^Sun 29 Nov: /);
+      // A day still to come cannot be gone to.
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.replace(/\s+/g, " ") ?? "")).toMatch(/^Mon 30 Nov: /);
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.querySelector(".md-day .eyebrow")?.textContent === "Yesterday", null, { timeout: 5000 });
+      expect(await page.evaluate(() => document.querySelector(".md-cell[aria-pressed='true']")?.getAttribute("aria-label")?.replace(/\s+/g, " ") ?? "")).toMatch(/^Sun 29 Nov: /);
       expect(errors).toEqual([]);
     } finally {
       await close();
@@ -125,7 +141,10 @@ describe("Medications in a browser", () => {
       await page.waitForSelector(".md-quick li");
       expect(await page.evaluate(() => [...(document.querySelector(".md-quick li")?.children ?? [])].map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()))).toEqual(["8:00 am", "Preventer inhaler", "Taken at 8:00 am"]);
       await page.click(".md-quick li button");
-      await page.waitForFunction(() => !document.querySelector(".md-quick"), null, { timeout: 5000 });
+      // The row leaves the list and the panel says what was written.
+      await page.waitForSelector(".md-quick-done", { timeout: 5000 });
+      expect(plain(await page.evaluate(() => document.querySelector(".md-quick-done")?.textContent ?? ""))).toBe("Logged: Preventer inhaler, taken at 8:00 am");
+      expect(await page.evaluate(() => document.querySelectorAll(".md-quick li").length)).toBe(0);
       await page.keyboard.press("Escape");
       // The key for the Medications screen is 0; the dose is there, at its scheduled time.
       await page.keyboard.press("0");
