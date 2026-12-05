@@ -35,6 +35,7 @@ import { bodyMeasures, changeWords, directionOf, hasSummary, metricsForHints, pa
 import { PinForm, SoreList } from "./Soreness";
 import { DRAFT_PIN, atlasPins, pinCountWords, pinSpan, soreAt, soreEntries, spotsIn, type SoreEntry } from "./soreness-rules";
 import { cancelPin, logAgainAt, pinChosen, pinDraft, pinMode, placePin } from "./soreness-state";
+import { Trends } from "./Trends";
 import "./body.css";
 
 const VIEW = "body";
@@ -413,6 +414,8 @@ export function Body() {
   const lastHere = draft ? (soreAt(sore, draft.region).find((e) => e.id !== draft.editing) ?? null) : null;
   // The whole-body measures take the top of the side while nothing is selected, except while pins are placed: then the side is about the pins.
   const whole = !selected && !pinning && model.whole.length > 0;
+  // The trends under the body are of what is selected, in the side panel's order; of the whole body while nothing is.
+  const trended = selected ? panelRows(model.metricsOf[selected], model.states) : { shown: model.whole, folded: [] };
 
   return (
     <div class="body">
@@ -480,6 +483,8 @@ export function Body() {
           </nav>
         ) : null}
       </div>
+
+      {nothingImported ? null : <Trends metrics={trended.shown} more={trended.folded} label={selected ? regionById[selected].label : wholeBody.label} info={model.info} to={days.to} />}
 
       <div class="body-side">
         {draft ? (

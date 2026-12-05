@@ -457,6 +457,83 @@ describe("the Timeline on the real core", () => {
   });
 });
 
+describe("the Body trends on the real core", () => {
+  afterEach(closePage);
+
+  it("draws a chart with the core's sentences for each measure of the whole body and of a region, and works them out again over a year", async () => {
+    const page = await open();
+    await page.page.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await importExport(page);
+    await page.page.keyboard.press("Escape");
+    await page.page.evaluate(() => (location.hash = "body"));
+    const started = Date.now();
+    const settled = () =>
+      page.page.waitForFunction(
+        () => {
+          const figures = [...document.querySelectorAll(".body-trend")];
+          return figures.length > 0 && !document.querySelector(".body-trend-grid[data-stale]") && figures.every((f) => f.querySelectorAll(".body-trend-words p").length > 0);
+        },
+        undefined,
+        { timeout: 60_000 },
+      );
+    await page.page.waitForSelector(".body-trends", { timeout: 60_000 });
+    await settled();
+    console.log(`body trends on the real core: the whole body's charts settled after ${Date.now() - started} ms`);
+    const read = (): Promise<{ name: string; chip: string; dots: number; line: boolean; join: boolean; ahead: boolean; band: boolean; end: string; lines: string[] }[]> =>
+      page.page.evaluate(() => {
+        const words = (e: Element | null) => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
+        return [...document.querySelectorAll(".body-trend")].map((f) => ({
+          name: words(f.querySelector(".body-trend-title")),
+          chip: words(f.querySelector(".body-trend-heading")),
+          dots: f.querySelectorAll(".bt-dot").length,
+          line: !!f.querySelector(".bt-line"),
+          join: !!f.querySelector(".bt-join"),
+          ahead: !!f.querySelector(".bt-ahead"),
+          band: !!f.querySelector(".bt-band"),
+          end: words(f.querySelector(".bt-end")),
+          lines: [...f.querySelectorAll(".body-trend-words p")].map(words),
+        }));
+      });
+    /** What must hold for any chart, whatever the export holds: the picture and the core's sentences never disagree. */
+    const check = (cells: Awaited<ReturnType<typeof read>>) => {
+      expect(cells.length).toBeGreaterThan(0);
+      for (const c of cells) {
+        expect(c.lines[0], c.name).toMatch(/\.$/);
+        // A line of the core's comes with its verdict in a word; no line, no verdict.
+        expect(c.chip !== "", c.name).toBe(c.line);
+        // Days are joined thinly only where the core drew no line.
+        if (c.join) expect(c.line, c.name).toBe(false);
+        // What is carried on always has its band and the value at its end, and that value is in the core's sentence.
+        expect(c.band, c.name).toBe(c.ahead);
+        if (c.ahead) expect(c.lines.join(" "), c.name).toContain(c.end);
+        else expect(c.end, c.name).toBe("");
+      }
+    };
+    expect(await page.page.evaluate(() => (document.querySelector(".body-trends h2")?.textContent ?? "").trim())).toBe("Whole body");
+    const whole = await read();
+    check(whole);
+    console.log(`body trends on the real core: whole body ${JSON.stringify(whole.map((c) => [c.name, c.chip || "no line", c.dots, c.ahead]))}`);
+
+    await page.page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".atlas-list-row")].find((r) => /Heart/.test(r.innerText))!.click());
+    await page.page.waitForFunction(() => (document.querySelector(".body-trends h2")?.textContent ?? "").trim() === "Heart", undefined, { timeout: 30_000 });
+    await settled();
+    const heart = await read();
+    check(heart);
+    expect(heart.some((c) => c.dots > 0)).toBe(true);
+    console.log(`body trends on the real core: heart ${JSON.stringify(heart.map((c) => [c.name, c.chip || "no line", c.dots, c.ahead]))}`);
+
+    await page.page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.body-trends [role="radio"]')].find((b) => (b.textContent ?? "").trim() === "1 year")!.click());
+    await page.page.waitForFunction(() => document.querySelector('.body-trends [role="radio"][aria-checked="true"]')?.textContent?.trim() === "1 year");
+    await page.page.waitForTimeout(400);
+    await settled();
+    check(await read());
+  }, 240_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});
+
 describe("screens that come later", () => {
   afterEach(closePage);
 
