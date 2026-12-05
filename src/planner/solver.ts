@@ -13,7 +13,7 @@
  * Plain TypeScript, no DOM.
  */
 import type { BlockKind, PlanArithmetic, PlanBlock, PlanConstraint, PlanEdit, PlanGoal, PlanRoom, PlanSearch, PlanSolution } from "../contracts";
-import { weekdayName } from "../util/format";
+import { formatClock, weekdayName } from "../util/format";
 import { weekdayOf } from "../util/tz";
 import { blockName, checkBlocks, checkConstraints, clip, planArithmetic, union } from "./arithmetic";
 import { dayIndex, elapsed, mondayOf, planChange, planClock, planDate, planDuration, planSpan, PLAN_MINUTE_MAX, PLAN_MINUTE_MIN } from "./time";
@@ -255,7 +255,7 @@ function sleepUnits(q: SearchQuery, monday: number, goal: Extract<PlanGoal, { ty
       continue;
     }
     if (b.locked || keep.has(b.id)) {
-      units.push(none(b.locked ? "the night is locked" : "a rule keeps it as it is"));
+      units.push(none(b.locked ? "a locked night" : "a rule that keeps it as it is"));
       continue;
     }
     const win = windowOf(b, cs);
@@ -344,8 +344,8 @@ function totalUnits(q: SearchQuery, monday: number, goal: Extract<PlanGoal, { ty
       const l = latestEnd(carrier, q.blocks);
       let eAt = Math.max(e.at, lo);
       let lAt = Math.min(l.at, hi);
-      let eLimit = e.at >= lo ? e.limit : "07:00, the start of waking hours";
-      let lLimit = l.at <= hi ? l.limit : "23:00, the end of waking hours";
+      let eLimit = e.at >= lo ? e.limit : `${formatClock(WAKING[0])}, the start of waking hours`;
+      let lLimit = l.at <= hi ? l.limit : `${formatClock(WAKING[1])}, the end of waking hours`;
       if (win && win.lo > eAt) [eAt, eLimit] = [win.lo, win.text];
       if (win && win.hi < lAt) [lAt, lLimit] = [win.hi, win.text];
       const early = floor15(carrier.start - eAt);
@@ -512,7 +512,7 @@ export function minimumChange(q: SearchQuery): PlanSearch {
   if (goal.type === "eveningFree") {
     const { best, lowerBound } = eveningSearch(q, monday, goal.addMin, keep, before);
     if (!best) {
-      return { ...base, method: "beam", lowerBound: Number.isFinite(lowerBound) ? lowerBound : null, lines: [`No way was found to open ${planDuration(goal.addMin)} more of your evenings by moving blocks that are not locked into the same day's daytime (07:00 to 18:00).`] };
+      return { ...base, method: "beam", lowerBound: Number.isFinite(lowerBound) ? lowerBound : null, lines: [`No way was found to open ${planDuration(goal.addMin)} more of your evenings by moving blocks that are not locked into the same day's daytime (${formatClock(DAYTIME[0])} to ${formatClock(DAYTIME[1])}).`] };
     }
     const edits: PlanEdit[] = [...best.moved.values()].map(({ from, to }) => ({ blockId: from.id, change: "moved", from: { start: from.start, end: from.end }, to: { start: to.start, end: to.end }, movedMin: Math.abs(elapsed(q.zone, monday, from.start, to.start)), text: `${blockName(from)}: ${spanOf(from)} → ${spanOf(to)}.` }));
     const sol: PlanSolution = { edits, blocks: best.blocks, gainMin: best.gain, movedMin: best.movedMin, daysChanged: best.days.size, cost: best.cost, text: `${planChange(best.gain)} of open evening time by moving ${edits.length} ${edits.length === 1 ? "block" : "blocks"}: ${edits.map((e) => e.text).join(" ")}` };

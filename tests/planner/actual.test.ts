@@ -124,19 +124,19 @@ describe("plan versus actual", () => {
     expect([mon.bedtimeDiffMin, mon.wakeDiffMin, mon.inBedDiffMin, mon.nightAsPlanned]).toEqual([40, -5, -45, false]);
     expect(v.days.map((d) => d.nightAsPlanned)).toEqual([false, true, null, true, true, true, null]); // Thursday's 30 minutes is still kept
     expect(mon.text).toBe(
-      "Mon 8 Mar: planned in bed 23:00 to 07:00 (8 h 00 min), recorded 23:40 to 06:55 (7 h 15 min): lights-out 40 min later, up 5 min earlier. " +
-        "Gym planned 19:00 to 20:00: recorded Strength training 19:20 to 20:05 (45 min), 20 min later. " +
+      "Mon 8 Mar: planned in bed 11:00\u2009pm to 7:00\u2009am (8 h 00 min), recorded 11:40\u2009pm to 6:55\u2009am (7 h 15 min): lights-out 40 min later, up 5 min earlier. " +
+        "Gym planned 7:00\u2009pm to 8:00\u2009pm: recorded Strength training 7:20\u2009pm to 8:05\u2009pm (45 min), 20 min later. " +
         "Time asleep: forecast 7 h (6 h 30 min to 7 h 30 min), recorded 6 h 40 min: 20 min below, inside the 80% range.",
     );
     expect(v.days[1]!.bedtimeDiffMin).toBe(0);
     expect(v.days[1]!.text).toContain("lights-out on time, up on time");
     // Wednesday: a night was planned and none recorded
     expect(v.days[2]).toMatchObject({ bedtimeDiffMin: null, actual: { night: null } });
-    expect(v.days[2]!.text).toMatch(/^Wed 10 Mar: planned in bed 23:00 to 07:00 \(8 h 00 min\); no main sleep recorded\./);
+    expect(v.days[2]!.text).toMatch(/^Wed 10 Mar: planned in bed 11:00\u2009pm to 7:00\u2009am \(8 h 00 min\); no main sleep recorded\./);
     // Sunday is after the import read: intended only
     expect(v.days[6]).toMatchObject({ status: "not_yet", actual: null, workouts: [] });
     expect(v.days[6]!.intended.night).toEqual({ bedtime: 23 * 60, wake: 7 * 60, inBedMin: 480 });
-    expect(v.days[6]!.text).toBe("Sun 14 Mar: planned in bed 23:00 to 07:00 (8 h 00 min); not recorded yet. Time asleep: forecast 7 h 20 min (6 h 50 min to 7 h 50 min); not recorded yet.");
+    expect(v.days[6]!.text).toBe("Sun 14 Mar: planned in bed 11:00\u2009pm to 7:00\u2009am (8 h 00 min); not recorded yet. Time asleep: forecast 7 h 20 min (6 h 50 min to 7 h 50 min); not recorded yet.");
   });
 
   it("pairs planned and recorded workouts on each day by the closest start", () => {
@@ -149,8 +149,8 @@ describe("plan versus actual", () => {
     ]);
     expect(20).toBeLessThanOrEqual(AS_PLANNED_MIN);
     expect(all[3]!.actual).toEqual({ id: "w5", label: "Walking", start: 5 * 1440 + 600, end: 5 * 1440 + 645, minutes: 45 });
-    expect(all[1]!.text).toBe("Run planned 07:30 to 08:15: no workout recorded that day.");
-    expect(all[2]!.text).toBe("Gym planned 18:00 to 19:00: recorded Strength training 20:30 to 21:30 (1 h 00 min), 2 h 30 min later.");
+    expect(all[1]!.text).toBe("Run planned 7:30\u2009am to 8:15\u2009am: no workout recorded that day.");
+    expect(all[2]!.text).toBe("Gym planned 6:00\u2009pm to 7:00\u2009pm: recorded Strength training 8:30\u2009pm to 9:30\u2009pm (1 h 00 min), 2 h 30 min later.");
   });
 
   it("checks the saved forecast against what was recorded, and never invents a check", () => {

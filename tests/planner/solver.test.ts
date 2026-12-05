@@ -98,8 +98,8 @@ describe("smallest change for sleep opportunity", () => {
     const blocks = week().map((b) => (b.id === "n6" ? { ...b, locked: true } : b));
     const s = minimumChange({ week: WEEK, zone: ZONE, blocks, goal: { type: "sleepOpportunity", addMin: 60 }, constraints: rules });
     expect(s.room.map((r) => r.minutes)).toEqual([0, 30, 30, 30, 30, 30, 0]);
-    expect(s.room[0]!.limit).toBe("a rule keeps it as it is");
-    expect(s.room[6]!.limit).toBe("the night is locked");
+    expect(s.room[0]!.limit).toBe("a rule that keeps it as it is");
+    expect(s.room[6]!.limit).toBe("a locked night");
     expect(s.room[2]!.limit).toBe("your allowed hours for sleep");
     expect(s.best!.daysChanged).toBe(2);
     const none = minimumChange({ week: WEEK, zone: ZONE, blocks, goal: { type: "sleepOpportunity", addMin: 200 }, constraints: rules });

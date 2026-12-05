@@ -58,8 +58,8 @@ describe("history for a plan", () => {
     expect(thu.analogues.map((a) => a.date).sort()).toEqual(planted.map(isoDate).sort());
     expect(thu.outsideExperience).toBe(false);
     expect(thu.quality).toBeGreaterThan(0.95);
-    expect(thu.analogues[0]!.text).toMatch(/^\w{3} \d+ \w{3} 20\d\d: in bed 01:\d\d to 09:5\d|^\w{3} \d+ \w{3} 20\d\d: in bed 01:\d\d to 10:0\d/);
-    expect(thu.analogues[0]!.text).toContain("1 h 30 min of workouts the day before, ending 21:30");
+    expect(thu.analogues[0]!.text).toMatch(/^\w{3} \d+ \w{3} 20\d\d: in bed 1:\d\d\u2009am to 9:5\d\u2009am|^\w{3} \d+ \w{3} 20\d\d: in bed 1:\d\d\u2009am to 10:0\d\u2009am/);
+    expect(thu.analogues[0]!.text).toContain("1 h 30 min of workouts the day before, ending 9:30\u2009pm");
     expect(thu.outlook.find((o) => o.outcome === "log.fog")).toMatchObject({ median: 6, low: 6, high: 6, n: 5 });
     const asleep = thu.outlook.find((o) => o.outcome === "sleep.asleep")!;
     expect(Math.abs(asleep.median - 0.9 * 510)).toBeLessThan(10);

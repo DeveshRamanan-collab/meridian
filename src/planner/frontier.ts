@@ -7,7 +7,7 @@
  * - lights-out on the night after it moves up to 90 minutes earlier or 60 later, in 15-minute
  *   steps (the wake time stays, so the next morning is untouched);
  * - each workout or study block that starts that day and is not locked or kept stays, moves to
- *   the closest open daytime slot (07:00 to 18:00) when it is in the evening, or is dropped when
+ *   the closest open daytime slot (7 am to 6 pm) when it is in the evening, or is dropped when
  *   its kind is one of your priorities (so the frontier shows what dropping it costs).
  * A day's choices change only that day's evening, its night and its own blocks, so the measures
  * add up day by day. Each day's options are checked with the exact arithmetic (no new conflict or
@@ -20,7 +20,7 @@
  * Plain TypeScript, no DOM.
  */
 import type { BlockKind, PlanBlock, PlanConstraint, PlanEdit, PlanFrontier, PlanFrontierPoint, PlanMeasures, PlanPriority, PriorityKind } from "../contracts";
-import { weekdayName } from "../util/format";
+import { formatClock, weekdayName } from "../util/format";
 import { weekdayOf } from "../util/tz";
 import { blockName, checkBlocks, checkConstraints, planArithmetic } from "./arithmetic";
 import { DAYTIME, EVENING, eveningOpen, newProblems, PENALTY_PER_DAY, problemKeys } from "./solver";
@@ -337,7 +337,7 @@ export function frontier(q: FrontierQuery): PlanFrontier {
 
   const lines = [
     `${found} ${found === 1 ? "week is" : "weeks are"} on the frontier: no other week the planner can make is better on every priority (${KINDS.filter((k) => active.has(k)).map((k) => WORD[k]).join(", ")}) for no more change.`,
-    `Choices: lights-out up to ${planDuration(FRONTIER_EARLIER_MIN)} earlier or ${planDuration(FRONTIER_LATER_MIN)} later, evening workouts and study moved into the same day's daytime (07:00 to 18:00), or dropped; locked and kept blocks never change.`,
+    `Choices: lights-out up to ${planDuration(FRONTIER_EARLIER_MIN)} earlier or ${planDuration(FRONTIER_LATER_MIN)} later, evening workouts and study moved into the same day's daytime (${formatClock(DAYTIME[0])} to ${formatClock(DAYTIME[1])}), or dropped; locked and kept blocks never change.`,
     exhaustive ? `Every one of the ${combinationCount.toLocaleString("en-US")} weeks these choices make was weighed.` : `The choices make ${combinationCount.toLocaleString("en-US")} weeks; a well-spread set of the best was kept at each step, so a few frontier weeks may be missing.`,
   ];
   if (found > ordered.length) lines.push(`${ordered.length} of them are listed, spread across the frontier.`);

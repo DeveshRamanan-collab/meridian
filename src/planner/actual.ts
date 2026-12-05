@@ -30,7 +30,7 @@ import type {
 import { addLogColumns, frameFromDayTable, type DayFrame } from "../engine/frame";
 import { formatAmount, formatValue } from "../engine/format";
 import { coreError } from "../util/errors";
-import { monthName, weekdayName } from "../util/format";
+import { formatClock, monthName, weekdayName } from "../util/format";
 import { civilFromDays, dayStartUtc, isoDate, localDayOf, parseIsoDate, weekdayOf } from "../util/tz";
 import { OUTCOMES, planNights, plainLabel } from "./history";
 import { dayIndex, elapsed, localMinuteOfDay, mondayOf, planDuration, planUtc } from "./time";
@@ -102,10 +102,8 @@ const dayLabel = (day: number) => {
   return `${weekdayName(weekdayOf(day)).slice(0, 3)} ${c.day} ${monthName(c.month)}`;
 };
 
-const clockText = (m: number) => {
-  const x = ((Math.round(m) % 1440) + 1440) % 1440;
-  return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
-};
+/** "11:40 pm": the 12-hour clock, as the screens write it (NOTES V15, L15). */
+const clockText = (m: number) => formatClock(m);
 
 const nightWords = (n: PlanNightTiming) => `${clockText(n.bedtime)} to ${clockText(n.wake)} (${planDuration(n.inBedMin)})`;
 

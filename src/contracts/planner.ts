@@ -346,7 +346,7 @@ export interface PlanForecast {
  *   blocks into open time, or adding a block of it where a day has none; at most `maxPerDayMin` a
  *   day (default 120).
  * - `eveningFree`: at least `addMin` more open evening time (18:00 to 23:00) by moving movable
- *   blocks out of evenings to the same day's open daytime (07:00 to 18:00).
+ *   blocks out of evenings to the same day's open daytime (7 am to 6 pm).
  */
 export type PlanGoal =
   | { type: "sleepOpportunity"; addMin: number; direction?: "earlier" | "later" | "either"; maxPerNightMin?: number }

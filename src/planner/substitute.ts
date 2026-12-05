@@ -4,7 +4,7 @@
  *
  * - **Leisure**: the day's longest "free" block gives up its first minutes. Free time and
  *   planned leisure both fall by the activity's length; sleep is untouched.
- * - **Open time**: the first open stretch of the day's waking hours (07:00 to 23:00) long
+ * - **Open time**: the first open stretch of the day's waking hours (7 am to 11 pm) long
  *   enough, clear of every block and buffer. Free time falls; leisure and sleep are untouched.
  * - **Sleep**: the night that ends that day gives up its last minutes, and the activity starts
  *   when you would have got up. Sleep opportunity falls; free time is untouched (the time was
@@ -14,7 +14,7 @@
  * the planner shows everywhere. Plain TypeScript, no DOM.
  */
 import type { PlanArithmetic, PlanBlock, PlanConstraint, PlanSubstitution, PlanSubstitutionOption } from "../contracts";
-import { weekdayName } from "../util/format";
+import { formatClock, weekdayName } from "../util/format";
 import { weekdayOf } from "../util/tz";
 import { blockName, checkBlocks, checkConstraints, clip, planArithmetic, union } from "./arithmetic";
 import { dayIndex, elapsed, mondayOf, planDuration, planSpan } from "./time";
@@ -125,7 +125,7 @@ export function substitute(q: SubstituteQuery): PlanSubstitution {
     }
     at = Math.max(at, z);
   }
-  if (gapStart === null) options.push(option("gap", null, null, `${dayName} has no open stretch of ${planDuration(N)} between 07:00 and 23:00.`));
+  if (gapStart === null) options.push(option("gap", null, null, `${dayName} has no open stretch of ${planDuration(N)} between ${formatClock(WAKING[0])} and ${formatClock(WAKING[1])}.`));
   else {
     const placed = block(gapStart);
     options.push(option("gap", placed, [...q.blocks, placed], null));

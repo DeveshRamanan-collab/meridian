@@ -22,7 +22,7 @@ const KIND_WORD: Record<BlockKind, string> = {
   workout: "Workout",
   commute: "Commute",
   commitment: "Commitment",
-  free: "Free time",
+  free: "Leisure",
 };
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
