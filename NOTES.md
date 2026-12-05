@@ -1948,6 +1948,55 @@ within the count's own noise where the count was sound (4 to 6 weeks, or nothing
 rising with length on every seed with a seed-to-seed spread under 4 points
 (`tests/experiments/engine.test.ts`). Still 200 simulations, about 50 ms a length.
 
+## Medications
+
+**Rx1. A medication tracker that records and never advises.** (5 Dec 2026, Devesh asked for a
+tracker that reads the Health app's medication log, takes manual entries and never counts a dose
+twice.) Medicines live in `stores/medications.jsonl`, append-only, each version with the time it
+was recorded, so a past day uses the schedule in force then. A medicine has your name for it,
+strength as text (never parsed), a form, an optional schedule of local times and weekdays, the
+Health names it is linked to (several allowed, one active medicine per name) and the first day it
+applies. Meridian records doses and says what was recorded; it gives no advice on doses, timing or
+changes. Doses never enter the day frame, insights, trials, What if? or anything sent to Claude:
+a medicine's effect on a measurement is a question for a clinician, not a correlation to show.
+
+**Rx2. A dose you enter is a log entry.** (5 Dec 2026.) Kind "dose", `key` the medicine's id,
+`value` the amount in units of the form ("2" puffs) or null, `refersTo` one moment, `dose` the
+status (taken or skipped) and an optional unit word. It gets the log's edit, withdraw, restore and
+history for nothing. `logs.list` and `logs.withdrawn` leave doses out unless asked for kind "dose",
+so the Log screen and the day frame are as they were, and a dose does not count as a day "you were
+logging" for tags. `addDose` refuses a time more than 5 minutes ahead (`detail.reason` "future")
+and, without `allowNear`, writes nothing and returns the nearby dose when one of the same medicine
+was entered within 30 minutes, so a double press asks first.
+
+**Rx3. Counted once: pair, closest first, taken wins.** (5 Dec 2026.) A Health dose belongs to the
+medicine one of whose Health names it carries (case, spacing and accents ignored). Hand pairings
+come first; then a Health dose and an entered dose of the same medicine at most 90 minutes apart
+are paired, pairs that agree on taken or skipped before pairs that disagree, then closest first,
+each record in at most one pair. Greedy by distance rather than a maximum matching: ambiguous
+cases are rare, and nearest is what a reader expects. A pair is one dose at the entered time with
+Health's beside it. When the two disagree it shows as taken with `conflict`, so nobody is nudged
+into a second dose by a record that says skipped. Hand choices (`pair`, `unpair`) are appended to
+`stores/dose-pairs.jsonl` and keyed by the Health record's identity, so they hold across imports;
+the last word on a pair stands. Counting is a pure function of the records, so re-importing the
+same export changes nothing.
+
+**Rx4. Slots, not percentages.** (5 Dec 2026.) Each scheduled time on each day is a slot. Taken
+doses fill slots first, then skipped doses the slots left, closest first within 3 hours, each dose
+one slot (slots of the neighbouring days take part, so a dose near midnight fills the nearer one).
+A slot nothing filled is "upcoming" until 3 hours after its time and "not logged" after: the app
+only knows nothing was recorded, never that a dose was missed. Taken doses that fill no slot are
+"unscheduled" (as needed, or an extra dose). `days` gives the slots and counts per day and for the
+range, and one sentence from the counts; no score or percentage.
+
+**Rx5. Health's medication log is not in the exports seen so far.** (5 Dec 2026.) Devesh's export
+of 30 Nov 2026 has no medication records, and Apple's own forum reports the export leaving the log
+out even though iOS 26 gives apps medication data. The real core's Health dose list is therefore
+empty, and the screens say the newest export held no medication records. The counting, pairing
+and screens are built and tested on the mock's invented Health doses, so an importer for the
+records, once an export carries them, only has to produce `HealthDose`s (a stable `ref`, the name,
+the time, taken or skipped, an optional amount and unit).
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`
@@ -3644,3 +3693,42 @@ measures, beside a heart rate that still reads "bpm".
 
 The pressing walk is the walk of U69 with one change: each part is wrapped, so a control
 that is not found is reported and the walk goes on. About four minutes.
+
+**U72. The release pass, ninth batch: doing things on the real export, an example question a
+new vault cannot answer, and a week of an earlier year** (5 Dec 2026, interface)
+
+After U71 the built page on the owner's export was used, not only pressed: nine questions
+were asked of the engine on this Mac, a quick check-in was logged and found in the Log, the
+week was stepped back sixty times on the Week, the Body and the Timeline, a trial was locked
+and its calendar and plan read, a block of a What if? plan was moved by keyboard and Evidence
+was searched. The same scan of the page's text ran after each step and found nothing, and the
+page reported no errors. Four findings were the core's (how the engine on this Mac words an
+answer) and are in its entry V16. Two were the interface's:
+
+- *Ask offered a question a new vault cannot answer.* The four examples in an empty Ask
+  panel were fixed, and the fourth was "Was my afternoon fog different this week?". Afternoon
+  fog is a rating the person logs, so a vault made from a first export does not hold it, and
+  the first thing a new person might press answered that it could not be answered. The
+  examples are now chosen from the day table's own list of columns (`askExamples` in
+  `src/app/ask/examples.ts`, with unit tests): the fog question where the vault holds that
+  rating, and "Were my steps different this week?" where it does not. Every export has steps.
+  The first three are the same either way, so the panel does not reshuffle on the day a
+  rating is first logged.
+- *A week of an earlier year did not say its year.* Stepping back from "Week 48 · 23–29 Nov"
+  a person passes "Week 1 · 29 Dec–4 Jan" and arrives at "Week 52 · 22–28 Dec", which reads
+  as three weeks ahead. The top bar, the eyebrow of the Week and of the Body, and the names
+  of the Body's week strip now write a week beside the newest week the vault holds
+  (`formatWeek(week, { beside })`, `latestWeek` in `src/app/selection.ts`): "Week 52, 2025 ·
+  22–28 Dec" when the two are of different years, and no year otherwise.
+- *Why beside the newest week and not beside today.* The newest week is the vault's own
+  fact, so a vault opened a year after its last import reads the same as it did then, and a
+  test does not depend on the clock. It is also the week the "Latest" button returns to.
+- *Why not the year on every week.* The label is read on every screen and the year is the
+  same for months at a time. It is said when it is news.
+- *Left as they are.* The palette's list of recent weeks shows each week's id ("2025-W52")
+  beside its label, and a What if? plan is for a week ahead, so neither needs the year.
+
+Checked by a walk of the built page on the owner's export at 1440 by 900 and 1100 by 720:
+the empty Ask panel offers the steps question, the label, the eyebrows and the strip say the
+year from the first week of the earlier year back, nothing in the top bar is cut or overlaps
+at either size, and "Latest" returns to a label without a year.

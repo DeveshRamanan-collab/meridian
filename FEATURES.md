@@ -230,5 +230,6 @@ Inputs shorthand: **XML** = `export.xml`; **Watch** = Apple Watch data in the ex
 | M16 | Planned | Analyst sessions | F7 | 24.6 | Claude's numbers marked re-checked or not |
 | M17 | Planned | Read-through and long view | F7 | 24.7 | Revised weeks re-read in the next batch |
 | M18 | Planned | Year in Review | F7 | Engine facts plus Fable narrative and printable layout | Every number cited and verified |
+| M19 | In progress | Medication tracker: your medicines and schedules, doses entered here, doses from the Health app counted once, slots per day; records only, never advice | Part 2 | Core built (`src/medications`, NOTES Rx1 to Rx5): store, dose log entries, pairing with Health doses, slots and counts, on the real core and the mock with invented doses; screens next. Health's medication log is not in exports seen so far (Rx5) | A dose in both places counts once; a second dose still counts; a hand split holds across imports |
 
 

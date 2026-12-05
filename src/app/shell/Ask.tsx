@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import type { AiStatus, AskAnswer, AskDefinition, AskMode, Fact } from "@/contracts";
 import { formatDay } from "@/ui/format";
 import { Button, Chip, Icon, IconButton, Segmented } from "@/ui/kit";
+import { askExamples } from "../ask/examples";
 import { askMode, askQuestion, claudeCanAnswer, newConversation, setAskMode, setClaudeAvailable, stopAnswer, turns, type AskQuery, type Turn } from "../ask/state";
 import { MetricChart } from "../charts/DayChart";
 import { core, useResource } from "../core";
@@ -19,8 +20,6 @@ import { propose, viewSnapshot } from "../selection";
 import { useDayColumns, useMetricName, useTones } from "../tones";
 import { announce, askOpen } from "../ui";
 import { openLedger } from "../views/evidence/state";
-
-const examples = ["How did I sleep this week?", "Did my resting heart rate change?", "How does this week's training compare with my usual?", "Was my afternoon fog different this week?"];
 
 const modeNote: Record<AskMode, string> = {
   fable: "Numbers checked by the engine",
@@ -198,6 +197,7 @@ export function Ask() {
   useEffect(() => setClaudeAvailable(available), [available]);
   const canChoose = claudeCanAnswer.value;
   const [text, setText] = useState("");
+  const examples = askExamples(useDayColumns());
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);

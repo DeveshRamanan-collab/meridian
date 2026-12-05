@@ -23,7 +23,7 @@ import { sampleLabel } from "../../evidence/EvidenceDrawer";
 import { claimEvidence, windowWords } from "../../evidence/text";
 import { openImport, openReceipt } from "../../import/state";
 import { go } from "../../routes";
-import { displayZone, propose, viewSnapshot, week, weekRange, weeks } from "../../selection";
+import { displayZone, latestWeek, propose, viewSnapshot, week, weekRange, weeks } from "../../selection";
 import { TodayTrial } from "../experiments/TodayTrial";
 import { useMetricName, useTones } from "../../tones";
 import { openEvidence } from "../../ui";
@@ -419,7 +419,7 @@ export function Week() {
     <div class={"week" + (briefing.stale ? " is-stale" : "")} aria-busy={briefing.stale || pick.from === "writing"}>
       <header class="week-hero">
         <div class="week-kicker">
-          <p class="eyebrow">{formatWeek(b.week, { dates: true })}</p>
+          <p class="eyebrow">{formatWeek(b.week, { dates: true, beside: latestWeek.value })}</p>
           <Chip icon={author.claude ? "spark" : "shield"} dot={false} tone={author.claude ? "plan" : undefined} tip={author.tip}>
             {author.label}
           </Chip>

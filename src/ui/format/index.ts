@@ -314,13 +314,21 @@ export function formatRange(range: TimeRange, zone = DEFAULT_ZONE): string {
   return `${day(a)}, ${formatClock(a.hour * 60 + a.minute)}${NDASH}${day(endClock)}, ${formatClock(endClock.hour * 60 + endClock.minute)}`;
 }
 
-/** "2026-W48" as "Week 48"; `dates` adds "23–29 Nov" from the week's Monday. */
-export function formatWeek(week: IsoWeek, opts: { dates?: boolean; year?: boolean } = {}): string {
+/**
+ * "2026-W48" as "Week 48"; `dates` adds "23–29 Nov" from the week's Monday and `year` makes it "Week 48, 2026".
+ *
+ * `beside` names another week, the newest one a vault holds, and the year is then written only when the two
+ * weeks are of different years: "Week 40, 2025 · 29 Sep–5 Oct" beside a week of 2026, and "Week 40 · 28 Sep–4 Oct"
+ * beside another week of the same year. A person stepping back through a year of weeks is told when they have
+ * left this year, and is not told the year on every week of it. An explicit `year` wins.
+ */
+export function formatWeek(week: IsoWeek, opts: { dates?: boolean; year?: boolean; beside?: IsoWeek } = {}): string {
   const m = /^(\d{4})-W(\d{2})$/.exec(week);
   if (!m) return week;
   const year = Number(m[1]);
   const wk = Number(m[2]);
-  const label = `Week ${wk}${opts.year ? `, ${year}` : ""}`;
+  const sayYear = opts.year ?? (opts.beside !== undefined && opts.beside.slice(0, 4) !== m[1]);
+  const label = `Week ${wk}${sayYear ? `, ${year}` : ""}`;
   if (!opts.dates) return label;
   const monday = isoWeekMonday(year, wk);
   const a = civilFromDays(monday);
