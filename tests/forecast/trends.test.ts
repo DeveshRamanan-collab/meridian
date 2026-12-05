@@ -69,7 +69,7 @@ describe("the line", () => {
   });
 
   it("says when there is no clear trend, and then carries the usual value on flat while the band still widens both ways", () => {
-    const t = trend(make({ seed: 2, level: 60, slopePerDay: 0, sd: 3, from: TO - 83, last: TO }), { metric: "hr.resting", label: "Resting heart rate", unit: "count/min" });
+    const t = trend(make({ seed: 2, level: 60, slopePerDay: 0, sd: 3, phi: 0, from: TO - 83, last: TO }), { metric: "hr.resting", label: "Resting heart rate", unit: "count/min" });
     expect(t.fit!.clear).toBe(false);
     expect(t.fit!.slopePerWeek.low).toBeLessThan(0);
     expect(t.fit!.slopePerWeek.high).toBeGreaterThan(0);
@@ -81,7 +81,7 @@ describe("the line", () => {
     const last = p.points.at(-1)!;
     expect(last.high - last.value).toBeGreaterThan(first.high - first.value);
     expect(last.value - last.low).toBeGreaterThan(first.value - first.low);
-    expect(t.lines[1]).toMatch(/^Carried on flat at the usual \d+ bpm, 8 days in 10 by 1 Jan would fall between \d+ bpm and \d+ bpm\.$/);
+    expect(t.lines[1]).toMatch(/^Carried on flat at the usual \d+ bpm: by 1 Jan, 8 days in 10 would fall between \d+ bpm and \d+ bpm\.$/);
   });
 
   it("writes a time of day's trend as later or earlier, and never carries a time of day on", () => {
@@ -119,6 +119,18 @@ describe("how honest the band is", () => {
     expect(shown).toBeGreaterThan(100);
     expect(held / n).toBeGreaterThan(0.72);
     expect(held / n).toBeLessThan(0.9);
+  });
+
+  it("calls a flat series a clear trend rarely, even when its days run together, and finds a real one", () => {
+    const rate = (phi: number, slopePerDay: number) => {
+      let clear = 0;
+      for (let seed = 0; seed < 200; seed++) if (trend(make({ seed: 500 + seed, level: 70, slopePerDay, sd: 0.5, phi, from: TO - 83, last: TO })).fit?.clear) clear++;
+      return clear / 200;
+    };
+    // the daily test alone, with the Hamed–Rao correction, called about 1 in 10 of these clear at 0.3 and 1 in 6 at 0.6
+    expect(rate(0.3, 0)).toBeLessThanOrEqual(0.05);
+    expect(rate(0.6, 0)).toBeLessThanOrEqual(0.08);
+    expect(rate(0.3, 0.15 / 7)).toBeGreaterThan(0.95);
   });
 
   it("does not carry on a line that a recent change has broken", () => {
@@ -216,5 +228,6 @@ describe("how far and from when", () => {
     for (const x of t.projection?.points ?? []) expect(x.high).toBeLessThanOrEqual(100);
     const steps = trend(make({ seed: 14, level: 900, slopePerDay: -15, sd: 600, from: TO - 83, last: TO }), { metric: "steps", label: "Daily steps", unit: "count" });
     for (const x of steps.projection?.points ?? []) expect(x.low).toBeGreaterThanOrEqual(0);
+    expect(steps.lines.at(-1)).toMatch(/ steps\.$/);
   });
 });

@@ -208,8 +208,9 @@ export interface TrendFit {
   end: TrendPoint;
   /** Theil–Sen slope a week, with Sen's 95% interval. */
   slopePerWeek: Interval;
-  /** True when the Mann–Kendall test (allowing for days that run together) gives p < 0.05. */
+  /** True when the Mann–Kendall test gives p < 0.05 on the daily values (allowing for days that run together) and on the weekly medians. */
   clear: boolean;
+  /** The daily test's p. */
   p: number;
 }
 

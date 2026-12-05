@@ -5,7 +5,9 @@
  * - **The line** is the engine's trend method (PLAN.md 19.2): a Theil–Sen slope through the
  *   daily values, Sen's 95% interval for it and the Mann–Kendall test with the Hamed–Rao
  *   correction, so days that run together widen the interval instead of faking certainty. A
- *   trend is "clear" when the test gives p < 0.05.
+ *   trend is "clear" when the test gives p < 0.05 on the daily values and again on the weekly
+ *   medians, because the correction alone still finds trends in flat series whose days run
+ *   together (one in 6 to 10 at a day-to-day correlation of 0.3, measured; NOTES K5).
  * - **Carried on**, a clear trend continues along its line. Without one, the usual value (the
  *   median of the span) is carried flat: a slope the data cannot tell from zero is not drawn
  *   onward as if it were real, but its uncertainty still widens the band both ways.
@@ -57,7 +59,7 @@ const CLEAR_P = 0.05;
 
 export const TREND_METHOD =
   "A Theil–Sen line through the daily values, with Sen's 95% interval for the slope and the Mann–Kendall test with the Hamed–Rao " +
-  "correction for days that run together (a clear trend has p < 0.05). Carried on along the line when the trend is clear, flat at the " +
+  "correction for days that run together; a trend is clear when that test gives p < 0.05 on the days and on the weekly medians. Carried on along the line when the trend is clear, flat at the " +
   "median otherwise, inside a band for 8 single days in 10: the residuals' 10th and 90th percentiles and Sen's 80% slope interval, " +
   "added in quadrature. Drawn only if the same band, drawn without the span's last stretch, held at least 6 in 10 of its recorded days.";
 
@@ -94,10 +96,14 @@ function bounds(metric: MetricId, unit: CanonicalUnit): [number, number] {
   return [0, Infinity];
 }
 
+/** Counts that read as a bare number without their noun. */
+const COUNT_WORD: Record<string, string> = { steps: "steps", "steps.nonworkout": "steps", flights: "flights" };
+
 /** A value as the screens write it: times on the 12-hour clock, larger amounts grouped. */
 export function trendValue(metric: MetricId, unit: CanonicalUnit, v: number): string {
   if (unit === "clock") return formatClock(v);
   if (unit === "mL") return `${groupThousands(v)} mL`;
+  if (COUNT_WORD[metric]) return `${groupThousands(v)} ${COUNT_WORD[metric]}`;
   return formatValue(metric, unit, v);
 }
 
@@ -128,7 +134,9 @@ function fitSpan(days: number[], values: number[], from: number, to: number): Fi
   const mk = mannKendall(t, values, { slope: ts.slope });
   const ci95 = senInterval(ts.slopes, mk.varCorrected, 0.95);
   const ci80 = senInterval(ts.slopes, mk.varCorrected, TREND_LEVEL);
-  const clear = mk.p < CLEAR_P;
+  // Both on the days and on the weekly medians: the Hamed–Rao correction alone still calls one
+  // flat series in 6 to 10 a trend when days run together as they do in heart rate (NOTES K5).
+  const clear = mk.p < CLEAR_P && weeklyP(days, values, from) < CLEAR_P;
   const line = (d: number) => ts.intercept + ts.slope * (d - from);
   const level = median(values);
   const centre = clear ? line : () => level;
@@ -162,6 +170,23 @@ function fitSpan(days: number[], values: number[], from: number, to: number): Fi
 /** Different weeks of the span (7-day blocks counted from `from`) with at least one value. */
 function weeksWith(days: number[], from: number): number {
   return new Set(days.map((d) => Math.floor((d - from) / 7))).size;
+}
+
+/** The Mann–Kendall p of the weekly medians (7-day blocks from `from`) against the blocks' middle day. */
+function weeklyP(days: number[], values: number[], from: number): number {
+  const blocks = new Map<number, { days: number[]; values: number[] }>();
+  days.forEach((d, i) => {
+    const k = Math.floor((d - from) / 7);
+    let b = blocks.get(k);
+    if (!b) blocks.set(k, (b = { days: [], values: [] }));
+    b.days.push(d);
+    b.values.push(values[i]!);
+  });
+  const ordered = [...blocks.keys()].sort((a, b) => a - b).map((k) => blocks.get(k)!);
+  if (ordered.length < 4) return 1;
+  const t = ordered.map((b) => (b.days[0]! + b.days[b.days.length - 1]!) / 2 - from);
+  const y = ordered.map((b) => median(b.values));
+  return mannKendall(t, y, { hamedRao: false }).p;
 }
 
 function valuesIn(series: (day: number) => number, a: number, b: number): { days: number[]; values: number[] } {
@@ -241,7 +266,7 @@ export function metricTrend(inp: TrendInput): MetricTrend {
   lines.push(
     projection.carries === "line"
       ? `Carried on, that is about ${fmt(last.value)} by ${when}, with 8 days in 10 between ${range}.`
-      : `Carried on flat at the usual ${fmt(last.value)}, 8 days in 10 by ${when} would fall between ${range}.`,
+      : `Carried on flat at the usual ${fmt(last.value)}: by ${when}, 8 days in 10 would fall between ${range}.`,
   );
   return { ...base, fit, projection, withheld: { fit: null, projection: null }, lines };
 }
