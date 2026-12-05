@@ -2146,6 +2146,51 @@ snapshots were never imported, the newest six), and an older export imported aft
 not evaluated, so the lifecycle only moves forward. Each insight keeps its last 60 evaluations and
 every transition; each saved question its last 120 answers.
 
+## Lab and Canvas
+
+**LC1. One Lab client over the engine, and one frame for every answer.** (5 Dec 2026, proposed
+as a contract before it is built; `src/contracts/lab.ts`.) Lab's tools (the question workbench,
+"does X go with Y", lags, subgroups, robustness, pattern search, look-alike days, the cohort
+builder, the overlap diagram and competing explanations) are one client, `core.lab`, with one
+`run({ query })`. Every answer has the same frame: snapshot, window, coverage (days used of days
+in the window, and weeks), the receipts of the engine results behind it, `withheld` (a plain
+reason, with no result, when the data is too thin; too little data is never an error) and its
+sentences in `lines` on the 12-hour clock. The demo core runs the same code on the demo vault,
+and its engine calls go to the real engine on the demo's day frame rather than to the demo's own
+simplified methods, so a Lab screen built on the demo shows what the engine computes. Where an
+engine method only knows the two named claims (robustness, counterexamples) or has no list a
+screen needs (matched days' unmatched days with reasons, a cohort's survivors step by step, a
+sketched shape for pattern search), the engine method grows the parameter or the field, with a
+new version stamp, rather than Lab computing statistics of its own.
+
+**LC2. The Lab query is the Meridian query, and questions become queries before anything runs.**
+(5 Dec 2026, proposed.) PLAN.md 17.6's Meridian query (MQ) is `{ version: 1, tool, params }`,
+one tool and its parameters, read-only by construction. Lab screens, Canvas cards, saved questions
+and bookmarks store the same object (saved questions and bookmarks take it as the definition kind
+`mq`, as I8 planned), so each re-runs to the same answer on the same snapshot. The workbench
+(A74) reads plain English with an offline grammar into a query plus its terms: each phrase, what
+it was taken to mean, where it sits in the query (a JSON pointer), whether Meridian guessed, and
+the other readings. `describe` says any query in English and in a readable pseudo-SQL; `amend`
+changes one term, reading typed text ("8 pm", "6 h 30") in the column's unit so no screen
+converts clock minutes. Nothing runs until `run`, so definitions are always shown first. "Late
+gym days" needs workout timing and kind by day, which the day table lacks, so derive will add the
+day's strength and cardio workout minutes and the end time of its last workout and of its last
+strength workout (a derive version step). Defaults the grammar guesses are marked as guesses:
+"late" is a workout ending after 8 pm (PLAN.md 10.8), "next morning" reads the night after (offset
+1) with overnight HRV as the guessed measure.
+
+**LC3. Canvas boards are append-only lists of pinned cards.** (5 Dec 2026, proposed;
+`src/contracts/canvas.ts`.) A card is a serialised selection (snapshot, ranges, metrics, entity)
+plus place, size, title, note, @ links and an axis group; a Lab card adds its query. A card is
+pinned to its selection's snapshot, so a board reopens after an import showing what it showed.
+`resolve` checks each card against the newest snapshot: same, changed (with what changed), gone
+(what it points at is not there, with a successor when a workout was merged into another), or
+unavailable (its own snapshot is no longer in the vault); `repin` moves cards forward as one new
+version. Boards live under `stores/canvas/`, append-only: a save sends the whole list, the core
+appends only the cards that changed, so a drag does not rewrite the board, every version can be
+opened again, and removing a board can be undone. A save over a newer version is refused, so two
+windows never overwrite each other unseen. Limits: 100 boards, 200 cards each.
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`
