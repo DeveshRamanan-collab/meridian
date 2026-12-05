@@ -135,6 +135,11 @@ function editBlocks(blocks: PlanBlock[], o: { choose?: string | null; merge?: st
   if (p) step({ ...p, blocks }, o);
 }
 
+/** Puts a whole set of blocks on screen as one step: a change the planner proposed and the person took. Undo brings the plan back. */
+export function replaceBlocks(blocks: PlanBlock[]): void {
+  editBlocks(blocks, { choose: null });
+}
+
 export function undo(): boolean {
   const steps = past.peek();
   const now = plan.peek();

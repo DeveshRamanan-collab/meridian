@@ -271,10 +271,13 @@ function SnapshotIndicator(props: { vault: VaultInfo | undefined }) {
   const shown = v.snapshots.find((s) => s.id === viewing) ?? head;
   const demo = c.mode === "mock";
   if (!shown) {
+    // Inside the same wrapper as the snapshot chips, so a narrow top bar makes room for the week and the search button the same way.
     return (
-      <Chip icon="import" tip="Nothing has been imported yet">
-        No data yet
-      </Chip>
+      <span class="snapshot">
+        <Chip icon="import" tip="Nothing has been imported yet">
+          No data yet
+        </Chip>
+      </span>
     );
   }
   const old = head && shown.id !== head.id;

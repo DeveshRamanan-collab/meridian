@@ -18,6 +18,7 @@ import { go } from "../../routes";
 import { displayZone } from "../../selection";
 import { Answers } from "./Answers";
 import { Calendar } from "./Calendar";
+import { Change } from "./Change";
 import { BUFFER_MAX, DAY_MIN, KINDS, LABEL_MAX, STEP, TITLE_MAX, baseWords, blockTitle, bufferOf, defaultTitle, kindOf, leftOutWords, looksLikeWrongZone, markedWeeks, neighbour, spanWords } from "./plan-rules";
 import {
   addBlock,
@@ -129,6 +130,7 @@ export function WhatIf() {
             <Inspector />
             <Calendar />
             {emptyUsual ? null : <StartedFrom />}
+            <Change />
             <Scenarios />
           </div>
           <Answers />
@@ -189,8 +191,19 @@ function AddRow() {
           {k.label}
         </Chip>
       ))}
+      <Button class="wi-add-find" size="sm" variant="ghost" icon="target" onClick={showFind} data-tip="Ask the planner for the smallest change that reaches a goal, where the time for something new would come from, or the weeks that trade one thing for another">
+        Find a change
+      </Button>
     </div>
   );
+}
+
+/** Brings the card under the calendar into view, with the keyboard on its first choice. */
+function showFind(): void {
+  const card = document.querySelector<HTMLElement>(".wi-find");
+  if (!card) return;
+  card.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  card.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus({ preventScroll: true });
 }
 
 /** The chosen block's own controls, in a row that keeps its height so the calendar never jumps. */

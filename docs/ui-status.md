@@ -28,9 +28,15 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   `usual`, `example` (the plan's four nights 45 minutes earlier), `chosen`, `conflict`,
   `saved`, `away` (an empty usual week, every week left out as travel) and `outside` (a
   night like none recorded). Part 1 is done: the calendar, the three answers, scenarios
-  saved, opened, copied and archived. Part 2 is not built and comes after the Saturday
-  version: `planner.minimumChange`, `substitute`, `frontier`, scenarios side by side,
-  `calendarWeek` and `calendarRules`, `saveForWeek`, `savedPlans` and `versusActual`. Known
+  saved, opened, copied and archived. Part 2, first of four, is done on `part2` (NOTES U74):
+  the card under the calendar that finds a change, `Change.tsx` with `change-rules.ts` and
+  `change-state.ts`, on `planner.minimumChange`, `substitute` and `frontier`. A proposed
+  plan is only outlined on the calendar (`proposal` in `change-state.ts`, `.wi-offer` in
+  `Calendar.tsx`) until it is taken as one undoable step (`replaceBlocks`). Preview states:
+  `window.demo.find(state)` with `smallest`, `cannot`, `evening`, `fit`, `trade`, `week` and
+  `taken`; tests in `tests/ui/whatif-find.test.ts` and `tests/e2e/whatif-find.e2e.ts`. Still
+  to build: scenarios side by side (`planner.compare`), `saveForWeek`, `savedPlans` and
+  `versusActual`, then `calendarWeek` and `calendarRules`. Known
   gaps in part 1: on a phone the sums sit below the calendar with nothing pinned in view; the
   three answers share one column at every width; the frame rate of a drag has not been
   measured on a real GPU (one update is about 6 ms of work in headless Chromium).
@@ -233,7 +239,7 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   to Claude, soreness, backups, the six setup steps) at desktop and 400 px, and a Tab walk
   went through each screen and panel. Names, landmarks, heading levels, the page language
   and the tooltip were fixed with markup only; screenshots before and after match.
-  `npm run e2e -- tests/e2e/a11y` (41 states, six of them What if?, both widths) fails on any serious or critical
+  `npm run e2e -- tests/e2e/a11y` (84 states, eleven of them What if?, both widths) fails on any serious or critical
   axe finding except colour contrast, and prints moderate ones. Focus now goes back to the
   opener when search, the shortcuts sheet or the evidence drawer closes
   (`useFocusReturn` in `src/ui/kit/focus-return.ts`; the same test checks five panels). Left for this thread, as
@@ -327,11 +333,12 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   real core" in `tests/e2e/app-start.e2e.ts`. Not built: the panel that pairs or parts a
   dose's two records (no vault has a pair), a dose from the Week screen, and reminders at a
   scheduled time (the core thread's menu bar work, with a Settings row).
-- Next in order: What if? part 2 (the core's `planner.compare` and the sleep accounting in
-  `versusActual` are on `part2`, NOTES L13 and L14), the insights inbox (`core.insights`,
-  NOTES I1 to I10), a review of the core thread's Settings rows for the menu bar and
-  reminders, then Lab, Canvas, the Timeline's remaining lenses, the CSV mapping screen and
-  the motion pass.
+- Next in order: trend lines carried on into the coming weeks under the body on the Body
+  screen (Devesh, 5 Dec; the numbers are the core thread's, asked for as one batched call),
+  the rest of What if? part 2 (side by side on `planner.compare`, then saving for the week
+  and plan against what happened on `versusActual`, NOTES L13 and L14, then a plan from a
+  calendar file), the insights inbox (`core.insights`, NOTES I1 to I10), then Lab, Canvas,
+  the Timeline's remaining lenses, the CSV mapping screen and the motion pass.
 
 ## Progress, weighted
 
@@ -347,7 +354,7 @@ Last updated: 4 Dec 2026, 11:30 UTC.
 | Body screen (Atlas plus region panels) | 4 | 3.95 | Checked in both themes, with soreness pins, each region's episodes from the core with the sessions near them, and its list of entries; the body shown in a vault with nothing imported; regions matched to the core's own metric ids, and a Whole body panel for weight and body composition (NOTES U64); panels list the day table's columns, checked on the real core, with summarised rows first and the rest folded (NOTES U65) |
 | Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections (listing recorded metrics only, with sample counts written as samples, NOTES U66), the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
 | Log | 4 | 3.2 | The form for seven kinds of entry, the journal with changes and every earlier version, withdrawing an entry and putting it back, the quick check-in on N and soreness pins placed on the body, checked in both themes at desktop and phone width and on the real core; scheduled prompts, the inbox and CSV mapping are not built |
-| What if? | 7 | 4 | Part 1: the week calendar with blocks that drag, resize, copy and lock, the exact sums following the hand, similar past nights, a forecast only where earned, and saved scenarios, checked in both themes at desktop and phone width and on the built page with the real core; part 2 (smallest change, substitution, trade-off chart, scenarios side by side, calendar import, plan versus actual) is not built |
+| What if? | 7 | 4 | Part 1: the week calendar with blocks that drag, resize, copy and lock, the exact sums following the hand, similar past nights, a forecast only where earned, and saved scenarios, checked in both themes at desktop and phone width and on the built page with the real core. Part 2 so far: the card that finds a change (smallest change, fit something in, trade-off chart), checked in both themes and at phone width on the preview; scenarios side by side, calendar import and plan versus actual are not built |
 | Experiments | 5 | 4.5 | The designer in seven steps, the list, the trial page with its calendar and record check, the readout with four verdicts, the comparison of repeats and today's routine on the Week, checked in both themes at desktop and phone width on invented trials and by a built-page test on the real core (NOTES U62). No one-tap rating on the today card; value-of-information prompts (A70) not built |
 | Lab | 5 | 0 | |
 | Canvas | 3 | 0 | |

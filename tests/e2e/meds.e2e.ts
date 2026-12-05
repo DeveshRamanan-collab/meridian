@@ -146,7 +146,8 @@ describe("Medications in a browser", () => {
       // The row leaves the list and the panel says what was written.
       await page.waitForSelector(".md-quick-done", { timeout: 5000 });
       expect(plain(await page.evaluate(() => document.querySelector(".md-quick-done")?.textContent ?? ""))).toBe("Logged: Preventer inhaler, taken at 8:00 am");
-      expect(await page.evaluate(() => document.querySelectorAll(".md-quick li").length)).toBe(0);
+      // The list is read again from the core once the dose is written, so the row goes a moment after the words appear.
+      await page.waitForFunction(() => document.querySelectorAll(".md-quick li").length === 0, null, { timeout: 5000 });
       await page.keyboard.press("Escape");
       // The key for the Medications screen is 0; the dose is there, at its scheduled time.
       await page.keyboard.press("0");

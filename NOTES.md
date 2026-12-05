@@ -4019,3 +4019,79 @@ Checks: type check clean; `tests/ui/meds.test.ts` 47 tests; the unit suite 1,624
 the browser suite 149 passed on this branch before Rx6 arrived, and after it the type check,
 the Medications unit tests, `tests/e2e/meds`, `tests/e2e/app-start` and `tests/e2e/a11y`
 (111 tests) passed again.
+
+**U74. What if? part 2, first of four: a card that finds a change** (5 Dec 2026, interface)
+
+The planner can search for a plan as well as check one (NOTES L7 to L9): the smallest change
+that reaches a goal, where the time for something new would come from, and the weeks that
+trade one thing for another. This entry is the card that asks those three questions and
+shows the answers: `views/whatif/Change.tsx`, with its words in `change-rules.ts` (no DOM)
+and what was asked in `change-state.ts`. FEATURES A60, A55 and A56.
+
+- *One card under the calendar, three tools.* "Smallest change", "Fit something in" and
+  "Trade-offs" share a card below the week, because most answers move the evening and the
+  night, which are the rows right above it. The row that adds blocks has a "Find a change"
+  button that brings the card into view and puts the keyboard on its first choice. At wide
+  sizes the smallest-change tool is two columns, so the answer and the calendar's outlines
+  are seen together.
+- *An answer is shown, never applied.* A proposed plan is drawn on the calendar as bright
+  outlines where the blocks would be, with the blocks that would go set back. Nothing in
+  the plan changes until "Make this change", "Add it here" or "Use this week" is pressed.
+  That is one step: Undo, or the "Undo" beside the sentence that says what was taken,
+  brings the earlier plan back. A proposal belongs to the plan it was worked out for, so it
+  is no longer outlined once the plan is edited, and what was asked is put away after a
+  change is taken so the same question is not asked of the new plan unprompted.
+- *The planner's blocks become the person's.* A block the planner adds comes back with its
+  own id ("added"). When a change is taken those blocks get ids the way a block added by
+  hand does and count as the person's, so they drag, lock and save like any other.
+- *The smallest change.* A goal is an amount in steps of 15 minutes (15 minutes to 10
+  hours) of more sleep opportunity (going to bed earlier or getting up later), a more open
+  evening, or more or less of a kind of block. The answer is a table of the blocks that
+  change (block, now, would be, change), how many blocks are added, moved or changed, and
+  the planner's sentence on whether it is the smallest possible or the best found with the
+  gap to a bound. Changes that cost exactly the same are stepped through one at a time,
+  each outlined in turn; when the planner lists fewer than it counted, the card says so. A
+  night is named by both its days ("Sun night, to Mon"), since the planner dates a night by
+  the morning it ends on.
+- *A goal nothing reaches.* The card says so in the planner's words, then lists how far
+  each night or day could change and what stops it. Nothing is outlined.
+- *Fit something in.* A kind, a length (up to 4 hours) and a day. The answer is three
+  cards, one for each place the time could come from: leisure, open time, that night. Each
+  shows where the block would go and the planner's own three sums (leisure, free time,
+  sleep opportunity), with the sum that changes marked. Resting the pointer or the keyboard
+  on a card outlines that choice. A place that cannot give the time says why and offers
+  nothing. The tests pin the order of the planner's sentences, so a change there fails
+  loudly instead of mislabelling a sum.
+- *"Leisure" and "free time" are two things.* The block kind that was labelled "Free time"
+  is now "Leisure": planned time off. "Free time" keeps one meaning, the hours no block
+  covers, which is how the planner's sums use it.
+- *Trade-offs.* Chips choose what a week is weighed on (at least two stay on). The chart
+  sets two of them against each other as changes from the plan as it is, which is a ring at
+  the origin. Up to eight weeks picked by the planner are lettered dots, and every other
+  week it found that no week beats is a small unlettered dot, so the shape of the trade is
+  visible without eight hundred labels. Either axis can show any counted thing; choosing
+  what the other axis shows swaps them. The list beside the chart says each lettered week
+  in words; choosing one, in the list or on the chart, outlines it and opens its changes
+  block by block under both. The chart's caption says how many weeks were found and whether
+  the search covered every combination.
+- *Phone width.* The tool switch takes the card's full width so no name is cut, the ask
+  rows stack, and the table of changes becomes a list with each cell labelled.
+- *Found on the way: the top bar on a phone with an empty vault.* "No data yet" pushed the
+  search button off the screen at 400 px. Beside the week stepper, a chip that has an icon
+  now shows the icon alone at phone width; its words are still read out.
+
+Not built yet, in this order: two weeks side by side (A52), saving a plan for the week and
+setting it against what happened (A59, A13), and starting a plan from a calendar file (X3).
+
+Found by the whole browser suite: the Medications quick check-in test read the list in the
+same instant the "Logged" words appeared, and failed once when the machine was busy, because
+the list is read again from the core a moment later. The test now waits for the row to
+leave. The screen was right.
+
+Checks: type check clean. The whole unit suite passed on this branch (1,677 tests) before
+the planner wording (L15) and the trend lines (K5) arrived on `part2`; after them the
+What if? and planner tests passed again (162). The whole browser suite ran after L15: 165
+passed and the one above failed, then passed with its fix; after K5 the Medications and
+find-a-change browser tests passed again (15). New tests: `tests/ui/whatif-find.test.ts`
+(35), `tests/e2e/whatif-find.e2e.ts` (9), five states in the accessibility check, and the
+three tools on the real core in `tests/e2e/app-start.e2e.ts`.

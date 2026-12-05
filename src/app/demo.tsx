@@ -26,6 +26,8 @@ import { chooseForm, logClock, patchDraft, saveDraft } from "./views/log/log-sta
 import { saveDose } from "./views/meds/meds-actions";
 import { medFormOf, newDoseForm, newMedForm } from "./views/meds/meds-rules";
 import { doseForm, medForm } from "./views/meds/meds-state";
+import { goalWords } from "./views/whatif/change-rules";
+import { askedGoal, findFit, findSmallest, findTrades, fitDay, fitKind, fitMin, goalMin, goalWhat, resetChange, sleepWay, take, tool, tradePick } from "./views/whatif/change-state";
 import { inOrder, weekAfter } from "./views/whatif/plan-rules";
 import { addBlock, choose as choosePlanBlock, nudge, plan as planOnScreen, planNow, renameBlock, saveScenario, setBuffer, setTitle, startPlan } from "./views/whatif/plan-state";
 import { openQuickLog } from "./views/log/QuickLog";
@@ -165,6 +167,48 @@ Object.assign(window, {
         choosePlanBlock(null);
       }
       if (state === "example") choosePlanBlock(null);
+    },
+    /**
+     * What if?, finding a change: the smallest change for three more hours of sleep opportunity; a
+     * goal no change can reach; an hour more of open evening, which is searched and not solved
+     * exactly; where half an hour of study on Wednesday could come from; the trade-off chart, as
+     * it opens or with a week chosen; or a change just taken.
+     */
+    find: async (state: "smallest" | "cannot" | "evening" | "fit" | "trade" | "week" | "taken" = "smallest") => {
+      location.hash = "whatif";
+      await startPlan("usual");
+      choosePlanBlock(null);
+      resetChange();
+      const c = core.peek();
+      const p = planOnScreen.peek();
+      if (!c || !p) return;
+      if (state === "smallest" || state === "cannot" || state === "evening" || state === "taken") {
+        goalWhat.value = state === "evening" ? "evening" : "sleep";
+        goalMin.value = state === "cannot" ? 600 : state === "evening" ? 60 : 180;
+        // Ten more hours by getting up later is more than the week has room for: Saturday's tennis is in the way.
+        sleepWay.value = state === "cannot" ? "later" : "earlier";
+        findSmallest();
+        if (state === "taken") {
+          const goal = askedGoal.peek()!;
+          const s = await c.planner.minimumChange({ week: p.week, blocks: p.blocks, goal, constraints: p.constraints, zone: p.zone });
+          if (s.best) take(s.best.blocks, `The plan now has ${goalWords(s.goal)}.`);
+        }
+      }
+      if (state === "fit") {
+        tool.value = "fit";
+        fitKind.value = "study";
+        fitMin.value = 30;
+        fitDay.value = 2;
+        findFit();
+      }
+      if (state === "trade" || state === "week") {
+        tool.value = "trade";
+        findTrades();
+        if (state === "week") {
+          const f = await c.planner.frontier({ week: p.week, blocks: p.blocks, constraints: p.constraints, zone: p.zone });
+          tradePick.value = f.shown.find((id) => id !== "current") ?? null;
+        }
+      }
     },
     /** Vault switching: the demo vault, back to the vault the preview started with, or a failed start. */
     demoVault: () => openDemoVault(),

@@ -960,6 +960,22 @@ button.crumb:focus-visible {
     display: none;
   }
 
+  /* Beside the week, a snapshot chip with an icon keeps the icon only, or the search button is pushed off the edge. Its words are still read out and shown on hover. */
+  .hud-right:has(.week-stepper) .snapshot > .chip:has(> .icon) {
+    position: relative;
+    padding: 0 6px;
+  }
+
+  .hud-right:has(.week-stepper) .snapshot > .chip:has(> .icon) > .chip-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* The new-export button keeps its icon; its name is still read out and shown on hover. */
   .hud-found {
     flex: none;

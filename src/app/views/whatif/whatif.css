@@ -322,6 +322,7 @@
 .wi-block,
 .wi-buffer,
 .wi-ghost,
+.wi-offer,
 .wi-clash {
   position: absolute;
   top: var(--top);
@@ -530,6 +531,50 @@
   border: 1px dashed color-mix(in srgb, var(--tone) 65%, transparent);
   border-radius: 6px;
   pointer-events: none;
+}
+
+/* Where a block would be in a change the planner proposed: a bright outline over the plan, in the block's own colour, until the change is taken or put away. */
+.wi-offer {
+  left: 1px;
+  right: 1px;
+  z-index: 5;
+  min-height: 6px;
+  border: 2px solid var(--tone);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--tone) 13%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--bg-0) 65%, transparent),
+    0 0 16px color-mix(in srgb, var(--tone) 42%, transparent);
+  pointer-events: none;
+  animation: wi-offer-in var(--dur-3) var(--ease-out) both;
+}
+
+.wi-offer[data-open-top] {
+  border-top-width: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.wi-offer[data-open-bottom] {
+  border-bottom-width: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+@keyframes wi-offer-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* A block the proposed change would take out. */
+.wi-block[data-leaving] {
+  opacity: 0.42;
+}
+
+.wi-block[data-leaving] .wi-block-title {
+  text-decoration: line-through;
 }
 
 /* The time two blocks both claim: a wash behind them and a bar down the column's edge, so their names stay readable. */
@@ -1109,6 +1154,690 @@ html[data-plan-drag="end"] {
   color: var(--forecast);
 }
 
+/* ─────────────────────────────────────────────── finding a change */
+
+.wi-add-find {
+  margin-left: auto;
+}
+
+.wi-find {
+  container: wi-find / inline-size;
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-4);
+  border-radius: var(--r-3);
+  /* The jump from the row of kinds lands the card under the top bar, not behind it. */
+  scroll-margin-top: calc(var(--hud-h) + var(--s-4));
+}
+
+.wi-find p,
+.wi-find h2,
+.wi-find h3 {
+  margin: 0;
+}
+
+.wi-find-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-5);
+}
+
+.wi-find-lead {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 300px;
+  max-width: 74ch;
+}
+
+.wi-tool {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.wi-ask {
+  --wi-ask-label: 72px;
+  display: grid;
+  gap: var(--s-3);
+}
+
+.wi-ask-row {
+  display: grid;
+  grid-template-columns: var(--wi-ask-label) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.wi-ask-row > :last-child {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.wi-ask-go {
+  padding-left: calc(var(--wi-ask-label) + var(--s-3));
+}
+
+.wi-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wi-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+
+.wi-amount-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wi-amount-value {
+  min-width: 104px;
+  padding: 3px 8px;
+  border-radius: var(--r-0);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: center;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.wi-amount-value:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.wi-await {
+  max-width: 64ch;
+}
+
+/* What the planner answered. It dims while the same question is asked again of a plan that has just changed. */
+.wi-result {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+  transition: opacity var(--dur-2) linear;
+}
+
+.wi-result[data-stale] {
+  opacity: 0.5;
+}
+
+.wi-result-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-15);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.wi-result-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3) var(--s-8);
+  margin: 0;
+}
+
+.wi-result-figures > div {
+  display: grid;
+  gap: 2px;
+}
+
+.wi-result-figures dt {
+  font-size: var(--fs-12);
+  color: var(--text-3);
+}
+
+.wi-result-figures dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.wi-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+/* The disclosures sit in a row while closed; an open one takes the whole width. */
+.wi-result-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--s-5);
+}
+
+.wi-result-more > details[open] {
+  flex: 1 1 100%;
+}
+
+/* A change, block by block. */
+.wi-edits {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-13);
+}
+
+.wi-edits th,
+.wi-edits td {
+  padding: 7px 14px 7px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: baseline;
+  font-weight: 400;
+}
+
+.wi-edits th:last-child,
+.wi-edits td:last-child {
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.wi-edits thead th {
+  padding-top: 0;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.wi-edits tbody th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wi-edits tbody th > .wi-kind-dot {
+  display: inline-block;
+  margin-right: 8px;
+}
+
+.wi-edits tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.wi-edit-change {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--plan) 20%, transparent);
+  font-weight: 600;
+}
+
+.wi-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--s-2);
+}
+
+.wi-ways > p:last-child {
+  margin-left: var(--s-2);
+}
+
+.wi-cannot {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--bg-2) 70%, transparent);
+  line-height: 1.45;
+}
+
+.wi-cannot .icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-2);
+}
+
+.wi-room {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-12);
+}
+
+.wi-room li {
+  display: grid;
+  grid-template-columns: 150px 78px minmax(0, 1fr);
+  gap: var(--s-3);
+}
+
+/* Where the time for something new could come from: one card for each place. */
+.wi-sources {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wi-source {
+  display: grid;
+  align-content: start;
+  gap: var(--s-2);
+  min-width: 0;
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--bg-2) 55%, transparent);
+  transition:
+    border-color var(--dur-2) linear,
+    background-color var(--dur-2) linear;
+}
+
+.wi-source[data-on] {
+  border-color: color-mix(in srgb, var(--plan) 70%, var(--line-strong));
+  background: color-mix(in srgb, var(--plan) 9%, var(--bg-2));
+}
+
+.wi-source[data-cannot] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.wi-source-title {
+  font-weight: 600;
+}
+
+.wi-source-span {
+  font-family: var(--font-display);
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+/* The planner's arithmetic for the choice. The sum that changes stands out from the two that stay as they are. */
+.wi-source-sums {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-12);
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.wi-source-sums > li[data-changed] {
+  padding-left: 8px;
+  border-left: 2px solid var(--plan);
+  color: var(--text-1);
+}
+
+.wi-source .btn {
+  justify-self: start;
+}
+
+/* Trade-offs: the chart on one side, the same weeks in words on the other. */
+.wi-trade {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-4) var(--s-5);
+}
+
+.wi-trade-plot {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.wi-trade-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.wi-trade-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.wi-trade-zero {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.wi-trade-tick {
+  fill: var(--text-3);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wi-trade-axis {
+  fill: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.wi-trade-cloud {
+  fill: color-mix(in srgb, var(--plan) 38%, transparent);
+}
+
+.wi-trade-now {
+  fill: var(--bg-2);
+  stroke: var(--text-1);
+  stroke-width: 2;
+}
+
+.wi-trade-dot {
+  cursor: pointer;
+}
+
+.wi-trade-dot circle {
+  fill: color-mix(in srgb, var(--plan) 30%, var(--bg-2));
+  stroke: var(--plan);
+  stroke-width: 1.5;
+  transition: fill var(--dur-2) linear;
+}
+
+.wi-trade-dot text {
+  fill: var(--text-1);
+  font-size: 10.5px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.wi-trade-dot:hover circle {
+  fill: color-mix(in srgb, var(--plan) 55%, var(--bg-2));
+}
+
+.wi-trade-dot[data-on] circle {
+  fill: var(--plan);
+  stroke: var(--text-1);
+  stroke-width: 2;
+}
+
+.wi-trade-dot[data-on] text {
+  fill: var(--bg-0);
+}
+
+.wi-trade-axes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+}
+
+.wi-trade-axes label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wi-select {
+  height: 28px;
+  max-width: 100%;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-12);
+}
+
+.wi-select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.wi-trade-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.wi-trade-list > li {
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--bg-2) 55%, transparent);
+  transition: border-color var(--dur-2) linear;
+}
+
+.wi-trade-list > li[data-on] {
+  border-color: color-mix(in srgb, var(--plan) 70%, var(--line-strong));
+  background: color-mix(in srgb, var(--plan) 8%, var(--bg-2));
+}
+
+.wi-trade-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px var(--s-3);
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-13);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wi-trade-row:hover {
+  background: color-mix(in srgb, var(--text-1) 4%, transparent);
+}
+
+.wi-trade-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.wi-trade-letter {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--plan);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--plan) 30%, var(--bg-2));
+  font-size: var(--fs-11);
+  font-weight: 700;
+}
+
+.wi-trade-list > li[data-on] .wi-trade-letter {
+  border-color: var(--text-1);
+  background: var(--plan);
+  color: var(--bg-0);
+}
+
+.wi-trade-changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-4);
+}
+
+.wi-trade-changes > span {
+  white-space: nowrap;
+}
+
+.wi-trade-cost {
+  grid-column: 2;
+}
+
+/* The week on show, block by block, under the chart and the list. */
+.wi-trade-open {
+  display: grid;
+  gap: var(--s-3);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+
+.wi-taken {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--good) 40%, var(--line));
+  border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--good) 8%, transparent);
+}
+
+.wi-taken > .icon {
+  flex: none;
+  color: var(--good);
+}
+
+.wi-taken > span {
+  flex: 1 1 200px;
+}
+
+/* The card's own width decides its layout: it is narrow beside the answers and wide once they sit under it. */
+
+/* With room, the smallest change is asked on the left and answered on the right, so the card stays short and the calendar it outlines stays in view above it. */
+@container wi-find (min-width: 860px) {
+  .wi-tool[data-split] {
+    grid-template-columns: minmax(300px, 336px) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--s-4) var(--s-6);
+  }
+
+  .wi-tool[data-split] .wi-ask-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .wi-tool[data-split] .wi-ask-go {
+    padding-left: 0;
+  }
+
+  .wi-tool[data-split] > .wi-result {
+    padding: 0 0 0 var(--s-6);
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .wi-tool[data-split] > .wi-await {
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    max-width: none;
+    min-height: 150px;
+    padding: var(--s-4);
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--r-2);
+    text-align: center;
+  }
+}
+
+@container wi-find (max-width: 700px) {
+  .wi-trade {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wi-trade-plot {
+    max-width: 420px;
+  }
+
+  .wi-sources {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container wi-find (max-width: 560px) {
+  /* Three names share the card's width: less room around each, so the longest is not cut. */
+  .wi-find-head > .segmented {
+    width: 100%;
+  }
+
+  .wi-find-head > .segmented > button {
+    padding: 0 4px;
+  }
+
+  .wi-ask-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .wi-ask-go {
+    padding-left: 0;
+  }
+
+  /* The table of changes becomes a list: each block with its three facts under its name. */
+  .wi-edits thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .wi-edits tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--s-3);
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .wi-edits tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .wi-edits tbody th,
+  .wi-edits tbody td {
+    padding: 0;
+    border: 0;
+  }
+
+  .wi-edits tbody th {
+    grid-column: 1;
+    white-space: normal;
+  }
+
+  .wi-edits tbody td[data-label="Change"] {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .wi-edits tbody td[data-label="Now"],
+  .wi-edits tbody td[data-label="Would be"] {
+    grid-column: 1 / -1;
+    font-size: var(--fs-12);
+  }
+
+  .wi-edits tbody td[data-label="Now"]::before,
+  .wi-edits tbody td[data-label="Would be"]::before {
+    content: attr(data-label) ": ";
+    color: var(--text-3);
+  }
+
+  .wi-room li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .wi-room li > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
 /* ─────────────────────────────────────────────── narrower windows */
 
 @media (max-width: 1180px) {
@@ -1150,7 +1879,15 @@ html[data-plan-drag="end"] {
 @media (prefers-reduced-motion: reduce) {
   .wi-block,
   .wi-edge::after,
-  .wi-night-name::before {
+  .wi-night-name::before,
+  .wi-result,
+  .wi-source,
+  .wi-trade-dot circle,
+  .wi-trade-list > li {
     transition: none;
+  }
+
+  .wi-offer {
+    animation: none;
   }
 }
