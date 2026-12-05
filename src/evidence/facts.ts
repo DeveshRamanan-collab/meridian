@@ -16,7 +16,7 @@ import type { CanonicalUnit, EvidenceReceipt, Fact, IsoWeek, SnapshotId, UtcSeco
 import type { DayFrame } from "../engine/frame";
 import { MAD_TO_SD, mad, median } from "../util/num";
 import { coreError } from "../util/errors";
-import { formatDuration, isoWeekLabel, parseIsoWeek, shortDate } from "../util/format";
+import { formatDuration, isoWeekLabel, lowerLabel, parseIsoWeek, shortDate } from "../util/format";
 import { dayStartUtc, daysFromCivil, isoDate, isoWeekOf, parseIsoDate, weekdayOf, weekStartOf } from "../util/tz";
 import { ASSOC_DAYS, DAY_FACT_COLUMNS, format, formatDelta, SHORT_NIGHT_MIN, shownChange, THIN, WEEK_FACT_BY_COLUMN, WEEK_FACTS, type Fmt } from "./defs";
 
@@ -438,8 +438,8 @@ export class Evidence {
         };
       }
       const words = def.total
-        ? `The number of ${def.label.toLowerCase()} recorded from ${range}.`
-        : `The median of the ${used.length} ${def.nightly ? "nightly" : "daily"} values of ${def.label.toLowerCase()} for ${def.nightly ? "nights ending" : "days"} ${range}${def.nightly ? ", leaving out nights recorded for less than 60% of the time in bed" : ""}.`;
+        ? `The number of ${lowerLabel(def.label)} recorded from ${range}.`
+        : `The median of the ${used.length} ${def.nightly ? "nightly" : "daily"} values of ${lowerLabel(def.label)} for ${def.nightly ? "nights ending" : "days"} ${range}${def.nightly ? ", leaving out nights recorded for less than 60% of the time in bed" : ""}.`;
       this.push(set, fact, {
         words,
         symbols: def.total ? "Σ_{d ∈ W} x(d)" : "median{ x(d) : d ∈ W, cov(d) ≥ 0.6 }",
@@ -468,7 +468,7 @@ export class Evidence {
           receipt: `r:${def.column}.week.baseline:${week}`,
           scope: { week, range: { start: dayStartUtc(this.input.zone, winFrom), end: dayStartUtc(this.input.zone, winTo + 1) } },
           metric: def.column,
-        }, { words: `The ${rule} before ${week} (${window}), with a spread of 1.4826 times the median absolute deviation.`, symbols: "median{ x(d) : d ∈ [W − B, W) }", column: def.column, days: bDays, covColumn: covCol, exclusions: [], query: { mq: 1, op: "baseline", column: def.column, from: isoDate(winFrom), to: isoDate(winTo), method: "median_mad" }, title: `Baseline for ${def.label.toLowerCase()}, ${week}` });
+        }, { words: `The ${rule} before ${week} (${window}), with a spread of 1.4826 times the median absolute deviation.`, symbols: "median{ x(d) : d ∈ [W − B, W) }", column: def.column, days: bDays, covColumn: covCol, exclusions: [], query: { mq: 1, op: "baseline", column: def.column, from: isoDate(winFrom), to: isoDate(winTo), method: "median_mad" }, title: `Baseline for ${lowerLabel(def.label)}, ${week}` });
         this.push(set, {
           id: `f:${def.column}.week.delta:${week}`,
           label: `${def.label}, change against your usual`,
@@ -486,7 +486,7 @@ export class Evidence {
           metric: def.column,
           meaningful,
           direction,
-        }, { words: `The week's value minus the baseline (${rule}), each as it is written. A change is meaningful when it is at least ${format(def.fmt === "clock" ? "duration" : def.fmt, threshold)} (the larger of half a baseline spread and a fixed floor).`, symbols: "x̃_W − x̃_B", column: def.column, days: used, covColumn: covCol, exclusions: excl, query: { mq: 1, op: "delta", column: def.column, week, baselineDays: B }, title: `Change in ${def.label.toLowerCase()}, ${week}` });
+        }, { words: `The week's value minus the baseline (${rule}), each as it is written. A change is meaningful when it is at least ${format(def.fmt === "clock" ? "duration" : def.fmt, threshold)} (the larger of half a baseline spread and a fixed floor).`, symbols: "x̃_W − x̃_B", column: def.column, days: used, covColumn: covCol, exclusions: excl, query: { mq: 1, op: "delta", column: def.column, week, baselineDays: B }, title: `Change in ${lowerLabel(def.label)}, ${week}` });
       }
     }
 
@@ -574,7 +574,7 @@ export class Evidence {
       receipt: `r:${column}.day:${date}`,
       scope: { date },
       metric: column,
-    }, { words: `The day-table value of ${label.toLowerCase()} for ${night ? "the night ending" : ""} ${shortDate(day)}${night ? " under the wake-date rule" : ", a local day in your display zone"}.`, symbols: "x(d)", column, days: [day], covColumn: cov, exclusions: thin ? [{ reason: "thinly recorded", count: 1 }] : [], query: { mq: 1, op: "day_value", column, date }, title: `${label}, ${shortDate(day)}` });
+    }, { words: `The day-table value of ${lowerLabel(label)} for ${night ? "the night ending" : ""} ${shortDate(day)}${night ? " under the wake-date rule" : ", a local day in your display zone"}.`, symbols: "x(d)", column, days: [day], covColumn: cov, exclusions: thin ? [{ reason: "thinly recorded", count: 1 }] : [], query: { mq: 1, op: "day_value", column, date }, title: `${label}, ${shortDate(day)}` });
   }
 
   private addPlanFacts(set: FactSet, week: IsoWeek, days: number[], pc: PlanWeekCheck): void {
@@ -628,7 +628,7 @@ export class Evidence {
         receipt: `r:plan.forecast.${o.outcome}:${week}`,
         metric: o.outcome,
         ...common,
-      }, { words: `The days of this week whose recorded ${o.label.toLowerCase()} fell inside the 80% range the forecast saved with the plan gave for that day, out of the days with both. The forecast is the one shown when the plan was saved, never recomputed.`, symbols: "Σ_d [low(d) ≤ actual(d) ≤ high(d)]", column: o.outcome, days, covColumn: null, exclusions: [], query: query(`forecast:${o.outcome}`), title: `${o.label} against the saved forecast, ${week}` });
+      }, { words: `The days of this week whose recorded ${lowerLabel(o.label)} fell inside the 80% range the forecast saved with the plan gave for that day, out of the days with both. The forecast is the one shown when the plan was saved, never recomputed.`, symbols: "Σ_d [low(d) ≤ actual(d) ≤ high(d)]", column: o.outcome, days, covColumn: null, exclusions: [], query: query(`forecast:${o.outcome}`), title: `${o.label} against the saved forecast, ${week}` });
     }
   }
 

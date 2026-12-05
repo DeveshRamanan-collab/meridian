@@ -15,6 +15,7 @@ import { coreError } from "../util/errors";
 import { isoDate, localDayOf, utcToLocal } from "../util/tz";
 import { FORECAST_LEVEL, FORECAST_OUTCOMES, NIGHT_BASELINE, NIGHT_FORECAST_VERSION, NIGHT_MODEL, fanRuns, forecastFan, outcomeForecast, type OutcomeRun, type SeriesInput } from "./model";
 import { calibrate, ForecastRecordStore } from "./records";
+import { lowerLabel } from "../util/format";
 
 /** Days of history read: the 180-day training window, 16 weeks of gates and their warm-up. */
 const READ_DAYS = 420;
@@ -112,7 +113,7 @@ export function forecastClient(d: ForecastDeps): ForecastClient & { record(snaps
     const l = await loadNamed(q.snapshot);
     const input = l.inputs.get(o.id);
     const run = l.runs.get(o.id);
-    if (!input || !run) throw coreError("not_found", `This snapshot has no ${o.label.toLowerCase()} recorded.`);
+    if (!input || !run) throw coreError("not_found", `This snapshot has no ${lowerLabel(o.label)} recorded.`);
     return { snapshot: l.snapshot, ...forecastFan(o, input, run) };
   };
 

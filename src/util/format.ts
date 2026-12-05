@@ -119,3 +119,12 @@ export function countWord(n: number): string {
   const words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
   return n >= 0 && n < words.length ? words[n]! : String(n);
 }
+
+/**
+ * A label as it reads mid-sentence: "Resting heart rate" becomes "resting heart rate", while a
+ * word with a second capital (HRV, VO2, REM, SDNN, iPhone) is a name and keeps its case, so
+ * "Overnight HRV" becomes "overnight HRV" (NOTES V16).
+ */
+export function lowerLabel(label: string): string {
+  return label.replace(/\S+/g, (w) => (/^[^A-Za-z]*[A-Z][^A-Z]*$/.test(w) ? w.toLowerCase() : w));
+}

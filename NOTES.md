@@ -1109,6 +1109,20 @@ region histories read "3:14 am" with a thin space, as the interface writes them,
 the validator already reads both. A state for a clock measure (sleep onset, wake time) says
 "1 h 33 min later than your normal", not "above". Both cores share the code.
 
+**V16. Offline answers keep acronyms, name what was not understood and refuse medicine advice.**
+(5 Dec 2026, found by the interface reading offline Ask answers.) A label mid-sentence goes
+through `lowerLabel` in `src/util/format.ts`, which lowers a word's first capital unless the word
+has a second capital, so "Overnight HRV" reads "overnight HRV" and "VO2 max" keeps its case; every
+core sentence that lowercased a label uses it. When a vault has no column for a metric (no fog
+ratings yet), the name comes from the week-fact table rather than the column id. Offline Ask says
+"later than" or "earlier than" for clock times. A question with no word Meridian recognises now
+says so, lists the topics it understands, and shows the week's two largest changes ordered by
+distance from normal (the largest |z|), not the first two in table order. "weigh" and bedtime and
+wake words are recognised. A question naming a medicine, supplement, dose, alcohol or other drug
+(the trial designer's pattern, now shared as `src/util/bounds.ts`) starts with one sentence saying
+Meridian gives no advice on those; if it also names a measurement, the measurement's facts follow,
+and otherwise nothing is looked up. Both cores share the code.
+
 ## Engine
 
 **N1. One synchronous entry point.** (30 Nov 2026.) `runEngine(frame, method, params, ctx)` in
