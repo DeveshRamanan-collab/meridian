@@ -116,9 +116,17 @@ export interface CanvasSave {
   /** The version you have. A save over a newer one is refused (`invalid_query` with `detail: { stale: true, version }`), so two windows never overwrite each other unseen. */
   version: number;
   name?: string;
-  /** The whole list, in drawing order. Cards left out are removed (they stay in the history). */
+  /** The whole list, in drawing order. Cards left out are removed (they stay in the history). The saved board lists them in the same order, so a new card's id is at its position. */
   cards: CanvasCardInput[];
   view?: CanvasView;
+}
+
+/** One card added to a board from anywhere ("Pin to Canvas" in Lab, Week or Evidence) without holding the board's version. */
+export interface CanvasAdd {
+  /** The board; leave out to add to the most recently changed board, or to a new board named "Pinned" when there is none. */
+  board?: string;
+  /** Without `place`, or with only `w` and `h`, the card goes in the first free spot to the right of the cards already there, on the 8 px grid; default size 320 × 240. */
+  card: Omit<CanvasCardInput, "id" | "place"> & { place?: Partial<CanvasPlace> };
 }
 
 /** One version of a board, for the history and undo. */
@@ -164,8 +172,14 @@ export interface CanvasClient {
   create(q: { name: string }): Promise<CanvasBoard>;
   /** The board as it is now, or as it was at `version`. `not_found` for an unknown or removed board. */
   open(q: { id: string; version?: number }): Promise<CanvasBoard>;
-  /** Writes a new version. `invalid_query` names what is wrong (a limit, a bad selection or query, a stale version). */
+  /** Writes a new version. `invalid_query` names what is wrong (a limit, a bad selection or query, a stale version). A save that changes only `view` writes no version (see `setView`). */
   save(q: CanvasSave): Promise<CanvasBoard>;
+  /** Appends one card as a new version, whatever version is current; returns the board with the new card last. */
+  add(q: CanvasAdd): Promise<{ board: CanvasBoard; card: CanvasCard }>;
+  /** Keeps where the board was left (pan and zoom). Writes no version, so undo never steps through scrolling, and needs no version. */
+  setView(q: { id: string; view: CanvasView }): Promise<void>;
+  /** Undo in one call: writes a new version equal to `version` (cards, names and all; the view stays). */
+  revert(q: { id: string; version: number }): Promise<CanvasBoard>;
   rename(q: { id: string; name: string }): Promise<CanvasBoard>;
   /** Removes it from the list; its history stays, and `restore` brings it back. */
   remove(id: string): Promise<void>;

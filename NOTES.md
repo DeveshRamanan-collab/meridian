@@ -2172,7 +2172,9 @@ and bookmarks store the same object (saved questions and bookmarks take it as th
 it was taken to mean, where it sits in the query (a JSON pointer), whether Meridian guessed, and
 the other readings. `describe` says any query in English and in a readable pseudo-SQL; `amend`
 changes one term, reading typed text ("8 pm", "6 h 30") in the column's unit so no screen
-converts clock minutes. Nothing runs until `run`, so definitions are always shown first. "Late
+converts clock minutes; each term says which field edits it (clock, duration, number, date,
+column, weekdays or a choice). Queries come back with sorted keys and a `key` string, so the
+interface can cache by it. Nothing runs until `run`, so definitions are always shown first. "Late
 gym days" needs workout timing and kind by day, which the day table lacks, so derive will add the
 day's strength and cardio workout minutes and the end time of its last workout and of its last
 strength workout (a derive version step). Defaults the grammar guesses are marked as guesses:
@@ -2189,7 +2191,10 @@ unavailable (its own snapshot is no longer in the vault); `repin` moves cards fo
 version. Boards live under `stores/canvas/`, append-only: a save sends the whole list, the core
 appends only the cards that changed, so a drag does not rewrite the board, every version can be
 opened again, and removing a board can be undone. A save over a newer version is refused, so two
-windows never overwrite each other unseen. Limits: 100 boards, 200 cards each.
+windows never overwrite each other unseen. "Pin to Canvas" from any screen uses `add`, which
+needs no version and finds a free spot; pan and zoom are kept by `setView`, which writes no
+version, so undo never steps through scrolling; `revert` makes undo one call. Limits: 100 boards,
+200 cards each. (The interface thread asked for `add`, `setView` and `revert`, 5 Dec.)
 
 ## Interface
 

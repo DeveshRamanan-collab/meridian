@@ -88,7 +88,9 @@ export interface LabParamsMap {
 
 /**
  * A Meridian query: one tool and its parameters, versioned. Read-only by construction: no query
- * writes anything. At most 20,000 characters written as JSON.
+ * writes anything. At most 20,000 characters written as JSON. Every query the core returns has its
+ * keys in a fixed (sorted) order, and `LabAnswerBase.key` is that query written as JSON, so it can
+ * be a cache key.
  */
 export type MeridianQuery<T extends LabTool = LabTool> = { [K in T]: { version: 1; tool: K; params: LabParamsMap[K] } }[T];
 
@@ -107,6 +109,13 @@ export interface LabTerm {
   path: string;
   /** The value there now, as you would type it ("7:00 pm", "6 h", "65 kg"); null when it is not a single value (a whole rule or a column). */
   text: string | null;
+  /**
+   * Which field edits it: a time of day, a duration, a plain number, a date, a column (pick from
+   * `vocabulary`), weekdays, or one of `alternatives`. `unit` is the unit typed values are read in
+   * ("kg", "min", "count/min"), null for a clock, a date, a column, weekdays or a choice.
+   */
+  input: "clock" | "duration" | "number" | "date" | "column" | "weekdays" | "choice";
+  unit: CanonicalUnit | null;
   /** The question did not say, so Meridian chose; shown as a guess with `alternatives`. */
   guessed: boolean;
   /** Other readings, each with the value to put at `path` (pass it to `amend` as `value`). */
@@ -208,8 +217,10 @@ export interface LabAnswerBase<T extends LabTool> {
   lines: string[];
   /** The engine results behind it, citable as [r:…], for the evidence drawer. */
   receipts: ReceiptId[];
-  /** The query that gives exactly this answer, with every default filled in: pin it to Canvas, save it as a question, bookmark it. */
+  /** The query that gives exactly this answer, with every default filled in and its keys sorted: pin it to Canvas, save it as a question, bookmark it. */
   query: MeridianQuery<T>;
+  /** `query` written as JSON: equal keys are equal queries, so it serves as a cache key (with the snapshot). */
+  key: string;
   description: QueryDescription;
   maturity: Maturity;
   /** Version stamp of the tool and the engine methods it ran. */
@@ -374,6 +385,8 @@ export interface RelateResult {
   edges: RelationshipEdge[];
   /** The comparison opened below, and why it was chosen. */
   focus: { x: string; y: string; lag: number; why: string };
+  /** The focus comparison's days, for the scatter: `x` on `date`, `y` on the day `lag` days later. Exactly the days its rho rests on. */
+  points: { date: IsoDate; x: number; y: number }[];
   /** The focus comparison's matched days; null when too few days are high or low in the earlier column. */
   matched: LabMatched | null;
   promotion: LabPromotion;
@@ -469,6 +482,8 @@ export interface PatternResult {
   /** The shape searched for, one value per day: a sketch in the column's typical range (draw it dashed), or the stretch's own values. */
   shape: { values: (number | null)[]; sketched: boolean; from: IsoDate | null; to: IsoDate | null };
   tolerance: number;
+  /** The column over the whole search window, one value per day (null where missing), so the matches can be marked on one strip. */
+  series: { from: IsoDate; to: IsoDate; values: (number | null)[] };
   /** Stretches compared. */
   searched: number;
   /** Best first; matches never overlap each other or the query stretch. The budget is 300 ms from the sketch to the matches. */
@@ -547,13 +562,21 @@ export interface LabClient {
   /**
    * Changes one term: puts `value` at `path` (a term's path, or any JSON pointer into `params`),
    * or reads `text` as you would type it in that place's unit ("8 pm", "6 h 30", "65 kg").
-   * Returns the checked query and its description. Runs nothing.
+   * Returns the checked query and its description. Runs nothing. Text it cannot read, or a value
+   * out of range, is refused with `invalid_query` and a plain sentence to show under the field
+   * ("Type a time of day, such as 8 pm.").
    */
   amend(q: { query: MeridianQuery; path: string; value?: unknown; text?: string; snapshot?: SnapshotId }): Promise<{ query: MeridianQuery; description: QueryDescription }>;
   /**
    * Runs a query on a snapshot (default HEAD; an older one for the time machine and pinned Canvas
    * cards). The same query on the same snapshot gives the same answer. `invalid_query` for a bad
    * query; too little data is not an error but a `withheld` answer.
+   *
+   * Time on a year of days (365) in the core's worker, as targets: `cohort` and `overlap` about
+   * 100 ms, so they can re-run on every edit; `workbench`, `lag`, `lookalikes` and `patterns` under
+   * 300 ms; `subgroups` and `explanations` under 1 s; `relate` and `robustness` can pass 1 s (they
+   * re-run their tests on earlier weeks or under many specifications), so show a waiting state for
+   * those two.
    */
   run<T extends LabTool>(q: { query: MeridianQuery<T>; snapshot?: SnapshotId }): Promise<LabAnswer<T>>;
 }
