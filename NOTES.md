@@ -3557,3 +3557,50 @@ sideways and the page reported no errors, except for two things the pictures sho
   reads the fact and its receipt itself, as a citation chip already did (`claimEvidence` in
   `src/app/evidence/text.ts`, with unit tests). The test's wait for a usable button stays:
   the button is still unusable until the fact has been read.
+
+**U71. The release pass, eighth batch: pressing through the real export, and a breathing
+rate in a trial** (5 Dec 2026, interface)
+
+After U70 the built page on the owner's export was pressed, not only looked at. Every claim
+and every citation chip on the Week opened its evidence. Every body region was chosen and
+every row that leads to evidence opened it. Search was asked four words, a range was chosen
+on the Timeline by keyboard, the trial designer was taken through its seven steps for six
+kinds of outcome without locking one, and Ask and the quick check-in were opened by their
+keys. After each press the page's text was scanned for what should never reach a person
+("undefined", "NaN", "null", "Infinity", "Invalid Date", "[object", a signed zero, "of 0"),
+for anything still loading, for anything the page said had gone wrong and for cut text. The
+scan found nothing and the page reported no errors. A fact whose unit is not its metric's (a
+count of nights, for a sleep metric) has no chart in the drawer, by design: the empty
+section is hidden.
+
+One fault, seen in the designer's pictures:
+
+- *A trial about a breathing rate wrote "bpm".* The designer, the readout and the repeats
+  wrote an outcome's numbers from its canonical unit alone, and a breathing rate shares
+  "count/min" with a heart rate. The sizes to pick read "1 bpm" and the precision table
+  "Within 1 bpm", directly above the core's own sentences, which say "breaths a minute".
+  U69 fixed the same thing on the Timeline and in Evidence and left this one noted. An
+  outcome now has a written unit (`WrittenUnit`, `writtenUnit(unit, family)` in
+  `experiments-rules.ts`): its canonical unit, or "breaths/min" for a count a minute in the
+  breathing family. The list of outcomes, the outcome the core has checked
+  (`namedOutcome`), a readout (`readoutUnit`) and a watched measure (`unitOfColumn`) take
+  the family from the day table's own list of columns, so the functions that write a
+  number (`amountText`, `differenceText`, `intervalText`, `valueText`, `unitWords`) still
+  take one unit and nothing else.
+- *How a breathing rate is written in a trial.* With one decimal everywhere ("1.0
+  breaths/min", "+0.4 breaths/min"), as the core's sentences and the Timeline write it. The
+  sizes to pick from are 0.5, 1, 1.5 and 2: a night's breathing rate moves by fractions of
+  a breath, a pulse by whole beats.
+- *The word after the field.* For a heart rate it read "a minute", which was neutral
+  because the unit could mean either. It reads "beats a minute", and "breaths a minute" for
+  a breathing rate.
+- *Rejected: "breaths/min" as a canonical unit.* The canonical units are the core's
+  contract and its stored values are right. Only the writing differed.
+
+Checked on the preview with an overnight breathing rate as the outcome, in the night theme
+at 1440 by 900 and in daylight at 1100 by 720: the outcome, difference, precision, schedule
+and lock steps, with nothing cut. And a readout with a breathing rate among its watched
+measures, beside a heart rate that still reads "bpm".
+
+The pressing walk is the walk of U69 with one change: each part is wrapped, so a control
+that is not found is reported and the walk goes on. About four minutes.

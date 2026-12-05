@@ -30,7 +30,7 @@ import type {
   SchedulePreview,
   Verdict,
 } from "@/contracts/experiments";
-import { formatDay, formatDuration, formatNumber, formatPercent, formatValue, unitLabel } from "@/ui/format";
+import { BREATHS_UNIT, formatBreaths, formatDay, formatDuration, formatNumber, formatPercent, formatValue, isBreathingRate, unitLabel } from "@/ui/format";
 import { civilFromDays, isoDate, localDayOf, parseIsoDate, weekdayOf } from "@/util/tz";
 import { SCALES } from "../log/log-rules";
 
@@ -259,7 +259,7 @@ export function outcomeUnit(check: ProtocolCheck | null): CanonicalUnit | null {
 }
 
 /** The person's answer to a step in a few words, for the list of steps. Empty when there is none yet. */
-export function stepSummary(d: Draft, step: StepId, outcome: { label: string; unit: CanonicalUnit } | null): string {
+export function stepSummary(d: Draft, step: StepId, outcome: { label: string; unit: WrittenUnit } | null): string {
   switch (step) {
     case "question":
       return d.question.trim();
@@ -285,10 +285,29 @@ export function stepSummary(d: Draft, step: StepId, outcome: { label: string; un
 
 // ───────────────────────────────────────────────────────────── outcomes to choose from
 
+/**
+ * An outcome's unit as it is written. A breathing rate is kept as a count a minute, the unit a heart rate has, and it is not
+ * "bpm": it is written "breaths/min", as the Timeline and Evidence write it and as the core's own sentences say it.
+ */
+export type WrittenUnit = CanonicalUnit | typeof BREATHS_UNIT;
+
+/** The unit an outcome is written in, from its column's unit and family. */
+export function writtenUnit(unit: CanonicalUnit, family: MetricFamily | undefined): WrittenUnit {
+  return isBreathingRate(unit, family) ? BREATHS_UNIT : unit;
+}
+
+/** The unit a value is kept in: a breathing rate is a count a minute. */
+function kept(unit: WrittenUnit): CanonicalUnit {
+  return unit === BREATHS_UNIT ? "count/min" : unit;
+}
+
+/** What the day table says of a column, as far as writing its values goes. */
+type ColumnUnits = Map<string, { unit: CanonicalUnit; family?: MetricFamily }>;
+
 export interface OutcomeChoice {
   column: string;
   label: string;
-  unit: CanonicalUnit;
+  unit: WrittenUnit;
 }
 
 export interface OutcomeGroup {
@@ -338,7 +357,7 @@ export function outcomeGroups(columns: DayColumnInfo[]): OutcomeGroup[] {
   const taken = new Set(ratings.map((r) => r.column));
   const groups: OutcomeGroup[] = [{ id: "ratings", label: "Ratings you give", choices: ratings }];
   for (const family of FAMILY_ORDER) {
-    const choices = columns.filter((c) => c.family === family && !taken.has(c.id) && !c.id.startsWith("cov.") && !c.id.startsWith("mix.")).map((c) => ({ column: c.id, label: c.label, unit: c.unit }));
+    const choices = columns.filter((c) => c.family === family && !taken.has(c.id) && !c.id.startsWith("cov.") && !c.id.startsWith("mix.")).map((c) => ({ column: c.id, label: c.label, unit: writtenUnit(c.unit, c.family) }));
     if (choices.length) groups.push({ id: family, label: FAMILY_LABEL[family], choices });
   }
   return groups;
@@ -357,13 +376,30 @@ export function findOutcome(groups: OutcomeGroup[], column: string): OutcomeChoi
 }
 
 /** A column's unit for an exploratory outcome, whose row in the readout does not carry one. */
-export function unitOfColumn(column: string, columns: Map<string, Pick<DayColumnInfo, "unit">>): CanonicalUnit {
-  return columns.get(column)?.unit ?? (column.startsWith("log.") ? "score" : "none");
+export function unitOfColumn(column: string, columns: ColumnUnits): WrittenUnit {
+  const known = columns.get(column);
+  return known ? writtenUnit(known.unit, known.family) : column.startsWith("log.") ? "score" : "none";
+}
+
+/**
+ * The outcome as the designer names it: the core's name for the column once it has checked the plan, and the list's own
+ * until then. Either way the unit is the one the column is written in.
+ */
+export function namedOutcome(checked: { label: string; unit: CanonicalUnit } | null | undefined, column: string, groups: OutcomeGroup[], columns: ColumnUnits): { label: string; unit: WrittenUnit } | null {
+  if (checked && column) return { label: checked.label, unit: writtenUnit(checked.unit, columns.get(column)?.family) };
+  return findOutcome(groups, column);
+}
+
+/** The unit a readout's outcome is written in. The readout carries the column and its kept unit; the day table says the family. */
+export function readoutUnit(r: { outcome: { column: string; unit: CanonicalUnit } }, columns: ColumnUnits): WrittenUnit {
+  return writtenUnit(r.outcome.unit, columns.get(r.outcome.column)?.family);
 }
 
 // ───────────────────────────────────────────────────────────── writing the core's numbers
 
-function decimals(a: number, unit: CanonicalUnit): number {
+function decimals(a: number, unit: WrittenUnit): number {
+  // A breathing rate keeps its decimal, as everywhere else it is written.
+  if (unit === BREATHS_UNIT) return 1;
   switch (unit) {
     case "score":
       return Number.isInteger(a) ? 0 : 1;
@@ -382,31 +418,34 @@ function decimals(a: number, unit: CanonicalUnit): number {
   }
 }
 
-/** The word after a difference in a unit, for the form's field: "points", "minutes", "bpm". */
-export function unitWords(unit: CanonicalUnit): string {
+/** The word after a difference in a unit, for the form's field: "points", "minutes", "beats a minute". */
+export function unitWords(unit: WrittenUnit): string {
   switch (unit) {
+    case BREATHS_UNIT:
+      return "breaths a minute";
     case "score":
       return "points on the 0 to 10 scale";
     case "min":
     case "clock":
       return "minutes";
     case "count/min":
-      return "a minute";
+      return "beats a minute";
     default:
       return unitLabel(unit);
   }
 }
 
 /** A size rounded the way it will be written, so a value a hair from zero is written as zero and carries no sign. */
-function rounded(a: number, unit: CanonicalUnit): number {
+function rounded(a: number, unit: WrittenUnit): number {
   if (unit === "min" || unit === "clock") return Math.round(a);
   return Number(a.toFixed(decimals(a, unit)));
 }
 
 /** A size without a sign, in the outcome's unit: "1 point", "30 min", "2.5 bpm". */
-export function amountText(v: number, unit: CanonicalUnit): string {
+export function amountText(v: number, unit: WrittenUnit): string {
   if (!Number.isFinite(v)) return "not bounded";
   const a = rounded(Math.abs(v), unit);
+  if (unit === BREATHS_UNIT) return formatBreaths(a);
   if (unit === "min" || unit === "clock") return formatDuration(a);
   const n = formatNumber(a, decimals(a, unit));
   if (unit === "score") return `${n} ${n === "1" ? "point" : "points"}`;
@@ -415,8 +454,8 @@ export function amountText(v: number, unit: CanonicalUnit): string {
 }
 
 /** How many decimals a difference in a unit is written with. Scores keep one, as the core's own sentences do. */
-function differenceDecimals(a: number, unit: CanonicalUnit): number {
-  return unit === "score" || unit === "count/min" ? 1 : decimals(a, unit);
+function differenceDecimals(a: number, unit: WrittenUnit): number {
+  return unit === "score" || kept(unit) === "count/min" ? 1 : decimals(a, unit);
 }
 
 /** A number with its sign and no unit; a value that rounds to zero carries no sign. */
@@ -426,20 +465,21 @@ function signedNumber(v: number, digits: number): string {
 }
 
 /** What follows the number of a difference: " points", " bpm", or nothing for a plain count. */
-function unitTail(unit: CanonicalUnit): string {
+function unitTail(unit: WrittenUnit): string {
   if (unit === "score") return " points";
+  if (unit === BREATHS_UNIT) return `\u00a0${BREATHS_UNIT}`;
   const label = unitLabel(unit);
   return label === "%" ? "%" : label ? `\u00a0${label}` : "";
 }
 
 /** Units whose values are written as something other than a number and a suffix: a duration, or metres that turn into kilometres. */
-const worded = (unit: CanonicalUnit): boolean => unit === "min" || unit === "clock" || unit === "s" || unit === "m";
+const worded = (unit: WrittenUnit): boolean => unit === "min" || unit === "clock" || unit === "s" || unit === "m";
 
 /**
  * A difference with its sign: "+1.8 points", "−12 min". An end that is not finite reads "not
  * bounded", never as a number: the trial has not ruled out any difference on that side.
  */
-export function differenceText(v: number, unit: CanonicalUnit): string {
+export function differenceText(v: number, unit: WrittenUnit): string {
   if (Number.isNaN(v)) return "not available";
   if (!Number.isFinite(v)) return "not bounded";
   const a = Math.abs(v);
@@ -450,7 +490,7 @@ export function differenceText(v: number, unit: CanonicalUnit): string {
 }
 
 /** An interval in words: "−2.6 to −0.9 points", both ends with the same decimals, or which side is not bounded. */
-export function intervalText(low: number, high: number, unit: CanonicalUnit): string {
+export function intervalText(low: number, high: number, unit: WrittenUnit): string {
   if (Number.isNaN(low) || Number.isNaN(high)) return "not available";
   const lo = Number.isFinite(low);
   const hi = Number.isFinite(high);
@@ -468,8 +508,9 @@ export function isOpen(e: Pick<ReadoutEstimate, "low" | "high">): boolean {
 }
 
 /** A day's value as it was recorded: "6", "7 h 12 min", "54 bpm". */
-export function valueText(v: number | null, unit: CanonicalUnit): string {
+export function valueText(v: number | null, unit: WrittenUnit): string {
   if (v === null || !Number.isFinite(v)) return "No value";
+  if (unit === BREATHS_UNIT) return formatBreaths(v);
   if (unit === "score" || unit === "none" || unit === "count") return formatNumber(v, decimals(Math.abs(v), unit));
   return formatValue(v, unit);
 }
@@ -625,13 +666,13 @@ export function designWords(design: ProtocolInput["design"]): string {
 }
 
 /** "Higher is better" or "Lower is better"; for a time of day, "Later" or "Earlier". */
-export function betterWords(better: "higher" | "lower", unit?: CanonicalUnit | null): string {
+export function betterWords(better: "higher" | "lower", unit?: WrittenUnit | null): string {
   if (unit === "clock") return better === "higher" ? "Later is better" : "Earlier is better";
   return better === "higher" ? "Higher is better" : "Lower is better";
 }
 
 /** The two answers to "which way is better", in the outcome's own terms. */
-export function betterChoices(unit?: CanonicalUnit | null): { value: "higher" | "lower"; label: string }[] {
+export function betterChoices(unit?: WrittenUnit | null): { value: "higher" | "lower"; label: string }[] {
   return [
     { value: "higher", label: betterWords("higher", unit) },
     { value: "lower", label: betterWords("lower", unit) },
@@ -711,7 +752,7 @@ export interface SummaryRow {
 }
 
 /** The plan as it will be locked, row by row. */
-export function lockSummary(d: Draft, outcome: { label: string; unit: CanonicalUnit } | null): SummaryRow[] {
+export function lockSummary(d: Draft, outcome: { label: string; unit: WrittenUnit } | null): SummaryRow[] {
   const diff = readAmount(d.difference);
   const rows: SummaryRow[] = [
     { label: "Question", value: d.question.trim(), own: true },
@@ -761,7 +802,7 @@ export interface PrecisionPicture {
  * "no difference", against a band that is the difference that matters to either side. Only
  * placement is worked out here; each width is the core's.
  */
-export function precisionPicture(p: PrecisionPreview, meaningful: number, unit: CanonicalUnit, chosenDays: number): PrecisionPicture | null {
+export function precisionPicture(p: PrecisionPreview, meaningful: number, unit: WrittenUnit, chosenDays: number): PrecisionPicture | null {
   if (!p.lengths.length || !(meaningful > 0)) return null;
   const widest = Math.max(2 * meaningful, ...p.lengths.map((l) => (Number.isFinite(l.medianWidth) ? l.medianWidth : 0)));
   const span = widest * 1.12;
@@ -871,7 +912,7 @@ export function place(v: number, axis: Axis): number {
 }
 
 /** A tick's label: a signed number in the outcome's unit, short enough to sit under the axis. */
-export function tickText(v: number, unit: CanonicalUnit, signed = true): string {
+export function tickText(v: number, unit: WrittenUnit, signed = true): string {
   const a = Math.abs(v);
   if (a === 0) return "0";
   const sign = v < 0 ? MINUS : signed && v > 0 ? "+" : "";
@@ -930,7 +971,7 @@ export interface EstimateWords {
   blocks: string;
 }
 
-export function estimateWords(e: ReadoutEstimate, unit: CanonicalUnit): EstimateWords {
+export function estimateWords(e: ReadoutEstimate, unit: WrittenUnit): EstimateWords {
   return {
     difference: differenceText(e.difference, unit),
     interval: intervalText(e.low, e.high, unit),
@@ -940,7 +981,7 @@ export function estimateWords(e: ReadoutEstimate, unit: CanonicalUnit): Estimate
 }
 
 /** The check interval from resampling whole weeks, or why there is none. */
-export function bootstrapWords(e: ReadoutEstimate, unit: CanonicalUnit): string {
+export function bootstrapWords(e: ReadoutEstimate, unit: WrittenUnit): string {
   if (Number.isNaN(e.bootstrap.low) || Number.isNaN(e.bootstrap.high)) return "Not available with fewer than 2 weeks.";
   return intervalText(e.bootstrap.low, e.bootstrap.high, unit);
 }
@@ -957,14 +998,14 @@ export interface CarryoverRow {
 }
 
 /** The same estimate with 0, 1 and 2 days left out after each switch. */
-export function carryoverRows(r: Pick<Readout, "carryover" | "outcome">, lockedDays: number): CarryoverRow[] {
+export function carryoverRows(r: Pick<Readout, "carryover" | "outcome">, lockedDays: number, unit: WrittenUnit = r.outcome.unit): CarryoverRow[] {
   return r.carryover.map((c) => ({
     days: c.days,
     label: c.days === 0 ? "No days left out" : `${c.days} ${c.days === 1 ? "day" : "days"} left out`,
     locked: c.days === lockedDays,
     estimate: c.estimate,
-    difference: c.estimate ? differenceText(c.estimate.difference, r.outcome.unit) : "Too few days",
-    interval: c.estimate ? intervalText(c.estimate.low, c.estimate.high, r.outcome.unit) : "",
+    difference: c.estimate ? differenceText(c.estimate.difference, unit) : "Too few days",
+    interval: c.estimate ? intervalText(c.estimate.low, c.estimate.high, unit) : "",
     counted: c.estimate ? `${c.estimate.n.a} with A, ${c.estimate.n.b} with B` : "",
   }));
 }
@@ -988,7 +1029,7 @@ export interface Dot {
 }
 
 /** The value axis of the observation plot: 0 to 10 for a rating, round numbers around the values otherwise. */
-export function valueAxis(observations: Readout["observations"], unit: CanonicalUnit): Axis {
+export function valueAxis(observations: Readout["observations"], unit: WrittenUnit): Axis {
   if (unit === "score") return { min: 0, max: 10, ticks: [0, 2, 4, 6, 8, 10] };
   return axisFor(
     observations.map((o) => o.value ?? NaN),
@@ -1000,13 +1041,13 @@ export function valueAxis(observations: Readout["observations"], unit: Canonical
  * Every day of the trial as a mark: counted, left out after a switch, with no value, or still to
  * come. A day with no value keeps its place, so what is missing can be seen.
  */
-export function observationDots(r: Pick<Readout, "observations" | "outcome">, labels: [string, string], axis: Axis, today: IsoDate): Dot[] {
+export function observationDots(r: Pick<Readout, "observations" | "outcome">, labels: [string, string], axis: Axis, today: IsoDate, unit: WrittenUnit = r.outcome.unit): Dot[] {
   const n = r.observations.length;
   return r.observations.map((o, index) => {
     // Today is still open: a value may yet be recorded, so it is not a missing one.
     const open = o.date >= today;
     const kind: DotKind = o.value === null ? (open ? "to_come" : "missing") : o.analysed ? "counted" : "left_out";
-    const value = valueText(o.value, r.outcome.unit);
+    const value = valueText(o.value, unit);
     const state = kind === "counted" ? "counted" : kind === "left_out" ? "left out after a switch" : kind === "missing" ? "no value recorded" : o.date === today ? "today, no value yet" : "still to come";
     const words = [formatDay(o.date), conditionWords(labels, o.condition), o.value === null ? null : value, state, o.adherence === "not_done" ? "marked not done" : null].filter(Boolean).join(", ");
     return { date: o.date, index, condition: o.condition, kind, notDone: o.adherence === "not_done", x: n > 1 ? index / (n - 1) : 0.5, y: o.value === null ? null : place(o.value, axis), words, value };
@@ -1026,7 +1067,7 @@ export function observationTable(dots: Dot[], labels: [string, string], outcomeL
 export interface ExploratoryRow {
   column: string;
   label: string;
-  unit: CanonicalUnit;
+  unit: WrittenUnit;
   estimate: ReadoutEstimate | null;
   difference: string;
   interval: string;
@@ -1034,7 +1075,7 @@ export interface ExploratoryRow {
 }
 
 /** Exploratory outcomes, each on its own axis and in its own unit; none has a verdict. */
-export function exploratoryRows(r: Pick<Readout, "exploratory">, columns: Map<string, Pick<DayColumnInfo, "unit">>): ExploratoryRow[] {
+export function exploratoryRows(r: Pick<Readout, "exploratory">, columns: ColumnUnits): ExploratoryRow[] {
   return r.exploratory.map((x) => {
     const unit = unitOfColumn(x.column, columns);
     const e = x.estimate;
@@ -1087,7 +1128,7 @@ export interface ReplicationRow {
 }
 
 /** The original (the earliest start), each repeat in date order, and the combined estimate last. */
-export function replicationRows(rep: Replication, unit: CanonicalUnit): ReplicationRow[] {
+export function replicationRows(rep: Replication, unit: WrittenUnit): ReplicationRow[] {
   const trials = [...rep.trials].sort((x, y) => (x.start < y.start ? -1 : x.start > y.start ? 1 : 0));
   const heaviest = Math.max(0, ...trials.map((t) => (Number.isFinite(t.weight) ? t.weight : 0)));
   const rows: ReplicationRow[] = trials.map((t, i) => ({

@@ -5,8 +5,7 @@
  */
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { CanonicalUnit } from "@/contracts";
-import { formatDay } from "@/ui/format";
+import { BREATHS_UNIT, formatDay } from "@/ui/format";
 import { Button, Chip, EmptyState, Icon, Segmented, Skeleton } from "@/ui/kit";
 import { core } from "../../core";
 import { useDayColumns } from "../../tones";
@@ -35,6 +34,7 @@ import {
   isRatingColumn,
   lengthWords,
   lockSummary,
+  namedOutcome,
   outcomeGroups,
   precisionKey,
   precisionPicture,
@@ -52,6 +52,7 @@ import {
   type OutcomeChoice,
   type OutcomeGroup,
   type StepId,
+  type WrittenUnit,
 } from "./experiments-rules";
 import {
   check,
@@ -85,7 +86,7 @@ function cx(...parts: (string | false | null | undefined)[]): string {
 
 const text = (e: JSX.TargetedEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>): string => e.currentTarget.value;
 
-type Outcome = { label: string; unit: CanonicalUnit } | null;
+type Outcome = { label: string; unit: WrittenUnit } | null;
 
 export function Designer() {
   const d = draft.value;
@@ -97,7 +98,7 @@ export function Designer() {
   const columns = useDayColumns();
   const groups = useMemo(() => outcomeGroups([...columns.values()]), [columns]);
   // The core names the outcome once it has checked the plan; until then the list's own name for the column stands in.
-  const outcome: Outcome = res?.outcome && d.column ? res.outcome : findOutcome(groups, d.column);
+  const outcome: Outcome = namedOutcome(res?.outcome, d.column, groups, columns);
   const show = touched.value.has(at) || at === "lock";
   const refusal = show ? stepRefusal(res, at) : null;
   const problems = show ? stepProblems(res, at) : [];
@@ -443,8 +444,9 @@ function OutcomeStep({ d, groups, outcome }: { d: Draft; groups: OutcomeGroup[];
 }
 
 /** A few sizes to pick from, in the outcome's unit. */
-function quickAmounts(unit: CanonicalUnit | undefined): number[] {
-  if (unit === "score") return [0.5, 1, 1.5, 2];
+function quickAmounts(unit: WrittenUnit | undefined): number[] {
+  // A breathing rate moves by fractions of a breath from night to night, a pulse by whole beats.
+  if (unit === "score" || unit === BREATHS_UNIT) return [0.5, 1, 1.5, 2];
   if (unit === "min" || unit === "clock") return [10, 15, 30, 45];
   if (unit === "count/min") return [1, 2, 3, 5];
   return [];

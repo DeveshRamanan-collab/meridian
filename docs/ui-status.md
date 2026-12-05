@@ -301,6 +301,11 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   metric recorded on one day says that day once. And one fault in the app, found through
   the keyboard-only test: a claim on the Week pressed before its figure appeared opened an
   empty evidence drawer that stayed empty. A claim now names its fact from the start.
+- The eighth batch (NOTES U71) pressed through the built page on the real export: every
+  claim, citation, body region and evidence row, search, the trial designer for six kinds
+  of outcome, Ask and the quick check-in, with a scan of the text after each press. One
+  fault: a trial about a breathing rate wrote "bpm". The designer, the readout and the
+  repeats now write "breaths/min", with one decimal, as the core's sentences do.
 - Next in order: only fixes from release checks until the Saturday version is published.
   After that version: What if? part 2, Lab, Canvas, the Timeline's remaining lenses, the CSV
   mapping screen and the motion pass.
