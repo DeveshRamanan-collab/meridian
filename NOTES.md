@@ -3667,3 +3667,42 @@ measures, beside a heart rate that still reads "bpm".
 
 The pressing walk is the walk of U69 with one change: each part is wrapped, so a control
 that is not found is reported and the walk goes on. About four minutes.
+
+**U72. The release pass, ninth batch: doing things on the real export, an example question a
+new vault cannot answer, and a week of an earlier year** (5 Dec 2026, interface)
+
+After U71 the built page on the owner's export was used, not only pressed: nine questions
+were asked of the engine on this Mac, a quick check-in was logged and found in the Log, the
+week was stepped back sixty times on the Week, the Body and the Timeline, a trial was locked
+and its calendar and plan read, a block of a What if? plan was moved by keyboard and Evidence
+was searched. The same scan of the page's text ran after each step and found nothing, and the
+page reported no errors. Four findings were the core's (how the engine on this Mac words an
+answer) and are in its entry V16. Two were the interface's:
+
+- *Ask offered a question a new vault cannot answer.* The four examples in an empty Ask
+  panel were fixed, and the fourth was "Was my afternoon fog different this week?". Afternoon
+  fog is a rating the person logs, so a vault made from a first export does not hold it, and
+  the first thing a new person might press answered that it could not be answered. The
+  examples are now chosen from the day table's own list of columns (`askExamples` in
+  `src/app/ask/examples.ts`, with unit tests): the fog question where the vault holds that
+  rating, and "Were my steps different this week?" where it does not. Every export has steps.
+  The first three are the same either way, so the panel does not reshuffle on the day a
+  rating is first logged.
+- *A week of an earlier year did not say its year.* Stepping back from "Week 48 · 23–29 Nov"
+  a person passes "Week 1 · 29 Dec–4 Jan" and arrives at "Week 52 · 22–28 Dec", which reads
+  as three weeks ahead. The top bar, the eyebrow of the Week and of the Body, and the names
+  of the Body's week strip now write a week beside the newest week the vault holds
+  (`formatWeek(week, { beside })`, `latestWeek` in `src/app/selection.ts`): "Week 52, 2025 ·
+  22–28 Dec" when the two are of different years, and no year otherwise.
+- *Why beside the newest week and not beside today.* The newest week is the vault's own
+  fact, so a vault opened a year after its last import reads the same as it did then, and a
+  test does not depend on the clock. It is also the week the "Latest" button returns to.
+- *Why not the year on every week.* The label is read on every screen and the year is the
+  same for months at a time. It is said when it is news.
+- *Left as they are.* The palette's list of recent weeks shows each week's id ("2025-W52")
+  beside its label, and a What if? plan is for a week ahead, so neither needs the year.
+
+Checked by a walk of the built page on the owner's export at 1440 by 900 and 1100 by 720:
+the empty Ask panel offers the steps question, the label, the eyebrows and the strip say the
+year from the first week of the earlier year back, nothing in the top bar is cut or overlaps
+at either size, and "Latest" returns to a label without a year.

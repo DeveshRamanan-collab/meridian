@@ -250,7 +250,7 @@ function WeekStepper() {
     <div class="week-stepper" role="group" aria-label="Week">
       <IconButton icon="chevronLeft" label="Previous week" keys="[" size="sm" disabled={!canStepWeek(-1)} onClick={() => stepWeek(-1)} />
       <span class="week-label t-13 w-500" aria-live="polite">
-        {formatWeek(w, { dates: true })}
+        {formatWeek(w, { dates: true, beside: latest })}
       </span>
       <IconButton icon="chevronRight" label="Next week" keys="]" size="sm" disabled={!canStepWeek(1)} onClick={() => stepWeek(1)} />
       {latest && latest !== w ? (

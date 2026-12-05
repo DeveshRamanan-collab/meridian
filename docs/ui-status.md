@@ -306,9 +306,15 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   of outcome, Ask and the quick check-in, with a scan of the text after each press. One
   fault: a trial about a breathing rate wrote "bpm". The designer, the readout and the
   repeats now write "breaths/min", with one decimal, as the core's sentences do.
-- Next in order: only fixes from release checks until the Saturday version is published.
-  After that version: What if? part 2, Lab, Canvas, the Timeline's remaining lenses, the CSV
-  mapping screen and the motion pass.
+- The ninth batch (NOTES U72) used the built page on the real export: questions asked of
+  the engine on this Mac, a check-in logged, sixty weeks stepped back, a trial locked, a plan
+  block moved. Two interface fixes: the empty Ask panel no longer offers a question about a
+  rating a new vault does not hold, and a week of an earlier year says its year in the top
+  bar, on the Week and on the Body.
+- Next in order: only fixes from release checks on the published version 1. Part 2 is built
+  on branches and published at milestones: the Medications screens (a new ask on 5 Dec),
+  What if? part 2, the insights inbox, then Lab, Canvas, the Timeline's remaining lenses, the
+  CSV mapping screen and the motion pass.
 
 ## Progress, weighted
 
