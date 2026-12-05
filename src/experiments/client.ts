@@ -29,7 +29,7 @@ import { formatDelta, plural } from "../engine/format";
 import { addLogColumns, frameFromDayTable, logKeyWords, RATING_LABELS } from "../engine/frame";
 import { readJson, readText, writeAtomic, type VaultFs } from "../store/fs";
 import { coreError } from "../util/errors";
-import { dayMonthYear } from "../util/format";
+import { dayMonthYear, lowerLabel } from "../util/format";
 import { createRng } from "../util/random";
 import { dayStartUtc, isoDate, localDayOf, parseIsoDate } from "../util/tz";
 import { checkTrail, encodeRecord, nextRecord, parseTrail } from "./audit";
@@ -215,7 +215,7 @@ export function experimentsClient(d: ExperimentDeps): ExperimentsClient {
       return estimateDifference(rows, p.design.blocking, createRng(`readout|${stored.id}|${obs.sid}|${col}|${carry}`));
     };
     const primary = estimateFor(p.outcome.column, p.design.carryoverDays);
-    if (!primary) throw coreError("not_found", `There are not yet two analysed days of each condition with ${info.label.toLowerCase()} recorded, so there is no readout.`);
+    if (!primary) throw coreError("not_found", `There are not yet two analysed days of each condition with ${lowerLabel(info.label)} recorded, so there is no readout.`);
     const verdict = verdictOf(primary, p.meaningfulDifference, p.better);
     const carryover = [0, 1, 2].map((k) => ({ days: k, estimate: k === p.design.carryoverDays ? primary : estimateFor(p.outcome.column, k) }));
     const outcome = obs.series(p.outcome.column);
@@ -235,7 +235,7 @@ export function experimentsClient(d: ExperimentDeps): ExperimentsClient {
     if (e.adherence.warning) lines.push(e.adherence.warning);
     if (e.stopped) lines.push(`The trial was stopped on ${dayMonthYear(stopDay)}; days after that are not counted.`);
     else if (interim) lines.push(end > now ? `The trial has ${plural(end - now, "day")} to go, so this is an interim reading.` : "Today is the trial's last day, so this is an interim reading.");
-    if (exploratory.length) lines.push(`Exploratory outcomes (${exploratory.map((x) => x.label.toLowerCase()).join(", ")}) are reported separately and get no verdict.`);
+    if (exploratory.length) lines.push(`Exploratory outcomes (${exploratory.map((x) => lowerLabel(x.label)).join(", ")}) are reported separately and get no verdict.`);
     return {
       id: stored.id,
       snapshot: obs.sid,

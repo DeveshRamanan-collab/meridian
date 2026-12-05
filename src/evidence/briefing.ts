@@ -8,7 +8,7 @@
  * mock, which uses it to stand in for a model-written briefing.
  */
 import type { Briefing, BriefingItem, Fact, IsoWeek, SnapshotId, UtcSeconds } from "../contracts/types";
-import { countWord, monthName, weekdayName } from "../util/format";
+import { countWord, lowerLabel, monthName, weekdayName } from "../util/format";
 import { isoDate, weekdayOf } from "../util/tz";
 import { HEADLINE_COLUMNS, SHORT_NIGHT_MIN, THIN, WEEK_FACT_BY_COLUMN } from "./defs";
 import { CAUSAL_ASSOCIATION } from "./validate";
@@ -88,10 +88,10 @@ export function buildBriefing(src: BriefingSource, week: IsoWeek, o: BriefingOpt
     let body: string;
     if (def.total) {
       body = fable
-        ? `You logged ${fact.value} ${def.label.toLowerCase()} ${cite(fact.id)}, ${delta ? `${delta.value} ${cite(delta.id)} ` : ""}against a usual ${base?.value ?? ""} ${base ? cite(base.id) : ""}.`
-        : `You recorded ${fact.value} ${def.label.toLowerCase()} this week ${cite(fact.id)}, against your usual ${base?.value ?? ""} ${base ? cite(base.id) : ""} over the previous ${bWords}.`;
+        ? `You logged ${fact.value} ${lowerLabel(def.label)} ${cite(fact.id)}, ${delta ? `${delta.value} ${cite(delta.id)} ` : ""}against a usual ${base?.value ?? ""} ${base ? cite(base.id) : ""}.`
+        : `You recorded ${fact.value} ${lowerLabel(def.label)} this week ${cite(fact.id)}, against your usual ${base?.value ?? ""} ${base ? cite(base.id) : ""} over the previous ${bWords}.`;
     } else if (fable) {
-      body = `Your ${def.label.toLowerCase()} came in at ${fact.value}${u} ${cite(fact.id)}${delta ? `, ${delta.value} ${cite(delta.id)}` : ""} from your usual ${base?.value ?? ""}${base ? u : ""} ${base ? cite(base.id) : ""}.`;
+      body = `Your ${lowerLabel(def.label)} came in at ${fact.value}${u} ${cite(fact.id)}${delta ? `, ${delta.value} ${cite(delta.id)}` : ""} from your usual ${base?.value ?? ""}${base ? u : ""} ${base ? cite(base.id) : ""}.`;
     } else {
       body = `${def.label} had a weekly median of ${fact.value}${u} ${cite(fact.id)} against your usual ${base?.value ?? ""}${base ? u : ""} ${base ? cite(base.id) : ""} over the previous ${bWords}${delta ? `, a change of ${delta.value} ${cite(delta.id)}` : ""}.`;
     }
@@ -309,7 +309,7 @@ function mostStable(set: FactLookup, week: IsoWeek): string {
   for (const col of ["hr.resting", "sleep.onset", "steps", "hrv.night"]) {
     const fct = set.byId.get(`f:${col}.week.median:${week}`);
     const z = Math.abs(fct?.comparison?.z ?? Infinity);
-    if (fct && (!best || z < best.z)) best = { label: WEEK_FACT_BY_COLUMN.get(col)!.label.toLowerCase(), z };
+    if (fct && (!best || z < best.z)) best = { label: lowerLabel(WEEK_FACT_BY_COLUMN.get(col)!.label), z };
   }
   return best?.label ?? "resting heart rate";
 }
