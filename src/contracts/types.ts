@@ -434,7 +434,7 @@ export interface DayEvent {
   ref?: string; // id of the session, workout or log entry this points to
 }
 
-export type LogKind = "rating" | "symptom" | "tag" | "note" | "meal" | "strength" | "climb" | "study" | "life_event" | "soreness";
+export type LogKind = "rating" | "symptom" | "tag" | "note" | "meal" | "strength" | "climb" | "study" | "life_event" | "soreness" | "dose";
 
 export interface LogEntry {
   id: string;
@@ -451,6 +451,11 @@ export interface LogEntry {
    * entry's `value` repeats the intensity so lists and charts can treat it like a rating.
    */
   pin?: SorenessPin;
+  /**
+   * A medicine dose you recorded (kind "dose", `contracts/medications.ts`): `key` is the medicine's
+   * id, `value` the amount or null, and `refersTo` the moment it was taken or skipped.
+   */
+  dose?: { status: "taken" | "skipped"; unit?: string };
   /**
    * Set on the version that withdrew the entry (`logs.withdraw`). A withdrawn entry leaves lists,
    * analyses and the day frame; `history` still shows every version, and `logs.restore` brings it

@@ -1922,6 +1922,55 @@ within the count's own noise where the count was sound (4 to 6 weeks, or nothing
 rising with length on every seed with a seed-to-seed spread under 4 points
 (`tests/experiments/engine.test.ts`). Still 200 simulations, about 50 ms a length.
 
+## Medications
+
+**Rx1. A medication tracker that records and never advises.** (5 Dec 2026, Devesh asked for a
+tracker that reads the Health app's medication log, takes manual entries and never counts a dose
+twice.) Medicines live in `stores/medications.jsonl`, append-only, each version with the time it
+was recorded, so a past day uses the schedule in force then. A medicine has your name for it,
+strength as text (never parsed), a form, an optional schedule of local times and weekdays, the
+Health names it is linked to (several allowed, one active medicine per name) and the first day it
+applies. Meridian records doses and says what was recorded; it gives no advice on doses, timing or
+changes. Doses never enter the day frame, insights, trials, What if? or anything sent to Claude:
+a medicine's effect on a measurement is a question for a clinician, not a correlation to show.
+
+**Rx2. A dose you enter is a log entry.** (5 Dec 2026.) Kind "dose", `key` the medicine's id,
+`value` the amount in units of the form ("2" puffs) or null, `refersTo` one moment, `dose` the
+status (taken or skipped) and an optional unit word. It gets the log's edit, withdraw, restore and
+history for nothing. `logs.list` and `logs.withdrawn` leave doses out unless asked for kind "dose",
+so the Log screen and the day frame are as they were, and a dose does not count as a day "you were
+logging" for tags. `addDose` refuses a time more than 5 minutes ahead (`detail.reason` "future")
+and, without `allowNear`, writes nothing and returns the nearby dose when one of the same medicine
+was entered within 30 minutes, so a double press asks first.
+
+**Rx3. Counted once: pair, closest first, taken wins.** (5 Dec 2026.) A Health dose belongs to the
+medicine one of whose Health names it carries (case, spacing and accents ignored). Hand pairings
+come first; then a Health dose and an entered dose of the same medicine at most 90 minutes apart
+are paired, pairs that agree on taken or skipped before pairs that disagree, then closest first,
+each record in at most one pair. Greedy by distance rather than a maximum matching: ambiguous
+cases are rare, and nearest is what a reader expects. A pair is one dose at the entered time with
+Health's beside it. When the two disagree it shows as taken with `conflict`, so nobody is nudged
+into a second dose by a record that says skipped. Hand choices (`pair`, `unpair`) are appended to
+`stores/dose-pairs.jsonl` and keyed by the Health record's identity, so they hold across imports;
+the last word on a pair stands. Counting is a pure function of the records, so re-importing the
+same export changes nothing.
+
+**Rx4. Slots, not percentages.** (5 Dec 2026.) Each scheduled time on each day is a slot. Taken
+doses fill slots first, then skipped doses the slots left, closest first within 3 hours, each dose
+one slot (slots of the neighbouring days take part, so a dose near midnight fills the nearer one).
+A slot nothing filled is "upcoming" until 3 hours after its time and "not logged" after: the app
+only knows nothing was recorded, never that a dose was missed. Taken doses that fill no slot are
+"unscheduled" (as needed, or an extra dose). `days` gives the slots and counts per day and for the
+range, and one sentence from the counts; no score or percentage.
+
+**Rx5. Health's medication log is not in the exports seen so far.** (5 Dec 2026.) Devesh's export
+of 30 Nov 2026 has no medication records, and Apple's own forum reports the export leaving the log
+out even though iOS 26 gives apps medication data. The real core's Health dose list is therefore
+empty, and the screens say the newest export held no medication records. The counting, pairing
+and screens are built and tested on the mock's invented Health doses, so an importer for the
+records, once an export carries them, only has to produce `HealthDose`s (a stable `ref`, the name,
+the time, taken or skipped, an optional amount and unit).
+
 ## Interface
 
 **U1. Colour has one source: `src/design/palette.ts`.** (30 Nov 2026.) `build-tokens.ts`
