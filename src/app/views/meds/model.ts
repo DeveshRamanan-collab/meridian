@@ -45,6 +45,16 @@ export interface DayRow {
   doseId: string | null;
   /** False for a dose that is only in Apple Health: it is changed in the Health app. */
   editable: boolean;
+  /**
+   * What one press of "Taken" records for an open scheduled time: the dose at this moment
+   * ("now", while the time is near), at its scheduled time ("due", once it is well past), or
+   * nothing yet (null: the time is still far off).
+   */
+  take: "now" | "due" | null;
+  /** Whether "Skipped" can be recorded yet: a time that has not come cannot have been skipped. */
+  skip: boolean;
+  /** The scheduled moment, for an open scheduled time. */
+  at: number | null;
 }
 
 export interface DayModel {
@@ -81,6 +91,8 @@ export interface HistoryRow {
   name: string;
   /** "26 of 28 taken", from the core's totals over the days shown. */
   total: string;
+  /** The core's own sentence about those totals. */
+  summary: string;
   cells: HistoryCell[];
 }
 
@@ -107,6 +119,8 @@ export interface HealthModel {
   sentence: string;
   /** Names in Apple Health that no medicine here is linked to. */
   unlinked: { name: string; words: string }[];
+  /** Every name in Apple Health, with the medicine it is linked to, for the medicine form. */
+  names: { name: string; words: string; linkedTo: string | null }[];
 }
 
 export interface MedsModel {

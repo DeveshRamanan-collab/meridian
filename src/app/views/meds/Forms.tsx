@@ -7,15 +7,14 @@
  * suggests a dose, a time or a medicine: the fields start empty or at what was last saved.
  */
 import type { ComponentChildren } from "preact";
+import type { Medication } from "@/contracts/medications";
 import { Button, Chip, Drawer, Icon, IconButton, Segmented } from "@/ui/kit";
-import type { MedLine } from "./model";
+import { FORMS } from "./meds-rules";
+import type { HealthModel, MedLine } from "./model";
 import { closeDose, closeMed, doseForm, doseNear, doseProblem, doseSaving, medForm, medProblem, medSaving, patchDose, patchMed, type DoseForm, type MedForm } from "./meds-state";
 import "../log/log.css";
 
 const text = (e: Event) => (e.currentTarget as HTMLInputElement | HTMLTextAreaElement).value;
-
-/** The forms a medicine usually comes in. "Other" opens a field for the person's own word. */
-export const FORMS = ["tablet", "capsule", "liquid", "drops", "puff", "injection", "patch"] as const;
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -44,7 +43,7 @@ function Problem(props: { children: ComponentChildren }) {
 /** The last dose form that was open, so the drawer keeps its fields while it slides away. */
 let lastDose: DoseForm | null = null;
 
-export function DoseDrawer(props: { medicines: MedLine[]; today: string; canSave: boolean; onSave(allowNear: boolean): void; onRemove(): void }) {
+export function DoseDrawer(props: { medicines: MedLine[]; today: string; onSave(allowNear: boolean): void; onRemove(): void }) {
   const open = doseForm.value;
   if (open) lastDose = open;
   const f = open ?? lastDose;
@@ -53,6 +52,7 @@ export function DoseDrawer(props: { medicines: MedLine[]; today: string; canSave
   const problem = doseProblem.value;
   const med = f ? props.medicines.find((m) => m.id === f.medication) : undefined;
   const unit = med?.unit ?? "dose";
+  const canSave = med !== undefined;
   return (
     <Drawer
       open={open !== null}
@@ -75,7 +75,7 @@ export function DoseDrawer(props: { medicines: MedLine[]; today: string; canSave
               Cancel
             </Button>
             {near ? null : (
-              <Button variant="primary" disabled={saving || !props.canSave} onClick={() => props.onSave(false)}>
+              <Button variant="primary" disabled={saving || !canSave} onClick={() => props.onSave(false)}>
                 {saving ? "Saving" : "Save"}
               </Button>
             )}
@@ -88,7 +88,7 @@ export function DoseDrawer(props: { medicines: MedLine[]; today: string; canSave
           class="md-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!saving && props.canSave && !near) props.onSave(false);
+            if (!saving && canSave && !near) props.onSave(false);
           }}
         >
           <Field label="Which medicine?" id="md-dose-med">
@@ -180,13 +180,12 @@ export function DoseDrawer(props: { medicines: MedLine[]; today: string; canSave
 
 let lastMed: MedForm | null = null;
 
-export function MedDrawer(props: { healthNames: { name: string; words: string; takenBy: string | null }[]; canSave: boolean; onSave(): void; onArchive(): void }) {
+export function MedDrawer(props: { names: HealthModel["names"]; medicines: Medication[]; onSave(): void; onArchive(): void }) {
   const open = medForm.value;
   if (open) lastMed = open;
   const f = open ?? lastMed;
   const saving = medSaving.value;
   const problem = medProblem.value;
-  const knownForm = f ? (FORMS as readonly string[]).includes(f.form) : false;
   const everyDay = f ? f.weekdays.every(Boolean) : true;
   return (
     <Drawer
@@ -209,7 +208,7 @@ export function MedDrawer(props: { healthNames: { name: string; words: string; t
             <Button variant="ghost" onClick={closeMed}>
               Cancel
             </Button>
-            <Button variant="primary" disabled={saving || !props.canSave} onClick={props.onSave}>
+            <Button variant="primary" disabled={saving} onClick={props.onSave}>
               {saving ? "Saving" : "Save"}
             </Button>
           </>
@@ -221,7 +220,7 @@ export function MedDrawer(props: { healthNames: { name: string; words: string; t
           class="md-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!saving && props.canSave) props.onSave();
+            if (!saving) props.onSave();
           }}
         >
           <label class="lg-field">
@@ -238,13 +237,12 @@ export function MedDrawer(props: { healthNames: { name: string; words: string; t
 
           <Field label="Form" hint="Optional." id="md-med-form">
             <div class="lg-chips" role="radiogroup" aria-labelledby="md-med-form">
-              {FORMS.map((name) => (
-                <Chip key={name} dot={false} selected={f.form === name} onClick={() => patchMed({ form: f.form === name ? "" : name })}>
-                  {name[0]!.toUpperCase() + name.slice(1)}
+              {FORMS.map((form) => (
+                <Chip key={form.id} dot={false} selected={f.form === form.id} onClick={() => patchMed({ form: f.form === form.id ? "" : form.id })}>
+                  {form.label}
                 </Chip>
               ))}
             </div>
-            <input type="text" class="lg-input" value={knownForm ? "" : f.form} maxLength={24} placeholder="Or another form, in your words" autocomplete="off" onInput={(e) => patchMed({ form: text(e) })} aria-label="Another form" />
           </Field>
 
           <Field label="When is it taken?">
@@ -295,30 +293,28 @@ export function MedDrawer(props: { healthNames: { name: string; words: string; t
             </>
           )}
 
-          <Field label="In Apple Health" id="md-med-health">
-            {props.healthNames.length ? (
-              <>
-                <div class="md-form-health" role="group" aria-labelledby="md-med-health">
-                  {props.healthNames.map((h) => {
-                    const on = f.healthNames.includes(h.name);
-                    const elsewhere = h.takenBy !== null && !on;
-                    return (
-                      <label key={h.name} class="md-form-check" data-off={elsewhere ? "1" : undefined}>
-                        <input type="checkbox" checked={on} disabled={elsewhere} onChange={() => patchMed({ healthNames: on ? f.healthNames.filter((n) => n !== h.name) : [...f.healthNames, h.name] })} />
-                        <span>
-                          <span class="t-13 w-500">{h.name}</span>
-                          <span class="t-12 c-3 num">{elsewhere ? `Linked to ${h.takenBy}` : h.words}</span>
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-                <p class="t-12 c-3">Tick the names that are this medicine. Their doses then count as doses of it, and a dose that is also logged here counts once.</p>
-              </>
-            ) : (
-              <p class="t-12 c-3">The newest export held no medication records, so there is nothing to link. Doses you log here are the whole record.</p>
-            )}
-          </Field>
+          {props.names.length ? (
+            <Field label="In Apple Health" id="md-med-health">
+              <div class="md-form-health" role="group" aria-labelledby="md-med-health">
+                {props.names.map((h) => {
+                  const on = f.healthNames.includes(h.name);
+                  // A name belongs to one medicine: one that another medicine already has cannot be ticked here.
+                  const other = h.linkedTo !== null && h.linkedTo !== f.editing ? props.medicines.find((m) => m.id === h.linkedTo && !m.archived) : undefined;
+                  const elsewhere = other !== undefined && !on;
+                  return (
+                    <label key={h.name} class="md-form-check" data-off={elsewhere ? "1" : undefined}>
+                      <input type="checkbox" checked={on} disabled={elsewhere} onChange={() => patchMed({ healthNames: on ? f.healthNames.filter((n) => n !== h.name) : [...f.healthNames, h.name] })} />
+                      <span>
+                        <span class="t-13 w-500">{h.name}</span>
+                        <span class="t-12 c-3 num">{elsewhere ? `Linked to ${other!.name}` : h.words}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              <p class="t-12 c-3">Tick the names that are this medicine. Their doses then count as doses of it, and a dose that is also logged here counts once.</p>
+            </Field>
+          ) : null}
 
           {problem ? <Problem>{problem}</Problem> : null}
 

@@ -78,3 +78,13 @@ export function closeMed(): void {
   medForm.value = null;
   medProblem.value = null;
 }
+
+/** The dose whose records are being read: a dose from Apple Health, or a dose that is in both places. Null when the panel is closed. */
+export const doseAbout = signal<string | null>(null);
+export const aboutProblem = signal<string | null>(null);
+export const aboutBusy = signal(false);
+
+/** The row of the day card that is being saved, so its buttons wait. */
+export const busyRow = signal<string | null>(null);
+/** Why the last one-press dose was not recorded, in a sentence. */
+export const dayProblem = signal<string | null>(null);
