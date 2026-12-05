@@ -1792,6 +1792,10 @@ interface thread.) What if? sentences said "Sun 23:00 → Sun 21:30" while its s
 other sentence (V15) say "11:00 pm". `planClock` now writes "Sun 11:00 pm" with a thin space,
 and `planSpan` writes a span with the end's day only when it differs ("Thu 10:00 am–11:30 am",
 "Mon 11:00 pm–Tue 7:00 am"). Calendar lines keep "to" between their two times.
+The same day the history, plan-against-what-happened and fit-it-in sentences, and the fixed
+hours they quote ("daytime (7:00 am to 6:00 pm)", "the end of waking hours"), moved to the same
+clock; the block kind `free` reads "Leisure" everywhere ("Free time" stays the name of the week's
+unscheduled total); and a day with no room says "limited by a locked night".
 
 **K1. A forecast is shown only while its next-night backtest beats the weekday median by 10%.** (4
 Dec 2026, PLAN.md 19.9, A20.) The model is the engine backtest's own: a ridge regression on the

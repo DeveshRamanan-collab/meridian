@@ -31,7 +31,7 @@ const KIND_WORD: Record<BlockKind, string> = {
   workout: "workouts",
   commute: "commuting",
   commitment: "commitments",
-  free: "free-time blocks",
+  free: "leisure",
 };
 
 /** The same block in time: kind, start, end and both buffers. */

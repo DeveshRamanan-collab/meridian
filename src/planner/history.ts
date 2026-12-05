@@ -15,7 +15,7 @@ import { addLogColumns, frameFromDayTable, logKeyWords, RATING_LABELS, type DayF
 import { formatValue, lowerFirst } from "../engine/format";
 import { gowerDistance, gowerOverlap, robustRange, type GowerFeature } from "../engine/stats/gower";
 import { coreError } from "../util/errors";
-import { monthName, weekdayName } from "../util/format";
+import { formatClock, monthName, weekdayName } from "../util/format";
 import { median, quantile } from "../util/num";
 import { civilFromDays, isoDate, localDayOf, weekdayOf } from "../util/tz";
 import { checkBlocks } from "./arithmetic";
@@ -219,10 +219,8 @@ const fullDate = (day: number) => {
   return `${weekdayName(weekdayOf(day)).slice(0, 3)} ${c.day} ${monthName(c.month)} ${c.year}`;
 };
 
-const clockText = (m: number) => {
-  const x = ((Math.round(m) % 1440) + 1440) % 1440;
-  return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
-};
+/** "11:40 pm": the 12-hour clock, as the screens write it (NOTES V15, L15). */
+const clockText = (m: number) => formatClock(m);
 
 function nightText(f: PlanNightFeatures): string {
   const work = f.workoutMin > 0 ? `${planDuration(f.workoutMin)} of workouts the day before${f.workoutEnd !== null ? `, ending ${clockText(f.workoutEnd)}` : ""}` : "no workout the day before";
