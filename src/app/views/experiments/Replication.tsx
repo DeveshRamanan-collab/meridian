@@ -6,8 +6,9 @@ import { useEffect } from "preact/hooks";
 import type { Experiment, ExperimentId, Readout, Replication } from "@/contracts/experiments";
 import { EmptyState, Skeleton } from "@/ui/kit";
 import { core, useResource } from "../../core";
+import { useDayColumns } from "../../tones";
 import { announce } from "../../ui";
-import { amountText, intervalMark, replicationAxis, replicationRows, sharedThreshold, verdictName, zoneBands } from "./experiments-rules";
+import { amountText, intervalMark, readoutUnit, replicationAxis, replicationRows, sharedThreshold, verdictName, zoneBands } from "./experiments-rules";
 import { EX, openHome, openReadout } from "./experiments-state";
 import { BackLink, Lines, Notice } from "./parts";
 import { ConditionName, IntervalAxis, type AxisRow } from "./plots";
@@ -19,6 +20,7 @@ export function Repeats({ ids }: { ids: ExperimentId[] }) {
   // The combined answer names the outcome only by its column, so each trial's own readout says what it is called, its unit and the threshold it locked.
   const readouts = useResource<Readout[]>(c ? `${EX}rep-readouts:${key}` : null, () => Promise.all(ids.map((id) => c!.experiments.readout({ id }))));
   const trials = useResource<Experiment[]>(c ? `${EX}rep-trials:${key}` : null, () => Promise.all(ids.map((id) => c!.experiments.get(id))));
+  const columns = useDayColumns();
 
   const said = rep.data?.lines[0] ?? null;
   useEffect(() => {
@@ -46,8 +48,9 @@ export function Repeats({ ids }: { ids: ExperimentId[] }) {
   }
 
   const outcome = readouts.data[0]!.outcome;
+  const unit = readoutUnit(readouts.data[0]!, columns);
   const threshold = sharedThreshold(readouts.data);
-  const rows = replicationRows(rep.data, outcome.unit);
+  const rows = replicationRows(rep.data, unit);
   const axis = replicationAxis(rep.data, threshold?.meaningful ?? null);
   const zones = threshold ? zoneBands(axis, threshold.meaningful, threshold.better) : undefined;
   const byId = new Map(trials.data.map((t) => [t.id, t]));
@@ -94,9 +97,9 @@ export function Repeats({ ids }: { ids: ExperimentId[] }) {
             The difference in each trial, and combined
           </h2>
         </header>
-        <IntervalAxis axis={axis} unit={outcome.unit} zones={zones} rows={axisRows} label="Each trial's difference and its range, and the combined estimate, on one axis" />
+        <IntervalAxis axis={axis} unit={unit} zones={zones} rows={axisRows} label="Each trial's difference and its range, and the combined estimate, on one axis" />
         {threshold ? (
-          <p class="t-12 c-3 prose">The shaded stretches meet at {amountText(threshold.meaningful, outcome.unit)} either side of no difference, the smallest difference that matters in every one of these trials.</p>
+          <p class="t-12 c-3 prose">The shaded stretches meet at {amountText(threshold.meaningful, unit)} either side of no difference, the smallest difference that matters in every one of these trials.</p>
         ) : (
           <Notice tone="note">These trials locked different thresholds for the smallest difference that matters, so none is drawn here. Each trial’s own readout shows its own.</Notice>
         )}

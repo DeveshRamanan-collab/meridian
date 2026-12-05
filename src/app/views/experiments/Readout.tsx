@@ -27,6 +27,7 @@ import {
   observationDots,
   observationTable,
   readoutAxis,
+  readoutUnit,
   repeatsOf,
   valueAxis,
   verdictWords,
@@ -57,12 +58,16 @@ export function ReadoutView({ id }: { id: ExperimentId }) {
   const labels = e?.protocol.conditions ?? null;
 
   // The result is said aloud when it arrives: the verdict, the difference and its range.
-  const spoken = r && labels ? `${verdictWords(r.verdict, labels, r.interim).headline} The difference is ${estimateWords(r.primary, r.outcome.unit).difference}; the range the trial cannot rule out is ${estimateWords(r.primary, r.outcome.unit).interval}.` : null;
+  const spoken = r && labels ? `${verdictWords(r.verdict, labels, r.interim).headline} The difference is ${estimateWords(r.primary, readoutUnit(r, columns)).difference}; the range the trial cannot rule out is ${estimateWords(r.primary, readoutUnit(r, columns)).interval}.` : null;
   useEffect(() => {
     if (spoken) announce(spoken);
   }, [spoken]);
 
-  const dots = useMemo(() => (r && labels ? observationDots(r, labels, valueAxis(r.observations, r.outcome.unit), date) : []), [r, labels, date]);
+  const dots = useMemo(() => {
+    if (!r || !labels) return [];
+    const unit = readoutUnit(r, columns);
+    return observationDots(r, labels, valueAxis(r.observations, unit), date, unit);
+  }, [r, labels, date, columns]);
 
   if (trial.error || (!e && !trial.loading)) {
     return (
@@ -135,7 +140,8 @@ export function ReadoutView({ id }: { id: ExperimentId }) {
     );
   }
 
-  const unit = r.outcome.unit;
+  // A breathing rate is written in its own unit, not as a pulse: the day table says which family the outcome is in.
+  const unit = readoutUnit(r, columns);
   const verdict = verdictWords(r.verdict, labels, r.interim);
   const words = estimateWords(r.primary, unit);
   const axis = readoutAxis(r);
@@ -154,7 +160,7 @@ export function ReadoutView({ id }: { id: ExperimentId }) {
       tip: `Check: ${bootstrapWords(r.primary, unit)}`,
     },
   ];
-  const carry = carryoverRows(r, e.protocol.design.carryoverDays);
+  const carry = carryoverRows(r, e.protocol.design.carryoverDays, unit);
   const carryRows: AxisRow[] = carry.map((x) => ({
     key: String(x.days),
     name: x.label,

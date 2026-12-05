@@ -10,7 +10,6 @@
  * own shape and its words in a tooltip.
  */
 import type { ComponentChildren, JSX } from "preact";
-import type { CanonicalUnit } from "@/contracts";
 import type { ConditionKey } from "@/contracts/experiments";
 import { Icon } from "@/ui/kit";
 import {
@@ -28,6 +27,7 @@ import {
   type IntervalMark,
   type PrecisionPicture,
   type VerdictWords,
+  type WrittenUnit,
   type ZoneBand,
 } from "./experiments-rules";
 
@@ -313,7 +313,7 @@ export interface AxisRow {
 
 export interface IntervalAxisProps {
   axis: Axis;
-  unit: CanonicalUnit;
+  unit: WrittenUnit;
   rows: AxisRow[];
   zones?: ZoneBand[];
   /** A name for the drawing as a whole. */
@@ -373,7 +373,7 @@ export function IntervalAxis(props: IntervalAxisProps) {
 }
 
 /** The thresholds alone: what will count as worse, too small to matter and better, before there is any result. */
-export function ZoneStrip(props: { axis: Axis; unit: CanonicalUnit; zones: ZoneBand[]; label: string }) {
+export function ZoneStrip(props: { axis: Axis; unit: WrittenUnit; zones: ZoneBand[]; label: string }) {
   return (
     <div class="ex-axis ex-axis-bare" role="img" aria-label={props.label}>
       <div class="ex-axis-head">
@@ -450,7 +450,7 @@ export function PrecisionBars(props: { picture: PrecisionPicture; onChoose(days:
  * Every day of the trial at its value, by routine. A day left out after a switch is hollow; a day
  * with no value keeps its place in a lane under the plot; a day still to come is a faint tick.
  */
-export function ObservationPlot(props: { dots: Dot[]; axis: Axis; unit: CanonicalUnit; label: string; startLabel: string; endLabel: string; today?: number | null }) {
+export function ObservationPlot(props: { dots: Dot[]; axis: Axis; unit: WrittenUnit; label: string; startLabel: string; endLabel: string; today?: number | null }) {
   const { dots, axis } = props;
   const n = dots.length;
   const weeks: number[] = [];

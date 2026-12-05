@@ -57,6 +57,7 @@ import {
   outcomeGroups,
   place,
   precisionPicture,
+  namedOutcome,
   problemStep,
   plannedWords,
   progressWords,
@@ -64,6 +65,7 @@ import {
   readAmount,
   readDate,
   readoutAxis,
+  readoutUnit,
   repeatGroups,
   repeatsOf,
   replicationAxis,
@@ -85,6 +87,7 @@ import {
   valueText,
   verdictWords,
   viewFromHash,
+  writtenUnit,
   zoneBands,
   type Draft,
 } from "@/app/views/experiments/experiments-rules";
@@ -272,6 +275,27 @@ describe("Experiments: writing the core's numbers", () => {
     expect(unitWords("min")).toBe("minutes");
     expect(unitWords("clock")).toBe("minutes");
     expect(unitWords("ms")).toBe("ms");
+    expect(unitWords("count/min")).toBe("beats a minute");
+  });
+
+  it("writes a breathing rate in breaths, never as a pulse", () => {
+    // Both are kept as a count a minute; the family says which it is.
+    expect(writtenUnit("count/min", "breathing")).toBe("breaths/min");
+    expect(writtenUnit("count/min", "heart")).toBe("count/min");
+    expect(writtenUnit("%", "breathing")).toBe("%");
+    expect(writtenUnit("count/min", undefined)).toBe("count/min");
+    // One decimal, as the core's own sentences and the Timeline write it.
+    expect(plain(amountText(1, "breaths/min"))).toBe("1.0 breaths/min");
+    expect(plain(amountText(2.24, "breaths/min"))).toBe("2.2 breaths/min");
+    expect(plain(differenceText(0.4167, "breaths/min"))).toBe("+0.4 breaths/min");
+    expect(plain(differenceText(-0.02, "breaths/min"))).toBe("0.0 breaths/min");
+    expect(plain(intervalText(-0.33, 1.195, "breaths/min"))).toBe("−0.3 to +1.2 breaths/min");
+    expect(plain(intervalText(-Infinity, 1.195, "breaths/min"))).toBe("not bounded below, up to +1.2 breaths/min");
+    expect(plain(valueText(14.52, "breaths/min"))).toBe("14.5 breaths/min");
+    expect(valueText(null, "breaths/min")).toBe("No value");
+    expect(unitWords("breaths/min")).toBe("breaths a minute");
+    expect(tickText(-0.5, "breaths/min")).toBe("−0.5");
+    expect(betterChoices("breaths/min").map((c) => c.label)).toEqual(["Higher is better", "Lower is better"]);
   });
 
   it("gives a difference its sign, and writes a value a hair from zero as zero", () => {
@@ -606,6 +630,19 @@ describe("Experiments: what the core says about a plan", () => {
     expect(unitOfColumn("sleep.asleep", units)).toBe("min");
     expect(unitOfColumn("log.focus", units)).toBe("score");
     expect(unitOfColumn("made.up", units)).toBe("none");
+    // A breathing rate is offered, watched and read in its own unit; a heart rate keeps the one they share.
+    expect(findOutcome(groups, "resp.night")!.unit).toBe("breaths/min");
+    expect(findOutcome(groups, "hr.resting")!.unit).toBe("count/min");
+    expect(unitOfColumn("resp.night", units)).toBe("breaths/min");
+    expect(unitOfColumn("hr.resting", units)).toBe("count/min");
+    expect(readoutUnit({ outcome: { column: "resp.night", unit: "count/min" } }, units)).toBe("breaths/min");
+    expect(readoutUnit({ outcome: { column: "hr.resting", unit: "count/min" } }, units)).toBe("count/min");
+    expect(readoutUnit({ outcome: { column: "made.up", unit: "count/min" } }, units)).toBe("count/min");
+    // The core's name for the outcome once it has checked the plan, the list's own until then; the same written unit either way.
+    expect(namedOutcome(null, "resp.night", groups, units)).toEqual(findOutcome(groups, "resp.night"));
+    expect(namedOutcome({ label: "Overnight respiratory rate", unit: "count/min" }, "resp.night", groups, units)).toEqual({ label: "Overnight respiratory rate", unit: "breaths/min" });
+    expect(namedOutcome({ label: "Resting heart rate", unit: "count/min" }, "hr.resting", groups, units)).toEqual({ label: "Resting heart rate", unit: "count/min" });
+    expect(namedOutcome(null, "", groups, units)).toBeNull();
   });
 });
 
