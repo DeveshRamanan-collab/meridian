@@ -4148,3 +4148,63 @@ passed and the one above failed, then passed with its fix; after K5 the Medicati
 find-a-change browser tests passed again (15). New tests: `tests/ui/whatif-find.test.ts`
 (35), `tests/e2e/whatif-find.e2e.ts` (9), five states in the accessibility check, and the
 three tools on the real core in `tests/e2e/app-start.e2e.ts`.
+
+**U75. Trend lines under the body, carried on into the coming weeks** (5 Dec 2026, interface)
+
+Devesh asked for the Body screen to show trend lines that carry on past today, under the
+body, "even for weight". The numbers are the core's (`forecasts.trends`, NOTES K5): the days,
+the two ends of the fitted line, whether it is a trend at all, the values carried on, the
+band around them and the sentences. This entry is the section that draws them:
+`views/body/Trends.tsx` (asks and lays out), `Trend.tsx` (draws), `trend-rules.ts` (places
+and words, no DOM) and `trend-state.ts`. FEATURES A1.
+
+- *A section under the body, in the body's column.* The Body screen now scrolls. The stage
+  gives up 124 px so the section's heading, its span control and the first charts' names
+  show before any scrolling, which is what says there is more below. The side panel stays
+  where it is while the left column scrolls. Under 1100 px there is one column: the body,
+  the trends, then the side. "Hide" folds the section to its heading and gives the stage
+  most of that room back. The span and whether the section is open are kept across regions
+  and weeks while the app is open, and start again when the vault is switched.
+- *One chart for each measure of what is selected.* The whole body while nothing is
+  selected (weight, body fat and the like), else the region's measures in the side panel's
+  order. The measures the side panel folds away, because the week has no summary for them,
+  wait behind "Show N more" and are only asked for then: the head has seventeen measures,
+  and seventeen charts at once is a wall. What is shown is asked for in one call.
+- *Three spans: 3 months, 6 months, 1 year,* carried on 4, 8 and 12 weeks. Nothing shorter
+  is offered, because the core never carries a line on from fewer than eight weeks, nor
+  further than a third of the span, so a shorter span would never show what was asked for.
+- *Dots, and no line between the days.* Each day with a value is a dot. The only lines are
+  the core's trend and what it carries on. The first draft joined days that follow one
+  another, and the zigzag was all the eye saw. Many days close together are drawn fainter,
+  so the cloud is darkest where most days fall; a few days get larger dots.
+- *How a line is drawn says what the core's verdict was.* A clear trend is solid, in the
+  measure's colour; it continues dotted inside a band of the same colour and ends in a ring
+  with its value written beside it. Where no trend is clear, the fitted line is thin, broken
+  and grey, and where the core carries the usual value on instead, a grey hairline at that
+  value continues dotted inside a grey band. Where nothing is carried on, the chart ends at
+  the last recorded day. The weeks that have not happened yet are shaded and begin at a
+  dashed mark.
+- *The words are the core's.* The word beside a chart's name (Rising, Falling, Level, No
+  clear trend; Later and Earlier for a time of day) is read from the core's verdict and the
+  two ends of its line. No rate is worked out or formatted on the screen. The sentences
+  under the chart are the core's `lines` as given; they carry the reason when there is no
+  line or nothing is carried on. The picture is hidden from a screen reader, because the
+  sentences say the same thing.
+- *Too few days for a line.* The core draws no line through fewer than 8 days in 4 different
+  weeks, which is what weight looks like in a vault with only a few weigh-ins. The chart
+  then shows the days as larger dots joined in order by a thin line, with a sentence of the
+  interface's own under the core's: "The thin line only joins the days that were recorded.
+  It is not a trend." Where a longer span exists, "Look over 6 months" (or 1 year) changes
+  the span for every chart. The scale is written more finely when whole numbers cannot tell
+  its places apart, and not when every value is the same.
+- *A past week.* Days recorded after the week on screen are hollow dots beyond the mark:
+  what happened next, beside what would have been carried on.
+- *Dates under a chart.* The first day, the day the span ends and the last day carried on,
+  without weekdays. A span that began in an earlier year says the year once, at its start.
+  The middle date moves to the left of its mark when the last date is close, and is left
+  out when the two would touch; the sentences name that day too.
+
+Checks: type check clean; `npm test` 1,722 passed (116 files; 27 of them the chart's rules in
+`tests/ui/body-trend.test.ts`); `npm run e2e` 182 passed (9 files: 9 in
+`tests/e2e/body-trends.e2e.ts`, 5 new states among the 89 of the accessibility check at both
+widths, and the trends on the real core in `app-start`).

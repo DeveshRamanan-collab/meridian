@@ -239,7 +239,7 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   to Claude, soreness, backups, the six setup steps) at desktop and 400 px, and a Tab walk
   went through each screen and panel. Names, landmarks, heading levels, the page language
   and the tooltip were fixed with markup only; screenshots before and after match.
-  `npm run e2e -- tests/e2e/a11y` (84 states, eleven of them What if?, both widths) fails on any serious or critical
+  `npm run e2e -- tests/e2e/a11y` (89 states, eleven of them What if? and five the Body trends, both widths) fails on any serious or critical
   axe finding except colour contrast, and prints moderate ones. Focus now goes back to the
   opener when search, the shortcuts sheet or the evidence drawer closes
   (`useFocusReturn` in `src/ui/kit/focus-return.ts`; the same test checks five panels). Left for this thread, as
@@ -333,9 +333,17 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   real core" in `tests/e2e/app-start.e2e.ts`. Not built: the panel that pairs or parts a
   dose's two records (no vault has a pair), a dose from the Week screen, and reminders at a
   scheduled time (the core thread's menu bar work, with a Settings row).
-- Next in order: trend lines carried on into the coming weeks under the body on the Body
-  screen (Devesh, 5 Dec; the numbers are the core thread's, asked for as one batched call),
-  the rest of What if? part 2 (side by side on `planner.compare`, then saving for the week
+- Body, the trends under the body (NOTES U75; Devesh, 5 Dec): `views/body/Trends.tsx` asks
+  `core.forecasts.trends` for the measures of the selection in one call and lays the charts
+  out, `Trend.tsx` draws one, `trend-rules.ts` places it (no DOM) and `trend-state.ts` keeps
+  the span and whether the section is open. Spans of 3 months, 6 months and 1 year; a clear
+  trend carried on dotted inside its band, an unclear one carried on flat in grey, too few
+  days joined thinly with the core's reason and a longer span offered. The Body screen
+  scrolls now, with the side panel staying in place. Preview states: `demo.region(id)` and
+  `demo.trends(span, open)`. Tests: `tests/ui/body-trend.test.ts`,
+  `tests/e2e/body-trends.e2e.ts`, five states in the accessibility check, and "the Body
+  trends on the real core" in `tests/e2e/app-start.e2e.ts`.
+- Next in order: the rest of What if? part 2 (side by side on `planner.compare`, then saving for the week
   and plan against what happened on `versusActual`, NOTES L13 and L14, then a plan from a
   calendar file), the insights inbox (`core.insights`, NOTES I1 to I10), then Lab, Canvas,
   the Timeline's remaining lenses, the CSV mapping screen and the motion pass.

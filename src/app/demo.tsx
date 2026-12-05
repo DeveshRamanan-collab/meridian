@@ -20,6 +20,8 @@ import { openDemoVault, openOwnVault, setVaultStarters } from "./vaults";
 import { raycastBody, regionById, surfacePointOf, type RegionId } from "@/ui/atlas";
 import type { PinDraft } from "./views/body/soreness-rules";
 import { patchPin, pinChosen, pinMode, placePin, savePin } from "./views/body/soreness-state";
+import type { SpanId } from "./views/body/trend-rules";
+import { trendSpan, trendsOpen } from "./views/body/trend-state";
 import { openLedger } from "./views/evidence/state";
 import { trialClock } from "./views/experiments/experiments-state";
 import { chooseForm, logClock, patchDraft, saveDraft } from "./views/log/log-state";
@@ -122,6 +124,12 @@ Object.assign(window, {
       propose({ region }, { view: "body", gesture: "click" }, regionById[region].label);
     },
     soreChoose: (id: string | null) => (pinChosen.value = id),
+    /** The Body screen with a region picked, and the trends under the body over a span, shown or folded away. */
+    region: (id: RegionId) => propose({ region: id }, { view: "body", gesture: "click" }, regionById[id].label),
+    trends: (span: SpanId = "3m", open = true) => {
+      trendSpan.value = span;
+      trendsOpen.value = open;
+    },
     /**
      * What if?: the usual week; the plan's worked example (lights-out 45 minutes earlier on four
      * nights); a chosen workout with time needed around it; a class that runs into a workout; the
