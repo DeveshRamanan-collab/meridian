@@ -25,7 +25,7 @@ import { weekdayOf } from "../util/tz";
 import { blockName, checkBlocks, checkConstraints, planArithmetic } from "./arithmetic";
 import { DAYTIME, EVENING, eveningOpen, newProblems, PENALTY_PER_DAY, problemKeys } from "./solver";
 import { checkPriorities, PRIORITIES } from "./store";
-import { dayIndex, elapsed, mondayOf, planChange, planClock, planDuration } from "./time";
+import { dayIndex, elapsed, mondayOf, planChange, planClock, planDuration, planSpan } from "./time";
 
 export const FRONTIER_EARLIER_MIN = 90;
 export const FRONTIER_LATER_MIN = 60;
@@ -77,7 +77,7 @@ export interface DayChoices {
 }
 
 const padOf = (b: PlanBlock): [number, number] => [b.start - (b.bufferBefore ?? 0), b.end + (b.bufferAfter ?? 0)];
-const spanOf = (b: { start: number; end: number }) => `${planClock(b.start)}–${planClock(b.end)}`;
+const spanOf = (b: { start: number; end: number }) => planSpan(b.start, b.end);
 
 export function measuresOf(week: string, zone: string, blocks: PlanBlock[]): PlanMeasures {
   const a = planArithmetic({ week, zone, blocks });

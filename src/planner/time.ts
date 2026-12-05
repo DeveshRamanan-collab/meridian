@@ -4,7 +4,7 @@
  * so a night across a daylight-saving change has its real length. Plain TypeScript, no DOM.
  */
 import type { IsoWeek, PlanMinute, UtcSeconds } from "../contracts";
-import { parseIsoWeek } from "../util/format";
+import { formatClock, parseIsoWeek } from "../util/format";
 import { civilFromDays, daysFromCivil, isoDate, localToUtc, offsetAt, weekStartOf } from "../util/tz";
 
 export const PLAN_MINUTE_MIN = -1440;
@@ -49,12 +49,16 @@ export function planDate(monday: number, i: number): string {
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** "Tue 00:15" for a plan minute (the day the wall clock is on). */
+/** "Tue 12:15 am" for a plan minute (the day the wall clock is on), on the 12-hour clock as the screens write it (NOTES V15). */
 export function planClock(m: PlanMinute): string {
   const i = dayIndex(m);
-  const mod = m - i * 1440;
   const day = DAYS[((i % 7) + 7) % 7]!;
-  return `${day} ${String(Math.floor(mod / 60)).padStart(2, "0")}:${String(mod % 60).padStart(2, "0")}`;
+  return `${day} ${formatClock(m - i * 1440)}`;
+}
+
+/** "Thu 10:00 am–11:30 am" for two plan minutes; the end's day is said only when it is another day. */
+export function planSpan(start: PlanMinute, end: PlanMinute): string {
+  return dayIndex(start) === dayIndex(end) ? `${planClock(start)}–${formatClock(end - dayIndex(end) * 1440)}` : `${planClock(start)}–${planClock(end)}`;
 }
 
 /** "45 min", "3 h 00 min", "52 h 30 min": exact, with minutes always shown once there are hours. */

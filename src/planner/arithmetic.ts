@@ -9,7 +9,7 @@
 import type { BlockKind, IsoWeek, PlanArithmetic, PlanBlock, PlanConflict, PlanConstraint, PlanDay, PlanNight, PlanViolation } from "../contracts";
 import { weekdayName } from "../util/format";
 import { weekdayOf } from "../util/tz";
-import { dayIndex, elapsed, mondayOf, planChange, planClock, planDate, planDuration, PLAN_MINUTE_MAX, PLAN_MINUTE_MIN, WEEK_MINUTES } from "./time";
+import { dayIndex, elapsed, mondayOf, planChange, planClock, planDate, planDuration, planSpan, PLAN_MINUTE_MAX, PLAN_MINUTE_MIN, WEEK_MINUTES } from "./time";
 
 export const BLOCK_KINDS: readonly BlockKind[] = ["sleep", "class", "shift", "study", "meal", "workout", "commute", "commitment", "free"];
 
@@ -89,7 +89,7 @@ export function blockName(b: PlanBlock): string {
 }
 
 /** "Tue 09:00–Tue 11:00": a block's start and end as plan clocks. */
-export const span = (b: PlanBlock) => `${planClock(b.start)}–${planClock(b.end)}`;
+export const span = (b: PlanBlock) => planSpan(b.start, b.end);
 
 /** Sorted, merged intervals. */
 export function union(iv: [number, number][]): [number, number][] {

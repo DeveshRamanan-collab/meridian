@@ -51,7 +51,7 @@ describe("smallest change for sleep opportunity", () => {
     expect(s).toMatchObject({ method: "exact", feasible: true, penaltyPerDayMin: 60, gap: 0 });
     // the gym evenings (nights ending Tuesday and Thursday) have 30 minutes before lights-out would meet the gym's 15 minutes after
     expect(s.room.map((r) => r.minutes)).toEqual([45, 30, 45, 30, 45, 45, 45]);
-    expect(s.room[1]!.limit).toBe("Gym (Mon 21:00–Mon 22:15) and its 15 min after");
+    expect(s.room[1]!.limit).toBe("Gym (Mon 9:00\u2009pm–10:15\u2009pm) and its 15 min after");
     expect(s.room[0]!.limit).toBe("the 45 min a night may move");
     expect(s.best!.cost).toBe(180 + 4 * 60);
     expect(s.best!.daysChanged).toBe(4);
@@ -68,7 +68,7 @@ describe("smallest change for sleep opportunity", () => {
       expect(a.conflicts).toEqual([]);
     }
     expect(s.arithmetic!.lines).toContain("Change = +3 h 00 min (45 min × 4 nights).");
-    expect(s.best!.edits[0]!.text).toBe("The night ending Monday: lights-out Sun 23:00 → Sun 22:15 (+45 min).");
+    expect(s.best!.edits[0]!.text).toBe("The night ending Monday: lights-out Sun 11:00\u2009pm → Sun 10:15\u2009pm (+45 min).");
     // locked blocks never move
     for (const id of ["work0", "gym0", "gym2"]) expect(s.best!.blocks.find((b) => b.id === id)).toEqual(week().find((b) => b.id === id));
     expect(s.lines[1]).toBe("Cost = 3 h 00 min moved + 60 min × 4 nights changed = 420 min, the least possible.");
@@ -87,9 +87,9 @@ describe("smallest change for sleep opportunity", () => {
     const s = minimumChange({ week: WEEK, zone: ZONE, blocks: week(), goal: { type: "sleepOpportunity", addMin: 60, direction: "later" } });
     // weekdays: up by 08:15, 45 minutes before work at 09:00; weekends: the 90-minute cap
     expect(s.room.map((r) => r.minutes)).toEqual([75, 75, 75, 75, 75, 90, 90]);
-    expect(s.room[0]!.limit).toBe("the 45 min before Work (Mon 09:00–Mon 17:00)");
+    expect(s.room[0]!.limit).toBe("the 45 min before Work (Mon 9:00\u2009am–5:00\u2009pm)");
     expect(s.best!.daysChanged).toBe(1);
-    expect(s.best!.edits[0]!.text).toMatch(/^The night ending \w+day: up \w{3} 07:00 → \w{3} 08:00 \(\+1 h 00 min\)\.$/);
+    expect(s.best!.edits[0]!.text).toMatch(/^The night ending \w+day: up \w{3} 7:00\u2009am → \w{3} 8:00\u2009am \(\+1 h 00 min\)\.$/);
     expect(s.tieCount).toBe(7);
   });
 
@@ -172,7 +172,7 @@ describe("where 30 minutes of walking would come from", () => {
     const [leisure, gap, sleep] = s.options;
     expect(leisure).toMatchObject({ source: "leisure", feasible: true, freeChangeMin: -30, leisureChangeMin: -30, sleepChangeMin: 0, placed: { start: 1440 + 19 * 60, end: 1440 + 19 * 60 + 30, label: "Walk" } });
     expect(leisure!.blocks!.find((b) => b.id === "tv")).toMatchObject({ start: 1440 + 19 * 60 + 30, end: 1440 + 21 * 60 });
-    expect(leisure!.lines).toEqual(["Walk on Tuesday, Tue 19:00–Tue 19:30 (30 min).", "Leisure = 2 h 00 min − 30 min = 1 h 30 min this week.", "Free time = 72 h 00 min − 30 min = 71 h 30 min this week.", "Sleep opportunity unchanged (56 h 00 min)."]);
+    expect(leisure!.lines).toEqual(["Walk on Tuesday, Tue 7:00\u2009pm–7:30\u2009pm (30 min).", "Leisure = 2 h 00 min − 30 min = 1 h 30 min this week.", "Free time = 72 h 00 min − 30 min = 71 h 30 min this week.", "Sleep opportunity unchanged (56 h 00 min)."]);
     expect(gap).toMatchObject({ source: "gap", feasible: true, freeChangeMin: -30, leisureChangeMin: 0, sleepChangeMin: 0, placed: { start: 1440 + 7 * 60, end: 1440 + 7 * 60 + 30 } });
     expect(gap!.lines.slice(1)).toEqual(["Leisure unchanged (2 h 00 min).", "Free time = 72 h 00 min − 30 min = 71 h 30 min this week.", "Sleep opportunity unchanged (56 h 00 min)."]);
     expect(sleep).toMatchObject({ source: "sleep", feasible: true, freeChangeMin: 0, leisureChangeMin: 0, sleepChangeMin: -30, placed: { start: 1440 + 6 * 60 + 30, end: 1440 + 7 * 60 } });

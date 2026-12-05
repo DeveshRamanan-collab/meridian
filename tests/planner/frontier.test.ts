@@ -119,7 +119,7 @@ describe("the trade-off frontier", () => {
     // Wednesday: lights-out 90 minutes earlier, into the evening after study
     const p = f.points.find((x) => x.edits.length === 1 && x.edits[0]!.blockId === "n3" && x.change.sleep_opportunity === 90)!;
     expect(p.text).toBe("Sleep opportunity +1 h 30 min, evening time −1 h 30 min; 1 day changed, 1 h 30 min moved.");
-    expect(p.edits[0]!.text).toBe("Lights-out before Thursday: Wed 23:00 → Wed 21:30.");
+    expect(p.edits[0]!.text).toBe("Lights-out before Thursday: Wed 11:00\u2009pm → Wed 9:30\u2009pm.");
     expect(p.cost).toBe(90 + PENALTY_PER_DAY);
   });
 
@@ -129,7 +129,7 @@ describe("the trade-off frontier", () => {
     expect(f.priorities.map((p) => p.kind)).toEqual(["sleep_opportunity", "evening_flexibility"]);
     expect(f.points.flatMap((p) => p.edits).some((e) => e.change === "removed")).toBe(false);
     // the weekend run moves into the afternoon; the gym and study cannot (work and its commute fill the day)
-    expect(f.points.flatMap((p) => p.edits).some((e) => e.blockId === "run5" && e.change === "moved" && e.text === "Run: Sat 18:00–Sat 19:00 → Sat 17:00–Sat 18:00.")).toBe(true);
+    expect(f.points.flatMap((p) => p.edits).some((e) => e.blockId === "run5" && e.change === "moved" && e.text === "Run: Sat 6:00\u2009pm–7:00\u2009pm → Sat 5:00\u2009pm–6:00\u2009pm.")).toBe(true);
     expect(f.points.flatMap((p) => p.edits).some((e) => e.blockId.startsWith("gym") || e.blockId.startsWith("study"))).toBe(false);
     const all = frontier({ week: WEEK, zone: ZONE, blocks });
     expect(all.points.flatMap((p) => p.edits).some((e) => e.blockId === "gym0" && e.change === "removed" && e.to === null)).toBe(true);

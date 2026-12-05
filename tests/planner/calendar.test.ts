@@ -101,8 +101,8 @@ describe("a calendar file laid onto the plan week", () => {
     expect(exam).toMatchObject({ blockId: null, category: "exam", start: at(2, 0), end: at(4, 0), title: null, location: null });
     expect(w.events.every((e) => e.title === null && e.location === null)).toBe(true);
     expect(JSON.stringify(w)).not.toMatch(/COMP1511|Ainsworth|Sam|Dentist|Collaborate/);
-    expect(w.events.find((e) => e.blockId === "cal-6")!.text).toBe("Shift: Fri 22:00 to Sat 06:00 (8 h 00 min), locked.");
-    expect(w.events.find((e) => e.blockId === "cal-7")!.text).toBe("Social: Sat 19:00 to Sat 21:00 (2 h 00 min), movable.");
+    expect(w.events.find((e) => e.blockId === "cal-6")!.text).toBe("Shift: Fri 10:00\u2009pm to Sat 6:00\u2009am (8 h 00 min), locked.");
+    expect(w.events.find((e) => e.blockId === "cal-7")!.text).toBe("Social: Sat 7:00\u2009pm to Sat 9:00\u2009pm (2 h 00 min), movable.");
     expect(w.lines).toEqual([
       "7 events this week became blocks: 2 classes, 1 shift, 2 social events, 1 appointment, 1 commitment.",
       "All day: Exam: all day Wed, Thu (exam).",
@@ -128,7 +128,7 @@ describe("a calendar file laid onto the plan week", () => {
   it("keeps titles and locations as plain text when asked", () => {
     const k = calendarWeek({ week: WEEK, zone: SYD, source: { kind: "ics", text: FILE, name: "ignored, the file names itself" }, rules: DEFAULT_CALENDAR_RULES, keepTitles: true });
     expect(k.blocks.map((b) => b.label)).toEqual(["Birthday party", "COMP1511 Lecture", "COMP1511 Lecture", "Collaborate on project", "Dentist", "Night shift", "Dinner with Sam"]);
-    expect(k.events.find((e) => e.blockId === "cal-2")).toMatchObject({ title: "COMP1511 Lecture", location: "Ainsworth G03", text: "COMP1511 Lecture: Mon 09:00 to Mon 11:00 (2 h 00 min), class, locked." });
+    expect(k.events.find((e) => e.blockId === "cal-2")).toMatchObject({ title: "COMP1511 Lecture", location: "Ainsworth G03", text: "COMP1511 Lecture: Mon 9:00\u2009am to Mon 11:00\u2009am (2 h 00 min), class, locked." });
     expect(k.lines).toContain("Titles and locations are kept as your calendar wrote them.");
   });
 
