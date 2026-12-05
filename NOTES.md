@@ -1759,6 +1759,32 @@ bumps, so a new save shows at once; the snapshot being prepared during an import
 export date, because it is not listed yet. A saved plan that cannot be read is left out of the
 facts rather than failing them.
 
+**L13. Sleep opportunity is kept apart from sleep: planned, in bed, asleep and the rest.** (5 Dec
+2026, PLAN.md 19.13 and 21.6, A13.) The plan's arithmetic only ever counts opportunity, the time
+in bed a plan leaves (L2). Plan versus actual now gives each recorded day four separate numbers:
+time in bed planned, time in bed recorded (the main sleep's span, the same span the night's
+timing uses), time asleep (the watch's own estimate, labelled as one) and the time in bed not
+recorded as asleep, never below zero. A number that was not recorded is null, never zero, and
+the week's line sums each one over the recorded days where it exists and counts the nights that
+have all three. Asleep is never called "actual sleep": it stays an estimate, and the unaccounted
+time is not called awake, because the watch may simply not have scored it.
+
+**L14. Side by side pins blocks into every plan, and says when it put one back.** (5 Dec 2026,
+PLAN.md 10.5, A52.) `planner.compare` takes two or three plans (usually the usual week first)
+and one shared set of rules. Pinned blocks are the first plan's locked blocks unless the call
+names ids, plus every block under a "keep" rule, each taken from the first plan that has it.
+Every column gets every pinned block exactly as pinned, so a locked class is identical in all
+three and a column can only differ where you changed it. A plan that had a pinned block at
+another time, with another length, or not at all is compared with it put back, and the result
+says so in a sentence; a block of the same kind at the same times under another id (a
+calendar's class against the usual week's) is the same block, not a second one. Matching is by
+id, the same identity "keep" rules use, and an id used for a different kind of block is refused
+rather than guessed. Each column's numbers are `planArithmetic` under the shared rules, the
+later columns measured against the first, so every difference shown is the exact arithmetic's.
+Conflicts come first, including a put-back class that now collides with something the plan
+moved there. History and forecast stay per plan, asked with each column's blocks, because they
+read the snapshot and cost far more than the arithmetic.
+
 ## Forecasts
 
 **K1. A forecast is shown only while its next-night backtest beats the weekday median by 10%.** (4
@@ -1969,7 +1995,115 @@ out even though iOS 26 gives apps medication data. The real core's Health dose l
 empty, and the screens say the newest export held no medication records. The counting, pairing
 and screens are built and tested on the mock's invented Health doses, so an importer for the
 records, once an export carries them, only has to produce `HealthDose`s (a stable `ref`, the name,
-the time, taken or skipped, an optional amount and unit).
+the time, taken or skipped, an optional amount and unit). Devesh confirmed on 5 Dec 2026 that his export
+leaves the log out and that he records doses only in Meridian, so entry by hand is the path that
+matters; the screens show a Health panel only when an export ever carries medication records.
+
+## Insights
+
+**I1. What an insight is, and where candidates come from.** (4 Dec 2026.) Two kinds, both read
+from the snapshot's day table and your log in the display zone (`src/insights/scan.ts`). A
+*change*: each complete week of a briefing headline measure (sleep onset and time asleep, fog,
+resting heart rate, HRV, steps, exercise minutes, energy, wrist temperature, weight, daylight)
+against the usual weeks before it, as many as the baseline setting holds (28 days is 4 weeks, at
+least 3). Each import tests the weeks completed since the last import (at most the newest 4), one
+test per measure, and the week is the family. An *association*: each tag logged on at least 5
+days in the last 120, and nights under six hours asleep, against sleep, HRV, resting heart rate,
+steps, breathing rate and every rating you log, with the engine's timing rule (a nightly outcome
+is read the night after the tagged day). The exposure is the family. A test becomes a candidate
+when its estimate is at least the threshold (I2) and, for an association, the tagged days fall in
+at least 3 different weeks. Clock measures are compared in minutes.
+
+**I2. Thresholds.** (4 Dec 2026.) An association uses your threshold for the outcome, else its
+meaningful-change floor (PLAN.md 19.1), else 1.5 points for a rating; a measure with none is not
+scanned. A weekly change uses your threshold, else the larger of the floor and half the spread of
+the usual weeks' days (1.4826 × MAD), so a measure that swings a lot week to week needs a bigger
+move. `setThreshold` takes effect from the next evaluation; the dismissal rule (I7) uses the
+threshold of each evaluation.
+
+**I3. The estimates.** (4 Dec 2026.) A change compares weekly means: the weeks since it was found
+(or the holdout weeks) against the usual weeks' means, by Welch's t-test when there are two or more
+weeks, and for a single week by the prediction-interval test of one new value against the usual
+weeks (standard error sd × √(1/1 + 1/k), k − 1 degrees of freedom). A week counts only with 3 or
+more days that count (nights masked below 60% sleep coverage, steps and heart rate below half a
+day of wear). An association compares the days after the exposure with the other days by Welch's
+t-test, with at least 5 days on each side. Every estimate carries its 95% interval, two-sided and
+same-direction p-values, the means and day counts, the number of distinct weeks it rests on and
+its date range; nothing in the inbox's sentences is computed anywhere else.
+
+**I4. The false-discovery gate is the engine's promotion gate.** (4 Dec 2026.) Candidates go
+through `promotionGate` (`src/engine/promotion.ts`, NOTES N37) through the thin adapter in
+`src/insights/gate.ts`: found when Benjamini–Hochberg q ≤ 0.05 within the family (the family's
+other tests counted at p = 1) and the estimate is at least the threshold; replicated when a weekly
+look at the holdout goes the same way at look k's level 0.025 × 6 / (π² k²), from 4 holdout weeks
+on. The lifecycle passes each family's q worked out over the whole family when it was tested, the
+estimate on the weeks it was found on, and every weekly holdout look so far, oldest first, so a
+promotion is final and does not depend on when you open the app. Each holdout length gets one
+look: a second export of the same week adds none, so re-importing cannot buy extra tries at a
+look's level. Until the gate was on main the
+lifecycle ran a copy of the same rule; nothing else changed when it switched.
+
+**I5. The lifecycle's rules.** (4 Dec 2026.) A candidate the gate finds is *shown*. The holdout is
+every complete week after the week it was shown, none of which was used to find it. At each import
+a shown insight is: *replicated* when the gate promotes it; *retired* when two or more holdout
+weeks rule out a difference as large as the threshold (the far end of the 95% interval is inside
+it), or when twelve holdout weeks passed without replicating; otherwise *supported* when the
+holdout points its way by at least half the threshold, else *weakened* (before the first holdout
+week: all its weeks so far, against the full threshold). A replicated insight stays replicated
+until its last four weeks rule out the threshold; then it retires. Retired is final and is not
+evaluated again. An association that retired is looked for again only on days after it retired,
+so it can come back as a new insight on new evidence; a change is found again in a later week
+under a new id (its key and the week).
+
+**I6. A candidate that stops qualifying is dropped, not retired.** (4 Dec 2026.) Retired means
+"you were shown this and the later weeks did not bear it out". A candidate was never shown, so
+when its estimate falls below the threshold, changes sign, or (for a change) its newest week is
+back within the threshold of the usual weeks, it is removed, and the scan can propose it again.
+
+**I7. Dismiss, snooze and pin.** (4 Dec 2026.) Dismissing records the current estimate and
+threshold; the insight is still evaluated at each import but stays out of the inbox until its
+estimate moves from that value by more than its threshold, or it replicates when it had not when
+you dismissed it; then it comes back with a transition saying which. Snoozing hides it until the
+end of a date you choose; the first import or read after that date ends the snooze. Restore undoes
+either at once. Pinning keeps an insight or a saved question at the top of the inbox. Every action
+is a transition with your words' cause and a reason sentence. The inbox lists pinned insights
+first, then shown, supported, replicated and weakened ones by score (size against the threshold,
+confidence, the share of weeks it rests on, novelty, your goals, and whether you can act on it,
+weighted by status), then those the newest import retired.
+
+**I8. Definitions are a tagged, versioned union run by one function.** (4 Dec 2026.) A saved
+question or bookmark stores `{ kind: "engine", version: 1, method, params }` (an engine method on a
+snapshot) or `{ kind: "days", version: 1, from, to, columns }` (a day-table read), with optional
+terms and filters in the engine's cohort-filter shape. `runDefinition`
+(`src/insights/definitions.ts`) is the only code that runs one and switches on `kind`, so the
+Meridian query (PLAN.md 17.6) joins as `{ kind: "mq", version, query }` with one case there and
+one in `checkDefinition`. Filters and term rules apply to day-table reads and cohort counts only;
+any other method refuses them rather than ignore them. Two answers are the same when the SHA-256
+of their canonical results (keys sorted) match. Each answer records the columns and days it read,
+which is what a change is explained against.
+
+**I9. Saved questions and bookmarks.** (4 Dec 2026.) A saved question keeps every version (its
+words, definition, terms, filters and a hash of the last three) and every answer. Each import
+re-runs the current version on the new snapshot. *Evidence changed* means the same version gives a
+different answer than it did before; the answer lists the new days and the revised values in the
+day-table columns it read (your log is not kept per snapshot, so a definition that reads it says
+so instead). *Definition changed* means your edit gives a different answer than the old version
+on the same snapshot; an edit made after an import runs the old version on the new snapshot too,
+so the two are never confused. New words with the same definition are not a new version. A
+bookmark keeps the selection, the definition, filters, the snapshot and the answer as saved;
+opening it shows the saved answer and checks it by running again on that snapshot, and re-running
+on the newest snapshot gives both answers, the change in the main number and the new and revised
+days.
+
+**I10. Where it is stored and when it runs.** (4 Dec 2026.) Three files under
+`stores/insights/` in the vault (`lifecycle.json`, `questions.json`, `bookmarks.json`), each
+rewritten atomically, behind one lock. The real core evaluates the lifecycle on each published
+import after the forecasts are recorded and before anyone is told of the snapshot, and re-runs the
+saved questions behind it under the same lock, so a read waits for them. Reads also catch up on
+published snapshots newer than the last one evaluated (the first time, HEAD only; the mock, whose
+snapshots were never imported, the newest six), and an older export imported after a newer one is
+not evaluated, so the lifecycle only moves forward. Each insight keeps its last 60 evaluations and
+every transition; each saved question its last 120 answers.
 
 ## Interface
 

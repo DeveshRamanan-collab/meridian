@@ -341,6 +341,33 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await errorOf(c.experiments.readout({ id: e.id }))).code).toBe("not_found");
     });
 
+    it("insights evaluate the newest snapshot, run definitions and keep saved questions and bookmarks", async () => {
+      const inbox = await core.insights.inbox();
+      expect(inbox.snapshot).toBe(headId);
+      expect(Object.keys(inbox.counts).sort()).toEqual(["candidate", "dismissed", "replicated", "retired", "shown", "snoozed", "supported", "weakened"]);
+      expect(inbox.lines.length).toBeGreaterThan(0);
+      expect((await core.insights.report()).snapshot).toBe(headId);
+      expect((await errorOf(core.insights.get("ins:no.such"))).code).toBe("not_found");
+      const definition = { kind: "engine" as const, version: 1 as const, method: "baseline" as const, params: { metric: "hr.resting" } };
+      const a = await core.insights.answer({ definition });
+      expect(a).toMatchObject({ snapshot: headId, through: isoDate(lastDay), unit: "count/min", reads: { columns: ["hr.resting"], from: isoDate(lastDay - 27), to: isoDate(lastDay) } });
+      expect(a.value).toEqual(expect.any(Number));
+      expect(a.digest).toMatch(/^[0-9a-f]{64}$/);
+      expect((await errorOf(core.insights.answer({ definition: { kind: "mq", version: 1 } as never }))).code).toBe("invalid_query");
+      const q = await core.insights.saveQuestion({ question: "What is my usual resting heart rate?", definition });
+      expect(q.latest.answer.digest).toBe(a.digest);
+      const e = await core.insights.editQuestion({ id: q.id, question: q.question, definition: { ...definition, params: { metric: "hr.resting", days: 60 } } });
+      expect(e.version).toBe(2);
+      expect(e.latest.changed).toMatchObject({ evidence: false, previous: { version: 1, snapshot: headId } });
+      await core.insights.removeQuestion(q.id);
+      const b = await core.insights.bookmark({ name: "Resting heart rate", selection: { snapshot: headId, ranges: [{ start: dayStartUtc(zone, lastDay - 27), end: dayStartUtc(zone, lastDay + 1) }], alignment: "clock", metrics: ["hr.resting"], origin: { view: "explore", gesture: "brush" } }, definition });
+      expect(b.snapshot).toBe(headId);
+      expect(await core.insights.openBookmark(b.id)).toMatchObject({ reproduced: true, answer: b.answer });
+      expect(await core.insights.rerunBookmark({ id: b.id })).toMatchObject({ same: true, valueChange: 0, diff: { newDays: [], revisedCount: 0 } });
+      await core.insights.removeBookmark(b.id);
+      expect(await core.insights.bookmarks()).toEqual([]);
+    });
+
     it("log entries keep every version", async () => {
       const c = await makeCore({ seed: 7 });
       const at = dayStartUtc(zone, lastDay) + 15 * 3600;
@@ -957,6 +984,24 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect(c.days[0]!.freeMin).toBe(1440 - 120);
       expect(c.days[1]!.freeMin).toBe(1440 - 360);
       expect((await errorOf(core.planner.arithmetic({ week, blocks: [{ ...shift, end: shift.start }] }))).code).toBe("invalid_query");
+    });
+
+    it("A52: compares the usual week with two alternatives, with a locked class identical in all three", async () => {
+      const week = planWeek();
+      const u = await core.planner.usualWeek(week);
+      const klass = { id: "class-wed", kind: "class" as const, start: 2 * 1440 + 600, end: 2 * 1440 + 720, locked: true, source: "calendar" as const };
+      const usual = [...u.blocks, klass];
+      const earlier = usual.map((b) => (b.kind === "sleep" ? { ...b, start: b.start - 30 } : b));
+      const moved = usual.map((b) => (b.id === "class-wed" ? { ...b, start: b.start + 120, end: b.end + 120 } : b));
+      const c = await core.planner.compare({ week, plans: [{ title: "Usual week", blocks: usual }, { title: "Earlier", blocks: earlier }, { title: "Moved class", blocks: moved }], constraints: [{ type: "noOverlap" }] });
+      expect(c.columns).toHaveLength(3);
+      for (const col of c.columns) expect(col.blocks.filter((b) => b.kind === "class")).toEqual([klass]);
+      expect(c.columns[2]!.restored).toEqual([expect.objectContaining({ id: "class-wed", was: "moved" })]);
+      // every night 30 minutes earlier, measured against the usual week exactly as the arithmetic measures it
+      expect(c.columns[1]!.arithmetic.sleepChangeMin).toBe((await core.planner.arithmetic({ week, blocks: earlier, base: usual })).sleepChangeMin);
+      expect(c.columns[1]!.arithmetic.sleepChangeMin).toBe(30 * c.columns[0]!.arithmetic.nights.filter((n) => n.inBedMin > 0).length);
+      expect(c.columns[0]!.arithmetic).toEqual(await core.planner.arithmetic({ week, blocks: c.columns[0]!.blocks, constraints: [{ type: "noOverlap" }] }));
+      expect((await errorOf(core.planner.compare({ week, plans: [{ title: "Only one", blocks: usual }] }))).code).toBe("invalid_query");
     });
 
     it("saves, lists, reads, updates and archives a scenario, and leaves history as it was", async () => {

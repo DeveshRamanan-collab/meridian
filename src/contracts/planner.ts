@@ -513,6 +513,60 @@ export interface ScenarioSummary {
   blocks: number;
 }
 
+// ───────────────────────────────────────────────────────────── side by side (A52)
+
+/** One plan to compare: the usual week, a saved scenario or an edit not yet saved. */
+export interface PlanCompareInput {
+  /** Your words, 1 to 80 characters; shown with `textContent`. */
+  title: string;
+  blocks: PlanBlock[];
+  /** The scenario the blocks came from, when they came from one. */
+  scenarioId?: string;
+}
+
+/** A pinned block that a plan had somewhere else, or not at all, put back for the comparison. */
+export interface PlanPinChange {
+  /** The pinned block's id. */
+  id: string;
+  /** "moved": the same length at another time. "changed": another length or other buffers. "missing": not in the plan. */
+  was: "moved" | "changed" | "missing";
+  /** The plan's own version of the block, when it had one. */
+  from: PlanBlock | null;
+  text: string;
+}
+
+export interface PlanCompareColumn {
+  /** Your words; shown with `textContent`. */
+  title: string;
+  scenarioId: string | null;
+  /** The plan as compared: its own blocks, with every pinned block exactly as `pinned` has it. */
+  blocks: PlanBlock[];
+  /** Pinned blocks this plan had moved, changed or left out, and that were put back. */
+  restored: PlanPinChange[];
+  /** The exact arithmetic under the shared rules; every column after the first is measured against the first. */
+  arithmetic: PlanArithmetic;
+  /** Minutes of each kind minus the first column's (sleep by wake date); null for the first column. */
+  totalsChange: Record<BlockKind, number> | null;
+  /** This column against the first in plain, exact sentences; empty for the first column. */
+  lines: string[];
+}
+
+export interface PlanComparison {
+  week: IsoWeek;
+  zone: string;
+  /** The blocks placed identically in every column, in time order. */
+  pinned: PlanBlock[];
+  /** The rules every column was checked against. */
+  constraints: PlanConstraint[];
+  columns: PlanCompareColumn[];
+  /** One scale for every column's charts: the longest night in bed and the most free time in a day, over all columns. */
+  scale: { inBedMaxMin: number; freeMaxMin: number };
+  /** Some column has a conflict or breaks a shared rule: the interface shows these before any benefit. */
+  blocked: boolean;
+  /** Conflicts and put-back blocks first, then which plan has the most sleep opportunity and free time. */
+  lines: string[];
+}
+
 // ───────────────────────────────────────────────────────────── saved for the week (21.6, A59)
 
 /** The stamps a saved plan was made under. */
@@ -614,6 +668,21 @@ export interface PlanForecastCheck {
   text: string;
 }
 
+/**
+ * Sleep-opportunity accounting (A13, NOTES L13): four quantities kept apart, never merged into
+ * one. Planned time in bed comes from the plan; recorded time in bed is the main sleep's span;
+ * recorded sleep is the device's estimate of time asleep within it; unaccounted is recorded time
+ * in bed not recorded as asleep (awake, or a stretch the watch did not score). Minutes; null where
+ * there is nothing to count.
+ */
+export interface PlanSleepAccount {
+  plannedInBedMin: number | null;
+  recordedInBedMin: number | null;
+  /** An estimate from the device, never exact. */
+  asleepMin: number | null;
+  unaccountedMin: number | null;
+}
+
 /** One day's three tracks: what you intended, what was recorded, and how the saved forecast did. */
 export interface PlanActualDay {
   date: IsoDate;
@@ -631,6 +700,8 @@ export interface PlanActualDay {
    * planned night, so its error on other nights is partly the plan not being kept.
    */
   nightAsPlanned: boolean | null;
+  /** The night's sleep opportunity, kept apart (A13). Recorded quantities are null on a day not yet recorded. */
+  sleep: PlanSleepAccount;
   workouts: PlanWorkoutMatch[];
   /** The forecast-error track: each outcome the saved forecast gave an estimate for that day. */
   forecast: PlanForecastCheck[];
@@ -671,6 +742,12 @@ export interface PlanVersusActual {
   /** Monday first. */
   days: PlanActualDay[];
   outcomes: PlanOutcomeCheck[];
+  /**
+   * The week's sleep opportunity over the recorded days (A13): each quantity summed over the
+   * nights that have it, with `nights` counting the recorded nights that have all four, and one
+   * sentence. Null when no day is recorded yet.
+   */
+  sleep: (PlanSleepAccount & { nights: number; text: string }) | null;
   lines: string[];
 }
 
@@ -792,6 +869,16 @@ export interface PlannerClient {
    * never change; no week adds a conflict or breaks a rule. Choosing one opens it as a scenario.
    */
   frontier(q: { week: IsoWeek; blocks: PlanBlock[]; priorities?: PlanPriority[]; constraints?: PlanConstraint[]; zone?: string }): Promise<PlanFrontier>;
+  /**
+   * Side by side (A52): two or three plans in columns, usually the usual week and up to two
+   * alternatives. Every column gets its exact arithmetic under one shared set of rules, the later
+   * columns measured against the first, and every pinned block placed exactly as the first plan
+   * that has it, so a locked class is identical in all of them. Pinned are the first plan's locked
+   * blocks unless `pinned` lists ids, plus every block under a "keep" rule. A plan that had a pinned
+   * block elsewhere or not at all says so in `restored`. History and forecast stay per plan: ask
+   * `history` and `forecast` with each column's blocks.
+   */
+  compare(q: { week: IsoWeek; plans: PlanCompareInput[]; constraints?: PlanConstraint[]; pinned?: string[]; zone?: string }): Promise<PlanComparison>;
   /**
    * "Save for next week" (21.6, A59): freezes scenario `id` as it is now, with its arithmetic,
    * the history and forecast panels read from `snapshot` (the one they were shown from; HEAD when

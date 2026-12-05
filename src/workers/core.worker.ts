@@ -38,7 +38,8 @@ export interface CoreWorkerInit {
 const scope = self as unknown as Port & { postMessage(m: unknown): void };
 
 async function open(m: CoreWorkerInit): Promise<MeridianCore> {
-  if (m.store === "demo") return createMockMeridian({ latencyMs: 0, zone: m.zone });
+  // The demo shows what an Apple Health export can really give: doses entered here, none from Health (NOTES Rx5).
+  if (m.store === "demo") return createMockMeridian({ latencyMs: 0, zone: m.zone, medicationsHealth: false });
   const onDisk = m.store === "port" && !!m.fsPort;
   const fs: VaultFs = onDisk ? new PortFs(m.fsPort!) : new MemoryFs();
   return openMeridian({
