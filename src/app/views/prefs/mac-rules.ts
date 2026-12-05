@@ -176,7 +176,7 @@ export interface MenuBarHeadline {
 }
 
 /** What a pick in the menu does: see `src/app/menu-bar.ts`. Null for a line that is only read. */
-export type MenuAct = "export" | "week" | "check_in" | "open" | "import" | "backup" | "reveal";
+export type MenuAct = "export" | "week" | "check_in" | "open" | "import" | "backup";
 export type MenuLine = { label: string; act: MenuAct | null } | { separator: true };
 
 export interface MenuBarInput {
@@ -190,7 +190,7 @@ export interface MenuBarInput {
   checkInAsked: number | null;
   zone: string;
   /** Which of the vault's actions this window has now. */
-  can: { importLatest: boolean; backUp: boolean; reveal: boolean };
+  can: { importLatest: boolean; backUp: boolean };
 }
 
 /** "HRV 64↑", "Sleep 7h 24m": a number as the core gave it, with an arrow only when the core called the change meaningful. */
@@ -205,8 +205,8 @@ function titlePart(s: MenuBarHeadline["states"][number]): string | null {
  * What the menu bar item shows (PLAN.md 8 steps 1 and 9, 14, 22.5): a title of the latest
  * week's numbers (as many as fit in 30 characters), or "⟳ Export due" while the weekly export is
  * due; a menu with the week's three numbers in the core's own words, today's condition in each
- * running trial, then the quick check-in, Open Meridian, and the import, backup and Finder
- * actions this window has. Every number is the core's; labels from the person (a trial's
+ * running trial, then the quick check-in, Open Meridian, and the import and backup this window
+ * has. Every number is the core's; labels from the person (a trial's
  * question and conditions) are plain text, cut to fit a menu.
  */
 export function menuBarContent(i: MenuBarInput): { title: string; toolTip: string; menu: MenuLine[] } {
@@ -239,7 +239,6 @@ export function menuBarContent(i: MenuBarInput): { title: string; toolTip: strin
   menu.push({ label: "Open Meridian", act: "open" });
   if (i.can.importLatest) menu.push({ label: "Import the latest export from Downloads", act: "import" });
   if (i.can.backUp) menu.push({ label: "Back up the vault now", act: "backup" });
-  if (i.can.reveal) menu.push({ label: "Show the vault in Finder", act: "reveal" });
   return { title, toolTip, menu };
 }
 
