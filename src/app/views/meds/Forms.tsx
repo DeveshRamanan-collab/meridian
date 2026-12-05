@@ -7,6 +7,7 @@
  * suggests a dose, a time or a medicine: the fields start empty or at what was last saved.
  */
 import type { ComponentChildren } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 import type { Medication } from "@/contracts/medications";
 import { Button, Chip, Drawer, Icon, IconButton, Segmented } from "@/ui/kit";
 import { FORMS } from "./meds-rules";
@@ -93,7 +94,7 @@ export function DoseDrawer(props: { medicines: MedLine[]; today: string; onSave(
         >
           <Field label="Which medicine?" id="md-dose-med">
             {props.medicines.length ? (
-              <div class="lg-chips" role="radiogroup" aria-labelledby="md-dose-med">
+              <div class="lg-chips" role="group" aria-labelledby="md-dose-med">
                 {props.medicines.map((m) => (
                   <Chip key={m.id} dot={false} selected={m.id === f.medication} onClick={() => patchDose({ medication: m.id })}>
                     {m.name}
@@ -187,6 +188,14 @@ export function MedDrawer(props: { names: HealthModel["names"]; medicines: Medic
   const saving = medSaving.value;
   const problem = medProblem.value;
   const everyDay = f ? f.weekdays.every(Boolean) : true;
+  // A new medicine starts with its name: the field takes the keyboard once the drawer has it.
+  const nameField = useRef<HTMLInputElement>(null);
+  const adding = open !== null && open.editing === null;
+  useEffect(() => {
+    if (!adding) return;
+    const id = setTimeout(() => nameField.current?.focus({ preventScroll: true }), 90);
+    return () => clearTimeout(id);
+  }, [adding]);
   return (
     <Drawer
       open={open !== null}
@@ -225,7 +234,7 @@ export function MedDrawer(props: { names: HealthModel["names"]; medicines: Medic
         >
           <label class="lg-field">
             <span class="lg-field-label t-12 c-2">Name</span>
-            <input type="text" class="lg-input" value={f.name} maxLength={80} placeholder="As you would write it" autocomplete="off" spellcheck={false} onInput={(e) => patchMed({ name: text(e) })} />
+            <input ref={nameField} type="text" class="lg-input" value={f.name} maxLength={80} placeholder="As you would write it" autocomplete="off" spellcheck={false} onInput={(e) => patchMed({ name: text(e) })} />
           </label>
 
           <label class="lg-field">
@@ -236,7 +245,7 @@ export function MedDrawer(props: { names: HealthModel["names"]; medicines: Medic
           </label>
 
           <Field label="Form" hint="Optional." id="md-med-form">
-            <div class="lg-chips" role="radiogroup" aria-labelledby="md-med-form">
+            <div class="lg-chips" role="group" aria-labelledby="md-med-form">
               {FORMS.map((form) => (
                 <Chip key={form.id} dot={false} selected={f.form === form.id} onClick={() => patchMed({ form: f.form === form.id ? "" : form.id })}>
                   {form.label}
@@ -279,15 +288,17 @@ export function MedDrawer(props: { names: HealthModel["names"]; medicines: Medic
               </Field>
 
               <Field label="Days" id="md-med-days">
-                <div class="lg-chips" role="group" aria-labelledby="md-med-days">
+                <div class="md-form-days" role="group" aria-labelledby="md-med-days">
                   <Chip dot={false} selected={everyDay} onClick={() => patchMed({ weekdays: f.weekdays.map(() => true) })}>
                     Every day
                   </Chip>
-                  {WEEKDAYS.map((d, i) => (
-                    <Chip key={d} dot={false} selected={!everyDay && f.weekdays[i]!} onClick={() => patchMed({ weekdays: everyDay ? f.weekdays.map((_, k) => k === i) : f.weekdays.map((on, k) => (k === i ? !on : on)) })}>
-                      {d}
-                    </Chip>
-                  ))}
+                  <span class="lg-chips">
+                    {WEEKDAYS.map((d, i) => (
+                      <Chip key={d} dot={false} selected={!everyDay && f.weekdays[i]!} onClick={() => patchMed({ weekdays: everyDay ? f.weekdays.map((_, k) => k === i) : f.weekdays.map((on, k) => (k === i ? !on : on)) })}>
+                        {d}
+                      </Chip>
+                    ))}
+                  </span>
                 </div>
               </Field>
             </>

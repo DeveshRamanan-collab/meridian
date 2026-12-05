@@ -191,10 +191,21 @@ function DayCard(props: { day: DayModel | null; failed: string | null; act: RowD
 function HistoryCard(props: { history: HistoryModel | null; failed: string | null; weeks: "4" | "12"; inView: IsoDate; onWeeks(w: "4" | "12"): void; onDay(date: IsoDate): void }) {
   const h = props.history;
   const scroller = useRef<HTMLDivElement>(null);
-  // In a narrow window the grid scrolls sideways: start at the newest days.
+  // In a narrow window the grid scrolls sideways: start at the newest days, and say so to the styles, which then put ground under the names.
   useEffect(() => {
     const el = scroller.current;
-    if (el) el.scrollLeft = el.scrollWidth;
+    if (!el) return;
+    const fit = () => {
+      const scrolls = el.scrollWidth > el.clientWidth + 1;
+      if (scrolls) el.dataset.scrolls = "1";
+      else delete el.dataset.scrolls;
+    };
+    fit();
+    el.scrollLeft = el.scrollWidth;
+    if (typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver(fit);
+    seen.observe(el);
+    return () => seen.disconnect();
   }, [h?.days.length, h?.rows.length]);
   return (
     <section class="md-card md-history surface-glass" aria-label="History" data-dense={props.weeks === "12" ? "1" : undefined}>
@@ -251,9 +262,12 @@ function HistoryCard(props: { history: HistoryModel | null; failed: string | nul
               <tbody>
                 {h.rows.map((row) => (
                   <tr key={row.medication}>
-                    <th scope="row" class="md-grid-name" data-tip={row.summary}>
+                    <th scope="row" class="md-grid-name" data-tip={row.summary} data-stopped={row.stopped ? "1" : undefined}>
                       <span class="t-13 w-500 truncate">{row.name}</span>
-                      <span class="t-11 c-3 num">{row.total}</span>
+                      <span class="t-11 c-3 num truncate">
+                        {row.total}
+                        {row.stopped ? " · no longer taken" : ""}
+                      </span>
                     </th>
                     {row.cells.map((c, i) => (
                       <td key={c.date} data-today={c.today ? "1" : undefined} data-week={h.days[i]!.weekStart ? "1" : undefined}>
@@ -414,7 +428,7 @@ function HealthCard(props: { health: HealthModel; medicines: Medication[]; onLin
           ))}
         </ul>
       ) : null}
-      <p class="t-12 c-3">A dose that is logged here and is also in Apple Health is shown once, with both records beside it.</p>
+      <p class="t-12 c-3">A dose that is logged here and is also in Apple Health is counted once.</p>
     </section>
   );
 }
@@ -446,8 +460,9 @@ export function Meds() {
   const dayAnswer = useResource<DoseDays>(c ? `meds:day:${snapshot}:${zone}:${date}:${date === today ? beat : 0}` : null, () => c!.medications.days({ from: date, to: date }));
   const dayDoses = useResource<Dose[]>(c ? `meds:doses:${snapshot}:${zone}:${date}` : null, () => c!.medications.doses({ range: dayRange(date, zone) }));
   const range = historyRange(today, Number(weeks));
-  const gridKey = active.map((m) => `${m.id}.${m.version}`).join(",");
-  const grid = useResource<{ medication: Medication; days: DoseDays }[]>(c && listed.data ? `meds:grid:${snapshot}:${zone}:${range.from}:${range.to}:${beat}:${gridKey}` : null, () => Promise.all(active.map(async (m) => ({ medication: m, days: await c!.medications.days({ from: range.from, to: range.to, medication: m.id }) }))));
+  // One answer for each medicine, the ones no longer taken too: the totals beside a name are the core's, and a stopped medicine keeps its row while the days shown hold doses of it.
+  const gridKey = medicines.map((m) => `${m.id}.${m.version}`).join(",");
+  const grid = useResource<{ medication: Medication; days: DoseDays }[]>(c && listed.data ? `meds:grid:${snapshot}:${zone}:${range.from}:${range.to}:${beat}:${gridKey}` : null, () => Promise.all(medicines.map(async (m) => ({ medication: m, days: await c!.medications.days({ from: range.from, to: range.to, medication: m.id }) }))));
   const healthNames = useResource<HealthMedication[]>(c ? `meds:health:${snapshot}` : null, () => c!.medications.healthNames());
 
   const dayOf = dayAnswer.data?.days.find((d) => d.date === date);

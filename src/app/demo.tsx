@@ -14,7 +14,7 @@ import { experimentsDemo } from "./demo-experiments";
 import { showFound, type FoundState } from "./downloads";
 import { openImport, openReceipt, portalFrozen, startImport } from "./import/state";
 import { showMacApp, type InstallRun, type QuickKey, type QuickKeyRun } from "./mac-app";
-import { propose, refine, week } from "./selection";
+import { displayZone, propose, refine, week } from "./selection";
 import { askOpen, paletteOpen, shortcutsOpen } from "./ui";
 import { openDemoVault, openOwnVault, setVaultStarters } from "./vaults";
 import { raycastBody, regionById, surfacePointOf, type RegionId } from "@/ui/atlas";
@@ -23,6 +23,9 @@ import { patchPin, pinChosen, pinMode, placePin, savePin } from "./views/body/so
 import { openLedger } from "./views/evidence/state";
 import { trialClock } from "./views/experiments/experiments-state";
 import { chooseForm, logClock, patchDraft, saveDraft } from "./views/log/log-state";
+import { saveDose } from "./views/meds/meds-actions";
+import { medFormOf, newDoseForm, newMedForm } from "./views/meds/meds-rules";
+import { doseForm, medForm } from "./views/meds/meds-state";
 import { inOrder, weekAfter } from "./views/whatif/plan-rules";
 import { addBlock, choose as choosePlanBlock, nudge, plan as planOnScreen, planNow, renameBlock, saveScenario, setBuffer, setTitle, startPlan } from "./views/whatif/plan-state";
 import { openQuickLog } from "./views/log/QuickLog";
@@ -40,7 +43,11 @@ planNow.now = logClock.now;
 const empty = new URLSearchParams(location.search).has("empty");
 // `?noclaude` is a window where Claude cannot be asked: the app hides Claude's controls and answers offline.
 const claude = !new URLSearchParams(location.search).has("noclaude");
-boot(host, createMockMeridian({ empty, claude }));
+// Medications are logged by hand, because Apple Health's export carries no medication log. `?health` is a vault
+// whose export did carry doses, to see how such a dose is marked; `?nomeds` is a vault with no medicines yet.
+const medications = !new URLSearchParams(location.search).has("nomeds");
+const medicationsHealth = new URLSearchParams(location.search).has("health");
+boot(host, createMockMeridian({ empty, claude, medications, medicationsHealth }));
 // As on the real page, "Look around with demo data" in the first-run setup swaps the vault the
 // preview started with for the invented one, and "Leave demo" brings the first one back.
 // `?fail` makes the own vault refuse to open, to show what the app says then; `?fail=newer`
@@ -50,9 +57,9 @@ setVaultStarters({
   own: async () => {
     if (fail === "newer") throw { code: "storage_unavailable", message: "This vault was saved by a newer version of Meridian. Update Meridian to open it; nothing in the vault was changed.", detail: { kind: "newer_format", found: 2, supported: 1 } };
     if (fail !== null) throw { code: "storage_unavailable", message: "The vault folder could not be read (preview)." };
-    return createMockMeridian({ empty, claude });
+    return createMockMeridian({ empty, claude, medications, medicationsHealth });
   },
-  demo: async () => createMockMeridian(),
+  demo: async () => createMockMeridian({ medicationsHealth }),
 });
 
 Object.assign(window, {
@@ -279,6 +286,30 @@ Object.assign(window, {
      * Each resolves once the state is on screen. See demo-experiments.ts for the states.
      */
     ...experimentsDemo,
+    /**
+     * Medications: the dose form for the first medicine in the list, set to now ("new"), or the form asking before a
+     * second dose, after a dose of the as-needed medicine was logged a moment ago ("near"); and the medicine form,
+     * empty ("new") or filled from the first medicine ("edit").
+     */
+    dose: async (state: "new" | "near" = "new") => {
+      location.hash = "meds";
+      const c = core.peek()!;
+      const now = logClock.now();
+      const medicines = await c.medications.list();
+      const m = state === "near" ? medicines.find((x) => !x.schedule) : medicines[0];
+      if (!m) return;
+      if (state === "near") {
+        await c.medications.addDose({ medication: m.id, at: now - 240, status: "taken" });
+        invalidateResources();
+      }
+      doseForm.value = newDoseForm(m.id, now, displayZone.peek());
+      if (state === "near") await saveDose(medicines, false);
+    },
+    medicine: async (state: "new" | "edit" = "new") => {
+      location.hash = "meds";
+      const [first] = await core.peek()!.medications.list();
+      medForm.value = state === "edit" && first ? medFormOf(first) : newMedForm();
+    },
     narrow: () => {
       propose({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Sleep onset");
       refine({ metrics: ["sleep.onset"] }, { view: "week", gesture: "click" }, "Thursday night");

@@ -93,6 +93,8 @@ export interface HistoryRow {
   total: string;
   /** The core's own sentence about those totals. */
   summary: string;
+  /** A medicine that is no longer taken, kept in the grid for the doses it has in the days shown. */
+  stopped: boolean;
   cells: HistoryCell[];
 }
 

@@ -360,9 +360,9 @@
 
 .md-grid {
   --md-name: 188px;
-  --md-cell: 22px;
   width: 100%;
-  min-width: calc(var(--md-name) + var(--md-days) * 15px);
+  /* The least a day is given. A card with more room shares it out between the days. */
+  min-width: calc(var(--md-name) + var(--md-days) * 16px);
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
@@ -414,6 +414,27 @@
   padding: 5px var(--s-3) 5px 0 !important;
   text-align: left !important;
   min-width: 0;
+}
+
+/* A medicine that is no longer taken: its name steps back, its marks stay as they were. */
+.md-grid-name[data-stopped] > :first-child {
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+/* When the days do not fit and the grid scrolls sideways, the names stay where they are and the days pass under them. */
+.md-grid-name,
+.md-grid-corner,
+.md-grid-months td:first-child {
+  position: sticky;
+  left: calc(var(--s-2) * -1);
+  z-index: 1;
+}
+
+/* Only a grid that scrolls needs ground under its names; a grid that fits keeps the card's glass. */
+.md-grid-scroll[data-scrolls] :is(.md-grid-name, .md-grid-corner, .md-grid-months td:first-child) {
+  background: var(--bg-2);
+  box-shadow: 10px 0 10px -6px var(--bg-2);
 }
 
 .md-grid tbody td {
@@ -527,7 +548,7 @@
 
 /* Twelve weeks: the same grid with smaller marks and no gaps to spare. */
 .md-history[data-dense] .md-grid {
-  --md-name: 156px;
+  --md-name: 132px;
   min-width: calc(var(--md-name) + var(--md-days) * 8px);
 }
 
@@ -766,6 +787,22 @@
   width: 132px;
 }
 
+/* "Every day" on its own line, then the seven days in one row. */
+.md-form-days {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.md-form-days .lg-chips {
+  gap: 5px;
+}
+
+/* "Another time" sits under the times, at their left edge. */
+.md-form-times + .btn {
+  justify-self: start;
+}
+
 .md-form-health {
   display: grid;
   gap: 6px;
@@ -851,6 +888,12 @@
 }
 
 /* ─────────────────────────────────────────────── narrow windows */
+
+@media (max-width: 1240px) {
+  .md-grid {
+    --md-name: 136px;
+  }
+}
 
 @media (max-width: 1040px) {
   .md-body {

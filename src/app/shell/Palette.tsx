@@ -28,7 +28,7 @@ import { leaveDemo, onDemo } from "../vaults";
 
 export interface Command {
   id: string;
-  group: "Go to" | "Actions" | "Weeks" | "Metrics";
+  group: "Go to" | "Actions" | "Medications" | "Weeks" | "Metrics";
   title: string;
   hint?: string;
   keys?: string;
@@ -90,7 +90,7 @@ function useCommands(): Command[] {
     // One command for each medicine in the list: it opens the dose form on the Medications screen, set to that medicine and this moment.
     for (const m of medicines.data ?? []) {
       if (m.archived) continue;
-      out.push({ id: `dose:${m.id}`, group: "Actions", title: `Log a dose of ${m.name}`, hint: "Opens the dose form, set to now", icon: "pill", words: "medication medicine tablet taken skipped dose", run: () => openDoseForm(m.id) });
+      out.push({ id: `dose:${m.id}`, group: "Medications", title: `Log a dose of ${m.name}`, hint: "Opens the dose form, set to now", icon: "pill", words: "medication medicine tablet taken skipped dose", run: () => openDoseForm(m.id) });
     }
     if (narrowed) {
       out.push({ id: "act:week", group: "Actions", title: "Back to the whole week", keys: "⇧ ⌫", icon: "undo", run: backToWeek });

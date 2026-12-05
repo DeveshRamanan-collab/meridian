@@ -850,3 +850,90 @@ describe("Experiments on the real core", () => {
     expect(errors).toEqual([]);
   });
 });
+
+describe("Medications on the real core", () => {
+  afterEach(closePage);
+
+  it("adds a medicine to an empty vault, logs doses of it by hand, asks before a second one, changes a dose and removes one, and moves a medicine to “no longer taken”", async () => {
+    const page = await open();
+    const p = page.page;
+    // Nothing is imported: medicines and doses are the person's own and do not wait for an export.
+    await p.locator('.ob-layer [aria-label="Skip setup"]').click();
+    await p.locator("main").focus();
+    await p.keyboard.press("0");
+    await expect.poll(() => p.evaluate(() => location.hash)).toBe("#meds");
+    const slots = (): Promise<string[]> => p.evaluate(() => [...document.querySelectorAll<HTMLElement>(".md-slot")].map((li) => [li.querySelector(".md-slot-name")?.textContent ?? "", li.querySelector(".md-slot-words")?.textContent ?? ""].join(" | ").replace(/\s+/g, " ")));
+    const stats = () => p.evaluate(() => (document.querySelector(".md-stats") as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? "");
+
+    // The first medicine, taken as needed. Its name is the person's text: shown as typed, never as markup.
+    await p.getByRole("button", { name: "Add a medicine" }).click({ timeout: 30_000 });
+    const medForm = p.getByRole("complementary", { name: "Add a medicine" });
+    await expect.poll(() => p.evaluate(() => document.activeElement?.matches(".md-drawer input[type=text]") ?? false)).toBe(true);
+    await p.keyboard.type("Iron <i>plus</i>");
+    await medForm.getByPlaceholder("For example: 50 mcg").fill("24 mg");
+    await medForm.getByRole("button", { name: "Tablet", exact: true }).click();
+    await medForm.getByRole("radio", { name: "As needed" }).click();
+    await medForm.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(() => p.locator(".md-med").allInnerTexts(), { timeout: 30_000 }).toHaveLength(1);
+    const listed = (await p.locator(".md-med").allInnerTexts())[0]!.replace(/\s+/g, " ");
+    expect(listed).toContain("Iron <i>plus</i>");
+    expect(listed).toContain("24 mg · tablet");
+    expect(listed).toContain("As needed");
+    expect(await p.locator(".md i:not(.md-pip)").count()).toBe(0);
+    await expect.poll(() => p.evaluate(() => (document.querySelector(".md-day") as HTMLElement | null)?.innerText ?? "")).toMatch(/No doses today so far/);
+    // No dose is from Apple Health, and the screen does not speak of it beyond the line at its foot.
+    expect(await p.locator(".md-source, .md-health").count()).toBe(0);
+
+    // One press logs a dose at this moment.
+    await p.locator(".md-asneeded").getByRole("button", { name: "Iron <i>plus</i>" }).click();
+    await expect.poll(slots, { timeout: 30_000 }).toEqual(["Iron <i>plus</i> | Taken"]);
+    expect(await stats()).toBe("1 outside a schedule");
+
+    // The same press a moment later asks first, and writes the second dose only when told to.
+    await p.locator(".md-asneeded").getByRole("button", { name: "Iron <i>plus</i>" }).click();
+    const doseForm = p.getByRole("complementary", { name: "Log a dose" });
+    await expect.poll(() => doseForm.locator(".md-form-near").innerText().catch(() => ""), { timeout: 30_000 }).toMatch(/A dose of Iron <i>plus<\/i> is already logged at .*, taken\. Is this a second dose\?/);
+    expect(await slots()).toHaveLength(1);
+    await doseForm.getByRole("button", { name: "Save as a second dose" }).click();
+    await expect.poll(slots, { timeout: 30_000 }).toHaveLength(2);
+    expect(await stats()).toBe("2 outside a schedule");
+
+    // The pencil changes a dose: how many, and a note.
+    await p.locator(".md-slot").first().getByRole("button", { name: /^Change this dose of Iron/ }).click();
+    const change = p.getByRole("complementary", { name: "Change a dose" });
+    await change.locator("input[inputmode=decimal]").fill("2");
+    await change.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(async () => (await slots()).filter((s) => s.endsWith("| Taken, 2 tablets")), { timeout: 30_000 }).toHaveLength(1);
+    expect(await slots()).toHaveLength(2);
+
+    // "Remove" takes a dose off the day.
+    await p.locator(".md-slot").first().getByRole("button", { name: /^Change this dose of Iron/ }).click();
+    await p.getByRole("complementary", { name: "Change a dose" }).getByRole("button", { name: "Remove" }).click();
+    await expect.poll(slots, { timeout: 30_000 }).toHaveLength(1);
+    expect(await stats()).toBe("1 outside a schedule");
+    // The history has a row for the medicine, with the core's count of its doses.
+    await expect.poll(() => p.locator(".md-grid-name").allInnerTexts(), { timeout: 30_000 }).toHaveLength(1);
+    expect((await p.locator(".md-grid-name").allInnerTexts())[0]!.replace(/\s+/g, " ")).toMatch(/Iron <i>plus<\/i> 1 dose$/);
+
+    // A second medicine at a set time has a scheduled time today, open until something is logged for it.
+    await p.locator(".md-side").getByRole("button", { name: "Add", exact: true }).click();
+    await expect.poll(() => p.evaluate(() => document.activeElement?.matches(".md-drawer input[type=text]") ?? false)).toBe(true);
+    await p.keyboard.type("Preventer");
+    await p.keyboard.press("Enter");
+    await expect.poll(() => p.locator(".md-med").allInnerTexts(), { timeout: 30_000 }).toHaveLength(2);
+    await expect.poll(async () => (await slots()).find((s) => s.startsWith("Preventer |")) ?? "", { timeout: 30_000 }).toMatch(/^Preventer \| (Not logged|Due 8:00 am)$/);
+    await expect.poll(() => p.locator(".md-grid-name").allInnerTexts(), { timeout: 30_000 }).toHaveLength(2);
+
+    // "No longer taking it" moves it out of the list; its row and its time leave the day.
+    await p.locator(".md-med").filter({ hasText: "Preventer" }).getByRole("button", { name: "Change Preventer" }).click();
+    await p.getByRole("complementary", { name: "Change a medicine" }).getByRole("button", { name: "No longer taking it" }).click();
+    await expect.poll(() => p.locator("section > .md-meds > .md-med").count(), { timeout: 30_000 }).toBe(1);
+    await expect.poll(() => p.locator(".md-archived summary").innerText(), { timeout: 30_000 }).toBe("1 no longer taken");
+    // What it had today stays on the record: its row in the history is kept, marked as no longer taken.
+    await expect.poll(async () => (await p.locator(".md-grid-name[data-stopped]").allInnerTexts()).map((t: string) => t.replace(/\s+/g, " ")), { timeout: 30_000 }).toEqual([expect.stringMatching(/^Preventer .* · no longer taken$/)]);
+  }, 240_000);
+
+  it("logs no errors along the way", () => {
+    expect(errors).toEqual([]);
+  });
+});

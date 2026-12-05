@@ -69,6 +69,12 @@ const states: State[] = [
   ...["better", "interim", "early", "notyet"].map((s) => ({ name: `experiments readout, ${s}`, hash: "experiments", open: `demo.readout('${s}')` })),
   { name: "experiments, repeated trials", hash: "experiments", open: "demo.replication()" },
   { name: "week, today's routine of a running trial", hash: "experiments", open: "demo.trial('running').then(() => { location.hash = 'week'; })", settle: 1200 },
+  { name: "medications", hash: "meds" },
+  { name: "medications, no medicines yet", hash: "meds", query: "nomeds" },
+  { name: "medications, an export that carried doses", hash: "meds", query: "health" },
+  { name: "medications, dose form", hash: "meds", open: "demo.dose()", settle: 900 },
+  { name: "medications, a second dose close to another", hash: "meds", open: "demo.dose('near')", settle: 1200 },
+  { name: "medications, medicine form", hash: "meds", open: "demo.medicine('edit')", settle: 900 },
 ];
 
 const widths = { desktop: { width: 1280, height: 860 }, phone: { width: 400, height: 860 } } as const;

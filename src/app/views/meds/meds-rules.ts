@@ -270,7 +270,17 @@ export function cellWords(date: IsoDate, d: DoseCounts, future: boolean): string
   return `${day}: ${parts.length ? parts.join(", ") : "nothing logged"}`;
 }
 
-/** The history grid: one row for each medicine, one cell for each day, from the core's day-by-day answer for that medicine. */
+/** Whether a medicine had anything in the days asked about: a scheduled time or a dose. */
+function hadAny(t: DoseCounts): boolean {
+  return t.scheduled > 0 || t.unscheduled > 0 || t.taken > 0 || t.skipped > 0;
+}
+
+/**
+ * The history grid: one row for each medicine, one cell for each day, from the core's
+ * day-by-day answer for that medicine. A medicine that is no longer taken keeps its row while
+ * the days shown still hold a scheduled time or a dose of it, after the medicines in the list:
+ * what was taken in those weeks is the record, whether or not it is still taken.
+ */
 export function historyModel(rows: { medication: Medication; days: DoseDays }[], today: IsoDate, weeks: number): HistoryModel {
   const { from, to } = historyRange(today, weeks);
   const first = parseIsoDate(from);
@@ -282,7 +292,8 @@ export function historyModel(rows: { medication: Medication; days: DoseDays }[],
     const c = civilFromDays(n);
     days.push({ date, letter: formatWeekday(date, "narrow"), day: c.day, month: n === first || c.day === 1 ? MONTHS[c.month - 1]! : null, today: n === todayN, weekStart: (n - first) % 7 === 0 });
   }
-  const out: HistoryRow[] = rows.map(({ medication, days: answer }) => {
+  const shown = [...rows.filter((r) => !r.medication.archived), ...rows.filter((r) => r.medication.archived && hadAny(r.days.totals))];
+  const out: HistoryRow[] = shown.map(({ medication, days: answer }) => {
     const byDate = new Map(answer.days.map((d) => [d.date, d]));
     const scheduled = !!medication.schedule?.times.length;
     const cells: HistoryCell[] = days.map((d) => {
@@ -291,7 +302,7 @@ export function historyModel(rows: { medication: Medication; days: DoseDays }[],
       if (!got || future) return { date: d.date, marks: [], extra: 0, label: cellWords(d.date, { scheduled: 0, taken: 0, skipped: 0, notLogged: 0, upcoming: 0, unscheduled: 0 }, future), today: d.today, future };
       return { date: d.date, marks: got.slots.map((s) => s.status as SlotStatus), extra: got.unscheduled, label: cellWords(d.date, got, false), today: d.today, future: false };
     });
-    return { medication: medication.id, name: medication.name, total: totalWords(answer.totals, scheduled), summary: answer.summary, cells };
+    return { medication: medication.id, name: medication.name, total: totalWords(answer.totals, scheduled), summary: answer.summary, stopped: !!medication.archived, cells };
   });
   return { heading: `The last ${weeks} weeks`, days, rows: out };
 }
