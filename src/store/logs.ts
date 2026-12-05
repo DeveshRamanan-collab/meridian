@@ -109,7 +109,7 @@ export class LogStore {
     const out: LogEntry[] = [];
     for (const vs of this.versions.values()) {
       const e = vs[vs.length - 1]!;
-      if (e.withdrawn && (!range || logInRange(e, range))) out.push(structuredClone(e));
+      if (e.withdrawn && e.kind !== "dose" && (!range || logInRange(e, range))) out.push(structuredClone(e));
     }
     return out.sort((a, b) => b.refersTo.start - a.refersTo.start || b.recordedAt - a.recordedAt || (a.id < b.id ? -1 : 1));
   }

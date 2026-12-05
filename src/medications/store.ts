@@ -5,26 +5,26 @@
  * are your text: stored as given, rendered with `textContent`.
  */
 import type { Medication, MedicationForm, MedicationId, NewMedication } from "../contracts/medications";
-import type { UtcSeconds } from "../contracts/types";
 import { readText, type VaultFs } from "../store/fs";
 import { coreError } from "../util/errors";
 import { isoDate, localDayOf, parseIsoDate } from "../util/tz";
-import { sameHealthName } from "./doses";
+import { foldName, type MedicationVersion } from "./doses";
 
 export const MEDICATIONS_PATH = "stores/medications.jsonl";
 
 export const FORMS: MedicationForm[] = ["tablet", "capsule", "liquid", "inhaler", "injection", "drops", "cream", "other"];
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** A stored version: the medicine as it was from `recordedAt`. */
-export type MedicationVersion = Medication & { recordedAt: UtcSeconds };
-
 /** Throws `invalid_query` with a plain sentence when a medicine breaks the contract's rules. */
 export function validateMedication(m: Partial<Medication>): void {
   if (typeof m.name !== "string" || !m.name.trim() || m.name.length > 80) throw coreError("invalid_query", "A medicine's name is 1 to 80 characters.");
   if (m.strength !== undefined && (typeof m.strength !== "string" || !m.strength.trim() || m.strength.length > 40)) throw coreError("invalid_query", "A strength is 1 to 40 characters.");
   if (m.form !== undefined && !FORMS.includes(m.form)) throw coreError("invalid_query", `Unknown form: ${String(m.form)}.`);
-  if (m.healthName !== undefined && (typeof m.healthName !== "string" || !m.healthName.trim() || m.healthName.length > 120)) throw coreError("invalid_query", "A Health name is 1 to 120 characters.");
+  if (m.healthNames !== undefined) {
+    const ok = Array.isArray(m.healthNames) && m.healthNames.length >= 1 && m.healthNames.length <= 8 && m.healthNames.every((n) => typeof n === "string" && n.trim() && n.length <= 120);
+    if (!ok) throw coreError("invalid_query", "A medicine has 1 to 8 Health names, each 1 to 120 characters.");
+    if (new Set(m.healthNames.map(foldName)).size !== m.healthNames.length) throw coreError("invalid_query", "Each Health name appears once.");
+  }
   if (typeof m.since !== "string" || !Number.isFinite(parseIsoDate(m.since))) throw coreError("invalid_query", "since is a date written YYYY-MM-DD.");
   const s = m.schedule;
   if (s !== undefined) {
@@ -39,13 +39,13 @@ export function validateMedication(m: Partial<Medication>): void {
 
 /** The medicine with unset optional fields left out, so stored lines stay small and stable. */
 function tidy(m: MedicationVersion): MedicationVersion {
-  const out = { ...m } as Record<string, unknown>;
+  const out = { ...m } as unknown as Record<string, unknown>;
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   if (m.schedule) {
     const times = [...m.schedule.times].sort();
     out.schedule = m.schedule.weekdays ? { times, weekdays: [...m.schedule.weekdays].sort((a, b) => a - b) } : { times };
   }
-  return out as MedicationVersion;
+  return out as unknown as MedicationVersion;
 }
 
 export class MedicationStore {
@@ -108,12 +108,13 @@ export class MedicationStore {
   }
 
   /** Refuses a Health name another active medicine is already linked to. */
-  private checkLink(id: MedicationId | null, healthName: string | undefined): void {
-    if (healthName === undefined) return;
+  private checkLink(id: MedicationId | null, healthNames: string[] | undefined): void {
+    if (!healthNames?.length) return;
+    const mine = new Set(healthNames.map(foldName));
     for (const vs of this.versions.values()) {
       const m = vs[vs.length - 1]!;
-      if (m.id !== id && !m.archived && m.healthName !== undefined && sameHealthName(m.healthName, healthName)) {
-        throw coreError("invalid_query", "Another of your medicines is already linked to that Health name.");
+      if (m.id !== id && !m.archived && m.healthNames?.some((n) => mine.has(foldName(n)))) {
+        throw coreError("invalid_query", `${m.name} is already linked to that Health name.`);
       }
     }
   }
@@ -127,32 +128,32 @@ export class MedicationStore {
       strength: typeof n.strength === "string" ? n.strength.trim() : n.strength,
       form: n.form,
       schedule: n.schedule,
-      healthName: typeof n.healthName === "string" ? n.healthName.trim() : n.healthName,
+      healthNames: Array.isArray(n.healthNames) ? n.healthNames.map((x) => (typeof x === "string" ? x.trim() : x)) : n.healthNames,
       createdAt: now,
       since: n.since ?? isoDate(localDayOf(this.zone(), now)),
       recordedAt: now,
     });
     validateMedication(m);
-    this.checkLink(null, m.healthName);
+    this.checkLink(null, m.healthNames);
     this.seq++;
     return this.append(m);
   }
 
-  async edit(id: MedicationId, patch: Partial<Omit<NewMedication, "healthName">> & { healthName?: string | null }): Promise<Medication> {
+  async edit(id: MedicationId, patch: { [K in keyof NewMedication]?: NewMedication[K] | null }): Promise<Medication> {
     const cur = this.current(id);
     if (!cur) throw coreError("not_found", `No medicine ${id}.`);
     if (!patch || typeof patch !== "object") throw coreError("invalid_query", "An edit is an object of fields to change.");
-    const allowed = ["name", "strength", "form", "schedule", "healthName", "since"];
+    const allowed = ["name", "strength", "form", "schedule", "healthNames", "since"];
     for (const k of Object.keys(patch)) if (!allowed.includes(k)) throw coreError("invalid_query", `A medicine has no field ${k} to edit.`);
     const next: MedicationVersion = { ...structuredClone(cur), version: cur.version + 1, recordedAt: this.clock() };
     for (const [k, v] of Object.entries(patch)) {
-      const value = typeof v === "string" ? v.trim() : v;
-      if (value === null || value === undefined) delete (next as Record<string, unknown>)[k];
-      else (next as Record<string, unknown>)[k] = structuredClone(value);
+      const value = typeof v === "string" ? v.trim() : Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x.trim() : x)) : v;
+      if (value === null || value === undefined) delete (next as unknown as Record<string, unknown>)[k];
+      else (next as unknown as Record<string, unknown>)[k] = structuredClone(value);
     }
     const m = tidy(next);
     validateMedication(m);
-    this.checkLink(id, m.healthName);
+    this.checkLink(id, m.healthNames);
     return this.append(m);
   }
 
@@ -160,7 +161,7 @@ export class MedicationStore {
     const cur = this.current(id);
     if (!cur) throw coreError("not_found", `No medicine ${id}.`);
     if (!!cur.archived === archived) return publicOf(cur);
-    if (!archived) this.checkLink(id, cur.healthName);
+    if (!archived) this.checkLink(id, cur.healthNames);
     const next: MedicationVersion = { ...structuredClone(cur), version: cur.version + 1, recordedAt: this.clock() };
     if (archived) next.archived = true;
     else delete next.archived;

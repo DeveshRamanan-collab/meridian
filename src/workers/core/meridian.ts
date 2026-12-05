@@ -9,6 +9,8 @@
  */
 import { forecastClient } from "../../forecast/client";
 import { experimentsClient } from "../../experiments/client";
+import { medicationsService, PairStore } from "../../medications/service";
+import { MedicationStore } from "../../medications/store";
 import { loadActualWeek, planVersusActual } from "../../planner/actual";
 import { plannerClient } from "../../planner/client";
 import { FORECAST_VERSION } from "../../planner/forecast";
@@ -180,6 +182,18 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   const forecasts = forecastClient({ core: () => core, fs: o.fs, now, version: o.models?.nightForecast });
   /** Personal experiments (F5, NOTES T1 to T7); built on the contract like the forecasts. */
   const experiments = experimentsClient({ core: () => core, fs: o.fs, now });
+  // Medicines and hand pairings open on first use and again after a restore (NOTES Rx1).
+  let medsP: Promise<MedicationStore> | null = null;
+  let pairsP: Promise<PairStore> | null = null;
+  const medications = medicationsService({
+    meds: () => (medsP ??= MedicationStore.open(o.fs, now, () => settings.displayZone)),
+    pairs: () => (pairsP ??= PairStore.open(o.fs)),
+    logs: async () => logs,
+    // No export read so far carries the Health app's medication log (NOTES Rx5).
+    health: async () => [],
+    zone: () => settings.displayZone,
+    now,
+  });
   /** Bumped by each "Save for next week", so the weekly facts read the new saved plan. */
   let plansVersion = 0;
 
@@ -563,6 +577,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           vault = await Vault.open(o.fs);
           settings = await loadSettings(o.fs, settings.displayZone);
           logs = await LogStore.open(o.fs, now);
+          medsP = null;
+          pairsP = null;
           derivedCache.clear();
           onDisk.clear();
           ledgerP = null;
@@ -953,6 +969,21 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
       fan: (q) => guard(() => forecasts.fan(q)),
       calibration: (q) => guard(() => forecasts.calibration(q)),
       records: () => guard(() => forecasts.records()),
+    },
+
+    medications: {
+      list: (q) => guard(() => medications.list(q)),
+      add: (m) => guard(() => medications.add(m)),
+      edit: (id, patch) => guard(() => medications.edit(id, patch)),
+      archive: (id) => guard(() => medications.archive(id)),
+      unarchive: (id) => guard(() => medications.unarchive(id)),
+      history: (id) => guard(() => medications.history(id)),
+      healthNames: () => guard(() => medications.healthNames()),
+      addDose: (d) => guard(() => medications.addDose(d)),
+      doses: (q) => guard(() => medications.doses(q)),
+      pair: (logId, healthRef) => guard(() => medications.pair(logId, healthRef)),
+      unpair: (id) => guard(() => medications.unpair(id)),
+      days: (q) => guard(() => medications.days(q)),
     },
 
     experiments: {
