@@ -20,7 +20,7 @@ import { MetricChart } from "../../charts/DayChart";
 import { core, invalidateResources, useResource } from "../../core";
 import { Cited, stripCitations, type FactMap } from "../../evidence/Cited";
 import { sampleLabel } from "../../evidence/EvidenceDrawer";
-import { windowWords } from "../../evidence/text";
+import { claimEvidence, windowWords } from "../../evidence/text";
 import { openImport, openReceipt } from "../../import/state";
 import { go } from "../../routes";
 import { displayZone, propose, viewSnapshot, week, weekRange, weeks } from "../../selection";
@@ -92,7 +92,7 @@ function ClaimCard(props: { item: BriefingItem; facts: FactMap; tone: (metric: s
   const samples = primary ? sampleLabel(primary.n) : null;
   const thin = primary?.coverage != null && primary.coverage < 0.75;
   const claim = stripCitations(item.body);
-  const open = () => openEvidence({ fact: primary?.id, receipt: primary?.receipt ?? item.ids.find((id) => id.startsWith("r:")), claim });
+  const open = () => openEvidence({ ...claimEvidence(item.ids, facts), claim });
   const toTimeline = () => {
     if (metric) propose({ metrics: [metric] }, { view: "week", gesture: "link" }, primary?.label ?? item.title);
     go("timeline");

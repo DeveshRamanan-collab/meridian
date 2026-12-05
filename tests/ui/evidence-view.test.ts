@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MetricInfo, SourceInfo } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
-import { EVIDENCE_TABS, busiest, byPriority, cellAt, coverageFrom, daysOf, groupByFamily, hasDatedRecords, isEvidenceTab, matchMetric, nameParts, ordinal, overlapping, promote, recordedMetrics, sampleCountWords, shade, snapshotWords, tabFromHash, totalsCountSamples, viewable } from "@/app/views/evidence/evidence-rules";
+import { EVIDENCE_TABS, busiest, byPriority, cellAt, coverageFrom, daySpanWords, daysOf, groupByFamily, hasDatedRecords, isEvidenceTab, matchMetric, nameParts, ordinal, overlapping, promote, recordedMetrics, sampleCountWords, shade, snapshotWords, tabFromHash, totalsCountSamples, viewable } from "@/app/views/evidence/evidence-rules";
 
 const metric = (over: Partial<MetricInfo>): MetricInfo => ({ id: "hr", label: "Heart rate", family: "heart", kind: "discrete", unit: "count/min", displayUnits: ["bpm"], maturity: "recorded_event", appleTypes: ["HKQuantityTypeIdentifierHeartRate"], first: 0, last: 1, sources: ["a"], coverage90: 1, resolutions: [60], ...over });
 const source = (id: string, priority: number, label = id): SourceInfo => ({ id, label, category: "other", name: label, priority, first: 0, last: 1, recordCount: 1 });
@@ -71,6 +71,11 @@ describe("Evidence: the coverage map", () => {
 });
 
 describe("Evidence: sources, duplicates and snapshots", () => {
+  it("writes one day once", () => {
+    expect(daySpanWords("8 Jan 2026", "8 Jan 2026")).toBe("8 Jan 2026");
+    expect(daySpanWords("23 May 2025", "30 Nov 2026")).toBe("23 May 2025 to 30 Nov 2026");
+  });
+
   it("lets a dotted name break after its dots, and leaves the text as it was", () => {
     // An app that names itself by an identifier is one long word; a narrow card cut it in the middle of "treadmill".
     expect(nameParts("com.example.fitness.treadmill")).toEqual(["com.", "example.", "fitness.", "treadmill"]);

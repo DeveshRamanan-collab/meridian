@@ -3513,7 +3513,8 @@ with a single record. What those showed, and what was decided:
   one (the drawer is not modal, by design) and goes round the page behind. The test now
   waits as a person would, and a failed walk lists what focus passed. The fifth step failed
   once the same way and its cause is not confirmed; its limit is doubled so the list can
-  say where focus went.
+  say where focus went. *Corrected in U70:* the wait was not the whole cause. The button
+  could stay unusable for good, which was a fault in the app.
 
 Seen and left as they are: the usual range of a metric recorded now and then is drawn as
 separate blocks, one for each day that has one; a resting heart rate in hourly bins is one
@@ -3525,3 +3526,34 @@ opens the page as they do, skips setup, sends the export to the app's own file i
 takes a full-page picture of each screen, writing them to a folder outside the repository.
 It sets `process.env.TZ` first (U68) and is deleted after each run. About 19 seconds to
 import 1.1 million records in a headless browser, and two to three minutes in all.
+
+**U70. The release pass, seventh batch: the real export in daylight and at the smallest
+window** (5 Dec 2026, interface)
+
+After U69 was merged, the walk of the built page on the owner's export was repeated twice:
+every screen in the daylight theme at 1440 by 900, and every screen at 1100 by 720, 27
+pictures each, kept outside the repository as before. No label was cut, nothing scrolled
+sideways and the page reported no errors, except for two things the pictures showed:
+
+- *The inventory's unit column holds "breaths/min".* U67 gave the column a fixed 64 px
+  beside the dictionary entry, sized for "mL/kg/min"; U69's unit for a breathing rate is
+  68 px wide and read "breaths/…". The column is 70 px. The walk's own check for cut text
+  did not look at that column, and now does.
+- *A first and a last day that are the same are written once.* A source with one weigh-in
+  read "8 Jan 2026 to 8 Jan 2026" (`daySpanWords`, used for a source and for a metric in
+  the inventory).
+- *A claim pressed in its first moment opened an empty drawer, and it stayed empty.* This
+  is the real cause of the keyboard-only test failing now and then, and U69's account of it
+  was incomplete. With U69's wait in place the test failed again in a whole run: the "Open
+  in Timeline" button never became usable in 30 seconds. The Week shows the briefing as
+  soon as it is read and reads the facts it cites a moment later. A claim's title opened
+  the evidence for "the first cited fact that has been read", so a title pressed before the
+  facts arrived opened the drawer with no fact and no receipt: the heading "Evidence", "This
+  claim has no receipt", and a Timeline button that could never be used, until the drawer
+  was closed and opened again. A person who presses Enter on the first claim as the screen
+  appears gets the same. Shown directly on the preview: a press in the same instant the
+  title is added to the page gave the empty drawer every time before the change and the
+  full one after it. A claim now names its fact by the id the briefing cites, and the drawer
+  reads the fact and its receipt itself, as a citation chip already did (`claimEvidence` in
+  `src/app/evidence/text.ts`, with unit tests). The test's wait for a usable button stays:
+  the button is still unusable until the fact has been read.
