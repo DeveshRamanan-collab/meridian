@@ -285,7 +285,9 @@ export type EngineMethod =
   | "relationship_map"
   | "subgroups"
   | "overlap"
-  | "competing_explanations";
+  | "competing_explanations"
+  | "compare_days"
+  | "relate";
 
 export interface EngineResult<T = unknown> {
   id: ReceiptId; // tool-result id, citable as [r:…]

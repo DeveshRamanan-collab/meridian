@@ -17,6 +17,7 @@ import { backtest } from "./methods/backtest";
 import { baseline } from "./methods/baseline";
 import { changepoints } from "./methods/changepoints";
 import { cohortCount } from "./methods/cohort";
+import { compareDays } from "./methods/comparedays";
 import { counterexamples } from "./methods/counterexamples";
 import { decomposeChange } from "./methods/decompose";
 import { competingExplanations } from "./methods/explanations";
@@ -25,6 +26,7 @@ import { matchedDays } from "./methods/matched";
 import { overlap } from "./methods/overlap";
 import { patternSearch } from "./methods/patternsearch";
 import { relationshipMap } from "./methods/relationships";
+import { relate } from "./methods/relate";
 import { responseCurve } from "./methods/responsecurve";
 import { robustness } from "./methods/robustness";
 import { analogues, lookalikes } from "./methods/similar";
@@ -56,6 +58,8 @@ const METHODS: Registry = {
   subgroups,
   overlap,
   competing_explanations: competingExplanations,
+  compare_days: compareDays,
+  relate,
 };
 
 export const ENGINE_METHOD_NAMES: EngineMethod[] = [
@@ -78,6 +82,8 @@ export const ENGINE_METHOD_NAMES: EngineMethod[] = [
   "subgroups",
   "overlap",
   "competing_explanations",
+  "compare_days",
+  "relate",
 ];
 
 export interface EngineOutput<M extends EngineMethod = EngineMethod> {

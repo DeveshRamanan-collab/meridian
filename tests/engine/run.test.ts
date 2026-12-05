@@ -1,6 +1,6 @@
 /**
  * The engine entry point on a realistic frame: every method returns its contract shape with
- * default parameters, reports progress, stamps a version, is deterministic, and turns bad
+ * default parameters (or the few each needs), reports progress, stamps a version, is deterministic, and turns bad
  * parameters into the contract's error codes.
  */
 import { beforeAll, describe, expect, it } from "vitest";
@@ -9,7 +9,7 @@ import type { CoreError, WorkoutSummary } from "@/contracts/types";
 import type { DayFrame } from "@/engine/frame";
 import { ENGINE_METHOD_NAMES, engineVersions, runEngine, type EngineContext } from "@/engine/run";
 import { isoDate } from "@/util/tz";
-import { check, ENGINE_SHAPES } from "../contracts/shapes";
+import { check, ENGINE_PARAMS, ENGINE_SHAPES } from "../contracts/shapes";
 import { presetFrame } from "./preset-frame";
 
 let frame: DayFrame;
@@ -48,7 +48,7 @@ describe("runEngine", () => {
   it("every method returns its contract shape with default parameters", () => {
     for (const method of ENGINE_METHOD_NAMES) {
       const steps: string[] = [];
-      const r = runEngine(frame, method, {}, { ...ctx, onProgress: (s) => steps.push(s) });
+      const r = runEngine(frame, method, ENGINE_PARAMS[method] ?? {}, { ...ctx, onProgress: (s) => steps.push(s) });
       expect(r.method).toBe(method);
       expect(r.version).toBe(engineVersions()[method]);
       expect(check(r.result, ENGINE_SHAPES[method]), method).toEqual([]);
@@ -62,8 +62,8 @@ describe("runEngine", () => {
 
   it("is deterministic: the same call gives the same output, bootstraps included", () => {
     for (const method of ENGINE_METHOD_NAMES) {
-      const a = runEngine(frame, method, {}, ctx);
-      const b = runEngine(frame, method, {}, ctx);
+      const a = runEngine(frame, method, ENGINE_PARAMS[method] ?? {}, ctx);
+      const b = runEngine(frame, method, ENGINE_PARAMS[method] ?? {}, ctx);
       expect(JSON.stringify(b), method).toBe(JSON.stringify(a));
     }
   });

@@ -581,6 +581,148 @@ export interface RelationshipMapResult {
   maturity: Extract<Maturity, "association">;
 }
 
+// ───────────────────────────────────────────────────────────── days compared, and does X go with Y (A74, A10, A41, A50, A49)
+
+/** A column as a result names it. */
+export interface ColumnRef {
+  column: string;
+  label: string;
+  unit: CanonicalUnit;
+}
+
+/** A set of days. All of `where` hold, on one of `weekdays` (Monday = 0), inside `range`. */
+export interface DayGroup {
+  /** "Late gym days", "Other days", "Since 1 Sep". At most 80 characters. */
+  label: string;
+  where: CohortFilter[];
+  weekdays?: number[];
+  range?: { from: IsoDate; to: IsoDate };
+  /** Only for the second group: every day of the window that is not in the first group (and passes this group's own rules). */
+  otherwise?: boolean;
+}
+
+export interface DayMeasure {
+  column: string;
+  /**
+   * Read this many days after each day of a group, 0 to 7: 0 the same day, 1 the next. A night's
+   * row is the morning it ends, so the night after a day is 1, and "next morning" reads a nightly
+   * measure at 1.
+   */
+  offset: number;
+  /** How a group's days are summed up: their mean (default), their median, or the share of them above `cut`. */
+  stat: "mean" | "median" | "share_above";
+  /** For "share_above", in the column's unit. */
+  cut?: number;
+}
+
+export interface CompareDaysParams extends WindowParams {
+  measure: DayMeasure;
+  /** One or two groups (a third is refused). */
+  groups: DayGroup[];
+  /** Match each day of the first group with similar days of the second (A41). Default false. */
+  matched?: boolean;
+}
+
+export interface CompareDaysGroup {
+  label: string;
+  /** Days of the group whose measure was recorded, and days of the group without it (left out). */
+  days: number;
+  missing: number;
+  weeks: number;
+  /** Each day of the group with its measure: the group's day, the day the measure was read, the value. For the dots. */
+  points: { date: IsoDate; read: IsoDate; value: number }[];
+  /** The group's mean, median or share (0 to 1), with a 95% interval resampling whole weeks; null under 3 days, or a bare estimate (low = high = estimate) under 3 weeks. */
+  value: Interval | null;
+  /** Under 5 days or under 3 weeks: shown, but not much to go on. */
+  thin: boolean;
+}
+
+/** The measure on one or two sets of days (A74's workbench, run by the engine method `compare_days`). */
+export interface CompareDaysResult {
+  measure: ColumnRef & { offset: number; stat: DayMeasure["stat"]; cut: number | null };
+  groups: CompareDaysGroup[];
+  /** The first group's value minus the second's, with a 95% interval and p resampling whole weeks; null with one group or a thin one. */
+  difference: (Interval & { p: number }) | null;
+  /** With `matched`: every pair and the days that found no match (A41). `x` is 1 on the first group's days and 0 on the second's. */
+  matched: MatchedDetail | null;
+  maturity: Extract<Maturity, "exact_arithmetic" | "association">;
+}
+
+export interface RelateParams extends WindowParams {
+  /** The two columns. The order does not matter: both orders are tested at every lag. */
+  x: string;
+  y: string;
+  /** Lags tried, 0 to 14 days; default 7. */
+  maxLag?: number;
+  /** The comparison to open: `x` on a day with `y` this many days later. Default: the strongest that clears the false-discovery check, else the strongest. */
+  focus?: { x: string; y: string; lag: number };
+}
+
+/** One comparison: `x` on day d with `y` on day d + lag. */
+export interface RelateComparison {
+  x: string;
+  y: string;
+  lag: number;
+  /** Weekday-adjusted Spearman correlation with a 95% interval, its p and its Benjamini–Hochberg q across every comparison of this answer. */
+  rho: number;
+  low: number;
+  high: number;
+  p: number;
+  q: number;
+  n: number;
+  /** Independent pairs after day-to-day autocorrelation. */
+  nEff: number;
+}
+
+/** Where a finding stands on the false-discovery check and on weeks it was not found on (A49; PLAN.md 19.8). */
+export interface PromotionState {
+  /** "none": it did not clear the check; "exploratory": it did, on the weeks it was found on; "replicated": complete weeks after those repeat it. */
+  status: "none" | "exploratory" | "replicated";
+  /** The weeks it was first found on; null when it never cleared the check. */
+  found: { from: IsoDate; to: IsoDate; weeks: number } | null;
+  /** The latest look at the weeks after it was found; null before the first. */
+  holdout: RelationshipEdge["holdout"];
+  /** The comparisons the check corrected for, and the false-discovery rate. */
+  family: { name: string; tests: number; fdr: number };
+  /** The gate's sentence. */
+  words: string;
+}
+
+/**
+ * The matched days behind a comparison (A41) and the days that went the other way (A50): days high
+ * in the earlier column against matched days low in it, every pair listed.
+ */
+export interface MatchedDetail extends RelationshipMatched {
+  /** Exposed days that found no close enough match, each with why ("no comparison day on a Tuesday within the window"). */
+  unmatched: { date: IsoDate; reason: string }[];
+  /** How the matched days compare on what was matched on, before and after matching. */
+  balance: MatchedDaysResult["balance"];
+  /** Pairs that went the other way, the best-recorded first (coverage 0 to 1 is the lower of the two days'), at most 10. */
+  opposite: { treated: IsoDate; control: IsoDate; yTreated: number; yControl: number; coverage: number; why: string }[];
+}
+
+/** Does X go with Y (A10, A41, A50, A49 in one result; the engine method `relate`). */
+export interface RelateResult {
+  x: ColumnRef;
+  y: ColumnRef;
+  window: { from: IsoDate; to: IsoDate };
+  maxLag: number;
+  /** "goes_with": a supported association in the same direction; "goes_against": in opposite directions; "no_clear_link": nothing clears the check with matched-day support. */
+  verdict: "goes_with" | "goes_against" | "no_clear_link";
+  /** Every comparison made, by lag, both orders: the lag chart. */
+  comparisons: RelateComparison[];
+  /** Comparisons that clear the false-discovery check and have matched-day support, as the relationship map draws them. */
+  edges: RelationshipEdge[];
+  /** The comparison opened below, and why it was chosen. */
+  focus: { x: string; y: string; lag: number; why: string };
+  /** The focus comparison's days, for the scatter: `x` on `date`, `y` on the day `lag` days later. Exactly the days its rho rests on. */
+  points: { date: IsoDate; x: number; y: number }[];
+  /** The focus comparison's matched days; null when the earlier column does not vary enough to split. */
+  matched: MatchedDetail | null;
+  promotion: PromotionState;
+  maturity: Extract<Maturity, "association">;
+}
+
 // ───────────────────────────────────────────────────────────── the map
 
 export interface EngineResultMap {
@@ -603,6 +745,8 @@ export interface EngineResultMap {
   subgroups: SubgroupsResult;
   overlap: OverlapResult;
   competing_explanations: CompetingExplanationsResult;
+  compare_days: CompareDaysResult;
+  relate: RelateResult;
 }
 
 export interface EngineParamsMap {
@@ -625,5 +769,7 @@ export interface EngineParamsMap {
   subgroups: SubgroupsParams;
   overlap: OverlapParams;
   competing_explanations: CompetingExplanationsParams;
+  compare_days: CompareDaysParams;
+  relate: RelateParams;
 }
 

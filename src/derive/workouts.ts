@@ -64,6 +64,37 @@ export function activityLabel(id: string): string {
   return s.length ? s[0]!.toUpperCase() + s.slice(1) : "Workout";
 }
 
+/** Activities counted as strength training ("gym" in a question). */
+export const STRENGTH_ACTIVITIES = ["traditionalStrengthTraining", "functionalStrengthTraining", "coreTraining", "crossTraining"];
+/** Activities counted as cardio. */
+export const CARDIO_ACTIVITIES = [
+  "running",
+  "cycling",
+  "swimming",
+  "rowing",
+  "elliptical",
+  "stairClimbing",
+  "stairs",
+  "stepTraining",
+  "highIntensityIntervalTraining",
+  "mixedCardio",
+  "crossCountrySkiing",
+  "hiking",
+  "walking",
+  "jumpRope",
+  "handCycling",
+  "paddleSports",
+  "wheelchairRunPace",
+  "wheelchairWalkPace",
+];
+
+/** Which day-table workout kind an activity counts towards (NOTES D-W1). */
+export function workoutKind(activity: string): "strength" | "cardio" | "other" {
+  if (STRENGTH_ACTIVITIES.includes(activity)) return "strength";
+  if (CARDIO_ACTIVITIES.includes(activity)) return "cardio";
+  return "other";
+}
+
 function num(text: string | undefined): number {
   if (text === undefined || text === "") return NaN;
   const v = Number(text);

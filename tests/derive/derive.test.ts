@@ -314,6 +314,26 @@ describe("workouts", () => {
     expect(col(d, "workout.kcal", "2026-11-11")).toBeCloseTo(300, 9);
     expect(col(d, "steps.nonworkout", "2026-11-11")).toBeCloseTo(180, 9);
   });
+
+  it("adds minutes by kind and when the day's last workout and last strength workout ended (NOTES LC2)", () => {
+    expect(col(d, "workout.cardio.min", "2026-11-11")).toBeCloseTo(40, 6);
+    expect(col(d, "workout.strength.min", "2026-11-11")).toBe(0);
+    expect(col(d, "workout.end", "2026-11-11")).toBeCloseTo(7 * 60 + 40, 6);
+    expect(col(d, "workout.strength.end", "2026-11-11")).toBeNaN();
+    expect(col(d, "workout.strength.min", "2026-11-12")).toBeCloseTo(45, 6);
+    expect(col(d, "workout.cardio.min", "2026-11-12")).toBe(0);
+    expect(col(d, "workout.end", "2026-11-12")).toBeCloseTo(18 * 60 + 45, 6);
+    expect(col(d, "workout.strength.end", "2026-11-12")).toBeCloseTo(18 * 60 + 45, 6);
+    const late = derive(STEP_RECORDS, DEFAULT_DERIVE_SETTINGS, [
+      { activity: "FunctionalStrengthTraining", start: syd("2026-11-12T19:30:00"), end: syd("2026-11-12T20:30:00") },
+      { activity: "Yoga", start: syd("2026-11-12T23:30:00"), end: syd("2026-11-13T00:20:00") },
+    ]);
+    expect(col(late, "workout.strength.end", "2026-11-12")).toBeCloseTo(20 * 60 + 30, 6);
+    // a workout that ends after midnight belongs to the day it started, past 1440
+    expect(col(late, "workout.end", "2026-11-12")).toBeCloseTo(24 * 60 + 20, 6);
+    expect(col(late, "workout.strength.min", "2026-11-12")).toBeCloseTo(60, 6);
+    expect(col(late, "workout.cardio.min", "2026-11-12")).toBe(0);
+  });
 });
 
 describe("derive from the vault", () => {

@@ -82,6 +82,62 @@ const nnum = { nullable: "finite" } as const;
 const interval: Spec = { estimate: num, low: "number", high: "number", level: num };
 const maturity: Spec = { oneOf: ["recorded_event", "device_estimate", "exact_arithmetic", "calculated", "association", "experiment_result", "forecast"] };
 
+const RELATIONSHIP_MATCHED: Spec = {
+  exposure: "string",
+  comparison: "string",
+  exposedDays: num,
+  comparisonDays: num,
+  matchedDays: num,
+  pairs: { array: { treated: "date", control: "date", distance: num, xTreated: num, xControl: num, yTreated: num, yControl: num } },
+  difference: { ...(interval as object), unit: "string" } as Spec,
+  against: num,
+  of: num,
+  supports: "boolean",
+  counterexample: { nullable: { treated: "date", control: "date", yTreated: num, yControl: num, why: "string" } },
+  influence: { nullable: { week: "date", estimateAll: num, estimateWithout: num, driven: "boolean" } },
+};
+const MATCHED_DETAIL: Spec = {
+  ...(RELATIONSHIP_MATCHED as object),
+  unmatched: { array: { date: "date", reason: "string" } },
+  balance: { array: { covariate: "string", treatedMean: "number", controlMean: "number", smdBefore: "number", smdAfter: "number" } },
+  opposite: { array: { treated: "date", control: "date", yTreated: num, yControl: num, coverage: num, why: "string" } },
+} as Spec;
+const HOLDOUT: Spec = { nullable: { from: "date", to: "date", weeks: num, days: num, rho: num, pOneSided: num, level: num, look: num } };
+const EDGE: Spec = {
+  key: "string",
+  variable: "string",
+  x: "string",
+  y: "string",
+  lag: num,
+  rho: num,
+  low: num,
+  high: num,
+  p: num,
+  q: num,
+  n: num,
+  nEff: num,
+  matched: RELATIONSHIP_MATCHED,
+  status: { oneOf: ["exploratory", "replicated"] },
+  found: { from: "date", to: "date", weeks: num },
+  holdout: HOLDOUT,
+  promotion: "string",
+  words: "string",
+};
+const COLUMN_REF: Spec = { column: "string", label: "string", unit: "string" };
+
+/** Parameters for methods that need some (the rest run with none); columns both cores have. */
+export const ENGINE_PARAMS: Partial<Record<EngineMethod, Record<string, unknown>>> = {
+  compare_days: {
+    measure: { column: "hrv.night", offset: 1, stat: "mean" },
+    groups: [
+      { label: "Workout days", where: [{ column: "workout.min", op: ">", value: 0 }] },
+      { label: "Other days", where: [], otherwise: true },
+    ],
+    matched: true,
+  },
+  relate: { x: "workout.min", y: "hrv.night", maxLag: 3 },
+};
+
 /** One spec per engine method, matching src/contracts/engine.ts. */
 export const ENGINE_SHAPES: Record<EngineMethod, Spec> = {
   matched_days: {
@@ -198,41 +254,7 @@ export const ENGINE_SHAPES: Record<EngineMethod, Spec> = {
       },
     },
     skipped: { array: { variable: "string", reason: "string" } },
-    edges: {
-      array: {
-        key: "string",
-        variable: "string",
-        x: "string",
-        y: "string",
-        lag: num,
-        rho: num,
-        low: num,
-        high: num,
-        p: num,
-        q: num,
-        n: num,
-        nEff: num,
-        matched: {
-          exposure: "string",
-          comparison: "string",
-          exposedDays: num,
-          comparisonDays: num,
-          matchedDays: num,
-          pairs: { array: { treated: "date", control: "date", distance: num, xTreated: num, xControl: num, yTreated: num, yControl: num } },
-          difference: { ...(interval as object), unit: "string" } as Spec,
-          against: num,
-          of: num,
-          supports: "boolean",
-          counterexample: { nullable: { treated: "date", control: "date", yTreated: num, yControl: num, why: "string" } },
-          influence: { nullable: { week: "date", estimateAll: num, estimateWithout: num, driven: "boolean" } },
-        },
-        status: { oneOf: ["exploratory", "replicated"] },
-        found: { from: "date", to: "date", weeks: num },
-        holdout: { nullable: { from: "date", to: "date", weeks: num, days: num, rho: num, pOneSided: num, level: num, look: num } },
-        promotion: "string",
-        words: "string",
-      },
-    },
+    edges: { array: EDGE },
     unsupported: { array: { key: "string", x: "string", y: "string", lag: num, rho: num, q: num, difference: { nullable: { ...(interval as object), unit: "string" } as Spec }, reason: "string" } },
     replication: { fdr: num, level: num, minHoldoutWeeks: num, rule: "string" },
     maturity: { oneOf: ["association"] },
@@ -317,6 +339,43 @@ export const ENGINE_SHAPES: Record<EngineMethod, Spec> = {
     unexplained: { estimate: num, low: num, high: num, level: num },
     decomposition: { nullable: { total: num, parts: { array: { id: "string", factor: "string", label: "string", contribution: num, share: num } }, residual: num, maturity: { oneOf: ["exact_arithmetic", "calculated"] } } },
     skipped: { array: { driver: "string", why: "string" } },
+    maturity: { oneOf: ["association"] },
+  },
+  compare_days: {
+    measure: { ...(COLUMN_REF as object), offset: num, stat: { oneOf: ["mean", "median", "share_above"] }, cut: nnum } as Spec,
+    groups: {
+      array: {
+        label: "string",
+        days: num,
+        missing: num,
+        weeks: num,
+        points: { array: { date: "date", read: "date", value: num } },
+        value: { nullable: interval },
+        thin: "boolean",
+      },
+    },
+    difference: { nullable: { ...(interval as object), p: num } as Spec },
+    matched: { nullable: MATCHED_DETAIL },
+    maturity: { oneOf: ["exact_arithmetic", "association"] },
+  },
+  relate: {
+    x: COLUMN_REF,
+    y: COLUMN_REF,
+    window: { from: "date", to: "date" },
+    maxLag: num,
+    verdict: { oneOf: ["goes_with", "goes_against", "no_clear_link"] },
+    comparisons: { array: { x: "string", y: "string", lag: num, rho: num, low: num, high: num, p: num, q: num, n: num, nEff: num } },
+    edges: { array: EDGE },
+    focus: { x: "string", y: "string", lag: num, why: "string" },
+    points: { array: { date: "date", x: num, y: num } },
+    matched: { nullable: MATCHED_DETAIL },
+    promotion: {
+      status: { oneOf: ["none", "exploratory", "replicated"] },
+      found: { nullable: { from: "date", to: "date", weeks: num } },
+      holdout: HOLDOUT,
+      family: { name: "string", tests: num, fdr: num },
+      words: "string",
+    },
     maturity: { oneOf: ["association"] },
   },
 };

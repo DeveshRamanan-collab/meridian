@@ -20,7 +20,7 @@ import type { Level } from "./pyramid";
 import type { Samples } from "./samples";
 import type { Session } from "./sleep";
 import type { SourceRegistry } from "./sources";
-import type { Workout } from "./workouts";
+import { workoutKind, type Workout } from "./workouts";
 
 export interface DayInputMetric {
   def: MetricDef;
@@ -205,7 +205,7 @@ function zeroEventCounts(inp: DayInputs, cols: Columns, nDays: number): void {
   const heart = cols.columns["cov.heart"];
   const activity = cols.columns["cov.activity"];
   const on = (c: Float64Array | undefined, r: number) => c !== undefined && c[r]! > 0;
-  const ids: { id: string; heartOnly: boolean }[] = ["workout.count", "workout.min", "workout.kcal"].map((id) => ({ id, heartOnly: false }));
+  const ids: { id: string; heartOnly: boolean }[] = ["workout.count", "workout.min", "workout.kcal", "workout.strength.min", "workout.cardio.min"].map((id) => ({ id, heartOnly: false }));
   for (const m of inp.metrics.values()) {
     const d = m.def;
     if ((d.kind === "category" || d.kind === "interval") && d.id !== "sleep" && d.id !== "stand.hours") {
@@ -274,12 +274,29 @@ function workoutColumns(inp: DayInputs, cols: Columns, rowOf: (d: number) => num
   const count = cols.add("workout.count", "Workouts", "count", "workouts", "recorded_event");
   const minutes = cols.add("workout.min", "Workout minutes", "min", "workouts", "recorded_event");
   const kcal = cols.add("workout.kcal", "Workout active energy", "kcal", "workouts", "device_estimate");
+  // By kind and by time of day, for Lab's questions ("late gym days"; NOTES LC2): minutes of
+  // strength and cardio workouts, and when the day's last workout (and last strength workout)
+  // ended, in minutes after midnight of the day it started (past 1440 after midnight).
+  const strength = cols.add("workout.strength.min", "Strength workout minutes", "min", "workouts", "recorded_event");
+  const cardio = cols.add("workout.cardio.min", "Cardio workout minutes", "min", "workouts", "recorded_event");
+  const end = cols.add("workout.end", "Last workout ended", "clock", "workouts", "recorded_event");
+  const strengthEnd = cols.add("workout.strength.end", "Last strength workout ended", "clock", "workouts", "recorded_event");
+  const add = (col: Float64Array, r: number, v: number) => (col[r] = (col[r]! === col[r]! ? col[r]! : 0) + v);
+  const later = (col: Float64Array, r: number, v: number) => (col[r] = col[r]! === col[r]! && col[r]! >= v ? col[r]! : v);
   for (const w of inp.workouts) {
-    const r = rowOf(cursor.day(w.start));
+    const day = cursor.day(w.start);
+    const r = rowOf(day);
     if (r < 0) continue;
-    count[r] = (count[r]! === count[r]! ? count[r]! : 0) + 1;
-    minutes[r] = (minutes[r]! === minutes[r]! ? minutes[r]! : 0) + w.durationMin;
-    if (w.energyKcal === w.energyKcal) kcal[r] = (kcal[r]! === kcal[r]! ? kcal[r]! : 0) + w.energyKcal;
+    add(count, r, 1);
+    add(minutes, r, w.durationMin);
+    if (w.energyKcal === w.energyKcal) add(kcal, r, w.energyKcal);
+    // a day with a workout knows its minutes of each kind, even without other recordings
+    const kind = workoutKind(w.activity);
+    add(strength, r, kind === "strength" ? w.durationMin : 0);
+    add(cardio, r, kind === "cardio" ? w.durationMin : 0);
+    const ended = (cursor.day(w.end) - day) * 1440 + cursor.secondOfDay(w.end) / 60;
+    later(end, r, ended);
+    if (kind === "strength") later(strengthEnd, r, ended);
   }
   // Steps outside workouts (A29): resolved step minutes not inside any workout.
   const steps = inp.metrics.get("steps");

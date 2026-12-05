@@ -37,6 +37,8 @@ import { dayStartUtc, isoDate, weekdayOf, weekStartOf } from "../../util/tz";
 import { MAD_TO_SD, mad, median, normCdf, quantile } from "../../util/num";
 import { smoothCurve } from "../../engine/stats/loess";
 import { groupOf, MAP_VARIABLES } from "../../engine/methods/relationships";
+import type { DayFrame } from "../../engine/frame";
+import { runEngine } from "../../engine/run";
 import { createRng, hash32 } from "../../util/random";
 import { COLUMN_BY_ID, VERSIONS } from "./catalog";
 import { snapKey, type SnapView } from "./data";
@@ -66,6 +68,8 @@ export const ENGINE_METHODS: EngineMethod[] = [
   "subgroups",
   "overlap",
   "competing_explanations",
+  "compare_days",
+  "relate",
 ];
 
 const STEPS: Record<EngineMethod, string[]> = {
@@ -88,6 +92,8 @@ const STEPS: Record<EngineMethod, string[]> = {
   subgroups: ["Reading the day table", "Splitting the days into subgroups", "Estimating each subgroup and the interactions"],
   overlap: ["Reading the day table", "Judging each condition on each day", "Summarising the outcome in each intersection"],
   competing_explanations: ["Reading the day table", "Estimating each candidate's effect", "Splitting the change"],
+  compare_days: ["Reading the day table", "Finding the days of each group", "Summing up each group", "Comparing the two groups"],
+  relate: ["Reading the day table", "Comparing the two at each lag", "Checking the links on matched days and later weeks", "Opening the strongest comparison"],
 };
 
 const METHOD_WORDS: Record<EngineMethod, string> = {
@@ -111,6 +117,8 @@ const METHOD_WORDS: Record<EngineMethod, string> = {
   subgroups: "The outcome after the exposure against other days within each subgroup, and how much that difference changes between the two subgroups.",
   overlap: "Each day is placed in exactly one combination of the chosen conditions; days where a condition cannot be judged are listed apart.",
   competing_explanations: "Each candidate's effect times how much it changed between the windows; the parts and the unexplained rest add up to the change.",
+  compare_days: "The measure on one or two sets of days, read a set number of days later, with intervals from resampling whole weeks. The demo runs the real engine for this method.",
+  relate: "The two measures at each lag in both orders, corrected together for false discoveries, with matched days and a check on later weeks. The demo runs the real engine for this method.",
 };
 
 interface Table {
@@ -394,8 +402,39 @@ export class MockEngine implements EngineClient {
         return overlapDays(p, c);
       case "competing_explanations":
         return competingExplanations(p, c);
+      case "compare_days":
+      case "relate":
+        return realEngine(method, p, c);
     }
   }
+}
+
+// ───────────────────────────────────────────────────────────── the real engine on the demo's table
+
+const FRAMES = new WeakMap<Table, DayFrame>();
+
+/** The demo's day table as the engine's frame (columns shared, not copied). */
+function frameOf(t: Table): DayFrame {
+  let f = FRAMES.get(t);
+  if (!f) {
+    const dates: IsoDate[] = [];
+    for (let d = t.d0; d <= t.d1; d++) dates.push(isoDate(d));
+    const info: DayFrame["info"] = {};
+    for (const id of Object.keys(t.cols)) {
+      const c = COLUMN_BY_ID.get(id);
+      if (c) info[id] = { label: c.label, unit: c.unit, maturity: c.maturity };
+    }
+    f = { firstDay: t.d0, dates, columns: t.cols, info };
+    FRAMES.set(t, f);
+  }
+  return f;
+}
+
+/** The Lab's methods (NOTES LC1) run the real engine on the demo's day table, so the demo answers as the app does. */
+function realEngine(method: "compare_days" | "relate", p: Record<string, unknown>, c: Ctx): { result: EngineResultMap[EngineMethod]; summary: string; days: number } {
+  const bd = c.baselineDays === 28 || c.baselineDays === 90 ? c.baselineDays : 60;
+  const out = runEngine(frameOf(c.t), method, p, { lastDay: isoDate(c.last), zone: c.ev.data.zone(), baselineDays: bd });
+  return { result: out.result, summary: out.summary, days: out.days };
 }
 
 function labelMethod(m: EngineMethod): string {

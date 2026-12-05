@@ -27,7 +27,8 @@ import type {
   WorkoutDetail,
   WorkoutSummary,
 } from "../types";
-import { dayStartUtc, isoDate, localDayOf, utcToLocal, weekStartOf } from "../../util/tz";
+import { dayStartUtc, isoDate, localDayOf, offsetAt, utcToLocal, weekStartOf } from "../../util/tz";
+import { workoutKind } from "../../derive/workouts";
 import { median } from "../../util/num";
 import { COLUMN_BY_ID, COLUMNS, METRIC_BY_ID, PHONE, RAW_METRICS, SOURCES, WATCH, type MetricDef } from "./catalog";
 import type { LogStore } from "./logs";
@@ -1109,7 +1110,7 @@ export class DataStore {
       const wantKcal = !!cols["workout.kcal"];
       // like the real core (D10): a recorded day without a workout counts 0; days outside the
       // recorded range stay NaN
-      for (const id of ["workout.count", "workout.min", "workout.kcal"]) {
+      for (const id of ["workout.count", "workout.min", "workout.kcal", "workout.strength.min", "workout.cardio.min"]) {
         const col = cols[id];
         if (!col) continue;
         for (let k = 0; k < n; k++) {
@@ -1124,8 +1125,20 @@ export class DataStore {
         const k = localDayOf(z, raw.start) - d0;
         if (k < 0 || k >= n) continue;
         add(cols["workout.count"], k, 1);
-        add(cols["workout.min"], k, Math.round((raw.end - raw.start) / 60));
+        const minutes = Math.round((raw.end - raw.start) / 60);
+        add(cols["workout.min"], k, minutes);
         if (wantKcal) add(cols["workout.kcal"], k, this.workoutSummary(raw, unit, snap).energyKcal ?? NaN);
+        // as derive writes them (NOTES LC2): minutes by kind, and when the day's last workout ended
+        const kind = workoutKind(raw.activity);
+        add(cols["workout.strength.min"], k, kind === "strength" ? minutes : 0);
+        add(cols["workout.cardio.min"], k, kind === "cardio" ? minutes : 0);
+        const endDay = localDayOf(z, raw.end);
+        const ended = (endDay - (d0 + k)) * 1440 + (raw.end + offsetAt(z, raw.end) - endDay * 86400) / 60;
+        const later = (col: Float64Array | undefined) => {
+          if (col && !(col[k]! >= ended)) col[k] = ended;
+        };
+        later(cols["workout.end"]);
+        if (kind === "strength") later(cols["workout.strength.end"]);
       }
     }
     return cols;

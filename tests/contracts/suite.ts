@@ -9,7 +9,7 @@
 import { beforeAll, describe, expect, it as vitestIt } from "vitest";
 import type { Briefing, CoreError, EngineMethod, ImportPhase, ImportProgress, MeridianCore } from "@/contracts";
 import { dayStartUtc, isoDate, isoWeekOf, localDayOf, parseIsoDate, transitionsBetween, weekStartOf } from "@/util/tz";
-import { check, ENGINE_SHAPES, FACT_SHAPE, RAW_SHAPE, RECEIPT_SHAPE, SERIES_SHAPE, SESSION_SHAPE } from "./shapes";
+import { check, ENGINE_PARAMS, ENGINE_SHAPES, FACT_SHAPE, RAW_SHAPE, RECEIPT_SHAPE, SERIES_SHAPE, SESSION_SHAPE } from "./shapes";
 
 export interface SuiteCaps {
   /** A core with nothing imported, for the no_snapshot checks. */
@@ -229,7 +229,7 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
 
     it("every engine method returns its typed result, reports progress and is citable", async () => {
       for (const method of Object.keys(ENGINE_SHAPES) as EngineMethod[]) {
-        const h = core.engine.run(method, {});
+        const h = core.engine.run(method, ENGINE_PARAMS[method] ?? {});
         const steps: string[] = [];
         h.onProgress((p) => steps.push(p.step));
         const r = await h.done;

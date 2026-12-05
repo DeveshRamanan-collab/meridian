@@ -26,7 +26,7 @@ import { SourceCollector, type SourceRegistry } from "./sources";
 import { mergeWorkouts, parseWorkout, type Workout } from "./workouts";
 import type { DayTable } from "../contracts/types";
 
-export const DERIVE_VERSION = "derive-4";
+export const DERIVE_VERSION = "derive-5";
 
 export interface DeriveSettings {
   zone: string;

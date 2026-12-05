@@ -21,7 +21,7 @@
  * never the weeks that confirm it. Associations are never worded as causes.
  */
 import type { CanonicalUnit, IsoDate } from "../../contracts/types";
-import type { RelationshipEdge, RelationshipMapResult, RelationshipMatched } from "../../contracts/engine";
+import type { MatchedDetail, RelationshipEdge, RelationshipMapResult, RelationshipMatched } from "../../contracts/engine";
 import { quantileSorted } from "../../util/num";
 import { createRng, hash32 } from "../../util/random";
 import { isoDate, weekdayOf, weekStartOf } from "../../util/tz";
@@ -93,7 +93,7 @@ export function groupOf(col: string): string {
   return col;
 }
 
-interface Test {
+export interface Test {
   key: string;
   variable: string;
   x: string;
@@ -103,13 +103,13 @@ interface Test {
   q: number;
 }
 
-interface Scan {
+export interface Scan {
   from: number;
   to: number;
   tests: Test[];
 }
 
-interface Ctx {
+export interface Ctx {
   d: EngineData;
   metric: string;
   variables: string[];
@@ -123,14 +123,14 @@ function isTag(d: EngineData, col: string): boolean {
   return col.startsWith("log.") && d.unit(col) === "count";
 }
 
-function prepared(ctx: Ctx, col: string, a: number, b: number): PreparedSeries {
+export function prepared(ctx: Ctx, col: string, a: number, b: number): PreparedSeries {
   const v = new Float64Array(b - a + 1);
   for (let day = a; day <= b; day++) v[day - a] = ctx.value(col, day);
   return prepareSeries(v, a);
 }
 
 /** Every comparison of the map on [a, b], with Benjamini–Hochberg q-values over the ones that could be tested. */
-function scan(ctx: Ctx, a: number, b: number): Scan {
+export function scan(ctx: Ctx, a: number, b: number): Scan {
   const series = new Map<string, PreparedSeries>();
   const get = (col: string) => {
     let s = series.get(col);
@@ -201,12 +201,37 @@ interface Pairing {
   distance: number[];
 }
 
-/**
- * Matched days for x on day e and y on day e + lag in [a, b]: an exposed outcome day takes up to
- * three comparison days on the same weekday, nearest on calendar date and on y the day before the
- * exposure (Gower distance within a caliper of 0.2).
- */
-function matchedSupport(ctx: Ctx, t: Test, a: number, b: number, sign: number, full: boolean): RelationshipMatched | null {
+/** What `matchPairs` needs: the outcome rows on each side and how to describe them. */
+export interface PairInput {
+  d: EngineData;
+  value: (col: string, day: number) => number;
+  /** Seeds the bootstrap. */
+  seed: string;
+  /** The outcome column, and the earlier column (for words and the pairs' x values). */
+  x: string;
+  y: string;
+  lag: number;
+  /** Outcome rows (y's day) of exposed and comparison days. */
+  treated: number[];
+  control: number[];
+  /** The earlier value on an outcome row's exposure day (default: x, `lag` days before). */
+  xAt?: (day: number) => number;
+  exposureWords: string;
+  comparisonWords: string;
+  /** The counterexample's sentence for a pair (default: in terms of x's values). */
+  why?: (treated: number, control: number, sign: number) => string;
+  a: number;
+  b: number;
+  /** +1 when y is expected higher on exposed days, −1 lower. */
+  sign: number;
+  /** List the pairs, the counterexample and the influence check. */
+  full: boolean;
+  /** Also the unmatched days with reasons, the balance and the pairs that went the other way (Lab, NOTES LC1). */
+  detail?: boolean;
+}
+
+/** Matched days for x on day e and y on day e + lag in [a, b]: the exposed and comparison outcome rows from the top and bottom thirds of x. */
+export function matchedSupport(ctx: Ctx, t: Test, a: number, b: number, sign: number, full: boolean, detail = false): RelationshipMatched | MatchedDetail | null {
   const { d, value } = ctx;
   const xs: number[] = [];
   for (let e = a; e + t.lag <= b; e++) {
@@ -224,6 +249,18 @@ function matchedSupport(ctx: Ctx, t: Test, a: number, b: number, sign: number, f
     if (split.exposed(xv)) treated.push(day);
     else if (split.comparison(xv)) control.push(day);
   }
+  return matchPairs({ d, value, seed: `relationship_map|${t.key}|${a}|${b}`, x: t.x, y: t.y, lag: t.lag, treated, control, exposureWords: split.exposedWords, comparisonWords: split.comparisonWords, a, b, sign, full, detail });
+}
+
+/**
+ * Pairs each exposed outcome row with up to three comparison rows on the same weekday, nearest on
+ * calendar date and on y the day before the exposure (Gower distance within a caliper of 0.2),
+ * and reads the mean paired difference with a week-block bootstrap interval.
+ */
+export function matchPairs(o: PairInput): RelationshipMatched | MatchedDetail {
+  const { d, value, treated, control, a, b, sign } = o;
+  const t = { x: o.x, y: o.y, lag: o.lag };
+  const xAt = o.xAt ?? ((day: number) => value(t.x, day - t.lag));
   const before = (day: number) => value(t.y, day - t.lag - 1);
   const yr: number[] = [];
   for (let day = a; day <= b; day++) yr.push(value(t.y, day));
@@ -234,15 +271,19 @@ function matchedSupport(ctx: Ctx, t: Test, a: number, b: number, sign: number, f
   const vec = (day: number) => [day, before(day)];
   const cvecs = control.map(vec);
   const pairs: Pairing = { treated: [], control: [], distance: [] };
+  const unmatched: { day: number; sameWeekday: number }[] = [];
   for (const tr of treated) {
     const tv = vec(tr);
     const wd = weekdayOf(tr);
     const cands: { c: number; dist: number }[] = [];
+    let sameWeekday = 0;
     control.forEach((c, k) => {
       if (weekdayOf(c) !== wd) return;
+      sameWeekday++;
       const dist = gowerDistance(tv, cvecs[k], features);
       if (Number.isFinite(dist) && dist <= CALIPER) cands.push({ c, dist });
     });
+    if (!cands.length) unmatched.push({ day: tr, sameWeekday });
     cands.sort((u, v) => u.dist - v.dist || Math.abs(u.c - tr) - Math.abs(v.c - tr) || u.c - v.c);
     for (const { c, dist } of cands.slice(0, CONTROLS_PER_DAY)) {
       pairs.treated.push(tr);
@@ -252,15 +293,15 @@ function matchedSupport(ctx: Ctx, t: Test, a: number, b: number, sign: number, f
   }
   const diffs = pairs.treated.map((tr, i) => value(t.y, tr) - value(t.y, pairs.control[i]));
   const matchedDays = new Set(pairs.treated).size;
-  const rng = createRng(hash32(`relationship_map|${t.key}|${a}|${b}`));
+  const rng = createRng(hash32(o.seed));
   const boot = weekBlockBootstrap(pairs.treated, (items) => (items.length ? items.reduce((s, i) => s + diffs[i], 0) / items.length : NaN), rng, { B: BOOT });
   const ok = diffs.length > 0 && Number.isFinite(boot.low) && Number.isFinite(boot.high);
   const supports = ok && matchedDays >= MIN_MATCHED_DAYS && Math.sign(boot.estimate) === sign && (sign > 0 ? boot.low > 0 : boot.high < 0);
   const unit = d.unit(t.y);
   const against = diffs.filter((x) => sign * x < 0).length;
   const out: RelationshipMatched = {
-    exposure: split.exposedWords,
-    comparison: split.comparisonWords,
+    exposure: o.exposureWords,
+    comparison: o.comparisonWords,
     exposedDays: treated.length,
     comparisonDays: control.length,
     matchedDays,
@@ -272,11 +313,18 @@ function matchedSupport(ctx: Ctx, t: Test, a: number, b: number, sign: number, f
     counterexample: null,
     influence: null,
   };
-  if (!full) return out;
+  if (!o.full) return out;
   out.pairs = pairs.treated.map((tr, i) => {
     const c = pairs.control[i];
-    return { treated: isoDate(tr), control: isoDate(c), distance: rd(pairs.distance[i], 4), xTreated: rd(value(t.x, tr - t.lag), 3), xControl: rd(value(t.x, c - t.lag), 3), yTreated: rd(value(t.y, tr), 3), yControl: rd(value(t.y, c), 3) };
+    return { treated: isoDate(tr), control: isoDate(c), distance: rd(pairs.distance[i], 4), xTreated: rd(xAt(tr), 3), xControl: rd(xAt(c), 3), yTreated: rd(value(t.y, tr), 3), yControl: rd(value(t.y, c), 3) };
   });
+  const fy = (v: number) => formatValue(t.y, unit, v);
+  const fx = (v: number) => formatValue(t.x, d.unit(t.x), v);
+  const ly = lowerFirst(d.label(t.y));
+  const why =
+    o.why ??
+    ((tr: number, c: number, sg: number) =>
+      `On ${isoDate(tr)}, ${ly} was ${fy(value(t.y, tr))} after ${lowerFirst(d.label(t.x))} of ${fx(xAt(tr))}, ${sg > 0 ? "lower" : "higher"} than the ${fy(value(t.y, c))} of its matched day ${isoDate(c)} after ${fx(xAt(c))}.`);
   // the clearest counterexample: the pair that went furthest the other way, newest first on ties
   let worst = -1;
   diffs.forEach((x, i) => {
@@ -286,16 +334,7 @@ function matchedSupport(ctx: Ctx, t: Test, a: number, b: number, sign: number, f
   if (worst >= 0) {
     const tr = pairs.treated[worst];
     const c = pairs.control[worst];
-    const fy = (v: number) => formatValue(t.y, unit, v);
-    const fx = (v: number) => formatValue(t.x, d.unit(t.x), v);
-    const ly = lowerFirst(d.label(t.y));
-    out.counterexample = {
-      treated: isoDate(tr),
-      control: isoDate(c),
-      yTreated: rd(value(t.y, tr), 3),
-      yControl: rd(value(t.y, c), 3),
-      why: `On ${isoDate(tr)}, ${ly} was ${fy(value(t.y, tr))} after ${lowerFirst(d.label(t.x))} of ${fx(value(t.x, tr - t.lag))}, ${sign > 0 ? "lower" : "higher"} than the ${fy(value(t.y, c))} of its matched day ${isoDate(c)} after ${fx(value(t.x, c - t.lag))}.`,
-    };
+    out.counterexample = { treated: isoDate(tr), control: isoDate(c), yTreated: rd(value(t.y, tr), 3), yControl: rd(value(t.y, c), 3), why: why(tr, c, sign) };
   }
   // leave-one-week-out: the week whose removal moves the difference most
   const weeks = [...new Set(pairs.treated.map((tr) => weekStartOf(tr)))];
@@ -317,7 +356,61 @@ function matchedSupport(ctx: Ctx, t: Test, a: number, b: number, sign: number, f
     }
     if (best) out.influence = { week: isoDate(best.w), estimateAll: rd(all, 3), estimateWithout: rd(best.est, 3), driven: Math.sign(best.est) !== Math.sign(all) || Math.abs(best.est) < 0.5 * Math.abs(all) };
   }
-  return out;
+  if (!o.detail) return out;
+  // the days that found no match, why; the balance on what was matched; the pairs that went the other way
+  const dayName = (day: number) => WEEKDAY_NAMES[weekdayOf(day)];
+  const detail: MatchedDetail = {
+    ...out,
+    unmatched: unmatched.map(({ day, sameWeekday }) => ({
+      date: isoDate(day),
+      reason: sameWeekday
+        ? `None of the ${plural(sameWeekday, `comparison ${dayName(day)}`)} was close enough in date and in ${ly} the day before.`
+        : `There was no comparison day on a ${dayName(day)} to match it with.`,
+    })),
+    balance: balanceOf(treated, control, pairs, before, t.y),
+    opposite: [],
+  };
+  const cov = coverageOf(d, t.y);
+  detail.opposite = diffs
+    .map((x, i) => ({ i, x, coverage: Math.min(cov(pairs.treated[i]), cov(pairs.control[i])) }))
+    .filter((r) => sign * r.x < 0)
+    .sort((u, v) => v.coverage - u.coverage || sign * u.x - sign * v.x || pairs.treated[v.i] - pairs.treated[u.i])
+    .slice(0, 10)
+    .map(({ i, coverage }) => {
+      const tr = pairs.treated[i];
+      const c = pairs.control[i];
+      return { treated: isoDate(tr), control: isoDate(c), yTreated: rd(value(t.y, tr), 3), yControl: rd(value(t.y, c), 3), coverage: rd(coverage, 3), why: why(tr, c, sign) };
+    });
+  return detail;
+}
+
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** How well a day of `col` was recorded, 0 to 1: the night's, the watch's or the phone's coverage; a logged value counts as fully recorded. */
+function coverageOf(d: EngineData, col: string): (day: number) => number {
+  const covCol = col.startsWith("log.") ? null : isNightly(col) ? "cov.sleep" : groupOf(col) === "heart" || groupOf(col) === "breathing" ? "cov.heart" : "cov.activity";
+  if (!covCol || !d.has(covCol)) return () => 1;
+  return (day) => {
+    const v = d.raw(covCol, day);
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+  };
+}
+
+/** Balance on y the day before the exposure (the only covariate besides the weekday, which is exact, and the date). */
+function balanceOf(treated: number[], control: number[], pairs: Pairing, before: (day: number) => number, y: string): MatchedDetail["balance"] {
+  const stats = (days: number[]) => {
+    const v = days.map(before).filter(Number.isFinite);
+    const n = v.length;
+    const m = n ? v.reduce((s, x) => s + x, 0) / n : NaN;
+    const varr = n > 1 ? v.reduce((s, x) => s + (x - m) * (x - m), 0) / (n - 1) : 0;
+    return { m, v: varr };
+  };
+  const tAll = stats(treated);
+  const cAll = stats(control);
+  const tM = stats(pairs.treated);
+  const cM = stats(pairs.control);
+  const pooled = Math.sqrt(((Number.isFinite(tAll.v) ? tAll.v : 0) + (Number.isFinite(cAll.v) ? cAll.v : 0)) / 2) || 1;
+  return [{ covariate: `${y} the day before`, treatedMean: rd(tM.m, 3), controlMean: rd(cM.m, 3), smdBefore: rd((tAll.m - cAll.m) / pooled, 3), smdAfter: rd((tM.m - cM.m) / pooled, 3) }];
 }
 
 // ───────────────────────────────────────────────────────────── words
@@ -347,7 +440,96 @@ function edgeWords(d: EngineData, t: Test, m: RelationshipMatched, status: "expl
 
 // ───────────────────────────────────────────────────────────── the method
 
-function windowStarts(lower: number, W: number, c: number): number {
+/** The links among a scan's comparisons: those that clear the false-discovery check with matched-day support, each with the week it was first found and its holdout looks (shared by the map and `relate`). */
+export function linksOf(ctx: Ctx, now: Scan, a: number, b: number, lower: number, W: number, family: string, step: (s: string) => void): { edges: RelationshipEdge[]; sig: Test[]; support: Map<string, RelationshipMatched | MatchedDetail | null> } {
+  const { d } = ctx;
+  step("Checking the strongest links on matched days");
+  const sig = now.tests.filter((t) => t.q <= MAP_FDR);
+  const support = new Map<string, RelationshipMatched | null>();
+  for (const t of sig) support.set(t.key, matchedSupport(ctx, t, a, b, Math.sign(t.a.rho), true));
+  const found = sig.filter((t) => support.get(t.key)?.supports);
+
+  // the first earlier week each edge was found on, using only the data up to that week
+  step("Finding the week each link was first found");
+  const firstFound = new Map<string, { from: number; to: number; test: Test; tests: number }>();
+  if (found.length) {
+    const lastSunday = weekStartOf(b) + 6 <= b ? weekStartOf(b) + 6 : weekStartOf(b) - 1;
+    const want = new Set(found.map((t) => t.key));
+    for (let c = weekStartOf(a) + 6; c <= lastSunday && want.size; c += 7) {
+      const s = windowStarts(lower, W, c);
+      if (c - s + 1 < MIN_SCAN_DAYS) continue;
+      const past = scan(ctx, s, c);
+      for (const t of past.tests) {
+        if (!want.has(t.key) || t.q > MAP_FDR) continue;
+        const m = matchedSupport(ctx, t, s, c, Math.sign(t.a.rho), false);
+        if (!m?.supports) continue;
+        firstFound.set(t.key, { from: s, to: c, test: t, tests: past.tests.length });
+        want.delete(t.key);
+      }
+    }
+    for (const t of found) if (!firstFound.has(t.key)) firstFound.set(t.key, { from: a, to: b, test: t, tests: now.tests.length });
+  }
+
+  step("Checking each link on the weeks since it was found");
+  const candidates: PromotionCandidate[] = found.map((t) => {
+    const f = firstFound.get(t.key)!;
+    const holdout: HoldoutLook[] = [];
+    for (let w = 1; f.to + 7 * w <= b; w++) {
+      const h0 = f.to + 1;
+      const h1 = f.to + 7 * w;
+      const ha = lagAssociation(prepared(ctx, t.x, h0, h1), prepared(ctx, t.y, h0, h1), t.lag, MIN_HOLDOUT_PAIRS);
+      if (ha.n < MIN_HOLDOUT_PAIRS || !Number.isFinite(ha.rho)) continue;
+      holdout.push({ from: isoDate(h0), to: isoDate(h1), weeks: w, days: ha.n, estimate: rd(ha.rho, 4), low: rd(ha.low, 4), high: rd(ha.high, 4), p: ha.p });
+    }
+    return {
+      key: t.key,
+      family,
+      familySize: f.tests,
+      estimate: f.test.a.rho,
+      low: f.test.a.low,
+      high: f.test.a.high,
+      p: f.test.a.p,
+      q: f.test.q,
+      found: { from: isoDate(f.from), to: isoDate(f.to), weeks: Math.ceil((f.to - f.from + 1) / 7) },
+      supported: true,
+      holdout,
+    };
+  });
+  const decisions = promotionGate(candidates);
+
+  const edges: RelationshipEdge[] = found.map((t, i) => {
+    const m = support.get(t.key)!;
+    const dec = decisions[i];
+    const cand = candidates[i];
+    const status = dec.promoted ? "replicated" : "exploratory";
+    return {
+      key: t.key,
+      variable: t.variable,
+      x: t.x,
+      y: t.y,
+      lag: t.lag,
+      rho: rd(t.a.rho, 4),
+      low: rd(t.a.low, 4),
+      high: rd(t.a.high, 4),
+      p: rd(t.a.p, 8),
+      q: rd(t.q, 8),
+      n: t.a.n,
+      nEff: rd(t.a.nEff, 1),
+      matched: m,
+      status,
+      found: cand.found,
+      holdout: dec.look
+        ? { from: dec.look.from, to: dec.look.to, weeks: dec.look.weeks, days: dec.look.days, rho: rd(dec.look.estimate, 4), pOneSided: rd(dec.look.pOneSided, 8), level: rd(dec.look.level, 8), look: dec.look.number }
+        : null,
+      promotion: dec.words,
+      words: edgeWords(d, t, m, status),
+    };
+  });
+  edges.sort((u, v) => (u.status === v.status ? 0 : u.status === "replicated" ? -1 : 1) || u.q - v.q || Math.abs(v.rho) - Math.abs(u.rho) || (u.key < v.key ? -1 : 1));
+  return { edges, sig, support };
+}
+
+export function windowStarts(lower: number, W: number, c: number): number {
   return Math.max(lower, c - W + 1);
 }
 
@@ -420,89 +602,7 @@ export const relationshipMap: MethodDef<RelationshipMapResult> = {
     const now = scan(ctx, a, b);
     for (const v of variables) if (!now.tests.some((t) => t.variable === v)) skipped.push({ variable: v, reason: `Too few days with both ${lowerFirst(d.label(v))} and ${lowerFirst(d.label(metric))} to compare.` });
 
-    step("Checking the strongest links on matched days");
-    const sig = now.tests.filter((t) => t.q <= MAP_FDR);
-    const support = new Map<string, RelationshipMatched | null>();
-    for (const t of sig) support.set(t.key, matchedSupport(ctx, t, a, b, Math.sign(t.a.rho), true));
-    const found = sig.filter((t) => support.get(t.key)?.supports);
-
-    // the first earlier week each edge was found on, using only the data up to that week
-    step("Finding the week each link was first found");
-    const firstFound = new Map<string, { from: number; to: number; test: Test; tests: number }>();
-    if (found.length) {
-      const lastSunday = weekStartOf(b) + 6 <= b ? weekStartOf(b) + 6 : weekStartOf(b) - 1;
-      const want = new Set(found.map((t) => t.key));
-      for (let c = weekStartOf(a) + 6; c <= lastSunday && want.size; c += 7) {
-        const s = windowStarts(lower, W, c);
-        if (c - s + 1 < MIN_SCAN_DAYS) continue;
-        const past = scan(ctx, s, c);
-        for (const t of past.tests) {
-          if (!want.has(t.key) || t.q > MAP_FDR) continue;
-          const m = matchedSupport(ctx, t, s, c, Math.sign(t.a.rho), false);
-          if (!m?.supports) continue;
-          firstFound.set(t.key, { from: s, to: c, test: t, tests: past.tests.length });
-          want.delete(t.key);
-        }
-      }
-      for (const t of found) if (!firstFound.has(t.key)) firstFound.set(t.key, { from: a, to: b, test: t, tests: now.tests.length });
-    }
-
-    step("Checking each link on the weeks since it was found");
-    const candidates: PromotionCandidate[] = found.map((t) => {
-      const f = firstFound.get(t.key)!;
-      const holdout: HoldoutLook[] = [];
-      for (let w = 1; f.to + 7 * w <= b; w++) {
-        const h0 = f.to + 1;
-        const h1 = f.to + 7 * w;
-        const ha = lagAssociation(prepared(ctx, t.x, h0, h1), prepared(ctx, t.y, h0, h1), t.lag, MIN_HOLDOUT_PAIRS);
-        if (ha.n < MIN_HOLDOUT_PAIRS || !Number.isFinite(ha.rho)) continue;
-        holdout.push({ from: isoDate(h0), to: isoDate(h1), weeks: w, days: ha.n, estimate: rd(ha.rho, 4), low: rd(ha.low, 4), high: rd(ha.high, 4), p: ha.p });
-      }
-      return {
-        key: t.key,
-        family,
-        familySize: f.tests,
-        estimate: f.test.a.rho,
-        low: f.test.a.low,
-        high: f.test.a.high,
-        p: f.test.a.p,
-        q: f.test.q,
-        found: { from: isoDate(f.from), to: isoDate(f.to), weeks: Math.ceil((f.to - f.from + 1) / 7) },
-        supported: true,
-        holdout,
-      };
-    });
-    const decisions = promotionGate(candidates);
-
-    const edges: RelationshipEdge[] = found.map((t, i) => {
-      const m = support.get(t.key)!;
-      const dec = decisions[i];
-      const cand = candidates[i];
-      const status = dec.promoted ? "replicated" : "exploratory";
-      return {
-        key: t.key,
-        variable: t.variable,
-        x: t.x,
-        y: t.y,
-        lag: t.lag,
-        rho: rd(t.a.rho, 4),
-        low: rd(t.a.low, 4),
-        high: rd(t.a.high, 4),
-        p: rd(t.a.p, 8),
-        q: rd(t.q, 8),
-        n: t.a.n,
-        nEff: rd(t.a.nEff, 1),
-        matched: m,
-        status,
-        found: cand.found,
-        holdout: dec.look
-          ? { from: dec.look.from, to: dec.look.to, weeks: dec.look.weeks, days: dec.look.days, rho: rd(dec.look.estimate, 4), pOneSided: rd(dec.look.pOneSided, 8), level: rd(dec.look.level, 8), look: dec.look.number }
-          : null,
-        promotion: dec.words,
-        words: edgeWords(d, t, m, status),
-      };
-    });
-    edges.sort((u, v) => (u.status === v.status ? 0 : u.status === "replicated" ? -1 : 1) || u.q - v.q || Math.abs(v.rho) - Math.abs(u.rho) || (u.key < v.key ? -1 : 1));
+    const { edges, sig, support } = linksOf(ctx, now, a, b, lower, W, family, step);
 
     const unsupported: RelationshipMapResult["unsupported"] = sig
       .filter((t) => !support.get(t.key)?.supports)

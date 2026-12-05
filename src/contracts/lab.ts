@@ -36,15 +36,21 @@
  */
 import type {
   CohortFilter,
+  ColumnRef,
+  CompareDaysGroup,
+  CompareDaysResult,
   CompetingExplanationsParams,
   CompetingExplanationsResult,
-  Interval,
+  DayGroup,
+  DayMeasure,
   LagScanResult,
-  MatchedDaysResult,
+  MatchedDetail,
   OverlapParams,
   OverlapResult,
-  RelationshipEdge,
-  RelationshipMatched,
+  PromotionState,
+  RelateComparison,
+  RelateParams,
+  RelateResult,
   SubgroupsParams,
   SubgroupsResult,
 } from "./engine";
@@ -244,24 +250,12 @@ export interface LabResultMap {
 export type LabAnswer<T extends LabTool = LabTool> = { [K in T]: LabAnswerBase<K> & { result: LabResultMap[K] | null } }[T];
 
 /** A column as an answer names it. */
-export interface LabColumnRef {
-  column: string;
-  label: string;
-  unit: CanonicalUnit;
-}
+export type LabColumnRef = ColumnRef;
 
 // ───────────────────────────────────────────────────────────── workbench (A74)
 
-/** A set of days. All of `where` hold, on one of `weekdays` (Monday = 0), inside `range`. */
-export interface WorkbenchGroup {
-  /** "Late gym days", "Other days", "Since 1 Sep". At most 80 characters. */
-  label: string;
-  where: CohortFilter[];
-  weekdays?: number[];
-  range?: LabWindow;
-  /** Only for the second group: every day of the window that is not in the first group (and passes this group's own rules). */
-  otherwise?: boolean;
-}
+/** A set of days (the engine's `DayGroup`). */
+export type WorkbenchGroup = DayGroup;
 
 /**
  * A question about days: how a measure looks on some days, on two sets of days side by side, or
@@ -271,19 +265,7 @@ export interface WorkbenchGroup {
 export interface WorkbenchQuery {
   /** "summary": one group; "compare": the first group against the second; "trend": the measure over the window, groups shaded. */
   shape: "summary" | "compare" | "trend";
-  measure: {
-    column: string;
-    /**
-     * Read this many days after each day of a group, 0 to 7: 0 the same day, 1 the next. A night's
-     * row is the morning it ends, so the night after a day is 1, and "next morning" reads a
-     * nightly measure at 1.
-     */
-    offset: number;
-    /** How a group's days are summed up: their mean (default), their median, or the share of them above `cut`. */
-    stat: "mean" | "median" | "share_above";
-    /** For "share_above", in the column's unit. */
-    cut?: number;
-  };
+  measure: DayMeasure;
   /** One group for a summary, two to compare; a trend takes none, one or two. */
   groups: WorkbenchGroup[];
   window: LabWindow;
@@ -291,106 +273,21 @@ export interface WorkbenchQuery {
   matched?: boolean;
 }
 
-export interface WorkbenchGroupResult {
-  label: string;
-  /** Days of the group whose measure was recorded, and days of the group without it (left out). */
-  days: number;
-  missing: number;
-  weeks: number;
-  /** Each day of the group with its measure: the group's day, the day the measure was read, the value. For the dots. */
-  points: { date: IsoDate; read: IsoDate; value: number }[];
-  /** The group's mean, median or share, with a 95% interval; null under 3 days. */
-  value: Interval | null;
-  /** Under 5 days or under 3 weeks: shown, but not much to go on. */
-  thin: boolean;
-}
+/** One group's days and summary (the engine's `CompareDaysGroup`). */
+export type WorkbenchGroupResult = CompareDaysGroup;
 
-export interface WorkbenchResult {
+export interface WorkbenchResult extends CompareDaysResult {
   shape: WorkbenchQuery["shape"];
-  measure: LabColumnRef & { offset: number; stat: WorkbenchQuery["measure"]["stat"] };
-  groups: WorkbenchGroupResult[];
-  /** The first group's value minus the second's, with a 95% interval and p; null with one group or a thin one. */
-  difference: (Interval & { p: number }) | null;
-  /** With `matched`: every pair and the days that found no match (A41). */
-  matched: LabMatched | null;
   /** With shape "trend": the measure, its trend line and how it carries on, as `forecasts.trends` draws them on the Body screen. */
   trend: MetricTrend | null;
 }
 
 // ───────────────────────────────────────────────────────────── does X go with Y (A10, A41, A50, A49)
 
-export interface RelateParams {
-  /** The two columns. The order does not matter: both orders are tested at every lag. */
-  x: string;
-  y: string;
-  from?: IsoDate;
-  to?: IsoDate;
-  /** Lags tried, 0 to 14 days; default 7. */
-  maxLag?: number;
-  /** The comparison to open: `x` on a day with `y` this many days later. Default: the strongest that clears the false-discovery check, else 0. */
-  focus?: { x: string; y: string; lag: number };
-}
-
-/** One comparison: `x` on day d with `y` on day d + lag. */
-export interface LabComparison {
-  x: string;
-  y: string;
-  lag: number;
-  /** Weekday-adjusted Spearman correlation with a 95% interval, its p and its Benjamini–Hochberg q across every comparison of this answer. */
-  rho: number;
-  low: number;
-  high: number;
-  p: number;
-  q: number;
-  n: number;
-  /** Independent pairs after day-to-day autocorrelation. */
-  nEff: number;
-}
-
-/** Where a finding stands on the false-discovery check and on weeks it was not found on (A49; PLAN.md 19.8). */
-export interface LabPromotion {
-  /** "none": it did not clear the check; "exploratory": it did, on the weeks it was found on; "replicated": complete weeks after those repeat it. */
-  status: "none" | "exploratory" | "replicated";
-  /** The weeks it was first found on; null when it never cleared the check. */
-  found: { from: IsoDate; to: IsoDate; weeks: number } | null;
-  /** The latest look at the weeks after it was found; null before the first. */
-  holdout: RelationshipEdge["holdout"];
-  /** The comparisons the check corrected for, and the false-discovery rate. */
-  family: { name: string; tests: number; fdr: number };
-  /** The gate's sentence. */
-  words: string;
-}
-
-/**
- * The matched days behind a comparison (A41) and the days that went the other way (A50): days high
- * in the earlier column against matched days low in it, every pair listed.
- */
-export interface LabMatched extends RelationshipMatched {
-  /** Exposed days that found no close enough match, each with why ("no other weekday within 3 weeks had a similar night before"). */
-  unmatched: { date: IsoDate; reason: string }[];
-  /** How the matched days compare on what was matched on, before and after matching. */
-  balance: MatchedDaysResult["balance"];
-  /** Pairs that went the other way, the best-recorded first (coverage 0 to 1 is the lower of the two days'), at most 10. */
-  opposite: { treated: IsoDate; control: IsoDate; yTreated: number; yControl: number; coverage: number; why: string }[];
-}
-
-export interface RelateResult {
-  x: LabColumnRef;
-  y: LabColumnRef;
-  /** "goes_with": a clear association in the same direction; "goes_against": in opposite directions; "no_clear_link": nothing clears the check. */
-  verdict: "goes_with" | "goes_against" | "no_clear_link";
-  /** Every comparison made, by lag, both orders: the lag chart. */
-  comparisons: LabComparison[];
-  /** Comparisons that clear the false-discovery check and have matched-day support: the relationship map's edges between these two. */
-  edges: RelationshipEdge[];
-  /** The comparison opened below, and why it was chosen. */
-  focus: { x: string; y: string; lag: number; why: string };
-  /** The focus comparison's days, for the scatter: `x` on `date`, `y` on the day `lag` days later. Exactly the days its rho rests on. */
-  points: { date: IsoDate; x: number; y: number }[];
-  /** The focus comparison's matched days; null when too few days are high or low in the earlier column. */
-  matched: LabMatched | null;
-  promotion: LabPromotion;
-}
+/** Relate runs the engine method `relate`: its parameters and result are `RelateParams` and `RelateResult` in ./engine. */
+export type LabComparison = RelateComparison;
+export type LabPromotion = PromotionState;
+export type LabMatched = MatchedDetail;
 
 // ───────────────────────────────────────────────────────────── lag (A42)
 
