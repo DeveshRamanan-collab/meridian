@@ -53,6 +53,12 @@ export interface MockOptions {
   claude?: boolean;
   /** Whether the demo starts with medicines and doses (`contracts/medications.ts`). Default true; never with `empty`. */
   medications?: boolean;
+  /**
+   * Whether the demo's doses also come from Apple Health. Default true, so every pairing case is
+   * there; false is what Devesh sees (his export leaves the medication log out, NOTES Rx5): the
+   * same medicines and days with every dose entered in Meridian and `healthNames()` empty.
+   */
+  medicationsHealth?: boolean;
 }
 
 const STEPS = [60, 300, 3600, 86400, 604800] as const;
@@ -592,7 +598,7 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
 
     medications: (() => {
       // the real service over the demo's invented medicines and Health doses (mock/medications.ts)
-      const x = mockMedications({ fs: planFs, logs, world, zone: () => vault.settings.displayZone, now: () => vault.clock(), seed: !opts.empty && opts.medications !== false }).client;
+      const x = mockMedications({ fs: planFs, logs, world, zone: () => vault.settings.displayZone, now: () => vault.clock(), seed: !opts.empty && opts.medications !== false, health: opts.medicationsHealth !== false }).client;
       return {
         list: (q) => ask(() => x.list(q)),
         add: (m) => ask(() => x.add(m)),
@@ -672,6 +678,7 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         minimumChange: (q) => ask(() => p.minimumChange(q)),
         substitute: (q) => ask(() => p.substitute(q)),
         frontier: (q) => ask(() => p.frontier(q)),
+        compare: (q) => ask(() => p.compare(q)),
         saveForWeek: (q) => ask(() => p.saveForWeek(q)),
         savedPlans: (q) => ask(() => p.savedPlans(q)),
         savedPlan: (id) => ask(() => p.savedPlan(id)),

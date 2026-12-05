@@ -91,6 +91,17 @@ describe("the demo's medicines", () => {
     expect([...kinds].sort()).toEqual(["health", "meridian", "meridian+health"]);
     expect(doses.some((d) => d.conflict)).toBe(true);
     expect(doses.some((d) => d.medication === null)).toBe(true);
+    // what Devesh sees: the same medicines and days, every dose entered in Meridian (NOTES Rx5)
+    const manual = createMockMeridian({ latencyMs: 0, timeScale: 0, medicationsHealth: false });
+    expect(await manual.medications.healthNames()).toEqual([]);
+    expect((await manual.medications.list({ includeArchived: true })).map((m) => [m.name, m.healthNames ?? []])).toEqual(meds.map((m) => [m.name, []]));
+    const own = await manual.medications.doses({ range: { start: localToUtc(ZONE, 2026, 11, 1, 0, 0), end: localToUtc(ZONE, 2026, 12, 1, 0, 0) } });
+    expect(new Set(own.map((d) => d.sources.join("+")))).toEqual(new Set(["meridian"]));
+    expect(own.some((d) => d.conflict || d.medication === null)).toBe(false);
+    // a Health-only morning becomes an entered one, so the scheduled mornings fill the same way
+    const manualDays = await manual.medications.days({ from: "2026-11-01", to: "2026-11-30" });
+    expect(manualDays.totals.scheduled).toBe(days.totals.scheduled);
+    expect(manualDays.totals.taken + manualDays.totals.skipped).toBe(days.totals.taken + days.totals.skipped);
     const empty = createMockMeridian({ latencyMs: 0, timeScale: 0, medications: false });
     expect(await empty.medications.list({ includeArchived: true })).toEqual([]);
     expect(await empty.medications.healthNames()).toEqual([]);

@@ -17,6 +17,7 @@ import type {
   PlanNightTiming,
   PlanOutcomeCheck,
   PlanSessionTiming,
+  PlanSleepAccount,
   PlanVersions,
   PlanVersusActual,
   PlanWorkoutMatch,
@@ -120,8 +121,13 @@ const rd = (x: number) => Math.round(x * 100) / 100;
 /** The plan minute of an instant (wall clock from the plan week's Monday). */
 const planMinuteOf = (zone: string, monday: number, t: number) => (localDayOf(zone, t) - monday) * 1440 + localMinuteOfDay(zone, t);
 
+/** The longest main sleep ending on `day`, if any. */
+function recordedSession(a: ActualWeek, day: number): SleepSession | undefined {
+  return a.sessions.filter((x) => localDayOf(a.zone, x.end - 1) === day).sort((x, y) => y.end - y.start - (x.end - x.start) || x.start - y.start)[0];
+}
+
 function recordedNight(a: ActualWeek, day: number): PlanNightTiming | null {
-  const s = a.sessions.filter((x) => localDayOf(a.zone, x.end - 1) === day).sort((x, y) => y.end - y.start - (x.end - x.start) || x.start - y.start)[0];
+  const s = recordedSession(a, day);
   if (!s) return null;
   return {
     bedtime: (localDayOf(a.zone, s.start) - (day - 1)) * 1440 + localMinuteOfDay(a.zone, s.start),
@@ -219,6 +225,7 @@ function dayOf(p: SavedPlan, a: ActualWeek, i: number, nights: ReturnType<typeof
       wakeDiffMin: null,
       inBedDiffMin: null,
       nightAsPlanned: null,
+      sleep: { plannedInBedMin: intended.night?.inBedMin ?? null, recordedInBedMin: null, asleepMin: null, unaccountedMin: null },
       workouts: [],
       forecast,
       text: [`${dayLabel(day)}: ${parts.join("; ")}; not recorded yet.`, ...forecast.map((c) => c.text)].join(" "),
@@ -242,7 +249,41 @@ function dayOf(p: SavedPlan, a: ActualWeek, i: number, nights: ReturnType<typeof
   const workouts = matchWorkouts(p, a.monday, intended.workouts, rec);
   const text = [`${dayLabel(day)}: ${parts.join("; ")}.`, ...workouts.map((w) => w.text), ...forecast.map((c) => c.text)].join(" ");
   const nightAsPlanned = both ? Math.abs(bedtimeDiffMin!) <= AS_PLANNED_MIN && Math.abs(wakeDiffMin!) <= AS_PLANNED_MIN : null;
-  return { date: isoDate(day), status: "recorded", intended, actual, bedtimeDiffMin, wakeDiffMin, inBedDiffMin, nightAsPlanned, workouts, forecast, text };
+  const sleep = sleepAccount(intended.night, recordedSession(a, day));
+  return { date: isoDate(day), status: "recorded", intended, actual, bedtimeDiffMin, wakeDiffMin, inBedDiffMin, nightAsPlanned, sleep, workouts, forecast, text };
+}
+
+/**
+ * A night's four quantities (A13). Recorded time in bed is the main sleep's span, the same span
+ * the night's timing uses; asleep is the session's own estimate; unaccounted is the difference,
+ * never below zero.
+ */
+function sleepAccount(planned: PlanNightTiming | null, s: SleepSession | undefined): PlanSleepAccount {
+  const recordedInBedMin = s ? Math.round((s.end - s.start) / 60) : null;
+  const asleepMin = s && s.asleepMin !== null ? Math.round(s.asleepMin) : null;
+  const unaccountedMin = recordedInBedMin !== null && asleepMin !== null ? Math.max(0, recordedInBedMin - asleepMin) : null;
+  return { plannedInBedMin: planned?.inBedMin ?? null, recordedInBedMin, asleepMin, unaccountedMin };
+}
+
+/** The week's sleep opportunity over its recorded days, each quantity summed where it exists. */
+function weekSleep(days: PlanActualDay[]): PlanVersusActual["sleep"] {
+  const rec = days.filter((d) => d.status === "recorded");
+  if (!rec.length) return null;
+  const sum = (k: keyof PlanSleepAccount) => {
+    const xs = rec.map((d) => d.sleep[k]).filter((v): v is number => v !== null);
+    return xs.length ? xs.reduce((s, v) => s + v, 0) : null;
+  };
+  const nights = rec.filter((d) => d.sleep.plannedInBedMin !== null && d.sleep.recordedInBedMin !== null && d.sleep.asleepMin !== null).length;
+  const w = { plannedInBedMin: sum("plannedInBedMin"), recordedInBedMin: sum("recordedInBedMin"), asleepMin: sum("asleepMin"), unaccountedMin: sum("unaccountedMin") };
+  const n = rec.length;
+  const parts = [
+    w.plannedInBedMin === null ? "no time in bed planned" : `planned in bed ${planDuration(w.plannedInBedMin)}`,
+    w.recordedInBedMin === null ? "no main sleep recorded" : `recorded in bed ${planDuration(w.recordedInBedMin)}`,
+  ];
+  if (w.asleepMin !== null) parts.push(`recorded asleep ${planDuration(w.asleepMin)} (the watch's estimate)`);
+  if (w.unaccountedMin !== null) parts.push(`${planDuration(w.unaccountedMin)} in bed not recorded as asleep`);
+  const list = `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return { ...w, nights, text: `Sleep opportunity over the ${n} recorded ${n === 1 ? "day" : "days"}: ${list}.` };
 }
 
 /** How each outcome's saved forecasts did over the week's recorded days. */
@@ -276,6 +317,7 @@ export function planVersusActual(p: SavedPlan, a: ActualWeek, now: Pick<PlanVers
   const days = Array.from({ length: 7 }, (_, i) => dayOf(p, a, i, nights));
   const outcomes = outcomeChecks(p, days);
   const modelChanged = p.versions.forecast !== now.forecast || p.versions.planner !== now.planner;
+  const sleep = weekSleep(days);
   const lines: string[] = [];
   const compared = days.filter((d) => d.bedtimeDiffMin !== null);
   const plannedRecorded = days.filter((d) => d.status === "recorded" && d.intended.night);
@@ -297,6 +339,7 @@ export function planVersusActual(p: SavedPlan, a: ActualWeek, now: Pick<PlanVers
     const extra = [count("moved") ? `${count("moved")} at another time` : "", count("unplanned") ? `${count("unplanned")} not planned` : ""].filter(Boolean);
     lines.push(`Workouts: ${done} of ${plannedSoFar} planned ${plannedSoFar === 1 ? "was" : "were"} recorded${extra.length ? ` (${extra.join("; ")})` : ""}.`);
   }
+  if (sleep) lines.push(sleep.text);
   for (const o of outcomes) lines.push(o.text);
   if (!p.forecast) lines.push(`No forecast was saved with this plan: ${p.withheld ?? "there was nothing to read"}`.replace(/\.?$/, "."));
   if (modelChanged) lines.push("The forecast is shown as it was saved; the model has changed since.");
@@ -306,5 +349,5 @@ export function planVersusActual(p: SavedPlan, a: ActualWeek, now: Pick<PlanVers
     const first = dayLabel(parseIsoDate(notYet[0]!.date));
     lines.push(`${notYet.length === 1 ? `${first} is` : `The days from ${first} are`} after the import read, which ends ${dayLabel(a.lastDay)}.`);
   }
-  return { saved: p.id, scenarioId: p.scenarioId, title: p.title, week: p.week, zone: p.zone, savedAt: p.savedAt, snapshot: a.snapshot, recordedThrough: isoDate(a.lastDay), modelChanged, days, outcomes, lines };
+  return { saved: p.id, scenarioId: p.scenarioId, title: p.title, week: p.week, zone: p.zone, savedAt: p.savedAt, snapshot: a.snapshot, recordedThrough: isoDate(a.lastDay), modelChanged, days, outcomes, sleep, lines };
 }

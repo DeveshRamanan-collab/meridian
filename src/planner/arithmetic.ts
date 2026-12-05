@@ -88,7 +88,8 @@ export function blockName(b: PlanBlock): string {
   return b.label?.trim() || KIND_WORD[b.kind];
 }
 
-const span = (b: PlanBlock) => `${planClock(b.start)}–${planClock(b.end)}`;
+/** "Tue 09:00–Tue 11:00": a block's start and end as plan clocks. */
+export const span = (b: PlanBlock) => `${planClock(b.start)}–${planClock(b.end)}`;
 
 /** Sorted, merged intervals. */
 export function union(iv: [number, number][]): [number, number][] {
@@ -217,7 +218,7 @@ function totalsOf(zone: string, monday: number, blocks: PlanBlock[], sleep: numb
 }
 
 /** "45 min × 4 nights" when every changed night moved by the same amount, else each night. */
-function breakdown(monday: number, nights: PlanNight[]): string {
+export function breakdown(monday: number, nights: PlanNight[]): string {
   const changed = nights.filter((n) => n.changeMin !== null && n.changeMin !== 0);
   if (!changed.length) return "";
   const same = changed.every((n) => n.changeMin === changed[0]!.changeMin);
