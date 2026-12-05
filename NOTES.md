@@ -1995,7 +1995,9 @@ out even though iOS 26 gives apps medication data. The real core's Health dose l
 empty, and the screens say the newest export held no medication records. The counting, pairing
 and screens are built and tested on the mock's invented Health doses, so an importer for the
 records, once an export carries them, only has to produce `HealthDose`s (a stable `ref`, the name,
-the time, taken or skipped, an optional amount and unit).
+the time, taken or skipped, an optional amount and unit). Devesh confirmed on 5 Dec 2026 that his export
+leaves the log out and that he records doses only in Meridian, so entry by hand is the path that
+matters; the screens show a Health panel only when an export ever carries medication records.
 
 ## Interface
 
