@@ -1999,6 +1999,17 @@ the time, taken or skipped, an optional amount and unit). Devesh confirmed on 5 
 leaves the log out and that he records doses only in Meridian, so entry by hand is the path that
 matters; the screens show a Health panel only when an export ever carries medication records.
 
+**Rx6. A change during a day applies from that moment.** (5 Dec 2026, from the interface thread's
+test on the real core.) Each scheduled time belongs to the version of the medicine in force at
+that moment, not at the start of the day. A medicine stopped at 2 pm keeps that morning's time and
+loses the evening's; a schedule changed at noon gives that day the old morning time and the new
+evening one; a medicine started again resumes from that moment. A medicine added at 2 pm has no
+morning time counted as "not logged": times before it was added count only when a dose fills them
+(a morning dose entered with the medicine still fills its time), unless the person gives an
+earlier first day (`since`), which keeps every time from that day on. The newest `since` holds for
+the whole history, since it states when the medicine was first taken. A dose may still be entered
+for an archived medicine, for a time before it was stopped.
+
 ## Insights
 
 **I1. What an insight is, and where candidates come from.** (4 Dec 2026.) Two kinds, both read

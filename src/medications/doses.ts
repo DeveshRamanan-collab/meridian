@@ -161,24 +161,47 @@ export interface Slot {
   time: string;
   at: UtcSeconds;
   day: number;
+  /** A time on the day the medicine was added, before it was added: it counts only if a dose fills it. */
+  beforeAdded?: true;
 }
 
 /**
- * One medicine's scheduled slots from day `from` to `to` (day numbers in `zone`), by time. Each
- * day uses the version in force at its start: none before that version's `since`, none while
- * archived, none without a schedule or on a weekday the schedule leaves out.
+ * One medicine's scheduled slots from day `from` to `to` (day numbers in `zone`), by time
+ * (NOTES Rx6). Each scheduled time belongs to the version in force at that moment, so a medicine
+ * stopped or rescheduled during a day keeps only the times before the change: none while
+ * archived, none without a schedule or on a weekday the schedule leaves out. The newest `since`
+ * holds for the whole history, as it says when the medicine was first taken. When `since` is not
+ * before the day the medicine was added, that day's times before the moment it was added are
+ * marked `beforeAdded`: they count only when a dose fills them, so a medicine added in the
+ * afternoon has no morning time "not logged", while a morning dose entered with it still fills
+ * its time. An earlier `since` keeps every slot from that day on.
  */
 export function slotsOf(versions: MedicationVersion[], from: number, to: number, zone: string): Slot[] {
   const out: Slot[] = [];
-  for (let day = from; day <= to; day++) {
-    const v = versionAt(versions, dayStartUtc(zone, day));
-    if (!v || day < parseIsoDate(v.since) || v.archived || !v.schedule) continue;
-    if (v.schedule.weekdays && !v.schedule.weekdays.includes(weekdayOf(day) + 1)) continue;
+  const first = versions[0];
+  const newest = versions[versions.length - 1];
+  if (!first || !newest) return out;
+  const sinceDay = parseIsoDate(newest.since);
+  const opensAt = sinceDay < localDayOf(zone, first.createdAt) ? -Infinity : first.createdAt;
+  for (let day = Math.max(from, sinceDay); day <= to; day++) {
+    const start = dayStartUtc(zone, day);
+    const end = dayStartUtc(zone, day + 1);
     const c = civilFromDays(day);
-    for (const time of v.schedule.times) {
-      const [h, m] = time.split(":").map(Number) as [number, number];
-      out.push({ medication: v.id, time, at: localToUtc(zone, c.year, c.month, c.day, h, m), day });
-    }
+    const today: Slot[] = [];
+    versions.forEach((v, i) => {
+      // In force from its `recordedAt` (the first one also before it) until the next version.
+      const next = versions[i + 1];
+      if ((i > 0 && v.recordedAt >= end) || (next && next.recordedAt <= start)) return;
+      if (v.archived || !v.schedule) return;
+      if (v.schedule.weekdays && !v.schedule.weekdays.includes(weekdayOf(day) + 1)) return;
+      for (const time of v.schedule.times) {
+        const [h, m] = time.split(":").map(Number) as [number, number];
+        const at = localToUtc(zone, c.year, c.month, c.day, h, m);
+        if (versionAt(versions, at) !== v) continue;
+        today.push(at < opensAt ? { medication: v.id, time, at, day, beforeAdded: true } : { medication: v.id, time, at, day });
+      }
+    });
+    out.push(...today.sort((a, b) => a.at - b.at));
   }
   return out;
 }
@@ -190,8 +213,9 @@ const zero = (): DoseCounts => ({ scheduled: 0, taken: 0, skipped: 0, notLogged:
  * each). Per medicine, taken doses fill slots first, then skipped doses fill the slots left,
  * closest first within `SLOT_MINUTES` (ties: the earlier slot, then the earlier dose), each dose
  * one slot. A slot nothing filled is upcoming until `SLOT_MINUTES` after its time, then not
- * logged. Taken doses left over count as unscheduled on their local day. `doses` should reach
- * `SLOT_MINUTES` beyond the days on each side.
+ * logged; a time from before the medicine was added is left out instead. Taken doses left over
+ * count as unscheduled on their local day. `doses` should reach `SLOT_MINUTES` beyond the days on
+ * each side.
  */
 export function doseDays(medications: MedicationVersion[][], doses: Dose[], from: number, to: number, zone: string, now: UtcSeconds): { days: DayDoses[]; totals: DoseCounts } {
   const window = SLOT_MINUTES * 60;
@@ -228,6 +252,7 @@ export function doseDays(medications: MedicationVersion[][], doses: Dose[], from
       const row = days.get(s.day);
       if (!row) return;
       const d = filled[si];
+      if (!d && s.beforeAdded) return;
       const status: DoseSlot["status"] = d ? d.status : s.at + window < now ? "not_logged" : "upcoming";
       const slot: DoseSlot = { medication: s.medication, time: s.time, at: s.at, status };
       if (d) slot.doseId = d.id;
