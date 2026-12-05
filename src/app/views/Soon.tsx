@@ -16,6 +16,7 @@ const contents: Record<RouteId, string[]> = {
   canvas: ["Nights, workouts, claims and charts on one board", "Synchronised axes", "Notes that stay with the board"],
   evidence: ["What was imported and when", "A coverage map of every metric", "Sources, devices and how duplicates were resolved"],
   log: ["One-tap ratings and symptoms", "Meals, caffeine and notes", "Bouldering and strength sessions"],
+  meds: ["Today's doses, logged with one press", "A history of what was taken, skipped or not logged", "Doses from Apple Health, each counted once"],
   prefs: ["Where the vault lives and how it is backed up", "Time zone, units and source priorities", "Appearance and accessibility"],
 };
 

@@ -8,6 +8,7 @@ import { Body } from "./body/Body";
 import { Evidence } from "./evidence/Evidence";
 import { Experiments } from "./experiments/Experiments";
 import { Log } from "./log/Log";
+import { Meds } from "./meds/Meds";
 import { Prefs } from "./prefs/Prefs";
 import { Timeline } from "./timeline/Timeline";
 import { Week } from "./week/Week";
@@ -21,5 +22,6 @@ export const views: Partial<Record<RouteId, ComponentType>> = {
   experiments: Experiments,
   evidence: Evidence,
   log: Log,
+  meds: Meds,
   prefs: Prefs,
 };

@@ -1787,6 +1787,12 @@ read the snapshot and cost far more than the arithmetic.
 
 ## Forecasts
 
+**L15. The planner's sentences write times as the screens do.** (5 Dec 2026, found by the
+interface thread.) What if? sentences said "Sun 23:00 → Sun 21:30" while its screen and every
+other sentence (V15) say "11:00 pm". `planClock` now writes "Sun 11:00 pm" with a thin space,
+and `planSpan` writes a span with the end's day only when it differs ("Thu 10:00 am–11:30 am",
+"Mon 11:00 pm–Tue 7:00 am"). Calendar lines keep "to" between their two times.
+
 **K1. A forecast is shown only while its next-night backtest beats the weekday median by 10%.** (4
 Dec 2026, PLAN.md 19.9, A20.) The model is the engine backtest's own: a ridge regression on the
 weekday median of the last 4 comparable weeks, the 28-day median, the latest value and the 7-day
@@ -3909,3 +3915,79 @@ Checked by a walk of the built page on the owner's export at 1440 by 900 and 110
 the empty Ask panel offers the steps question, the label, the eyebrows and the strip say the
 year from the first week of the earlier year back, nothing in the top bar is cut or overlaps
 at either size, and "Latest" returns to a label without a year.
+
+**U73. The Medications screens: a record kept by hand** (5 Dec 2026, interface)
+
+Devesh asked for a medication tracker, then said how he will use it: "Apple doesn't export.
+I'll log manually in this only." Apple Health's export carries no medication log, so every
+dose is entered in Meridian. The data side is the core's (Rx1 to Rx5, `contracts/medications.ts`);
+this entry is what the screens do with it. `src/app/views/meds/`, destination "Medications",
+key 0, in the tools group after the Log.
+
+- *One press for the common case.* Today's scheduled times are a list in time order with a
+  line for now. An open time has "Taken" and "Skipped". "Taken" records the dose at this
+  moment while the scheduled time is within three hours either way (the window in which the
+  core lets a dose fill that time), and at the scheduled time once it is further past, with
+  a tooltip and an announcement that say which. A time more than three hours ahead has no
+  "Taken" yet, and "Skipped" waits until the time has come (`slotActions`). "…" opens the
+  form for any other moment. A medicine taken as needed is a button under the list: one
+  press, a dose now.
+- *The form is for everything else.* Medicine, taken or skipped, day, time, how many
+  (optional, in the form's own unit: tablets, puffs, ml) and a note. The pencil on a dose
+  opens the same form to change or remove it: a dose is a log entry, so a change is a new
+  version and "Remove" withdraws it. A future time is refused in a sentence before the core
+  is asked.
+- *A second dose close to another asks first.* The core returns the nearby dose instead of
+  writing (`near`). The form then asks "A dose of … is already logged at …. Is this a
+  second dose?" with "Save as a second dose" and "Keep the one dose". A one-press dose that
+  meets this opens the form with the question, and writes nothing until answered.
+- *Nothing is counted on the screen.* The day's counts, each medicine's "20 of 22 taken" and
+  every mark in the history are the core's answer to `days`, asked once for the day and once
+  for each medicine over the weeks shown. The rules only choose words and order
+  (`meds-rules.ts`, no DOM).
+- *"Not logged", never "missed".* A scheduled time with nothing written down is drawn as an
+  empty broken ring and called "not logged": the app knows that nothing was recorded, not
+  that nothing was taken. No streaks, no scores, no colour for good or bad, no advice. The
+  foot of the screen says it is a personal record and not a medical device.
+- *The history is whole weeks.* Four or twelve weeks, Monday to Sunday, ending with this
+  week, one row for each medicine and one mark for each scheduled time, a diamond for a dose
+  outside a schedule. A day is a button that shows that day in the day card. A medicine that
+  is no longer taken keeps its row, set back, while the weeks shown still hold a time or a
+  dose of it: what was taken is the record whether or not it is still taken. When the grid
+  is wider than its card (a phone, twelve weeks in a small window) it scrolls sideways from
+  the newest days and the names stay in place.
+- *Apple Health is not mentioned while it gives nothing.* With no dose from an export, the
+  screen has no source marks, no Apple Health card and no linking field: one line at the
+  foot says the export carries no medication log. The core still reads and pairs Health
+  doses, so one thin path stays for a vault that ever holds them: a dose with a record there
+  gets a quiet mark ("From Apple Health", or "Also in Apple Health · counted once") and no
+  pencil when it is only there, the names an export held get a card with "Link to…" and "Add
+  as new", and the medicine form gets its "In Apple Health" field. The panel for pairing two
+  records by hand, or parting a pair, is not built: no vault has a pair to correct. The
+  preview is manual by default; `?health` shows the thin path and `?nomeds` an empty list.
+- *Doses stay off the Log.* The Log's lists leave doses out (the core's default), so the
+  journal is not filled with "taken" lines. The Log's words for a dose entry, should one
+  reach a list, say what happened and how many, and it is not changed from there.
+- *From anywhere.* The quick check-in (N) lists the scheduled doses open right now, at most
+  three, each with a button that says the time it records ("Taken now", "Taken at 8:00 am").
+  Search has "Log a dose of …" for each medicine, in a group of its own so the list shown
+  before anything is typed does not grow with the medicine list.
+- *Left for later.* A reminder at a scheduled time (the core thread's menu bar work), a
+  dose from the Week screen, and the pairing panel above.
+
+Found while testing and passed to the core thread: a medicine stopped during a day kept
+that day's later times, and a medicine added in the afternoon showed that morning's time as
+not logged. The core changed both the same day (Rx6): each scheduled time belongs to the
+medicine as it was at that moment. The screens draw whatever `days` says, so nothing changed
+here; the tests now state the new rule (a medicine added at 2:00 pm has no "not logged"
+time that morning), and the real-core test logs its dose through the form, so it holds at
+any time of day.
+
+Where the name column of the history is narrow (a window under 1,240 px, or twelve weeks),
+"no longer taken" takes a line of its own under the count. On one line it was cut to
+"no lo…".
+
+Checks: type check clean; `tests/ui/meds.test.ts` 47 tests; the unit suite 1,624 passed and
+the browser suite 149 passed on this branch before Rx6 arrived, and after it the type check,
+the Medications unit tests, `tests/e2e/meds`, `tests/e2e/app-start` and `tests/e2e/a11y`
+(111 tests) passed again.

@@ -311,10 +311,27 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   block moved. Two interface fixes: the empty Ask panel no longer offers a question about a
   rating a new vault does not hold, and a week of an earlier year says its year in the top
   bar, on the Week and on the Body.
-- Next in order: only fixes from release checks on the published version 1. Part 2 is built
-  on branches and published at milestones: the Medications screens (a new ask on 5 Dec),
-  What if? part 2, the insights inbox, then Lab, Canvas, the Timeline's remaining lenses, the
-  CSV mapping screen and the motion pass.
+- Version 1 is published (version 7, main befd6f5). Part 2 is built on the shared branch
+  `part2` (pull requests go against it, not main; main takes only fixes to version 1) and
+  is published at milestones.
+- Part 2, Medications (NOTES U73, 5 Dec): `--hash meds`, key 0. `views/meds/Meds.tsx` (the
+  day card, the history grid, the medicine list), `Forms.tsx` (the dose form and the
+  medicine form, each in a drawer), `QuickDoses.tsx` (the open doses inside the quick
+  check-in), with the rules in `meds-rules.ts`, what is asked of the core in
+  `meds-actions.ts` and the forms' state in `meds-state.ts`. Doses are logged by hand only
+  (Devesh, 5 Dec: Apple Health does not export its medication log), so the preview's vault
+  has no Health doses; `--query health` shows a vault whose export carried some and
+  `--query nomeds` an empty list. Preview states: `window.demo.dose('new' | 'near')` and
+  `window.demo.medicine('new' | 'edit')`. Tests: `tests/ui/meds.test.ts`,
+  `tests/e2e/meds.e2e.ts`, six states in the accessibility check, and "Medications on the
+  real core" in `tests/e2e/app-start.e2e.ts`. Not built: the panel that pairs or parts a
+  dose's two records (no vault has a pair), a dose from the Week screen, and reminders at a
+  scheduled time (the core thread's menu bar work, with a Settings row).
+- Next in order: What if? part 2 (the core's `planner.compare` and the sleep accounting in
+  `versusActual` are on `part2`, NOTES L13 and L14), the insights inbox (`core.insights`,
+  NOTES I1 to I10), a review of the core thread's Settings rows for the menu bar and
+  reminders, then Lab, Canvas, the Timeline's remaining lenses, the CSV mapping screen and
+  the motion pass.
 
 ## Progress, weighted
 
@@ -338,3 +355,6 @@ Last updated: 4 Dec 2026, 11:30 UTC.
 | Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; the offer to install the Mac app; units and the Pro lane key are not built |
 | Motion pass, accessibility and visual checks | 3 | 1.5 | Release pass (NOTES U63, U64): every screen state passes the automated accessibility check, quiet buttons no longer dimmed by opacity, the Timeline's event marks have a key, Body region words wrap, one investigation runs by keyboard alone on the real core, and the built page was walked and read on the real core in both themes. The motion pass comes after v1 |
 | **Total** | **100** | **81** | About 81 finished and checked |
+
+Outside these weights, added in part 2: the Medications screens (NOTES U73), built and
+checked in both themes at desktop and phone width, on the mock and on the real core.

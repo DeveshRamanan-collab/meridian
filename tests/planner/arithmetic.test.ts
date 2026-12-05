@@ -21,8 +21,8 @@ describe("plan time", () => {
     expect(isoDate(mondayOf("2027-W10")!)).toBe("2027-03-08");
     expect(isoDate(mondayOf("2026-W01")!)).toBe("2025-12-29");
     expect(mondayOf("2027-W54")).toBeNull();
-    expect(planClock(1440 + 15)).toBe("Tue 00:15");
-    expect(planClock(-60)).toBe("Sun 23:00");
+    expect(planClock(1440 + 15)).toBe("Tue 12:15\u2009am");
+    expect(planClock(-60)).toBe("Sun 11:00\u2009pm");
     expect(planDuration(180)).toBe("3 h 00 min");
     expect(planDuration(45)).toBe("45 min");
     expect(planDuration(3150)).toBe("52 h 30 min");
@@ -71,7 +71,7 @@ describe("conflicts and free time", () => {
   it("flags a move into the gym's travel time before any benefit, and names both blocks", () => {
     const study = block("study", "study", 2 * 1440 + 16 * 60, 2 * 1440 + 17 * 60 + 45, { label: "Study" });
     const a = planArithmetic({ week: WEEK, zone: ZONE, blocks: [gym, study] });
-    expect(a.conflicts).toEqual([{ a: "gym", b: "study", from: 2 * 1440 + 17 * 60 + 30, to: 2 * 1440 + 17 * 60 + 45, minutes: 15, kind: "buffer", locked: true, text: "The time needed around Study and Gym (travel, changing) overlaps by 15 min: Study ends Wed 17:45, Gym starts Wed 18:00." }]);
+    expect(a.conflicts).toEqual([{ a: "gym", b: "study", from: 2 * 1440 + 17 * 60 + 30, to: 2 * 1440 + 17 * 60 + 45, minutes: 15, kind: "buffer", locked: true, text: "The time needed around Study and Gym (travel, changing) overlaps by 15 min: Study ends Wed 5:45\u2009pm, Gym starts Wed 6:00\u2009pm." }]);
     expect(a.blocked).toBe(true);
     expect(a.lines[0]).toBe(a.conflicts[0]!.text);
     // the buffers count as busy time: Wednesday loses 30 + 60 + 45 for the gym and 105 for study, less the 15 they share
@@ -85,7 +85,7 @@ describe("conflicts and free time", () => {
     const f = block("f", "free", 3 * 1440 + 600, 3 * 1440 + 700);
     const a = planArithmetic({ week: WEEK, zone: ZONE, blocks: [m1, m2, f] });
     expect(a.conflicts.map((c) => [c.a, c.b, c.kind, c.minutes])).toEqual([["m1", "m2", "overlap", 30]]);
-    expect(a.conflicts[0]!.text).toBe("Dentist (Thu 10:00–Thu 11:00) overlaps Tutorial (Thu 10:30–Thu 11:30) by 30 min.");
+    expect(a.conflicts[0]!.text).toBe("Dentist (Thu 10:00\u2009am–11:00\u2009am) overlaps Tutorial (Thu 10:30\u2009am–11:30\u2009am) by 30 min.");
     expect(a.days[3]!.freeMin).toBe(1440 - 90);
   });
 
@@ -117,9 +117,9 @@ describe("rules", () => {
       ],
     });
     expect(a.violations.map((v) => v.text)).toEqual([
-      "Workout (Mon 18:20–Mon 18:50) is 30 min, shorter than the 45 min it needs.",
-      "Sleep (Tue 02:00–Tue 10:00) falls outside its allowed hours (21:00 to 09:00 the next day).",
-      "Workout was to be kept at Mon 18:00–Mon 19:00 but is now Mon 18:20–Mon 18:50.",
+      "Workout (Mon 6:20\u2009pm–6:50\u2009pm) is 30 min, shorter than the 45 min it needs.",
+      "Sleep (Tue 2:00\u2009am–10:00\u2009am) falls outside its allowed hours (21:00 to 09:00 the next day).",
+      "Workout was to be kept at Mon 6:00\u2009pm–7:00\u2009pm but is now Mon 6:20\u2009pm–6:50\u2009pm.",
       "Weekly workout = 30 min, 1 h 30 min short of the 2 h 00 min you set.",
     ]);
     expect(a.blocked).toBe(true);

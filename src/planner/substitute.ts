@@ -17,7 +17,7 @@ import type { PlanArithmetic, PlanBlock, PlanConstraint, PlanSubstitution, PlanS
 import { weekdayName } from "../util/format";
 import { weekdayOf } from "../util/tz";
 import { blockName, checkBlocks, checkConstraints, clip, planArithmetic, union } from "./arithmetic";
-import { dayIndex, elapsed, mondayOf, planClock, planDuration } from "./time";
+import { dayIndex, elapsed, mondayOf, planDuration, planSpan } from "./time";
 
 const WAKING: [number, number] = [7 * 60, 23 * 60];
 
@@ -91,7 +91,7 @@ export function substitute(q: SubstituteQuery): PlanSubstitution {
       leisureChangeMin: leisure,
       sleepChangeMin: sleep,
       lines: [
-        `${name[0]!.toUpperCase()}${name.slice(1)} on ${dayName}, ${planClock(placed.start)}–${planClock(placed.end)} (${planDuration(N)}).`,
+        `${name[0]!.toUpperCase()}${name.slice(1)} on ${dayName}, ${planSpan(placed.start, placed.end)} (${planDuration(N)}).`,
         line("Leisure", before.totals.free, after.totals.free),
         line("Free time", before.freeMin, after.freeMin),
         line("Sleep opportunity", before.sleepOpportunityMin, after.sleepOpportunityMin),

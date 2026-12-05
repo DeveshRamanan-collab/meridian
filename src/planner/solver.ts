@@ -16,7 +16,7 @@ import type { BlockKind, PlanArithmetic, PlanBlock, PlanConstraint, PlanEdit, Pl
 import { weekdayName } from "../util/format";
 import { weekdayOf } from "../util/tz";
 import { blockName, checkBlocks, checkConstraints, clip, planArithmetic, union } from "./arithmetic";
-import { dayIndex, elapsed, mondayOf, planChange, planClock, planDate, planDuration, PLAN_MINUTE_MAX, PLAN_MINUTE_MIN } from "./time";
+import { dayIndex, elapsed, mondayOf, planChange, planClock, planDate, planDuration, planSpan, PLAN_MINUTE_MAX, PLAN_MINUTE_MIN } from "./time";
 
 export const PENALTY_PER_DAY = 60;
 const STEP = 15;
@@ -42,7 +42,7 @@ export interface SearchQuery {
 
 const floor15 = (m: number) => Math.max(0, Math.floor(m / STEP) * STEP);
 const padOf = (b: PlanBlock): [number, number] => [b.start - (b.bufferBefore ?? 0), b.end + (b.bufferAfter ?? 0)];
-const spanOf = (b: { start: number; end: number }) => `${planClock(b.start)}–${planClock(b.end)}`;
+const spanOf = (b: { start: number; end: number }) => planSpan(b.start, b.end);
 
 /** The first problem with a goal, or null. */
 export function checkGoal(g: PlanGoal): string | null {

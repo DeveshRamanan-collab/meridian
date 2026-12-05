@@ -126,7 +126,7 @@ describe("F3 acceptance", () => {
     const a = await core.planner.arithmetic({ week, blocks: [...u.blocks, ...c.blocks], base: u.blocks });
     expect(a.blocked).toBe(true);
     expect(a.conflicts).toEqual([expect.objectContaining({ a: "cal-1", b: "cal-2", kind: "overlap", minutes: 30, locked: true })]);
-    expect(a.lines[0]).toBe("Appointment (Thu 10:00–Thu 11:00) overlaps Commitment (Thu 10:30–Thu 11:30) by 30 min.");
+    expect(a.lines[0]).toBe("Appointment (Thu 10:00\u2009am–11:00\u2009am) overlaps Commitment (Thu 10:30\u2009am–11:30\u2009am) by 30 min.");
   });
 
   it("5. a scenario outside your experience shows its calculable effects and lists unsupported outcomes, with no invented estimate (the empty-state demonstration)", async () => {
