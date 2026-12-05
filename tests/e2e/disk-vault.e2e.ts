@@ -335,7 +335,7 @@ describe("the installed app, backing up and restoring", () => {
     await a.page.waitForSelector(".pf-secret");
     const pass = await text(a, ".pf-secret");
     expect(pass).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    await a.page.getByRole("button", { name: "Hide" }).click();
+    await a.page.getByRole("button", { name: "Hide", exact: true }).click();
     expect(await a.page.locator(".pf-secret").count()).toBe(0);
     expect(spawnedArguments().some(([, args]) => args.some((x) => x.includes(pass)))).toBe(false);
   });
