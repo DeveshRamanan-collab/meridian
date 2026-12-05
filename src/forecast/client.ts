@@ -6,15 +6,16 @@
  * published; reading never records.
  */
 import type { MeridianCore, SnapshotId } from "../contracts";
-import type { CalibrationReport, ForecastClient, ForecastFan, ForecastOutcomeId, ForecastRecord, NightForecast } from "../contracts/forecast";
+import type { CalibrationReport, ForecastClient, ForecastFan, ForecastOutcomeId, ForecastRecord, NightForecast, TrendsAnswer, TrendsQuery } from "../contracts/forecast";
 import type { DayTable } from "../contracts/types";
 import { EngineData } from "../engine/data";
 import { frameFromDayTable } from "../engine/frame";
 import type { VaultFs } from "../store/fs";
 import { coreError } from "../util/errors";
-import { isoDate, localDayOf, utcToLocal } from "../util/tz";
+import { isoDate, localDayOf, parseIsoDate, utcToLocal } from "../util/tz";
 import { FORECAST_LEVEL, FORECAST_OUTCOMES, NIGHT_BASELINE, NIGHT_FORECAST_VERSION, NIGHT_MODEL, fanRuns, forecastFan, outcomeForecast, type OutcomeRun, type SeriesInput } from "./model";
 import { calibrate, ForecastRecordStore } from "./records";
+import { metricTrend, missingTrend, TREND_HORIZON_DAYS, TREND_HORIZON_RANGE, TREND_LEVEL, TREND_SPAN_DAYS, TREND_SPAN_RANGE, TREND_VERSION } from "./trends";
 import { lowerLabel } from "../util/format";
 
 /** Days of history read: the 180-day training window, 16 weeks of gates and their warm-up. */
@@ -155,5 +156,52 @@ export function forecastClient(d: ForecastDeps): ForecastClient & { record(snaps
     return { snapshot: l.snapshot, records: records.length, outcomes, lines };
   };
 
-  return { next, fan, calibration, records: () => store.list(), record };
+  const trends = async (q: TrendsQuery): Promise<TrendsAnswer> => {
+    if (!q || typeof q !== "object") throw coreError("invalid_query", "A trends query must be an object.");
+    if (!Array.isArray(q.metrics) || q.metrics.some((m) => typeof m !== "string")) throw coreError("invalid_query", "metrics must be a list of metric ids.");
+    if (q.metrics.length > MAX_TREND_METRICS) throw coreError("invalid_query", `At most ${MAX_TREND_METRICS} metrics a call.`);
+    const whole = (v: unknown, field: string, [lo, hi]: [number, number], dflt: number) => {
+      if (v === undefined) return dflt;
+      if (typeof v !== "number" || !Number.isInteger(v) || v < lo || v > hi) throw coreError("invalid_query", `${field} must be a whole number of days from ${lo} to ${hi}.`);
+      return v;
+    };
+    const spanDays = whole(q.spanDays, "spanDays", TREND_SPAN_RANGE, TREND_SPAN_DAYS);
+    const horizonDays = whole(q.horizonDays, "horizonDays", TREND_HORIZON_RANGE, TREND_HORIZON_DAYS);
+    let asked: number | undefined;
+    if (q.to !== undefined) {
+      asked = typeof q.to === "string" ? parseIsoDate(q.to) : NaN;
+      if (!Number.isFinite(asked)) throw coreError("invalid_query", "to must be a date written YYYY-MM-DD.");
+    }
+    if (q.snapshot !== undefined && typeof q.snapshot !== "string") throw coreError("invalid_query", "snapshot must be a snapshot id.");
+    const core = d.core();
+    const [info, settings] = await Promise.all([core.vault.info(), core.vault.settings()]);
+    const id = q.snapshot ?? info.head;
+    if (!id) throw coreError("no_snapshot", "There is no import yet, so there is no trend to draw.");
+    const snap = info.snapshots.find((s) => s.id === id);
+    if (!snap) throw coreError("not_found", `No snapshot ${String(q.snapshot)}.`);
+    const zone = settings.displayZone;
+    // the export's own day is partial: a day's total or median is whole only the day before
+    const lastComplete = localDayOf(zone, snap.exportDate) - 1;
+    const to = Math.min(asked ?? lastComplete, lastComplete);
+    const wanted = new Set(q.metrics);
+    const columns = await core.query.dayColumns(id);
+    const have = new Map(columns.filter((c) => wanted.has(c.id)).map((c) => [c.id, c]));
+    const read = [...have.keys(), ...(columns.some((c) => c.id === "cov.sleep") ? ["cov.sleep"] : [])];
+    const readFrom = to - spanDays + 1;
+    const readTo = Math.min(lastComplete, to + horizonDays);
+    const table = have.size ? ((await core.query.days({ from: isoDate(readFrom), to: isoDate(readTo), columns: [...new Set(read)], snapshot: id })) as DayTable) : null;
+    const data = table && table.dates.length ? new EngineData(frameFromDayTable(table), { lastDay: isoDate(readTo) }) : null;
+    const from = data ? Math.max(readFrom, data.firstDay) : readFrom;
+    const items = q.metrics.map((m) => {
+      const col = have.get(m);
+      if (!col || !data || !data.has(m)) return missingTrend(m, to, from);
+      return metricTrend({ metric: m, label: col.label, unit: col.unit, series: data.series(m), from, to, spanDays, horizonDays, lastDay: readTo });
+    });
+    return { snapshot: id, zone, to: isoDate(to), level: TREND_LEVEL, version: TREND_VERSION, items };
+  };
+
+  return { next, fan, calibration, records: () => store.list(), record, trends };
 }
+
+/** Measures one trends call may ask for. */
+export const MAX_TREND_METRICS = 40;

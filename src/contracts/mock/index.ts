@@ -593,6 +593,7 @@ export function createMockMeridian(opts: MockOptions = {}): MeridianCore {
         fan: (q) => ask(() => f.fan(q)),
         calibration: (q) => ask(async () => (await ensure(), f.calibration(q))),
         records: () => ask(async () => (await ensure(), f.records())),
+        trends: (q) => ask(() => f.trends(q)),
       };
     })(),
 
