@@ -8,11 +8,11 @@
  */
 import type { CanonicalUnit, Maturity, TimeRange } from "@/contracts";
 import { canvasFont, withAlpha } from "@/design/tokens";
-import { formatDay, formatDuration, formatInstant, formatNumber, formatOf, formatRange, formatValue, formatValueRange } from "@/ui/format";
+import { formatDay, formatDuration, formatInstant, formatNumber, formatOf, formatRange, formatValue, formatValueRange, type ValueFormat } from "@/ui/format";
 import { isoDate, localDayOf } from "@/util/tz";
 import { MATURITY } from "./maturity";
-import { clamp, crisp, DURATION_LADDER, niceDomain, niceTicks, xOf, yOf, type ValueScale } from "./scale";
-import { aggregationLabel, binAt, binCenter, binStart, emptySpans, runs, selectValues, visibleBins, type Run, type ValueKind } from "./series";
+import { clamp, crisp, distinctTicks, DURATION_LADDER, niceDomain, xOf, yOf, type ValueScale } from "./scale";
+import { aggregationLabel, barGap, binAt, binCenter, binStart, bridgeBins, emptySpans, flatAcrossBins, runs, selectValues, singleRadius, visibleBins, type Run, type ValueKind } from "./series";
 import { timeTicks, type TimeTick } from "./ticks";
 import type { BarsLayer, ColorKey, Geometry, LanePainter, Layer, LineLayer, PaintEnv, Readout, ReadoutRow, SnapPoints, SwatchShape } from "./types";
 
@@ -20,7 +20,8 @@ export interface TimePainterOptions {
   layers: Layer[];
   zone: string;
   unit?: CanonicalUnit;
-  format?: (v: number) => string;
+  /** How values are written where the unit alone does not say; its `axis` and `range` forms are used for ticks and for a low and a high. */
+  format?: ValueFormat;
   yDomain?: [number, number] | "auto" | "zero";
   /** Tick labels under the plot. */
   xAxis?: boolean;
@@ -149,16 +150,28 @@ function strokeSeries(
   first: number,
   pitch: number,
   badge?: string,
+  /** The left edge of each bin and the right edge of the last, when each value is drawn flat across its bin whatever the maturity. */
+  edges?: Float64Array,
 ): void {
-  const stepped = maturity === "exact_arithmetic";
+  const stepped = maturity === "exact_arithmetic" || !!edges;
   const half = pitch / 2;
+  const dot = singleRadius(pitch);
   const path = new Path2D();
   const singles = new Path2D();
   let anySingle = false;
   for (const r of rs) {
     const a = r.from - first;
     const b = r.to - first;
-    if (stepped) {
+    if (edges) {
+      // One flat stroke a bin, a pixel short of each end. Nothing joins two bins: a night's value does not turn into
+      // the next night's at midnight, and a riser at the edge of the plot would read as a frame.
+      for (let j = a; j <= b; j++) {
+        if (Number.isNaN(py[j]!)) continue;
+        const inset = Math.min(1, (edges[j + 1]! - edges[j]!) / 4);
+        path.moveTo(edges[j]! + inset, py[j]!);
+        path.lineTo(edges[j + 1]! - inset, py[j]!);
+      }
+    } else if (stepped) {
       path.moveTo(px[a]! - half, py[a]!);
       for (let j = a; j <= b; j++) {
         if (Number.isNaN(py[j]!)) continue;
@@ -166,8 +179,8 @@ function strokeSeries(
         path.lineTo(px[j]! + half, py[j]!);
       }
     } else if (a === b) {
-      singles.moveTo(px[a]! + 1.5, py[a]!);
-      singles.arc(px[a]!, py[a]!, 1.5, 0, Math.PI * 2);
+      singles.moveTo(px[a]! + dot, py[a]!);
+      singles.arc(px[a]!, py[a]!, dot, 0, Math.PI * 2);
       anySingle = true;
     } else {
       path.moveTo(px[a]!, py[a]!);
@@ -307,12 +320,18 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
   }
   const primary = [...prepared.values()][0] ?? null;
   const hasBars = layers.some((l) => l.kind === "bars");
+  /**
+   * How many empty bins a layer's line crosses (`bridgeBins`): the space between two readings
+   * a few minutes apart is the device's rhythm, not a gap. Only a line through the middles of
+   * its bins does this; a stepped line and a whole bin's value belong to their bins.
+   */
+  const bridgeOf = (p: Prepared): number => (p.layer.kind === "line" && !p.layer.whole && p.maturity !== "exact_arithmetic" ? bridgeBins(p.layer.series.step) : 0);
   const unitOf = (p: Prepared | null): CanonicalUnit => opts.unit ?? p?.layer.series.unit ?? "none";
   const fmt = (v: number, p: Prepared | null = primary): string => (opts.format ? opts.format(v) : formatValue(v, unitOf(p)));
   /** A low and a high as one phrase, both ends written alike: "54–56 bpm", not "54–56 bpm" for one unit and "7.2k–9,812" for another. */
-  const rangeFmt = (lo: number, hi: number): string => (opts.format ? `${opts.format(lo)}${NDASH}${opts.format(hi)}` : formatValueRange(lo, hi, unitOf(primary)));
+  const rangeFmt = (lo: number, hi: number): string => (opts.format ? (opts.format.range?.(lo, hi) ?? `${opts.format(lo)}${NDASH}${opts.format(hi)}`) : formatValueRange(lo, hi, unitOf(primary)));
   const axisFmt = (v: number): string => {
-    if (opts.format) return opts.format(v);
+    if (opts.format) return (opts.format.axis ?? opts.format)(v);
     const unit = unitOf(primary);
     if (unit === "min") return formatDuration(v, { short: true });
     // Large counts share one unit down the axis: "5k", "10k", never "5,000" beside "10.0k".
@@ -361,9 +380,12 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
   }
   const zero = opts.yDomain === "zero" || (opts.yDomain !== undefined && opts.yDomain !== "auto" ? false : hasBars);
   const domain: [number, number] = Array.isArray(opts.yDomain) ? [opts.yDomain[0], opts.yDomain[1]] : niceDomain(lo, hi, 5, zero, ladder);
+  /** Nothing to fit an axis to: the domain is a placeholder, so no numbers are written on it. */
+  const unfitted = !Array.isArray(opts.yDomain) && !Number.isFinite(lo);
 
   const gaps: TimeRange[] = [];
-  if (opts.hatchGaps !== false && primary) gaps.push(...emptySpans(primary.values, primary.layer.series, 1));
+  // A space the line crosses is not hatched: the hatch starts where the line breaks.
+  if (opts.hatchGaps !== false && primary) gaps.push(...emptySpans(primary.values, primary.layer.series, bridgeOf(primary) + 1));
   for (const layer of layers) if (layer.kind === "hatch") gaps.push(...layer.spans);
 
   const legend: LegendItem[] = [];
@@ -400,13 +422,25 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
       px[j] = xOf(g.scale, binCenter(s, i0 + j));
       py[j] = yOf(ys, p.values[i0 + j]!);
     }
-    const rs = runs(p.values, i0, i1);
+    const rs = runs(p.values, i0, i1, bridgeOf(p));
     const color = env.palette[layer.color];
     const pitch = s.step * g.scale.k;
+    // A whole bin's value with few bins on screen: flat from the bin's start to its end.
+    let edges: Float64Array | undefined;
+    if (flatAcrossBins(layer.whole, s.step, { start: g.scale.t0, end: g.scale.t1 })) {
+      edges = new Float64Array(len + 1);
+      for (let j = 0; j <= len; j++) edges[j] = xOf(g.scale, binStart(s, i0 + j));
+    }
     if (layer.envelope) {
       ctx.fillStyle = withAlpha(color, p.maturity === "forecast" ? 0.12 : 0.14);
       ctx.beginPath();
       for (const r of rs) {
+        if (edges) {
+          for (let i = r.from; i <= r.to; i++) {
+            if (s.count[i]! > 0) ctx.rect(edges[i - i0]!, yOf(ys, s.max[i]!), edges[i - i0 + 1]! - edges[i - i0]!, yOf(ys, s.min[i]!) - yOf(ys, s.max[i]!));
+          }
+          continue;
+        }
         if (r.from === r.to) {
           ctx.rect(px[r.from - i0]! - 0.75, yOf(ys, s.max[r.from]!), 1.5, yOf(ys, s.min[r.from]!) - yOf(ys, s.max[r.from]!));
           continue;
@@ -418,13 +452,12 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
       }
       ctx.fill();
     }
-    strokeSeries(ctx, g, env, color, p.maturity, px, py, rs, i0, pitch, layer.label);
+    strokeSeries(ctx, g, env, color, p.maturity, px, py, rs, i0, pitch, layer.label, edges);
   }
 
-  function barRect(g: Geometry, s: { t0: number; step: number }, i: number, v: number): { x: number; y: number; w: number; h: number; r: number } {
+  function barRect(g: Geometry, s: { t0: number; step: number }, i: number, v: number, whole?: boolean): { x: number; y: number; w: number; h: number; r: number } {
     const pitch = s.step * g.scale.k;
-    // Narrow bars sit almost shoulder to shoulder; wide ones (a handful of weeks) get air between them, growing smoothly with the pitch.
-    const gap = Math.max(pitch >= 8 ? 2 : pitch >= 4 ? 1 : 0, Math.round(pitch * 0.3 - 4));
+    const gap = barGap(pitch, whole);
     const w = Math.max(1, pitch - gap);
     const x = xOf(g.scale, binStart(s, i)) + gap / 2;
     const base = yOf(ys, clamp(0, ys.d0, ys.d1));
@@ -441,7 +474,7 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
     for (let i = i0; i <= i1; i++) {
       const v = p.values[i]!;
       if (!Number.isFinite(v)) continue;
-      const b = barRect(g, s, i, v);
+      const b = barRect(g, s, i, v, layer.whole);
       if (b.r > 0) ctx.roundRect(b.x, b.y, b.w, b.h, [b.r, b.r, 0, 0]);
       else ctx.rect(b.x, b.y, b.w, b.h);
     }
@@ -476,30 +509,47 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
       const both = new Float64Array(Math.max(0, i1 - i0 + 1));
       for (let j = 0; j < both.length; j++) both[j] = bandAt(layer.lo, i0 + j) + bandAt(layer.hi, i0 + j);
       const half = (ref.step * g.scale.k) / 2;
+      // A whole bin's range with few bins on screen: flat from the bin's start to its end, as its line or bar is.
+      const flat = flatAcrossBins(layer.whole, ref.step, { start: g.scale.t0, end: g.scale.t1 });
       ctx.fillStyle = fill;
       ctx.strokeStyle = edge;
       for (const r of runs(both)) {
-        const xa = xOf(g.scale, binCenter(ref, i0 + r.from)) - half;
-        const xb = xOf(g.scale, binCenter(ref, i0 + r.to)) + half;
+        const xa = flat ? xOf(g.scale, binStart(ref, i0 + r.from)) : xOf(g.scale, binCenter(ref, i0 + r.from)) - half;
+        const xb = flat ? xOf(g.scale, binStart(ref, i0 + r.to + 1)) : xOf(g.scale, binCenter(ref, i0 + r.to)) + half;
         const upper = new Path2D();
         const lower = new Path2D();
         const area = new Path2D();
         upper.moveTo(xa, yOf(ys, bandAt(layer.hi, i0 + r.from)));
         lower.moveTo(xa, yOf(ys, bandAt(layer.lo, i0 + r.from)));
         area.moveTo(xa, yOf(ys, bandAt(layer.hi, i0 + r.from)));
-        for (let j = r.from; j <= r.to; j++) {
-          const x = xOf(g.scale, binCenter(ref, i0 + j));
-          upper.lineTo(x, yOf(ys, bandAt(layer.hi, i0 + j)));
-          lower.lineTo(x, yOf(ys, bandAt(layer.lo, i0 + j)));
-          area.lineTo(x, yOf(ys, bandAt(layer.hi, i0 + j)));
+        if (flat) {
+          // Each edge steps at the bin's boundary; the area is one rectangle a bin.
+          for (let j = r.from; j <= r.to; j++) {
+            const x0 = xOf(g.scale, binStart(ref, i0 + j));
+            const x1 = xOf(g.scale, binStart(ref, i0 + j + 1));
+            const top = yOf(ys, bandAt(layer.hi, i0 + j));
+            const bottom = yOf(ys, bandAt(layer.lo, i0 + j));
+            upper.lineTo(x0, top);
+            upper.lineTo(x1, top);
+            lower.lineTo(x0, bottom);
+            lower.lineTo(x1, bottom);
+            area.rect(x0, top, x1 - x0, bottom - top);
+          }
+        } else {
+          for (let j = r.from; j <= r.to; j++) {
+            const x = xOf(g.scale, binCenter(ref, i0 + j));
+            upper.lineTo(x, yOf(ys, bandAt(layer.hi, i0 + j)));
+            lower.lineTo(x, yOf(ys, bandAt(layer.lo, i0 + j)));
+            area.lineTo(x, yOf(ys, bandAt(layer.hi, i0 + j)));
+          }
+          upper.lineTo(xb, yOf(ys, bandAt(layer.hi, i0 + r.to)));
+          lower.lineTo(xb, yOf(ys, bandAt(layer.lo, i0 + r.to)));
+          area.lineTo(xb, yOf(ys, bandAt(layer.hi, i0 + r.to)));
+          area.lineTo(xb, yOf(ys, bandAt(layer.lo, i0 + r.to)));
+          for (let j = r.to; j >= r.from; j--) area.lineTo(xOf(g.scale, binCenter(ref, i0 + j)), yOf(ys, bandAt(layer.lo, i0 + j)));
+          area.lineTo(xa, yOf(ys, bandAt(layer.lo, i0 + r.from)));
+          area.closePath();
         }
-        upper.lineTo(xb, yOf(ys, bandAt(layer.hi, i0 + r.to)));
-        lower.lineTo(xb, yOf(ys, bandAt(layer.lo, i0 + r.to)));
-        area.lineTo(xb, yOf(ys, bandAt(layer.hi, i0 + r.to)));
-        area.lineTo(xb, yOf(ys, bandAt(layer.lo, i0 + r.to)));
-        for (let j = r.to; j >= r.from; j--) area.lineTo(xOf(g.scale, binCenter(ref, i0 + j)), yOf(ys, bandAt(layer.lo, i0 + j)));
-        area.lineTo(xa, yOf(ys, bandAt(layer.lo, i0 + r.from)));
-        area.closePath();
         ctx.fill(area);
         ctx.stroke(upper);
         ctx.stroke(lower);
@@ -674,7 +724,7 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
     paint(ctx, g, env) {
       const p = env.palette;
       ys = { d0: domain[0], d1: domain[1], y0: g.plot.y + g.plot.h, y1: g.plot.y };
-      yTicks = niceTicks(domain[0], domain[1], Math.max(2, Math.floor(g.plot.h / 40)), ladder);
+      yTicks = unfitted ? [] : distinctTicks(domain[0], domain[1], Math.max(2, Math.floor(g.plot.h / 40)), axisFmt, ladder);
       xTicks = timeTicks({ start: g.scale.t0, end: g.scale.t1 }, g.plot.w, zone, 76).ticks;
 
       ctx.strokeStyle = p.line;
@@ -695,7 +745,8 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
 
       ctx.save();
       ctx.beginPath();
-      ctx.rect(g.plot.x, 0, g.plot.w, g.plot.y + g.plot.h);
+      // A little past the baseline, so a dot or a line at the lowest value on the axis is drawn whole and not cut in half.
+      ctx.rect(g.plot.x, 0, g.plot.w, g.plot.y + g.plot.h + 3);
       ctx.clip();
       bandLabels = [];
       for (const layer of layers) {
@@ -818,7 +869,7 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
           const i = binAt(s, t);
           const v = i >= 0 && i < p.values.length ? p.values[i]! : NaN;
           if (!Number.isFinite(v)) continue;
-          const b = barRect(g, s, i, v);
+          const b = barRect(g, s, i, v, layer.whole);
           const grow = Math.min(2, (b.w * (bloom - 1)) / 2);
           ctx.beginPath();
           if (b.r > 0) ctx.roundRect(b.x - grow, b.y - grow, b.w + grow * 2, b.h + grow, [b.r + grow, b.r + grow, 0, 0]);

@@ -6,7 +6,7 @@
 import { effect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { colors, pixelRatio, withAlpha, type Palette } from "@/design/tokens";
-import { runs } from "./series";
+import { runs, sparkDotRadius } from "./series";
 import type { ColorKey } from "./types";
 import "./charts.css";
 
@@ -55,18 +55,23 @@ export function drawSparkline(ctx: CanvasRenderingContext2D, w: number, h: numbe
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   let last = -1;
+  // A value with no neighbour is a dot: as large as the space between two values allows, so a
+  // weigh-in twice a week reads as points and not as specks.
+  const dot = sparkDotRadius(n <= 1 ? w : (w - pad * 2) / (n - 1));
+  const dots = new Path2D();
   ctx.beginPath();
   for (const r of runs(values)) {
     last = r.to;
     if (r.from === r.to) {
-      ctx.moveTo(x(r.from) - 0.01, y(values[r.from]!));
-      ctx.lineTo(x(r.from) + 0.01, y(values[r.from]!));
+      dots.moveTo(x(r.from) + dot, y(values[r.from]!));
+      dots.arc(x(r.from), y(values[r.from]!), dot, 0, Math.PI * 2);
       continue;
     }
     ctx.moveTo(x(r.from), y(values[r.from]!));
     for (let i = r.from + 1; i <= r.to; i++) ctx.lineTo(x(i), y(values[i]!));
   }
   ctx.stroke();
+  ctx.fill(dots);
   if (last >= 0) {
     ctx.beginPath();
     ctx.arc(x(last), y(values[last]!), 2.75, 0, Math.PI * 2);

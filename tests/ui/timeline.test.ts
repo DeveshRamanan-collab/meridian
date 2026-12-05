@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BaselineBand, MetricInfo, TimeRange } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
-import { BAND_LABEL, LENSES, LENS_LANES, MAX_BINS, SPANS, STAGES_LANE, STAGES_MAX_SPAN, activeSpan, addLane, aroundRange, bandFits, bandKey, bandShows, bandStep, contains, fetchRange, isLens, isSparse, knownLanes, laneSpec, lensLanes, minBinPx, moveLane, openingRange, pickStep, raiseLanes, removeLane, spanRange, spanWords } from "@/app/views/timeline/timeline-rules";
+import { BAND_LABEL, LENSES, LENS_LANES, MAX_BINS, SPANS, STAGES_LANE, STAGES_MAX_SPAN, activeSpan, addLane, aroundRange, bandFits, bandKey, bandShows, bandStep, contains, fetchRange, hasSleep, hatchesGaps, isLens, isSparse, knownLanes, laneFormat, laneMetrics, laneSpec, laneUnit, lensLanes, minBinPx, moveLane, nothingOnScreen, openingRange, pickStep, raiseLanes, removeLane, spanRange, spanWords, wantedLanes, windowClock, windowTitle } from "@/app/views/timeline/timeline-rules";
+
+import { dayStartUtc, localDayOf, localToUtc, utcToLocal } from "@/util/tz";
 
 const DAY = 86400;
 const WEEK = 7 * DAY;
@@ -60,6 +62,64 @@ describe("Timeline: lenses and lanes", () => {
   it("drops a remembered lane whose metric this snapshot does not have, but keeps the stages lane", () => {
     expect(knownLanes(["hr", STAGES_LANE, "gone"], [metric("hr", "heart")])).toEqual(["hr", STAGES_LANE]);
   });
+
+  it("writes a share of a whole as a percentage, so its axis does not read 0.9 on every tick", () => {
+    const efficiency = laneFormat(metric("sleep.efficiency", "sleep", { unit: "none", displayUnits: ["%"] }))!;
+    expect([0.9, 0.92, 0.925, 0.9190210249671484, 1].map(efficiency)).toEqual(["90%", "92%", "92.5%", "91.9%", "100%"]);
+    // A plain number without a unit, and every metric with one, is written by its unit as before.
+    expect(laneFormat(metric("mix", "activity", { unit: "none", displayUnits: [] }))).toBeUndefined();
+    expect(laneFormat(metric("spo2", "breathing", { unit: "%", displayUnits: ["%"] }))).toBeUndefined();
+    expect(laneFormat(metric("hr", "heart"))).toBeUndefined();
+  });
+
+  it("writes a breathing rate in breaths a minute, never as a pulse", () => {
+    const text = (s: string | undefined) => s?.replace(/\s/g, " ");
+    const resp = metric("resp", "breathing");
+    // Counted a minute, as a pulse is: written by its unit alone it read "15 bpm" under the pointer and "bpm" beside its name.
+    expect(laneUnit(resp)).toBe("breaths/min");
+    const breaths = laneFormat(resp)!;
+    expect(text(breaths(14.52))).toBe("14.5 breaths/min");
+    // The axis leaves the unit to the lane's name, and a low and a high say it once.
+    expect([13, 14.5].map(breaths.axis!)).toEqual(["13.0", "14.5"]);
+    expect(text(breaths.range!(13.96, 15.04))).toBe("14.0–15.0 breaths/min");
+    expect(laneUnit(metric("hr", "heart"))).toBe("bpm");
+    // Minutes and metres are said by the axis; a count has no unit to say.
+    expect(laneUnit(metric("sleep.asleep", "sleep", { unit: "min" }))).toBeUndefined();
+    expect(laneUnit(metric("distance", "activity", { unit: "m" }))).toBeUndefined();
+    expect(laneUnit(metric("steps", "activity", { unit: "count" }))).toBeUndefined();
+  });
+
+  describe("the sleep intervals as they were recorded", () => {
+    // The real core lists the raw intervals as a metric named "sleep", whose bins count intervals. It is never a lane.
+    const raw = metric("sleep", "sleep", { kind: "interval", unit: "min", coverage90: 1 });
+    const recorded = [raw, metric("mindful.min", "mind"), metric("hr.resting", "heart"), metric("steps", "activity")];
+
+    it("are not a lane of their own in any lens, nor among the lanes that can be added", () => {
+      expect(laneMetrics(recorded).map((m) => m.id)).toEqual(["mindful.min", "hr.resting", "steps"]);
+      for (const lens of LENSES) expect(lensLanes(lens.id, recorded), lens.id).not.toContain("sleep");
+    });
+
+    it("are drawn by the stages lane, which the Sleep lens opens with when there are nights", () => {
+      expect(hasSleep(recorded)).toBe(true);
+      expect(lensLanes("sleep", recorded)).toEqual([STAGES_LANE]);
+      expect(lensLanes("sleep", [raw, metric("sleep.asleep", "sleep")])).toEqual([STAGES_LANE, "sleep.asleep"]);
+      // A vault with a pulse and no nights has no stages to draw.
+      expect(hasSleep([metric("hr.resting", "heart")])).toBe(false);
+      expect(lensLanes("sleep", [metric("hr.resting", "heart")])).toEqual([]);
+      expect(hasSleep([metric("sleep", "sleep", { first: null, last: null })])).toBe(false);
+    });
+
+    it("drop out of a lane list kept from before", () => {
+      expect(knownLanes(["sleep", "hr.resting", STAGES_LANE], recorded)).toEqual(["hr.resting", STAGES_LANE]);
+    });
+
+    it("lead with the stages lane when chosen on another screen", () => {
+      expect(wantedLanes(["sleep", "hr.resting"], recorded)).toEqual([STAGES_LANE, "hr.resting"]);
+      expect(wantedLanes(["sleep"], [metric("hr.resting", "heart")])).toEqual([]);
+      expect(wantedLanes(["gone", "steps", "steps"], recorded)).toEqual(["steps"]);
+      expect(raiseLanes(["steps", "hr.resting"], wantedLanes(["sleep"], recorded))).toEqual([STAGES_LANE, "steps", "hr.resting"]);
+    });
+  });
 });
 
 describe("Timeline: how a lane is drawn", () => {
@@ -79,6 +139,42 @@ describe("Timeline: how a lane is drawn", () => {
     expect(isSparse(Uint32Array.from([1, 0, 0, 0]))).toBe(false);
     expect(isSparse(Uint32Array.from([3, 2, 0, 5]))).toBe(false);
     expect(isSparse(new Uint32Array(0))).toBe(false);
+  });
+
+  it("hatches empty bins finer than a day unless the lane is sparse, and empty days only where most days have a value", () => {
+    const hour = Uint32Array.from([1, 1, 0, 0, 0, 1, 0, 0]);
+    // Three of eight five-minute or hourly bins hold a sample: not sparse, so the spaces are hatched.
+    expect(hatchesGaps(300, hour)).toBe(true);
+    expect(hatchesGaps(3600, hour)).toBe(true);
+    expect(hatchesGaps(3600, Uint32Array.from([1, 0, 0, 0, 0, 0, 0, 0]))).toBe(false);
+    // The same three of eight as days (a weigh-in a few times a week): the spaces are how it is recorded.
+    expect(hatchesGaps(86400, hour)).toBe(false);
+    expect(hatchesGaps(604800, hour)).toBe(false);
+    // A daily value with a day missing: the missing day is news.
+    expect(hatchesGaps(86400, Uint32Array.from([1, 1, 1, 0, 1, 1, 1]))).toBe(true);
+  });
+
+  it("says nothing was recorded only when the slice covers the screen and holds no sample there", () => {
+    const hour = 3600;
+    const t0 = 1_780_000_000;
+    const slice = (count: number[], starts?: number[]) => ({ t0, step: hour, count: Uint32Array.from(count), starts: starts ? Float64Array.from(starts) : undefined });
+    const hours = (a: number, b: number) => ({ start: t0 + a * hour, end: t0 + b * hour });
+    // Six empty hours on screen, inside a slice of eight.
+    expect(nothingOnScreen(slice([0, 0, 0, 0, 0, 0, 0, 0]), hours(1, 7))).toBe(true);
+    // A sample off screen does not count; one on screen does, even in a bin that is only partly on screen.
+    expect(nothingOnScreen(slice([2, 0, 0, 0, 0, 0, 0, 5]), hours(1, 7))).toBe(true);
+    expect(nothingOnScreen(slice([0, 0, 0, 1, 0, 0, 0, 0]), hours(1, 7))).toBe(false);
+    expect(nothingOnScreen(slice([2, 0, 0, 0, 0, 0, 0, 0]), hours(0.5, 7))).toBe(false);
+    // A slice that stops short of either end of the screen is not evidence: it may still be loading.
+    expect(nothingOnScreen(slice([0, 0, 0, 0]), hours(1, 7))).toBe(false);
+    expect(nothingOnScreen(slice([0, 0, 0, 0]), hours(-2, 3))).toBe(false);
+    expect(nothingOnScreen(slice([]), hours(0, 1))).toBe(false);
+    expect(nothingOnScreen(slice([0, 0]), { start: t0 + hour, end: t0 + hour })).toBe(false);
+    // Bins of unequal length (a daylight-saving day) are placed by their own starts.
+    const starts = [t0, t0 + 23 * hour, t0 + 47 * hour];
+    const days = { t0, step: 24 * hour, count: Uint32Array.from([0, 0, 4]), starts: Float64Array.from(starts) };
+    expect(nothingOnScreen(days, { start: t0, end: t0 + 47 * hour })).toBe(true);
+    expect(nothingOnScreen(days, { start: t0, end: t0 + 48 * hour })).toBe(false);
   });
 });
 
@@ -240,12 +336,90 @@ describe("Timeline: the window", () => {
     expect(spanRange("year", { start: 10, end: 20 }, { start: 0, end: 200 * DAY })).toEqual({ start: 0, end: 200 * DAY });
   });
 
+  it("keeps the week in the top bar whole when a preset has room for it", () => {
+    // The week sits at the right edge of a long window: anchored at its middle, a month would end in the middle of the week.
+    const week = { start: 480 * DAY, end: 487 * DAY };
+    const range = { start: 0, end: 487 * DAY + DAY / 2 };
+    const cut = spanRange("month", range, extent, 483.5 * DAY);
+    expect(cut.end).toBeLessThan(week.end);
+    const whole = spanRange("month", range, extent, 483.5 * DAY, { keep: week });
+    expect(whole.end - whole.start).toBe(30 * DAY);
+    expect(whole.start).toBeLessThanOrEqual(week.start);
+    expect(whole.end).toBeGreaterThanOrEqual(week.end);
+    // A week is exactly the week; a day has no room for it and follows the anchor.
+    expect(spanRange("week", range, extent, 483.5 * DAY, { keep: week })).toEqual(week);
+    const day = spanRange("day", range, extent, 483.5 * DAY, { keep: week });
+    expect(day.end - day.start).toBe(DAY);
+    expect(day.start).toBeLessThanOrEqual(483.5 * DAY);
+    expect(day.end).toBeGreaterThanOrEqual(483.5 * DAY);
+  });
+
+  it("shows whole days when it is given the days", () => {
+    const days = { dayOf: (t: number) => Math.floor(t / DAY), startOf: (d: number) => d * DAY };
+    // A window that starts at 3 pm: a day is the day that holds the anchor, midnight to midnight.
+    const range = { start: 100 * DAY + 15 * 3600, end: 109 * DAY + 15 * 3600 };
+    expect(spanRange("day", range, extent, 104 * DAY + 20 * 3600, { days })).toEqual({ start: 104 * DAY, end: 105 * DAY });
+    // Longer presets start at the nearest midnight, so the anchor moves by half a day at most.
+    const month = spanRange("month", range, extent, 105 * DAY, { days });
+    expect(month.start % DAY).toBe(0);
+    expect(month.end - month.start).toBe(30 * DAY);
+    const loose = spanRange("month", range, extent, 105 * DAY);
+    expect(Math.abs(month.start - loose.start)).toBeLessThanOrEqual(DAY / 2);
+    // With the week kept as well, the week is whole and so are the days.
+    const week = { start: 105 * DAY, end: 112 * DAY };
+    const kept = spanRange("month", { start: 0, end: 112 * DAY + 3600 }, extent, 108.5 * DAY, { keep: week, days });
+    expect(kept.start % DAY).toBe(0);
+    expect(kept.start).toBeLessThanOrEqual(week.start);
+    expect(kept.end).toBeGreaterThanOrEqual(week.end);
+    // Still inside the data at both ends.
+    expect(spanRange("week", { start: 400 * DAY, end: 500 * DAY }, extent, 499.9 * DAY, { days })).toEqual({ start: extent.end - WEEK, end: extent.end });
+    expect(spanRange("day", { start: 0, end: 100 * DAY }, extent, 0, { days })).toEqual({ start: 0, end: DAY });
+  });
+
+  it("cuts days where the display zone does, clock changes included", () => {
+    const zone = "Australia/Sydney";
+    const days = { dayOf: (t: number) => localDayOf(zone, t), startOf: (d: number) => dayStartUtc(zone, d) };
+    const far = { start: localToUtc(zone, 2025, 1, 1), end: localToUtc(zone, 2027, 1, 1) };
+    // Sunday 4 October 2026 has 23 hours in Sydney.
+    const noon = localToUtc(zone, 2026, 10, 4, 12);
+    const day = spanRange("day", { start: noon - 5 * DAY, end: noon + 5 * DAY }, far, noon, { days });
+    expect(day).toEqual({ start: localToUtc(zone, 2026, 10, 4), end: localToUtc(zone, 2026, 10, 5) });
+    expect(day.end - day.start).toBe(23 * 3600);
+    expect(activeSpan(day, far)).toBe("day");
+    const week = spanRange("week", { start: noon - 20 * DAY, end: noon + 20 * DAY }, far, noon, { days });
+    expect(utcToLocal(zone, week.start).hour).toBe(0);
+    expect(utcToLocal(zone, week.end).hour).toBe(0);
+    expect(activeSpan(week, far)).toBe("week");
+  });
+
   it("marks the preset the window is showing, and none when it is in between", () => {
     expect(activeSpan({ start: 10 * DAY, end: 17 * DAY }, extent)).toBe("week");
     expect(activeSpan({ start: 10 * DAY, end: 17.05 * DAY }, extent)).toBe("week");
     expect(activeSpan({ start: 10 * DAY, end: 22 * DAY }, extent)).toBeNull();
     expect(activeSpan(extent, extent)).toBe("all");
     for (const s of SPANS) expect(activeSpan(spanRange(s.id, { start: 200 * DAY, end: 300 * DAY }, extent), extent)).toBe(s.id);
+  });
+
+  it("titles the window with days only, and gives a short window its clock times apart", () => {
+    const zone = "Australia/Sydney";
+    const at = (d: number, h = 0, m = 0) => localToUtc(zone, 2026, 11, d, h, m);
+    // A whole day, and any window inside one day, is that day.
+    expect(windowTitle({ start: at(26), end: at(27) }, zone)).toBe("Thu 26 Nov 2026");
+    expect(windowClock({ start: at(26), end: at(27) }, zone)).toBe("");
+    expect(windowTitle({ start: at(26, 9), end: at(26, 15, 30) }, zone)).toBe("Thu 26 Nov 2026");
+    // The space before "am" is a thin one; any space will do here.
+    const plain = (text: string) => text.replace(/\s/g, " ");
+    expect(plain(windowClock({ start: at(26, 9), end: at(26, 15, 30) }, zone))).toBe("9:00 am to 3:30 pm");
+    // A day's worth across two days keeps a short title; the times go under it.
+    const across = { start: at(25, 23, 56), end: at(26, 23, 56) };
+    expect(windowTitle(across, zone)).toBe("25 Nov to 26 Nov 2026");
+    expect(plain(windowClock(across, zone))).toBe("11:56 pm to 11:56 pm");
+    // Longer windows are two dates, with the first year only when it differs.
+    expect(windowTitle({ start: localToUtc(zone, 2026, 10, 27), end: at(27) }, zone)).toBe("27 Oct to 26 Nov 2026");
+    expect(windowClock({ start: localToUtc(zone, 2026, 10, 27), end: at(27) }, zone)).toBe("");
+    expect(windowTitle({ start: localToUtc(zone, 2025, 5, 16), end: at(30, 12) }, zone)).toBe("16 May 2025 to 30 Nov 2026");
+    // The title is never longer than two dates, whatever the window.
+    for (const span of [600, 3600, 5 * 3600, 20 * 3600, 30 * 3600, 3 * DAY, 400 * DAY]) expect(windowTitle({ start: at(25, 23, 56), end: at(25, 23, 56) + span }, zone).length).toBeLessThanOrEqual("16 May 2025 to 30 Nov 2026".length);
   });
 
   it("opens on six weeks ending with the week on screen, pulled inside the data", () => {

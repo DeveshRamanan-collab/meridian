@@ -10,6 +10,8 @@
 import { forecastClient } from "../../forecast/client";
 import { experimentsClient } from "../../experiments/client";
 import { insightsClient } from "../../insights/client";
+import { medicationsService, PairStore } from "../../medications/service";
+import { MedicationStore } from "../../medications/store";
 import { loadActualWeek, planVersusActual } from "../../planner/actual";
 import { plannerClient } from "../../planner/client";
 import { FORECAST_VERSION } from "../../planner/forecast";
@@ -44,6 +46,7 @@ import { DERIVE_VERSION, deriveSnapshot, metricInfo, type Derived, type DeriveSe
 import { thinCoverageDays } from "../../derive/thin";
 import { loadMetricDetail, readDerivedCache, writeDerivedCache } from "../../derive/cache";
 import { bandQueryProblem, bandsTotals, baselineBand, wideStart } from "../../derive/band";
+import { DAY_METRICS, DAY_STEPS, dayMetricIds, dayMetricInfo, daySeries, isDayMetric } from "../../derive/daymetrics";
 import { compareSides, PREVIEW_COLUMNS, type PreviewSide } from "../../derive/preview";
 import * as Q from "../../derive/query";
 import { buildBriefing, FABLE_MODEL } from "../../evidence/briefing";
@@ -63,6 +66,7 @@ import { coreError, isCoreError } from "../../util/errors";
 import { parseDateOrThrow } from "../../util/format";
 import { createHandle } from "../../util/handle";
 import { dayStartUtc, isoDate, offsetAt } from "../../util/tz";
+import { openVaultFormat } from "../../store/format";
 import { backupVault, restoreVault } from "./backup";
 import { ENGINE_RECEIPT_PREFIX, realEngine, type EngineReceipts } from "./engine";
 import { weekSections, weekWords } from "./payload";
@@ -157,6 +161,10 @@ function snapshotInfo(m: SnapshotManifest): SnapshotInfo {
 
 export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   const now = o.now ?? (() => Math.floor(Date.now() / 1000));
+  // The format stamp first, before anything else reads or writes the vault: a vault saved by a
+  // newer Meridian is refused untouched, an unstamped one is stamped, an older one is upgraded
+  // (NOTES.md S49 to S52).
+  await openVaultFormat(o.fs, { now: now() });
   let vault = await Vault.open(o.fs);
   // Undo what an import left when the app stopped part-way (NOTES.md S29). Nothing else has the
   // vault open yet, so no import is running.
@@ -177,6 +185,18 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   const experiments = experimentsClient({ core: () => core, fs: o.fs, now });
   /** Insights across imports, saved questions and bookmarks (F5, NOTES I1 to I10); built on the contract like the experiments. */
   const insights = insightsClient({ core: () => core, fs: o.fs, now });
+  // Medicines and hand pairings open on first use and again after a restore (NOTES Rx1).
+  let medsP: Promise<MedicationStore> | null = null;
+  let pairsP: Promise<PairStore> | null = null;
+  const medications = medicationsService({
+    meds: () => (medsP ??= MedicationStore.open(o.fs, now, () => settings.displayZone)),
+    pairs: () => (pairsP ??= PairStore.open(o.fs)),
+    logs: async () => logs,
+    // No export read so far carries the Health app's medication log (NOTES Rx5).
+    health: async () => [],
+    zone: () => settings.displayZone,
+    now,
+  });
   /** Bumped by each "Save for next week", so the weekly facts read the new saved plan. */
   let plansVersion = 0;
 
@@ -247,7 +267,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   };
 
   const frameLogs = () =>
-    logs.all().map((e) => ({ at: e.refersTo.start, kind: e.kind, key: e.key, value: typeof e.value === "number" ? e.value : null }));
+    // Doses never enter the day frame (NOTES Rx2).
+    logs.all().filter((e) => e.kind !== "dose").map((e) => ({ at: e.refersTo.start, kind: e.kind, key: e.key, value: typeof e.value === "number" ? e.value : null }));
 
   /**
    * Plan versus actual for the newest plan saved for each week this snapshot has recorded to the
@@ -418,6 +439,15 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
     if (!q || typeof q !== "object") throw coreError("invalid_query", "A series query is an object.");
     const id = await snapshotFor(q.snapshot);
     const d0 = await derived(id);
+    if (typeof q.metric === "string" && isDayMetric(d0, q.metric)) {
+      // a day-table column: day and week bins only, from the day table
+      const range = rangeOf(q.range);
+      if (q.step !== undefined && !(DAY_STEPS as readonly number[]).includes(q.step)) throw coreError("invalid_query", `${q.metric} has no level of ${String(q.step)} seconds; available: ${DAY_STEPS.join(", ")}.`);
+      if (q.targetBins !== undefined && !(typeof q.targetBins === "number" && q.targetBins >= 1)) throw coreError("invalid_query", "targetBins must be a positive number.");
+      const s = daySeries(d0, { metric: q.metric, range, ...(q.step !== undefined ? { step: q.step } : {}), ...(q.targetBins !== undefined ? { targetBins: q.targetBins } : {}) });
+      if (s.count.length > MAX_BINS) throw coreError("invalid_query", `That is more than ${MAX_BINS} bins; use a coarser step.`);
+      return s;
+    }
     const metric = metricIn(d0, q.metric);
     const range = rangeOf(q.range);
     const info = metricInfo(d0, metric)!;
@@ -432,7 +462,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
 
   const metricInfos = async (id: SnapshotId): Promise<MetricInfo[]> => {
     const d = await derived(id);
-    return [...d.metrics.keys()].map((m) => metricInfo(d, m)!).filter(Boolean);
+    return [...[...d.metrics.keys()].map((m) => metricInfo(d, m)!).filter(Boolean), ...dayMetricIds(d).map((m) => dayMetricInfo(d, m))];
   };
 
   // ───────────────────────────────────────────────────────── stored JSON (reactions, conversations)
@@ -547,9 +577,13 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
         createHandle(`restore:${++seq}`, async ({ emit }) => {
           if (typeof source !== "string" || !source) throw coreError("invalid_query", "restore needs the path a backup returned.");
           await restoreVault(backupFs, source.replace(/^memory:\/\//, ""), o.fs, { onProgress: emit });
+          // A backup from before the stamp, or from an older format, is brought up to date like any vault (S52).
+          await openVaultFormat(o.fs, { now: now() });
           vault = await Vault.open(o.fs);
           settings = await loadSettings(o.fs, settings.displayZone);
           logs = await LogStore.open(o.fs, now);
+          medsP = null;
+          pairsP = null;
           derivedCache.clear();
           onDisk.clear();
           ledgerP = null;
@@ -621,7 +655,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
           const days = q.baselineDays ?? settings.baselineDays;
           const asked = await seriesOf({ metric: q.metric, range, step: q.step, snapshot: q.snapshot });
           const wide = await seriesOf({ metric: q.metric, range: { start: wideStart(range.start, q.step, days), end: range.end }, step: q.step, snapshot: asked.snapshot });
-          const total = bandsTotals((await derived(asked.snapshot)).metrics.get(asked.metric)!.def.kind);
+          const dd = await derived(asked.snapshot);
+          const total = bandsTotals(dd.metrics.get(asked.metric)?.def.kind ?? DAY_METRICS[asked.metric]!.kind);
           return baselineBand(asked, wide, { total, baselineDays: days });
         }),
       seriesBatch: (qs) =>
@@ -939,6 +974,21 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
       fan: (q) => guard(() => forecasts.fan(q)),
       calibration: (q) => guard(() => forecasts.calibration(q)),
       records: () => guard(() => forecasts.records()),
+    },
+
+    medications: {
+      list: (q) => guard(() => medications.list(q)),
+      add: (m) => guard(() => medications.add(m)),
+      edit: (id, patch) => guard(() => medications.edit(id, patch)),
+      archive: (id) => guard(() => medications.archive(id)),
+      unarchive: (id) => guard(() => medications.unarchive(id)),
+      history: (id) => guard(() => medications.history(id)),
+      healthNames: () => guard(() => medications.healthNames()),
+      addDose: (d) => guard(() => medications.addDose(d)),
+      doses: (q) => guard(() => medications.doses(q)),
+      pair: (logId, healthRef) => guard(() => medications.pair(logId, healthRef)),
+      unpair: (id) => guard(() => medications.unpair(id)),
+      days: (q) => guard(() => medications.days(q)),
     },
 
     experiments: {

@@ -225,6 +225,19 @@ describe("the person's own vault and the demo vault", () => {
     expect(other.title).toBe("Meridian could not start");
     expect(other.body.endsWith("did not start.")).toBe(true);
     expect(other.next.length).toBeGreaterThan(0);
+    expect([storage.retry, other.retry]).toEqual([true, true]);
+  });
+
+  it("lets the core's sentence stand alone for a vault saved by a newer Meridian, and does not offer to try again", () => {
+    const message = "This vault was saved by a newer version of Meridian. Update Meridian to open it; nothing in the vault was changed.";
+    const newer = startWords({ code: "storage_unavailable", message, detail: { kind: "newer_format", found: 2, supported: 1 } });
+    expect(newer).toEqual({ title: "This vault needs a newer Meridian", body: message, next: "The demo is invented data, kept apart from your vault.", retry: false });
+    // A damaged format file has no kind: it is a vault that could not be opened, as before.
+    const damaged = startWords({ code: "storage_unavailable", message: "The vault's format file is damaged, so Meridian did not open the vault. Nothing in the vault was changed." });
+    expect(damaged.title).toBe("Your vault could not be opened");
+    expect(damaged.retry).toBe(true);
+    // A detail of another shape changes nothing.
+    for (const detail of [null, "newer_format", { kind: 3 }, { kind: "upgrade_failed" }]) expect(startWords({ code: "storage_unavailable", message, detail }).retry, JSON.stringify(detail)).toBe(true);
   });
 });
 

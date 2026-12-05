@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { MeridianCore, ProtocolInput } from "@/contracts";
 import { drawSchedule } from "@/experiments/schedule";
 import { MemoryFs } from "@/store/fs";
+import { dayMonthYear } from "@/util/format";
 import { createRng } from "@/util/random";
 import { dayStartUtc, isoDate, localDayOf, parseIsoDate } from "@/util/tz";
 import { openMeridian } from "@/workers/core/meridian";
@@ -158,9 +159,40 @@ describe("F5 acceptance: personal experiments", () => {
         expect(r.primary.high).toBeLessThan(-1);
         expect(r.lines[0]).toMatch(/^"10-minute walk after lunch" looks better: afternoon fog \(0–10\) was [\d.]+ lower on its days than with "No walk", and the whole 95% interval, .+ to .+, lies beyond the 1(\.0)? you chose in advance\.$/);
       }
-      expect(r.lines).toContain(`"10-minute walk after lunch" was not followed on ${r.adherence.perCondition.a.notDone} of its 21 days so far and "No walk" on ${r.adherence.perCondition.b.notDone} of 21; afternoon fog (0–10) is missing on 0 and 0 of them.`);
+      expect(r.lines).toContain(`"10-minute walk after lunch" was not followed on ${r.adherence.perCondition.a.notDone} of its 21 days and "No walk" on ${r.adherence.perCondition.b.notDone} of 21; afternoon fog (0–10) is missing on 0 and 0 of them.`);
       expect(r.lines.some((l) => l.startsWith("After a switch, yesterday's routine may carry over: the difference is "))).toBe(true);
     }
+  });
+
+  it("names trials by readable dates in a replication and in a stopped trial's readout (T13)", async () => {
+    const { core, clock, today } = await start();
+    const first = await core.experiments.lock(protocol(today, "rep-1", 0));
+    await liveThrough(core, clock, first.id, today, -2, "rep-1");
+    const next = localDayOf(ZONE, clock.now);
+    const second = await core.experiments.lock(protocol(next, "rep-2", 0));
+    await liveThrough(core, clock, second.id, next, -2, "rep-2");
+    const rep = await core.experiments.replication({ ids: [first.id, second.id] });
+    expect(rep.lines[0]).toMatch(new RegExp(`^The trial from ${dayMonthYear(today)} found −[\\d.]+ \\(95% interval −[\\d.]+ to [−+]?[\\d.]+\\)\\.$`));
+    expect(rep.lines[1]).toMatch(new RegExp(`^The trial from ${dayMonthYear(next)} found `));
+    for (const line of rep.lines) expect(line).not.toMatch(/\d{4}-\d{2}-\d{2}|\de-\d/);
+
+    // a third trial, stopped after ten days: no "so far", and the stop day as a date
+    const third = localDayOf(ZONE, clock.now);
+    const e = await core.experiments.lock(protocol(third, "stop-early", 0));
+    const rng = createRng("fog|stop-early");
+    for (const [i, a] of e.assignments.slice(0, 10).entries()) {
+      const at = dayStartUtc(ZONE, third + i) + 15 * 3600;
+      clock.now = at + 600;
+      await core.logs.add({ kind: "rating", key: "fog", value: Math.round(5 + rng.normal()), refersTo: { start: at, end: at + 3600 }, lane: "app" });
+      await core.experiments.mark({ id: e.id, date: a.date, adherence: i === 3 ? "not_done" : "done" });
+    }
+    await core.experiments.stop({ id: e.id, reason: "Exams moved" });
+    clock.now += 2 * 86400;
+    const r = await core.experiments.readout({ id: e.id });
+    expect(r.interim).toBe(false);
+    expect(r.lines).toContain(`The trial was stopped on ${dayMonthYear(third + 9)}; days after that are not counted.`);
+    const adherence = r.lines.find((l) => l.includes("was not followed on"));
+    expect(adherence).toMatch(/ of its \d+ days and "No walk" on /);
   });
 
   it("lists each running trial's condition for the day, and stops a trial on request, keeping it on record", async () => {

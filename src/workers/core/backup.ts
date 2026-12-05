@@ -1,6 +1,6 @@
 /**
  * Backup and restore of the vault's durable files (PLAN.md 14, B12). A backup is a folder: a
- * copy of every file under `HEAD`, `vault.json`, `snapshots/`, `objects/`, `attachments/`,
+ * copy of every file under `HEAD`, `format.json`, `vault.json`, `snapshots/`, `objects/`, `attachments/`,
  * `stores/`, `ai/` and `journal/`, plus `backup.json`, an index of each file's size and SHA-256.
  * `derived/`, `staging/` and `analyst/` are rebuildable and left out (PLAN.md 17.1). The digest a
  * backup reports is the SHA-256 of its index, so it covers every file.
@@ -9,6 +9,7 @@
  * Restore verifies every file against the index before writing anything, so a damaged backup
  * changes nothing, then writes the files and `HEAD` last (NOTES S21).
  */
+import { FORMAT_FILE, NEWER_BACKUP_SENTENCE, newerFormatError, VAULT_FORMAT } from "../../store/format";
 import { readJson, writeAtomic, type VaultFs } from "../../store/fs";
 import { coreError } from "../../util/errors";
 import { sha256Hex } from "../../util/sha256";
@@ -93,7 +94,21 @@ export async function restoreVault(
     if (!data || data.length !== f.bytes || sha256Hex(data) !== f.sha256) throw coreError("invalid_query", `The backup is damaged: ${f.path} does not match its digest. Nothing was restored.`);
     blobs.push(data);
   }
-  // 2. write, HEAD last, so a reader sees the old vault or the restored one
+  // A backup saved by a newer Meridian is refused before anything is written (NOTES.md S52).
+  const at = index.files.findIndex((f) => f.path === FORMAT_FILE);
+  let found = 1;
+  if (at >= 0) {
+    try {
+      found = (JSON.parse(new TextDecoder().decode(blobs[at]!)) as { format?: unknown }).format as number;
+    } catch {
+      found = NaN;
+    }
+    if (!Number.isInteger(found) || found < 1) throw coreError("invalid_query", "The backup's format file is damaged. Nothing was restored.");
+  }
+  if (found > VAULT_FORMAT) throw newerFormatError(found, "invalid_query", NEWER_BACKUP_SENTENCE);
+  // 2. write, HEAD last, so a reader sees the old vault or the restored one. A backup from before
+  // the stamp holds format 1 data, so it is stamped format 1 whatever the vault said before (S52).
+  if (at < 0) await writeAtomic(vault, FORMAT_FILE, JSON.stringify({ format: 1, writtenBy: "a backup from before the format stamp", createdAt: index.createdAt }));
   let done = 0;
   o.onProgress?.({ bytes: 0, total });
   const order = index.files.map((f, i) => i).sort((a, b) => Number(index.files[a]!.path === "HEAD") - Number(index.files[b]!.path === "HEAD"));

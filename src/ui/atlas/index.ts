@@ -4,7 +4,7 @@
 export { Atlas, MIN_3D_WIDTH } from "./Atlas";
 export { AtlasMap, type AtlasMapProps } from "./AtlasMap";
 export { RegionList, type RegionListProps } from "./RegionList";
-export { isRegionId, mirrorRegion, regionById, regionGroups, regionIndex, regions, type RegionGroup, type RegionId, type RegionInfo } from "./regions";
+export { isRegionId, mirrorRegion, regionById, regionGroups, regionIndex, regions, wholeBody, type RegionGroup, type RegionId, type RegionInfo } from "./regions";
 export {
   clampLayer,
   coverageNote,

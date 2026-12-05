@@ -11,7 +11,7 @@ import { readText, type VaultFs } from "./fs";
 
 export const LOGS_PATH = "stores/logs.jsonl";
 
-export const LOG_KINDS: LogKind[] = ["rating", "symptom", "tag", "note", "meal", "strength", "climb", "study", "life_event", "soreness"];
+export const LOG_KINDS: LogKind[] = ["rating", "symptom", "tag", "note", "meal", "strength", "climb", "study", "life_event", "soreness", "dose"];
 export const LOG_LANES: LogEntry["lane"][] = ["app", "shortcut", "inbox", "csv"];
 const PIN_TYPES: SorenessPin["type"][] = ["ache", "tight", "sharp", "stiff", "tender", "other"];
 
@@ -32,6 +32,14 @@ export function validateLogEntry(e: Partial<LogEntry>): void {
     if (!PIN_TYPES.includes(p.type)) throw coreError("invalid_query", `Unknown soreness type: ${String(p.type)}`);
     if (p.point !== undefined && !(Array.isArray(p.point) && p.point.length === 3 && p.point.every(Number.isFinite))) throw coreError("invalid_query", "A pin point is three finite numbers.");
   } else if (e.pin !== undefined) throw coreError("invalid_query", "Only soreness entries carry a pin.");
+  if (e.kind === "dose") {
+    const d = e.dose;
+    if (!/^med:\d+$/.test(e.key)) throw coreError("invalid_query", "A dose entry's key is the medicine's id.");
+    if (!d || (d.status !== "taken" && d.status !== "skipped")) throw coreError("invalid_query", "A dose is either taken or skipped.");
+    if (v !== null && v !== undefined && !(typeof v === "number" && Number.isFinite(v) && v > 0)) throw coreError("invalid_query", "A dose amount is a number above 0.");
+    if (d.unit !== undefined && (typeof d.unit !== "string" || !d.unit.trim() || d.unit.length > 20)) throw coreError("invalid_query", "A dose unit is 1 to 20 characters.");
+    if (r.end !== r.start) throw coreError("invalid_query", "A dose is recorded at one moment.");
+  } else if (e.dose !== undefined) throw coreError("invalid_query", "Only dose entries carry dose details.");
   if (e.withdrawn !== undefined && e.withdrawn !== true) throw coreError("invalid_query", "withdrawn is either true or absent.");
 }
 
@@ -89,7 +97,8 @@ export class LogStore {
     const out: LogEntry[] = [];
     for (const vs of this.versions.values()) {
       const e = vs[vs.length - 1]!;
-      if (!e.withdrawn && logInRange(e, range) && (!kinds || kinds.includes(e.kind))) out.push(structuredClone(e));
+      // Doses are listed only when asked for (NOTES Rx2): the log's own lists stay as they were.
+      if (!e.withdrawn && logInRange(e, range) && (kinds ? kinds.includes(e.kind) : e.kind !== "dose")) out.push(structuredClone(e));
     }
     out.sort((a, b) => a.refersTo.start - b.refersTo.start || a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
     return out;
@@ -100,7 +109,7 @@ export class LogStore {
     const out: LogEntry[] = [];
     for (const vs of this.versions.values()) {
       const e = vs[vs.length - 1]!;
-      if (e.withdrawn && (!range || logInRange(e, range))) out.push(structuredClone(e));
+      if (e.withdrawn && e.kind !== "dose" && (!range || logInRange(e, range))) out.push(structuredClone(e));
     }
     return out.sort((a, b) => b.refersTo.start - a.refersTo.start || b.recordedAt - a.recordedAt || (a.id < b.id ? -1 : 1));
   }
@@ -187,6 +196,7 @@ export function newEntry(e: NewLogEntry, id: string, clock: () => number): LogEn
   };
   if (e.note !== undefined) entry.note = e.note;
   if (e.pin !== undefined) entry.pin = structuredClone(e.pin);
+  if (e.dose !== undefined) entry.dose = structuredClone(e.dose);
   return entry;
 }
 

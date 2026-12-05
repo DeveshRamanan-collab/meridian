@@ -60,8 +60,9 @@ function globalKeys(): Binding[] {
         else closeTopOverlay();
       },
     },
-    { combo: "[", label: "Previous week", group: "Time", run: () => stepWeek(-1) },
-    { combo: "]", label: "Next week", group: "Time", run: () => stepWeek(1) },
+    // A trial runs over its own dates and the week is not shown on Experiments, so the week keys rest there.
+    { combo: "[", label: "Previous week", group: "Time", when: () => route.peek() !== "experiments", run: () => stepWeek(-1) },
+    { combo: "]", label: "Next week", group: "Time", when: () => route.peek() !== "experiments", run: () => stepWeek(1) },
     { combo: "Backspace", label: "Back one step in the selection", group: "Selection", when: () => isNarrowed.value, run: () => void stepBack() },
     { combo: "shift+Backspace", label: "Back to the whole week", group: "Selection", when: () => isNarrowed.value, run: backToWeek },
     { combo: "mod+shift+z", label: "Forward one step in the selection", group: "Selection", when: () => canStepForward.value, run: () => void stepForward() },

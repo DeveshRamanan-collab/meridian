@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SeriesSlice } from "../../../src/contracts";
-import { aggregationLabel, binAt, binCenter, binStart, binValue, buildColumnIndex, describeStep, emptySpans, runs, selectValues, snapToColumn, SNAP_PX, SNAP_TOUCH_PX, visibleBins } from "../../../src/ui/charts/series";
+import { aggregationLabel, barGap, binAt, binCenter, binStart, binValue, BRIDGE_SECONDS, bridgeBins, buildColumnIndex, describeStep, emptySpans, flatAcrossBins, MAX_BRIDGE, runs, selectValues, singleRadius, snapToColumn, sparkDotRadius, SNAP_PX, SNAP_TOUCH_PX, visibleBins, WHOLE_BAR_GAP, WHOLE_BIN_LIMIT } from "../../../src/ui/charts/series";
 import { tableFromLayers, NO_DATA } from "../../../src/ui/charts/table";
 import { formatValue, formatValueRange } from "../../../src/ui/format";
 import type { Layer } from "../../../src/ui/charts/types";
@@ -82,13 +82,35 @@ describe("gap segmentation", () => {
     ]);
   });
 
-  it("can step over one empty bin but never more than one", () => {
-    const v = [1, NaN, 3, NaN, NaN, 6, 7];
+  it("can step over one or two empty bins, and never more than two", () => {
+    const v = [1, NaN, 3, NaN, NaN, 6, 7, NaN, NaN, NaN, 11];
     expect(runs(v, 0, v.length - 1, 1)).toEqual([
       { from: 0, to: 2 },
       { from: 5, to: 6 },
+      { from: 10, to: 10 },
     ]);
-    expect(runs(v, 0, v.length - 1, 5)).toEqual(runs(v, 0, v.length - 1, 1));
+    expect(runs(v, 0, v.length - 1, 2)).toEqual([
+      { from: 0, to: 6 },
+      { from: 10, to: 10 },
+    ]);
+    expect(runs(v, 0, v.length - 1, 5)).toEqual(runs(v, 0, v.length - 1, MAX_BRIDGE));
+    expect(MAX_BRIDGE).toBe(2);
+  });
+
+  it("crosses a space only where the device's rhythm explains it: ten minutes of empty five-minute bins, never an empty hour or day", () => {
+    expect(BRIDGE_SECONDS).toBe(600);
+    expect(bridgeBins(300)).toBe(2);
+    expect(bridgeBins(60)).toBe(MAX_BRIDGE);
+    expect(bridgeBins(600)).toBe(1);
+    expect(bridgeBins(601)).toBe(0);
+    expect(bridgeBins(3600)).toBe(0);
+    expect(bridgeBins(86400)).toBe(0);
+    expect(bridgeBins(0)).toBe(0);
+    expect(bridgeBins(Number.NaN)).toBe(0);
+    // The hatch starts where the line breaks: a space of three empty five-minute bins is the first that is marked.
+    const bins = { t0: 0, step: 300 };
+    const v = [1, NaN, NaN, 4, NaN, NaN, NaN, 8];
+    expect(emptySpans(v, bins, bridgeBins(300) + 1)).toEqual([{ start: 4 * 300, end: 7 * 300 }]);
   });
 
   it("respects the window it is asked for", () => {
@@ -228,6 +250,70 @@ describe("bins with their own start times", () => {
 
   it("hatches an empty short day at its real width", () => {
     expect(emptySpans([1, NaN, 2], bins)).toEqual([{ start: DAY, end: 2 * DAY - 3600 }]);
+  });
+});
+
+describe("a value that belongs to its whole bin", () => {
+  const DAY_S = 86400;
+  const t0 = 1_780_000_000;
+  const days = (n: number) => ({ start: t0, end: t0 + n * DAY_S });
+
+  it("is drawn flat across its bin while fewer than four bins are on screen", () => {
+    expect(WHOLE_BIN_LIMIT).toBe(4);
+    // The Timeline's Day zoom, and a pinch to a few hours or a few days.
+    expect(flatAcrossBins(true, DAY_S, days(1))).toBe(true);
+    expect(flatAcrossBins(true, DAY_S, days(0.25))).toBe(true);
+    expect(flatAcrossBins(true, DAY_S, days(3.9))).toBe(true);
+    // From four bins up the line runs through the middles of the bins: the Week zoom is seven days.
+    expect(flatAcrossBins(true, DAY_S, days(4))).toBe(false);
+    expect(flatAcrossBins(true, DAY_S, days(7))).toBe(false);
+    expect(flatAcrossBins(true, 7 * DAY_S, days(21))).toBe(true);
+    expect(flatAcrossBins(true, 7 * DAY_S, days(28))).toBe(false);
+  });
+
+  it("never applies to a layer that did not ask for it, or to a step that is not a length of time", () => {
+    expect(flatAcrossBins(false, DAY_S, days(1))).toBe(false);
+    expect(flatAcrossBins(undefined, DAY_S, days(1))).toBe(false);
+    expect(flatAcrossBins(true, 0, days(1))).toBe(false);
+    expect(flatAcrossBins(true, NaN, days(1))).toBe(false);
+  });
+
+  it("keeps the gap between ordinary bars as it was: none, then one or two pixels, then three tenths of the bin less four", () => {
+    expect([2, 4, 8, 20, 24, 100, 1000].map((pitch) => barGap(pitch))).toEqual([0, 1, 2, 2, 3, 26, 296]);
+  });
+
+  it("stops a whole bin's gap at forty pixels, so a day's bar covers its day at the Day zoom", () => {
+    expect(WHOLE_BAR_GAP).toBe(40);
+    // Narrow and middling bins are the same with and without the mark.
+    for (const pitch of [2, 4, 8, 20, 24, 100, 146]) expect(barGap(pitch, true), `pitch ${pitch}`).toBe(barGap(pitch));
+    expect(barGap(160, true)).toBe(40);
+    expect(barGap(1000, true)).toBe(40);
+    expect(barGap(4000, true)).toBe(40);
+  });
+});
+
+describe("the dot for a value with no neighbour", () => {
+  it("is the weight of the line where bins are packed, and grows with the room to 2.5 px", () => {
+    expect(singleRadius(0.4)).toBe(1.5);
+    expect(singleRadius(1.5)).toBe(1.5);
+    expect(singleRadius(2)).toBeCloseTo(1.8, 9);
+    expect(singleRadius(3.7)).toBe(2.5);
+    expect(singleRadius(120)).toBe(2.5);
+    expect(singleRadius(NaN)).toBe(1.5);
+  });
+
+  it("is smaller on a sparkline: from the weight of its line to 1.25 px, under the 2.75 px dot of the last value", () => {
+    expect(sparkDotRadius(1)).toBe(0.75);
+    expect(sparkDotRadius(2)).toBeCloseTo(0.9, 9);
+    expect(sparkDotRadius(3.3)).toBe(1.25);
+    expect(sparkDotRadius(96)).toBe(1.25);
+    expect(sparkDotRadius(NaN)).toBe(0.75);
+  });
+
+  it("never lets two dots two bins apart overlap", () => {
+    for (const pitch of [0.5, 1, 1.5, 1.7, 2, 2.5, 3, 10]) {
+      if (pitch >= 1.5) expect(2 * singleRadius(pitch), `pitch ${pitch}`).toBeLessThanOrEqual(2 * pitch);
+    }
   });
 });
 

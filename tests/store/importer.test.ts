@@ -53,6 +53,25 @@ describe("first import", () => {
     expect((await vault.receipts()).map((x) => x.outcome)).toEqual(["published"]);
   });
 
+  it("names records apart from workouts and activity summaries in the headline, so it agrees with records scanned", async () => {
+    const vault = await Vault.open(new MemoryFs());
+    const workouts = [3, 4].map((k) => ({ activity: "Running", start: utc("2026-01-01T07:00:00Z") + k * 86400, end: utc("2026-01-01T07:30:00Z") + k * 86400 }));
+    const rings = [10, 11, 12].map((day) => `<ActivitySummary dateComponents="2026-01-${day}" activeEnergyBurned="400" activeEnergyBurnedGoal="500" activeEnergyBurnedUnit="kcal" appleExerciseTime="30" appleExerciseTimeGoal="30" appleStandHours="10" appleStandHoursGoal="12"/>`);
+    const pressure = `<Correlation type="HKCorrelationTypeIdentifierBloodPressure" sourceName="${PHONE}" creationDate="2026-01-05 08:00:30 +1100" startDate="2026-01-05 08:00:00 +1100" endDate="2026-01-05 08:00:00 +1100"></Correlation>`;
+    const xml = exportXml({ exportDate: utc("2026-02-01T00:00:00Z"), records: history, workouts, elements: [...rings, pressure] });
+    const r = await run(vault, zipOf(xml), "2026-02-01T10:00:00Z");
+    expect(r.recordsScanned).toBe(history.length);
+    expect(r.headline).toBe(`First import: ${history.length.toLocaleString("en-AU")} records, 2 workouts, 3 daily activity summaries and 1 other entry.`);
+    const later = exportXml({
+      exportDate: utc("2026-02-08T00:00:00Z"),
+      records: [...history, ...newWeek],
+      workouts: [...workouts, { activity: "Walking", start: utc("2026-02-03T07:00:00Z"), end: utc("2026-02-03T07:40:00Z") }],
+      elements: [...rings, pressure],
+    });
+    const r2 = await run(vault, zipOf(later), "2026-02-08T10:00:00Z");
+    expect(r2.headline).toBe(`${newWeek.length} new records and 1 new workout.`);
+  });
+
   it("notices an identical archive from its digest", async () => {
     const vault = await Vault.open(new MemoryFs());
     const bytes = zipOf(first);

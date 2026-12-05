@@ -250,7 +250,7 @@ function WeekStepper() {
     <div class="week-stepper" role="group" aria-label="Week">
       <IconButton icon="chevronLeft" label="Previous week" keys="[" size="sm" disabled={!canStepWeek(-1)} onClick={() => stepWeek(-1)} />
       <span class="week-label t-13 w-500" aria-live="polite">
-        {formatWeek(w, { dates: true })}
+        {formatWeek(w, { dates: true, beside: latest })}
       </span>
       <IconButton icon="chevronRight" label="Next week" keys="]" size="sm" disabled={!canStepWeek(1)} onClick={() => stepWeek(1)} />
       {latest && latest !== w ? (
@@ -322,7 +322,8 @@ export function Hud() {
             New export
           </Button>
         ) : null}
-        <WeekStepper />
+        {/* What if? plans a week of its own, named beside its calendar, and a trial runs over its own dates; the week being read elsewhere stays as it is and is not shown on either. */}
+        {route.value === "whatif" || route.value === "experiments" ? null : <WeekStepper />}
         <SnapshotIndicator vault={vault.data} />
         <button type="button" class="hud-search" onClick={() => (paletteOpen.value = true)} aria-label="Search and commands" aria-keyshortcuts="Meta+K" data-tip="Search everything" data-keys="⌘ K">
           <Icon name="search" size={16} />

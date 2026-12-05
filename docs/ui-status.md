@@ -3,9 +3,42 @@
 Kept by the interface thread (Fable). Read this first when resuming. Decisions are in
 NOTES.md (entries U and G); this file is only where things stand.
 
-Last updated: 4 Dec 2026, 05:20 UTC.
+Last updated: 4 Dec 2026, 11:30 UTC.
 
 ## How to resume
+
+- **Deadline (Devesh, 4 Dec 2026, 10:13 PM Sydney): a finished, usable Meridian by the night
+  of Saturday 5 Dec, Sydney time. Features may come later if he is told which.** The interface
+  set for that version: every screen already merged, What if? part 1, Experiments, Lab and
+  Canvas taken out of the navigation, and a release pass on Saturday (the contrast, focus and
+  size items under Accessibility below, every screen checked by eye in both themes on the mock
+  and the real core, the built-page suites green). Told to Devesh as coming later: What if?
+  part 2, Lab, Canvas, the Timeline's day replay, event alignment, clock versus body time and
+  calendar lens, the CSV mapping screen, scheduled prompts and the inbox, raw sample tables
+  and the device bridge, saved Ask conversations, units and the Pro lane key, reading aloud,
+  and the full motion pass. The core thread coordinates the cut and the publishing.
+- The Lab and the Canvas are out of the navigation for the first release (NOTES U61):
+  `laterDestinations` in `src/app/routes.ts`. Their addresses open the Week and the keys 6
+  and 7 do nothing.
+- What if? (NOTES U60) is `--hash whatif`: `views/whatif/WhatIf.tsx` (toolbar, the row that
+  adds blocks, the chosen block's controls, where the plan started, saved scenarios),
+  `Calendar.tsx` (nine columns, blocks, drags), `Answers.tsx` (Arithmetic, History, Forecast),
+  with the rules in `plan-rules.ts` and `answer-rules.ts` and the plan on screen in
+  `plan-state.ts` (undo, drags, scenarios). Preview states: `window.demo.plan(state)` with
+  `usual`, `example` (the plan's four nights 45 minutes earlier), `chosen`, `conflict`,
+  `saved`, `away` (an empty usual week, every week left out as travel) and `outside` (a
+  night like none recorded). Part 1 is done: the calendar, the three answers, scenarios
+  saved, opened, copied and archived. Part 2 is not built and comes after the Saturday
+  version: `planner.minimumChange`, `substitute`, `frontier`, scenarios side by side,
+  `calendarWeek` and `calendarRules`, `saveForWeek`, `savedPlans` and `versusActual`. Known
+  gaps in part 1: on a phone the sums sit below the calendar with nothing pinned in view; the
+  three answers share one column at every width; the frame rate of a drag has not been
+  measured on a real GPU (one update is about 6 ms of work in headless Chromium).
+- Experiments (NOTES U62) is `src/app/views/experiments/`, with rules tests in
+  `tests/ui/experiments.test.ts`, 21 states in the accessibility check and a built-page test
+  on the real core. Preview states: `window.demo.experiment(step, variant)`,
+  `window.demo.trial(state)`, `window.demo.readout(kind)` and `window.demo.replication()`.
+  Today's routine also shows on the Week, on the newest week.
 
 - Taken by the core thread (Opus) on 4 Dec 2026, while the interface thread's weekly allowance
   was used up. Landed: the quick check-in's global key and "Back up after each import" (pull
@@ -200,7 +233,7 @@ Last updated: 4 Dec 2026, 05:20 UTC.
   to Claude, soreness, backups, the six setup steps) at desktop and 400 px, and a Tab walk
   went through each screen and panel. Names, landmarks, heading levels, the page language
   and the tooltip were fixed with markup only; screenshots before and after match.
-  `npm run e2e -- tests/e2e/a11y` (36 states, both widths) fails on any serious or critical
+  `npm run e2e -- tests/e2e/a11y` (41 states, six of them What if?, both widths) fails on any serious or critical
   axe finding except colour contrast, and prints moderate ones. Focus now goes back to the
   opener when search, the shortcuts sheet or the evidence drawer closes
   (`useFocusReturn` in `src/ui/kit/focus-return.ts`; the same test checks five panels). Left for this thread, as
@@ -210,7 +243,8 @@ Last updated: 4 Dec 2026, 05:20 UTC.
   (2) axe cannot judge text on glass and gradient surfaces, so those need a look by eye;
   (3) the focus ring, sizes and motion were not reviewed. Only the Night theme was audited
   for everything; Daylight was audited for contrast at desktop width.
-- Also on main and not used yet: `core.planner` for What if? (pull requests 55, 57 and 58,
+- `core.planner` for What if? (part 1 uses `usualWeek`, `arithmetic`, `history`, `forecast`,
+  `scenarios`, `scenario`, `save` and `archive`; the rest waits for part 2; pull requests 55, 57 and 58,
   NOTES L1 onward, shapes in `src/contracts/planner.ts`): `usualWeek(week)`,
   `arithmetic({ week, blocks, base?, constraints?, zone? })`, `history(q)` and
   `forecast(q)` (call them when a drag ends, they take 10 to 40 ms), `minimumChange(...)`,
@@ -225,8 +259,62 @@ Last updated: 4 Dec 2026, 05:20 UTC.
 - The real import's progress now reports stage, derive, facts, publish, done in that order
   and fills `receipt.thinCoverageDays` (pull request 43); the receipt and the Portal have not
   been checked against it yet.
-- Next in order: What if? on `core.planner`, then Experiments, Lab and Canvas, then the
-  motion pass.
+- The release pass's second batch (NOTES U64) walked the built page on the real core from
+  setup and import through every screen, Ask and search in both themes, and read each
+  picture. Fixed from it: the page jumping when Ask or the import screen closed, a tooltip
+  keeping old words, the Body regions matched to the core's metric ids, a Whole body panel
+  for weight and body composition, a small change written as "+0%", and two plurals. The
+  phone width of Log, Evidence, Settings and Ask was read too.
+- The third batch (NOTES U65) looked inside each Body panel on the real core. The Body now
+  lists the day table's columns, so the Head shows time asleep, sleep efficiency, sleep onset
+  and wake time there; rows with a week summary lead and the rest fold under one line; a
+  breathing rate is written in breaths a minute; and the raw sleep intervals are no longer a
+  Timeline lane. The core lists the nightly columns as metrics (its pull request 87), which
+  gives the Timeline its Time asleep lane on the real core.
+- The same batch read Evidence, the Sleep lens, Settings, Ask, search, Log and the seven steps
+  of designing a trial on the real core (NOTES U66). Evidence now lists only what was
+  recorded (61 kinds, not the 76 metrics the core lists), writes a day's sample counts as
+  samples, gives a source with no records no dates, and writes a source's rank in words;
+  the sleep efficiency lane reads as a percentage.
+- The fourth batch (NOTES U67) read every screen and panel at the Mac window's smallest
+  size, 1100 by 720: 34 pictures of the preview, none overflowing or scrolling sideways.
+  Fixed from it: the Evidence inventory's cut names and dates beside its dictionary entry,
+  Apple's record type breaking inside a word, a block's times cut short on the What if?
+  calendar, and the trial schedule's key wrapping.
+- The fifth batch (NOTES U68) read the real engine's walk at that size and the Timeline's
+  Day zoom on the real engine. A nightly value (time asleep, sleep onset) is drawn flat
+  across its day once a day is wide on screen, with its usual range; a reading taken a few
+  times a day gets a dot large enough to see; an axis never repeats a number; an empty
+  lane says "Nothing recorded in this stretch"; a metric recorded a few times a week no
+  longer has every other day hatched; and the trial designer's "Usual range" column is
+  "Range width". A real-core walk must set the browser's zone to the export's (U68).
+- The sixth batch (NOTES U69) walked the built page on the real core with the owner's own
+  export; the pictures stay outside the repository. Fixed from it: a Timeline zoom button
+  keeps the chosen week whole and shows whole days, and the title names days only; a
+  heart-rate line crosses up to ten minutes without a reading; an axis has a second number
+  wherever one fits; a Body row's change is the written value minus the written usual one,
+  as the core now writes it; a breathing rate says "breaths/min" on its Timeline lane and
+  in Evidence; a What if? block's times fit a day's column at every window size; and the
+  keyboard-only investigation waits for a button it can use.
+- The seventh batch (NOTES U70) repeated that walk in the daylight theme and at 1100 by
+  720. Two small fixes: the inventory's unit column holds "breaths/min", and a source or a
+  metric recorded on one day says that day once. And one fault in the app, found through
+  the keyboard-only test: a claim on the Week pressed before its figure appeared opened an
+  empty evidence drawer that stayed empty. A claim now names its fact from the start.
+- The eighth batch (NOTES U71) pressed through the built page on the real export: every
+  claim, citation, body region and evidence row, search, the trial designer for six kinds
+  of outcome, Ask and the quick check-in, with a scan of the text after each press. One
+  fault: a trial about a breathing rate wrote "bpm". The designer, the readout and the
+  repeats now write "breaths/min", with one decimal, as the core's sentences do.
+- The ninth batch (NOTES U72) used the built page on the real export: questions asked of
+  the engine on this Mac, a check-in logged, sixty weeks stepped back, a trial locked, a plan
+  block moved. Two interface fixes: the empty Ask panel no longer offers a question about a
+  rating a new vault does not hold, and a week of an earlier year says its year in the top
+  bar, on the Week and on the Body.
+- Next in order: only fixes from release checks on the published version 1. Part 2 is built
+  on branches and published at milestones: the Medications screens (a new ask on 5 Dec),
+  What if? part 2, the insights inbox, then Lab, Canvas, the Timeline's remaining lenses, the
+  CSV mapping screen and the motion pass.
 
 ## Progress, weighted
 
@@ -239,14 +327,14 @@ Last updated: 4 Dec 2026, 05:20 UTC.
 | Import animation (Portal) | 4 | 4 | Merged |
 | Week screen and evidence drawer | 9 | 9 | Charts in cards and drawer (daily or weekly bins), card reactions, Claude's briefing when asked for |
 | Timeline | 8 | 5 | Lanes, seven lenses, zoom from all history to minutes, chosen-range actions and your usual range behind each lane at day and week bins, checked in both themes at desktop and phone width and on the real core; day replay, event alignment, clock versus body time and the calendar lens are not built |
-| Body screen (Atlas plus region panels) | 4 | 3.95 | Checked in both themes, with soreness pins, each region's episodes from the core with the sessions near them, and its list of entries; the body shown in a vault with nothing imported |
-| Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections, the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
+| Body screen (Atlas plus region panels) | 4 | 3.95 | Checked in both themes, with soreness pins, each region's episodes from the core with the sessions near them, and its list of entries; the body shown in a vault with nothing imported; regions matched to the core's own metric ids, and a Whole body panel for weight and body composition (NOTES U64); panels list the day table's columns, checked on the real core, with summarised rows first and the rest folded (NOTES U65) |
+| Import, receipt, review and Evidence screens | 8 | 7.7 | Import layer, receipt, review, the six Evidence sections (listing recorded metrics only, with sample counts written as samples, NOTES U66), the list of everything sent to Claude and the offer of an export found in Downloads are done; raw sample tables and the device bridge are not |
 | Log | 4 | 3.2 | The form for seven kinds of entry, the journal with changes and every earlier version, withdrawing an entry and putting it back, the quick check-in on N and soreness pins placed on the body, checked in both themes at desktop and phone width and on the real core; scheduled prompts, the inbox and CSV mapping are not built |
-| What if? | 7 | 0 | |
-| Experiments | 5 | 0 | |
+| What if? | 7 | 4 | Part 1: the week calendar with blocks that drag, resize, copy and lock, the exact sums following the hand, similar past nights, a forecast only where earned, and saved scenarios, checked in both themes at desktop and phone width and on the built page with the real core; part 2 (smallest change, substitution, trade-off chart, scenarios side by side, calendar import, plan versus actual) is not built |
+| Experiments | 5 | 4.5 | The designer in seven steps, the list, the trial page with its calendar and record check, the readout with four verdicts, the comparison of repeats and today's routine on the Week, checked in both themes at desktop and phone width on invented trials and by a built-page test on the real core (NOTES U62). No one-tap rating on the today card; value-of-information prompts (A70) not built |
 | Lab | 5 | 0 | |
 | Canvas | 3 | 0 | |
 | Ask | 3 | 2.8 | Conversation, definitions, charts and go-to on `core.ask`; answers on this Mac where Claude cannot be asked; each answer opens its own record of what Claude was given; saved conversations list not built |
 | Settings and onboarding | 3 | 2.95 | Settings screen and six-step first run, with the preview of a sleep-date rule or time zone before it is saved and goals in your own words, checked in both themes on the mock and the real core; the vault kept on the Mac from "Create local vault", with the encrypted volume and the FileVault recheck; backups and restore; the offer to install the Mac app; units and the Pro lane key are not built |
-| Motion pass, accessibility and visual checks | 3 | 0 | |
-| **Total** | **100** | **71** | About 71 finished and checked |
+| Motion pass, accessibility and visual checks | 3 | 1.5 | Release pass (NOTES U63, U64): every screen state passes the automated accessibility check, quiet buttons no longer dimmed by opacity, the Timeline's event marks have a key, Body region words wrap, one investigation runs by keyboard alone on the real core, and the built page was walked and read on the real core in both themes. The motion pass comes after v1 |
+| **Total** | **100** | **81** | About 81 finished and checked |

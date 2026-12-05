@@ -357,7 +357,7 @@ function SourceOrder(props: { settings: Settings; save: Save; sources: SourceInf
           <span class="pf-source-name">
             <span class="t-13 w-500">{s.label}</span>
             <span class="t-12 c-3">
-              {s.name} · <span class="num">{formatInt(s.recordCount)}</span> records
+              {s.name} · <span class="num">{formatInt(s.recordCount)}</span> {s.recordCount === 1 ? "record" : "records"}
             </span>
           </span>
           <span class="pf-source-move">
@@ -433,7 +433,7 @@ export function Prefs() {
               </Chip>
             </Row>
             <DiskVault info={v} demo={demo} />
-            <Row title={`${formatInt(v.snapshots.length)} snapshots kept`} note={head ? `The latest was imported ${formatInstant(head.importedAt, zone)}. Earlier ones are never deleted, so any import can be looked at again.` : "A snapshot is kept after every import."}>
+            <Row title={`${formatInt(v.snapshots.length)} ${v.snapshots.length === 1 ? "snapshot" : "snapshots"} kept`} note={head ? `The latest was imported ${formatInstant(head.importedAt, zone)}. Earlier ones are never deleted, so any import can be looked at again.` : "A snapshot is kept after every import."}>
               <Button size="sm" variant="ghost" iconRight="arrowRight" onClick={() => openEvidenceSection("snapshots")}>
                 Snapshots
               </Button>

@@ -209,7 +209,9 @@ export function EvidenceDrawer() {
                     <li key={s.label}>
                       <Icon name="device" size={16} />
                       <span>{s.label}</span>
-                      <span class="c-3 num">{formatInt(s.records)} records</span>
+                      <span class="c-3 num">
+                        {formatInt(s.records)} {s.records === 1 ? "record" : "records"}
+                      </span>
                     </li>
                   ))}
                 </ul>

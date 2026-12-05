@@ -126,7 +126,7 @@ describe("the installed app, with FileVault on", () => {
     await untilText(a, "#pf-vault", "In a folder on this Mac");
     const vault = await text(a, "#pf-vault");
     expect(vault).toContain("Protected by FileVault");
-    expect(vault).toContain("1 snapshots kept");
+    expect(vault).toContain("1 snapshot kept");
     expect(vault).not.toContain("Create local vault");
     expect(vault).not.toContain("Create encrypted volume");
     await shot(a, "3-settings-filevault");
@@ -214,7 +214,7 @@ describe("the installed app, with an import already held in memory", () => {
     await a.page.keyboard.press("Escape");
     await a.page.evaluate(() => (location.hash = "prefs"));
     await untilText(a, "#pf-vault", "Keep the vault on this Mac");
-    expect(await text(a, "#pf-vault")).toContain("1 snapshots kept");
+    expect(await text(a, "#pf-vault")).toContain("1 snapshot kept");
 
     await a.page.getByRole("button", { name: "Create local vault" }).click();
     await untilText(a, "#pf-vault", "is not moved");
@@ -288,7 +288,7 @@ describe("the installed app, with an export waiting in Downloads", () => {
     await untilText(a, ".import-found", "This export is already in your vault");
     await a.page.evaluate(() => (location.hash = "prefs"));
     await a.page.keyboard.press("Escape");
-    await untilText(a, "#pf-vault", "1 snapshots kept");
+    await untilText(a, "#pf-vault", "1 snapshot kept");
   });
 });
 
@@ -360,7 +360,7 @@ describe("the installed app, backing up and restoring", () => {
     await a.page.getByRole("button", { name: "Restore this backup" }).click();
     await untilText(a, "#pf-backups", "Restored the backup");
     expect(await text(a, "#pf-backups")).toMatch(/The vault holds 1 snapshot; the latest was imported /);
-    await untilText(a, "#pf-vault", "1 snapshots kept");
+    await untilText(a, "#pf-vault", "1 snapshot kept");
     await untilText(a, ".hud-right", week);
     expect(await text(a, ".hud-right")).not.toContain("No data yet");
     // An empty vault had nothing to back up first, and the opened image was closed again.

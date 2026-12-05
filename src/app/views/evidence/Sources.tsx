@@ -9,8 +9,13 @@ import { formatDay, formatInt } from "@/ui/format";
 import { Chip, Field, Icon, type IconName } from "@/ui/kit";
 import { isoDate, localDayOf } from "@/util/tz";
 import { displayZone } from "../../selection";
-import { byPriority, ordinal } from "./evidence-rules";
+import { byPriority, daySpanWords, hasDatedRecords, nameParts, ordinal } from "./evidence-rules";
 import { evidenceMetric, setEvidenceTab } from "./state";
+
+/** A name from the export, as text, with the places a line may break (`nameParts`). */
+function softBreaks(name: string) {
+  return nameParts(name).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]));
+}
 
 const categoryWords: Record<SourceInfo["category"], { label: string; icon: IconName }> = {
   watch: { label: "Watch", icon: "device" },
@@ -45,8 +50,9 @@ export function Sources(props: { metrics: MetricInfo[]; sources: SourceInfo[] })
                 <div>
                   <h2 class="t-15 w-600">{s.label}</h2>
                   <p class="t-12 c-3">
-                    {s.name}
-                    {s.device && s.device !== s.label ? ` · ${s.device}` : ""}
+                    {softBreaks(s.name)}
+                    {s.device && s.device !== s.label ? " · " : ""}
+                    {s.device && s.device !== s.label ? softBreaks(s.device) : ""}
                   </p>
                 </div>
                 <Chip icon={cat.icon} dot={false}>
@@ -58,9 +64,7 @@ export function Sources(props: { metrics: MetricInfo[]; sources: SourceInfo[] })
                 <Field label="Records">
                   <span class="num">{formatInt(s.recordCount)}</span>
                 </Field>
-                <Field label="Recorded">
-                  {day(s.first)} to {day(s.last)}
-                </Field>
+                <Field label="Recorded">{hasDatedRecords(s) ? daySpanWords(day(s.first), day(s.last)) : "No records. It is named only on other entries, such as workouts."}</Field>
                 <Field label={`Feeds ${feeds.length} ${feeds.length === 1 ? "metric" : "metrics"}`}>
                   <ul class="ev-feeds">
                     {(open === s.id ? feeds : feeds.slice(0, FEEDS_SHOWN)).map((m) => (

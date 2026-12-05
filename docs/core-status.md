@@ -1,6 +1,6 @@
 # Core-code status (Opus thread)
 
-Checkpoint written 4 Dec 2026 (about 6:35 PM Sydney) by the Opus thread. Rewrite this file at
+Checkpoint written 5 Dec 2026 (about 5:30 AM Sydney) by the Opus thread. Rewrite this file at
 each checkpoint; decisions go in NOTES.md.
 
 ## What works on main
@@ -96,16 +96,37 @@ each checkpoint; decisions go in NOTES.md.
   audit chain, the readout with a randomisation-inference interval and four verdicts, carryover
   rows, adherence with a busy-day warning, the precision preview and replication, in both cores.
   F5's experiment acceptance tests pass on the real core (`tests/acceptance/f5-experiments.test.ts`).
+- **Pattern tools in the engine** (pull requests 76 and 77, NOTES N27 to N40): `subgroups`,
+  `overlap`, `competing_explanations` and `relationship_map`, with `promotionGate` in
+  `src/engine/promotion.ts` (false-discovery control with reproduction on later weeks). Their
+  screens are the Lab's, which is not in v1.
+- **Release pass for v1** (pull requests 80 to 87 and this one, NOTES S49 to S53, T13, T14,
+  V13, V14, D18): the vault format stamp, units on every number in states and offline answers,
+  experiment wording (no residue shown as 5e-9, "so far" only while a trial runs, readable dates,
+  a warning when few days count), a trial-length preview that counts trials too short to tell,
+  the receipt's headline naming records, workouts and daily summaries, nightly and daily values
+  from the day table served as Timeline metrics at day and week steps, wrist temperature as the
+  reading it is, week-fact kinds from the catalogue, and Ask's week button by number and dates.
+  A release candidate built from main is published to the app's artifact.
 - **Interface items done by Opus** while the interface thread's allowance was used up: the quick
   check-in's global key and automatic backup after an import (pull request 72, NOTES U42, U43);
-  the semantic accessibility pass is on branch `opus/ui-a11y`.
+  the semantic accessibility pass (pull request 75, NOTES U44 to U47).
 
-## Next, in priority order
+## Next, in priority order (v1 release, NOTES W15)
 
-1. Anything the interface thread asks for (it keeps its own list in docs/ui-status.md).
-2. The rest of F5: value-of-information prompts (A70), routine archetypes (A44), within- and
-   between-week effects (A45), interactions (A46), the relationship map (A10), the insight
-   lifecycle (A73, A76) and saved questions (A80). F0's offline launch once Devesh runs it.
+1. v1 ships Saturday 5 Dec 2026, Sydney (FEATURES.md, "v1 release"). Feature merges stop at 6 PM
+   Sydney Saturday; then fixes only, the full suite and every browser test on the final main,
+   the real-export run of the built page (local test `tests/e2e/zz-real-export.local.e2e.ts`,
+   excluded from git, run with `TZ=Australia/Sydney`), `npm run build`, and a republish to the
+   app's artifact (https://claude.ai/artifact/SZY3vdSdRoeSAdHArQ3g4Z, the release candidate is
+   there now). Devesh installs it and runs the offline launch check.
+2. Before the cut-off: only what the interface thread asks for, and fixes from release checks.
+   Day-table metrics keep resolutions [86400, 604800] only, in both cores: the Evidence screen
+   relies on that to leave them out of coverage, resolution and raw reads.
+3. After v1: open and merge `opus/f5-insights` (A73, A76, A80, A90, NOTES I1 to I10), then the
+   helper queue in memory (measure, routines, metrics, sleep, mac-tray, f5finish, ecg,
+   workspace, and the ones not started). Infer the home zone from the export when the
+   browser's zone disagrees with every day (raised by the interface thread).
 
 ## Environment lessons
 

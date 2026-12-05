@@ -78,6 +78,8 @@ export interface SchedulePreview {
   balance: { weekday: number; a: number; b: number }[];
   /** Days that count in the primary analysis, per condition. */
   analysed: { a: number; b: number };
+  /** A sentence when fewer than half the days count once the days after each switch are left out; else null. */
+  warning: string | null;
 }
 
 /** A66: how precise trials of a few lengths would be, from your own past values of the outcome. */
@@ -92,9 +94,17 @@ export interface PrecisionPreview {
   /** One per length (14, 28 and 42 days, and the protocol's own length if different). */
   lengths: {
     days: number;
-    /** Median width of the readout's 95% interval across simulated trials with no true difference. */
+    /**
+     * Median width of the readout's 95% interval across simulated trials with no true difference.
+     * NaN when at least half the simulated trials of this length could not bound the difference
+     * (too few counted days for an estimate or a 95% interval); that length's line then says so.
+     */
     medianWidth: number;
-    /** Share of simulated trials with a true difference of the meaningful size whose interval lay wholly on the right side of zero. */
+    /**
+     * Share of simulated trials with a true difference of the meaningful size whose interval lay
+     * wholly on the right side of zero, smoothed across the simulations (NOTES T14); trials that
+     * could not bound the difference count as unable to tell it.
+     */
     detect: number;
     /** The same width worked out on paper for independent days with no carryover days left out, as a check. */
     analyticWidth: number;

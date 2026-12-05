@@ -60,6 +60,7 @@ import type { PlannerClient } from "./planner";
 import type { ForecastClient } from "./forecast";
 import type { ExperimentsClient } from "./experiments";
 import type { InsightsClient } from "./insights";
+import type { MedicationsClient } from "./medications";
 
 export type Unsubscribe = () => void;
 
@@ -320,4 +321,6 @@ export interface MeridianCore {
   experiments: ExperimentsClient;
   /** Insights across imports, the insight inbox, saved questions and bookmarks (F5, `contracts/insights.ts`). */
   insights: InsightsClient;
+  /** Your medicines and doses, counted once across Meridian and Health (`contracts/medications.ts`). */
+  medications: MedicationsClient;
 }

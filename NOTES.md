@@ -129,6 +129,27 @@ always fill them; the type marks them optional so stand-ins written before them 
 The demo vault's two seeded Claude briefings now have ledger rows of their own, recorded at
 the briefing's time, so its "Sent to Claude" list is not empty; the list is newest first by time.
 
+**W15. A first release on Saturday 5 December, by cutting scope, not polish** (4 Dec 2026, asked
+by Devesh: "Change something about the project to get it done by tomorrow night. If you need to
+add certain features later that's fine."). The ledger then had 19 features built, 49 in progress
+and 80 planned, and the full plan needed two to three more weeks. The two threads agreed a v1 that
+each can finish, check and package by Saturday night within the usage limits, preferring screens
+on calculations that already exist over anything new (FEATURES.md, "v1 release"):
+- *What ships.* Import, vault, backups; Week, Body, Timeline, Log, Evidence, Ask, Settings and
+  setup; What if? part 1; personal experiments. The Lab and the Canvas leave the navigation, so
+  nothing half-built is shown.
+- *What waits, and where it waits.* Finished core work that no v1 screen uses stays on its branch
+  until after the release (insights on `opus/f5-insights`), so the import path in v1 is the one
+  already tested; paused work keeps its branch (`opus/f5-measure`, `opus/mac-tray`). The helper
+  queue resumes after the release.
+- *Freeze.* Feature merges stop at 6 PM Sydney on Saturday; afterwards only fixes found by the
+  release checks, each merged with the full suite and the browser tests. The core thread then
+  builds the page and publishes it to the app's artifact, which Devesh installs once.
+- *Release checks that are new.* A run of the built page on Devesh's real export in the cloud
+  (kept out of the repository, NOTES P14's rule), with timings against PLAN.md 26; and a vault
+  format stamp so a later version can upgrade a v1 vault after a backup, while v1 refuses a vault
+  written by a later version without touching it.
+
 ## Platform
 
 **P1. Permissions last one published version.** (30 Nov 2026, from `desktop.d.ts`, contract 0.2.99.)
@@ -714,6 +735,68 @@ cell too long) is skipped whole and listed by the line it starts on, at most 200
 item whose amount cell is empty makes no entry and is counted in `blank`, as a sensor leaves
 gaps.
 
+### Vault format (4 Dec 2026, before the v1 release)
+
+**S49. One format stamp, `format.json`, checked before anything else.** (4 Dec 2026, PLAN.md
+17.1 and B15.) `src/store/format.ts` writes `{ format, writtenBy, createdAt }` at the vault root,
+atomically. `format` is the one number a later version raises when an older one would misread the
+vault; this build is format 1, and every vault written before the stamp existed is format 1, so an
+unstamped vault gets a format 1 stamp on its first open and nothing else changes. `writtenBy` is
+`meridian <package.json version>`, for diagnostics only and never compared; `createdAt` is when the
+stamp was first written (for an older vault, its first open by this build). The check runs at the
+top of `openMeridian` and after a restore, before `Vault.open` or anything else reads or writes,
+and reads only `format.json` and `vault.json`: a `vault.json` schema above 2 is refused the same
+way, so a later version that raised either one locks this build out. The check sits in the core's
+open, not inside `Vault.open`, so the store's own tests and tools keep opening bare vaults;
+`Vault.open` still refuses a newer `vault.json`, now with the same typed error. A damaged stamp is
+refused, and nothing is written. A stamped vault of the current format opens with no write.
+
+**S50. A newer vault is refused as `storage_unavailable` with `detail.kind` "newer_format".**
+(4 Dec 2026.) The code keeps its meaning (the vault could not be opened) and the contract gains
+nothing new: `detail` is `{ kind: "newer_format", found, supported }` and the message is the
+whole sentence, "This vault was saved by a newer version of Meridian. Update Meridian to open
+it; nothing in the vault was changed." The worker's `fatal` message now carries `detail` when the
+error had one, and `waitForHello` passes such a message on as it is, without the "The core could
+not open the vault:" prefix it keeps for every other failure, so `createCore()` rejects with
+exactly that error. The interface decides what the start screen says for it.
+
+**S51. Upgrades run in order behind copies inside the vault, and stamp only at the end.**
+(4 Dec 2026.) `UPGRADES` is an ordered list of `{ from, to, touches, run }`, empty today. On
+open, a vault stamped lower than this build's format has its whole path worked out first (a gap
+changes nothing and refuses with `internal`); then, before each step, the stamp and every file
+under the step's `touches` are copied into `upgrades/<from>-<to>/files/` with a `files.json`
+list, and the step runs. The stamp is rewritten only after every step succeeded, keeping
+`createdAt` and adding `upgradedAt`, and one line goes to `journal/migrations.jsonl` (PLAN.md
+17.1). If a step fails, the copies of every step so far are written back, newest first, the old
+stamp stays, and the open is refused as `storage_unavailable` with `detail.kind`
+"upgrade_failed" (`restored` says whether putting back worked); the next open tries again, so a
+step must be safe to run twice, and files a step adds are left (the vault removes nothing outside
+`staging/` and `derived/`, D9, so the copies are kept too). The copies live in the vault rather
+than through the backup path: the platform's backups folder holds a plain folder until the page
+seals it in an encrypted image, and the core must not leave one there by itself at open. The
+derived cache needs no step: it is keyed on `CACHE_FORMAT` and `DERIVE_VERSION` and a mismatch
+is a miss (now tested in `tests/store/vault-format.test.ts`).
+
+**S52. Restore checks the backup's stamp, and a backup from before the stamp is format 1.**
+(4 Dec 2026.) After verifying every file and before writing any, `restoreVault` reads the
+backup's `format.json`: a higher format than this build's is refused as `invalid_query`, like a
+newer backup index, with `detail.kind` "newer_format" and the sentence "This backup was saved by a
+newer version of Meridian. Update Meridian to restore it; nothing in the vault was changed." A
+backup without a stamp holds format 1 data, so restore writes a format 1 stamp (the backup's
+creation time) over whatever the vault had, and the core then runs the same open check as at
+start, which upgrades it when a later build has steps. Backups need no change to carry the stamp:
+they copy every file outside the rebuildable folders.
+
+**S53. The receipt headline names records apart from workouts and summaries.** (5 Dec 2026,
+Sydney.) The change groups count every item, so a first import's headline said "99,217 records"
+while the receipt's "records scanned" and Evidence said 98,770: the difference was workouts,
+activity summaries and correlations, which are not `<Record>` elements. `reconcile` now marks each
+group with the kind of item it holds (record, workout, daily activity summary, other entry, from
+the bucket kind and the element's tag), and the headline lists them: "First import: 98,454 records,
+163 workouts, 220 daily activity summaries and 60 other entries." and, for a weekly import, "1,204
+new records and 1 new workout". The records number is the one scanned. Group summaries keep their
+wording.
+
 ## Derive
 
 **D1. A source is a `sourceName`, not a (source, device) pair.** The watch writes most types
@@ -906,6 +989,22 @@ seconds from a watch record while elsewhere it dropped records several minutes a
 margin fits both, so none is added. Trimming the overlapped part (about 4% over) and the minute
 contest (about 2% over) fit far worse than D16, as before.
 
+**D18. Nightly and daily derived values are served as metrics from the day table.** (5 Dec 2026,
+asked by the interface for the Timeline and the Body screen on the real core.) Time asleep, the
+sleep stages, sleep onset and wake time, sleep efficiency, overnight HRV, heart rate and
+breathing during sleep, overnight blood oxygen, and workout minutes and count are worked out per
+local day into the day table and have no samples of their own, so the raw pyramid cannot serve
+them. `src/derive/daymetrics.ts` lists them; `query.metrics()` returns each one present in the
+snapshot (and not already a raw metric) with day and week steps only (86400 and 604800), the
+label, family, unit and maturity of its day column, and the Apple types and sources of the raw
+metric it is worked out from. `series` reads a day bin as that day's value and a week bin as the
+count, sum, lowest, highest and latest of its days, with bins starting at each local day's own
+midnight as raw metrics do (travel days included); a step finer than a day is refused with the
+levels that exist. `baselineBand` works unchanged, reading those bins. The kind tells a chart how
+to draw: nightly durations and workout totals are "interval" or "cumulative" (bars of totals),
+the rest "derived" (a line through each bin's mean). The raw "sleep" metric still counts sleep
+intervals, as before. `tests/derive/daymetrics.test.ts` checks every bin against `query.days()`.
+
 ## Evidence
 
 **V1. One table of weekly facts, shared by the mock and the real core.** (1 Dec 2026.)
@@ -978,6 +1077,51 @@ entries that started in the 72 hours before the first pin or during the episode;
 the same time as a workout is the same session and lends it its words (the exercises, the
 grades). Nothing assigns a muscle: the history carries "A workout label cannot tell which muscle
 was loaded." and the interface shows it beside the sessions.
+
+**V13. Every number in a metric state or an offline answer carries its unit.** (5 Dec 2026, found
+by the v1 run on a real export, W15; V9 to V12 are kept for the Claude-lane work after v1.) The
+Body screen's region list read "Blood oxygen, weekly median 99.0, about your normal" and
+"Resting heart rate, weekly median 77, 8 below your normal", and Ask's offline answer left the
+unit off both numbers, while the weekly briefing already added it. `stateLabel` and the offline
+answer now take the unit from the week fact's definition (`unitWord` in `src/evidence/defs.ts`,
+found from the fact's id): " bpm", "%", " kcal" after the value and after the change; a 0 to 10
+rating changes by "points", not "out of ten"; durations, clock times and distances already carry
+theirs. The validator is unaffected: the fact's `value` string is unchanged and still appears
+whole. `tests/evidence/states.test.ts`.
+
+**V14. Wrist temperature is a value, not a deviation, and a week fact's kind is the catalogue's.**
+(5 Dec 2026, found by the interface on the real core.) Apple records the sleeping wrist
+temperature itself, about 35 to 36 °C, so the week fact is now "Sleeping wrist temperature" (the
+catalogue's label) and its value is written without a sign ("35.52", not "+35.52"); a change is
+still signed. The catalogues note that it is the skin at the wrist, not body temperature. A week
+fact's kind now comes from the day column's maturity, as day facts and metric states already did,
+so weight and steps are "recorded_event" everywhere (the table in `defs.ts` said
+"device_estimate", which the mock still reads and now matches).
+
+**V15. Changes add up as written; times are 12-hour; clock states say later or earlier.** (5 Dec
+2026, found by the interface walking the built page on a real export.) A resting heart rate
+median of 76.5 against a usual 84 read "77 ... your usual 84 ... a change of −8", and a reader
+works out −7. A week fact's change (`comparison.delta` and the `.week.delta` fact, whose `raw` is
+now the same number) is the written week value minus the written usual value (`shownChange` in
+`src/evidence/defs.ts`, which repeats `format`'s rounding); whether the change is meaningful,
+its direction and z still come from the unrounded values. Clock values in sentences, facts and
+region histories read "3:14 am" with a thin space, as the interface writes them, not "03:14";
+the validator already reads both. A state for a clock measure (sleep onset, wake time) says
+"1 h 33 min later than your normal", not "above". Both cores share the code.
+
+**V16. Offline answers keep acronyms, name what was not understood and refuse medicine advice.**
+(5 Dec 2026, found by the interface reading offline Ask answers.) A label mid-sentence goes
+through `lowerLabel` in `src/util/format.ts`, which lowers a word's first capital unless the word
+has a second capital, so "Overnight HRV" reads "overnight HRV" and "VO2 max" keeps its case; every
+core sentence that lowercased a label uses it. When a vault has no column for a metric (no fog
+ratings yet), the name comes from the week-fact table rather than the column id. Offline Ask says
+"later than" or "earlier than" for clock times. A question with no word Meridian recognises now
+says so, lists the topics it understands, and shows the week's two largest changes ordered by
+distance from normal (the largest |z|), not the first two in table order. "weigh" and bedtime and
+wake words are recognised. A question naming a medicine, supplement, dose, alcohol or other drug
+(the trial designer's pattern, now shared as `src/util/bounds.ts`) starts with one sentence saying
+Meridian gives no advice on those; if it also names a measurement, the measurement's facts follow,
+and otherwise nothing is looked up. Both cores share the code.
 
 ## Engine
 
@@ -1417,6 +1561,17 @@ reply reader accepted only derived columns; it now accepts the log columns too. 
 run needs a page with `sample` on Devesh's Mac, and the P lane plugs into `runEval` once it
 exists.
 
+**A15. Every error code of `sample` has words of its own.** (5 Dec 2026, from the v1 review of
+PLAN.md 30, F2 test 6: "every `sample` error code [is] handled"; A7 to A14 are kept for the
+Claude-lane work after v1.) `failure` in `src/ai/fable.ts` already sent the six "unavailable"
+codes to the version made without Claude and stopped quietly on `cancelled`, but six of the other
+twelve codes read as "a connection or service problem". Each now has its own reason, following
+the platform's grouping in `sample.d.ts`: Meridian's own malformed or unprepared request
+(`invalid_request`, `transform_error`, `queue_overflow`), a failed connection to try again
+(`upstream_error`, and any code the platform adds later, as it asks), and the image and JSON codes,
+which Meridian should never meet because it sends no images and never calls `json`. Nothing is
+retried by itself. `tests/ai/fable-errors.test.ts` runs all nineteen codes.
+
 ## Planner
 
 **L1. A plan is a week of blocks in wall-clock minutes from its Monday.** (1 Dec 2026, PLAN.md
@@ -1729,6 +1884,92 @@ service reads only through the core's contract (`vault`, `query.days`, `logs.lis
 core runs the same code on its own invented data and the interface sees the same behaviour.
 Outcomes are read for the trial's days from the chosen snapshot's day table (nightly measures
 masked when sleep was recorded thinly, as everywhere) and from the log in the display zone.
+
+**T13. Release wording of the experiments sentences.** (5 Dec 2026, Sydney; T8 to T12 are kept
+for measurement.) Found by the interface while building the Experiments screens. A difference that
+is a residue of floating-point arithmetic (an interval end of 5e-9 where 0 is meant) is shown as
+zero: `fixed` in `src/engine/format.ts` keeps two significant figures for a small value only down to
+10^-(d+3), and `formatDelta` gives no sign to a difference shown as zero ("0.0 to +0.8"). The
+adherence sentence says "so far" only while the trial runs. Replication lines and the stopped
+trial's line name days as "2 Aug 2026" (`dayMonthYear`), not ISO dates; the audit line reads
+"The audit trail's one record holds" for one record; "1 day to go", and "Today is the trial's last
+day" instead of "0 days to go". `SchedulePreview.warning` is a sentence when fewer than half the
+days count once the days after each switch are left out (likely with weekday pairs and one day
+left out, since about half the days follow a switch); null otherwise. A precision length where no
+simulated trial had two analysed days of each condition keeps `medianWidth` NaN (now documented in
+the contract) and its line says too few days would be recorded, instead of "0% of simulated trials
+could". Not done for v1, as the interface found nothing blocking: an outcome column and stop date
+on `ExperimentSummary`, the day's mark on `today()`, and the outcome's label on `Replication`.
+
+**T14. The precision preview counts trials that cannot tell, and smooths its chance.** (5 Dec 2026,
+Sydney.) On the real export the designer showed "could tell" as 8%, 9% and 4% for 2, 4 and 6 weeks
+of time asleep with 30 minutes mattering: a longer trial looked less able to tell. Two causes. First,
+simulated trials whose readout could not bound the difference were dropped, so the shares and the
+median width came from the few short trials that happened to give an interval: two weeks in weekday
+pairs with the day after each switch left out leave about six counted days, too few re-draws for a
+95% randomisation interval in most simulations, and the old preview still showed a width and 8 to 23%.
+Such trials now count as unable to tell, and the median width is NaN when at least half of them
+could not bound it (the line says "too few counted days to pin the difference down at all"; the
+interface shows "not bounded"). Second, at a low chance one trial in 200 moves the share by half a
+point, so the count jumped about. Each simulated trial is still read out exactly as a real one, and
+the interval still moves by exactly m with a true difference m (T6), so trial i tells m when its
+estimate over the distance a_i down to its interval's low end exceeds 1 − m / a_i. That ratio is
+close to pivotal (the interval scales with the noise), so trial i's chance is read from all trials'
+ratios and their mirror images (with no true difference, minus the estimate over the distance up to
+the high end is as likely), averaged over a_i and the high-end distance. Checked against the plain
+count on four designs (sleep minutes and a 0–10 rating, 0 or 1 day left out, three seeds each): equal
+within the count's own noise where the count was sound (4 to 6 weeks, or nothing left out), and now
+rising with length on every seed with a seed-to-seed spread under 4 points
+(`tests/experiments/engine.test.ts`). Still 200 simulations, about 50 ms a length.
+
+## Medications
+
+**Rx1. A medication tracker that records and never advises.** (5 Dec 2026, Devesh asked for a
+tracker that reads the Health app's medication log, takes manual entries and never counts a dose
+twice.) Medicines live in `stores/medications.jsonl`, append-only, each version with the time it
+was recorded, so a past day uses the schedule in force then. A medicine has your name for it,
+strength as text (never parsed), a form, an optional schedule of local times and weekdays, the
+Health names it is linked to (several allowed, one active medicine per name) and the first day it
+applies. Meridian records doses and says what was recorded; it gives no advice on doses, timing or
+changes. Doses never enter the day frame, insights, trials, What if? or anything sent to Claude:
+a medicine's effect on a measurement is a question for a clinician, not a correlation to show.
+
+**Rx2. A dose you enter is a log entry.** (5 Dec 2026.) Kind "dose", `key` the medicine's id,
+`value` the amount in units of the form ("2" puffs) or null, `refersTo` one moment, `dose` the
+status (taken or skipped) and an optional unit word. It gets the log's edit, withdraw, restore and
+history for nothing. `logs.list` and `logs.withdrawn` leave doses out unless asked for kind "dose",
+so the Log screen and the day frame are as they were, and a dose does not count as a day "you were
+logging" for tags. `addDose` refuses a time more than 5 minutes ahead (`detail.reason` "future")
+and, without `allowNear`, writes nothing and returns the nearby dose when one of the same medicine
+was entered within 30 minutes, so a double press asks first.
+
+**Rx3. Counted once: pair, closest first, taken wins.** (5 Dec 2026.) A Health dose belongs to the
+medicine one of whose Health names it carries (case, spacing and accents ignored). Hand pairings
+come first; then a Health dose and an entered dose of the same medicine at most 90 minutes apart
+are paired, pairs that agree on taken or skipped before pairs that disagree, then closest first,
+each record in at most one pair. Greedy by distance rather than a maximum matching: ambiguous
+cases are rare, and nearest is what a reader expects. A pair is one dose at the entered time with
+Health's beside it. When the two disagree it shows as taken with `conflict`, so nobody is nudged
+into a second dose by a record that says skipped. Hand choices (`pair`, `unpair`) are appended to
+`stores/dose-pairs.jsonl` and keyed by the Health record's identity, so they hold across imports;
+the last word on a pair stands. Counting is a pure function of the records, so re-importing the
+same export changes nothing.
+
+**Rx4. Slots, not percentages.** (5 Dec 2026.) Each scheduled time on each day is a slot. Taken
+doses fill slots first, then skipped doses the slots left, closest first within 3 hours, each dose
+one slot (slots of the neighbouring days take part, so a dose near midnight fills the nearer one).
+A slot nothing filled is "upcoming" until 3 hours after its time and "not logged" after: the app
+only knows nothing was recorded, never that a dose was missed. Taken doses that fill no slot are
+"unscheduled" (as needed, or an extra dose). `days` gives the slots and counts per day and for the
+range, and one sentence from the counts; no score or percentage.
+
+**Rx5. Health's medication log is not in the exports seen so far.** (5 Dec 2026.) Devesh's export
+of 30 Nov 2026 has no medication records, and Apple's own forum reports the export leaving the log
+out even though iOS 26 gives apps medication data. The real core's Health dose list is therefore
+empty, and the screens say the newest export held no medication records. The counting, pairing
+and screens are built and tested on the mock's invented Health doses, so an importer for the
+records, once an export carries them, only has to produce `HealthDose`s (a stable `ref`, the name,
+the time, taken or skipped, an optional amount and unit).
 
 ## Insights
 
@@ -2967,3 +3208,607 @@ helper)
 - *Guarded by* "focus goes back where it was when a panel closes" in
   `tests/e2e/a11y.e2e.ts`: five panels opened from the keyboard, and a search command that
   goes to Body.
+
+**U60. What if? is a week calendar with three answers beside it, and only the sums follow the
+hand** (4 Dec 2026, interface; PLAN.md 10.5 and 21, FEATURES A51, A53, A58 and B11. U48 to
+U59 are left for the core thread's paused menu bar work.)
+
+- *The week on screen.* Nine columns: the week's seven days with the evening before and the
+  morning after at half width, because the night that ends on Monday starts on Sunday. Block
+  times are the core's wall-clock minutes from 00:00 on the plan week's Monday. A block that
+  crosses midnight is drawn as one piece in each column; only the piece that holds its start
+  takes focus and carries its name, and the longest piece writes its times when it has room.
+  Blocks that overlap sit side by side, a buffer takes its block's side, the plan the week
+  started from is drawn as outlines, and a conflict is a wash with a bar at the column's edge
+  so the names under it stay readable. Rules: `views/whatif/plan-rules.ts`.
+- *Editing.* Everything lands on a 15-minute grid, or on another block's edge when the pointer
+  is within 7 minutes of one. Dragging a block moves it, its top or bottom edge changes when
+  it starts or ends, Option makes a copy, a double-click on an empty time adds the kind last
+  added, and a locked block does not move and says so. From the keyboard the arrows move the
+  chosen block (a day sideways, 15 minutes up or down), Shift changes its end and Option its
+  start; a run of presses within 1.5 seconds is one undo step, and a drag is one step. Undo
+  holds the whole plan. State: `views/whatif/plan-state.ts`.
+- *Whose numbers.* While a block is being dragged the sums are `planArithmetic`, the core's
+  own function run in the interface, so they follow the hand in the same frame; once it lands
+  they are read from `core.planner.arithmetic`, which is the same sum. The history and the
+  forecast come only from the core and are read again when a block lands (keyed by the
+  plan's blocks without their labels, so renaming a block reads nothing). During a drag
+  those two panels are dimmed and say "Read again when the block lands". The interface works
+  out no statistic: it places bars and marks, and writes the core's numbers in words
+  (`views/whatif/answer-rules.ts`).
+- *Forecast only where earned.* An outcome whose gate passed gets a small chart: each night's
+  estimate, its 80% interval and the estimate for the plan it is compared with, then the
+  core's sentence and how the intervals did in testing. The others are listed under "No
+  forecast" with the core's reason behind "Why not" and what to log to earn one. An outcome
+  that earned a forecast but has no night to estimate (no sleep planned, or every night
+  outside your experience) shows the core's sentence alone, with no chart of dashes.
+- *Outside your experience (A58).* The history panel shows a chip, the core's lines (which
+  name the outcomes no estimate is given for), and the night with "No close night" in place
+  of the match meter; its closest recorded nights are still listed, because they show how
+  far off they are. The forecast's mark for that night is a dotted "no estimate".
+- *An empty usual week is explained, above the calendar.* On the built page in a browser set
+  to UTC, with an export recorded in Sydney, every one of the 26 weeks counted as travel and
+  the calendar opened empty under a sentence that said nothing was recorded. The screen now
+  says how many weeks were left out and why (the core's reasons), offers "Count travel and
+  exam weeks" (`usualWeek(week, { includeMarked: true })`, PLAN.md 21.2 "unless asked for";
+  the plan on screen starts again and undo brings it back), and when every week was left
+  out for travel it says that days recorded outside your time zone count as travel and links
+  to Settings. The core thread will look at inferring the home zone from the export.
+- *A night opens on the Timeline from 6 pm to noon on the clock.* The range was first worked
+  out as midnight plus hours, which ended at 11 am on the night the clocks go back; a test
+  on that night found it. It is now built from local times (`localToUtc`).
+- *The top bar's week is not shown on What if?.* The screen plans a week of its own, named
+  beside its calendar, and `[` and `]` step that week there. The week being read on the other
+  screens is left as it was.
+- *Accessibility, from the axe check.* A block's name for a screen reader is its whole line
+  ("Sleep, Monday 11 pm to Tuesday 7 am, 8 h 00 min, block 2 of 14") in a visually hidden
+  span, with the shortened text that is drawn hidden from it, because a label that does not
+  contain the visible text fails a voice-control rule. A button takes no position-in-set
+  attributes. With no block to tab to, the calendar's scrolling area takes focus itself so a
+  narrow screen can still scroll it from the keyboard.
+- *Guarded by* `tests/ui/whatif.test.ts` (55 tests: the rules, starting, editing, the worked
+  example reading +3 h 00 min with the core's own lines, drags, scenarios, the three answers
+  in words, a night like none recorded, weeks left out); "What if? on the real core" in
+  `tests/e2e/app-start.e2e.ts` (an import, the usual week, the four-night example from the
+  keyboard, a night dragged by its edge with the sums following and the other two answers
+  waiting, undo, save; and the empty usual week in another time zone); six What if? states in
+  `tests/e2e/a11y.e2e.ts`.
+- *Measured.* One drag update (arithmetic, redraw and layout) took about 6 ms at the 95th
+  percentile and 29 ms at worst in headless Chromium with software rendering. The frame rate
+  of a drag on a real GPU has not been measured (PLAN.md 26).
+- *Not built yet.* The smallest change for a goal, time-budget substitution, the trade-off
+  chart, scenarios side by side, calendar import, "Save for next week" and plan versus
+  actual. On a phone the sums sit below the calendar with no summary pinned in view, and the
+  three answers share one column on every width.
+
+**U61. The Lab and the Canvas are in no list the person sees in the first release, and their
+keys are held for them** (5 Dec 2026, interface; FEATURES "v1 release", NOTES W15)
+
+- *What was wrong for a release.* Both were in the rail, the phone's More sheet, search and
+  on the keys 6 and 7, and opened a card headed "Not built yet". A finished version should
+  not offer a screen that is not there.
+- *The rule.* `src/app/routes.ts` lists the destinations of this version in `destinations`
+  and the two that come later in `laterDestinations`. Everything the person can navigate
+  with is built from `destinations` alone (the rail, the tab bar and its More sheet, search,
+  the number keys), so a destination that comes later cannot be forgotten in one of them. An
+  address of one (`#lab`, `#canvas`) opens the Week, and `go()` ignores it.
+- *Keys.* 6 and 7 do nothing in this version. Evidence and Log stay on 8 and 9, as in
+  PLAN.md 13 (Week to Log on 1 to 9), so no key changes when the Lab and the Canvas arrive.
+  Renumbering Evidence and Log to 6 and 7 was the alternative; it would have closed the gap
+  now and moved two keys later.
+- *Links into them.* None existed: search, Ask's "go to" chips, the evidence drawer and the
+  core's sentences were searched for both names.
+- *To bring one back,* move its line from `laterDestinations` into `destinations` before
+  Evidence, and register its component in `src/app/views/index.ts`.
+- *Guarded by* `tests/ui/routes.test.ts` and "screens that come later" in
+  `tests/e2e/app-start.e2e.ts` (the rail, both addresses, the keys 6, 7 and 8, and search).
+
+**U62. Experiments is a designer of seven steps, a trial page, a readout and a comparison of
+repeats, and the screen works nothing out itself** (5 Dec 2026, interface; PLAN.md 10.6 and
+22; A61 to A69; the core's side is NOTES T1 to T6)
+
+- *Where things are.* `src/app/views/experiments`: `Designer` (question, routines, outcome,
+  smallest difference, precision, schedule, lock), `Trial` (today's routine, the calendar of
+  days with how each went, the plan, the record check), `Readout`, `Replication`, and
+  `TodayTrial`, the card with today's routine. Words and layout rules are in
+  `experiments-rules.ts`, the signals and writes in `experiments-state.ts`. Every number is
+  the core's (`core.experiments`); the screen only places intervals on an axis and writes
+  amounts in the outcome's unit.
+- *Addresses.* `#experiments`, `/new`, `/<id>`, `/<id>/readout`, `/repeats/<a>+<b>`. Moving
+  inside the screen replaces the address without adding a step to the history, so the
+  browser's Back leaves the screen in one step. The rail and the key 5 open the list.
+- *The plan is checked as it is typed,* 350 ms after the last change and at once for a choice
+  made with one click, never in a loop. An answer for a plan that has since changed is
+  dropped. A problem from `check` is put on its step by reading the core's sentence; one that
+  is not recognised shows on the Lock step. Problems show only on steps the person has
+  touched. A question about a medicine, a supplement or a dose shows the core's refusal and
+  goes no further.
+- *The schedule that is locked is the one that was shown.* The first draw takes a seed from
+  the core and keeps it with the plan; "Draw again" asks for a new one. The precision preview
+  is always asked without the seed, so the same plan gives the same preview whether or not a
+  schedule has been drawn. The built-page test compares the days on the schedule step with
+  the days of the locked trial.
+- *A new plan starts tomorrow, runs 4 weeks, is balanced within each weekday and leaves out 1
+  day after a switch.* The first day can be moved to today.
+- *A routine is always a letter, a shape and a colour together:* A round and teal, B square
+  and amber. A day left out after a switch is hatched with a dashed edge. Verdicts carry a
+  glyph and a word.
+- *The readout* says the verdict in words, then draws the difference and its range against
+  shaded zones that meet at the smallest difference that was locked. An end of the range the
+  trial has not bounded reads "not bounded" and is drawn as an arrow, never as a number.
+  While days remain it is marked "Interim". The same difference with 0, 1 and 2 days left out
+  sits on one axis, and exploratory measures are apart with no verdict.
+- *Today's routine* shows on the Experiments list, on the trial's page and on the Week when
+  the newest week is on screen. The card records once per trial and day that it was shown
+  (`shown`), and writes Done or Not done (`mark`). A later mark replaces an earlier one and
+  the record keeps both. The rating of the outcome is still given in the Log.
+- *The week in the top bar* is not shown on Experiments and the week keys rest there, as on
+  What if?: a trial runs over its own dates.
+- *Repeats.* A trial's summary does not carry its outcome, so up to 24 finished trials are
+  read in full to find two with the same outcome; those can be compared and combined.
+- *Stopping.* A stop asks for a reason first and Escape leaves without stopping. A stopped
+  trial's later days are drawn faint and cannot be marked. A trial that has not started can
+  be called off, which is the core's `stop`.
+- *Reads are cached under `ex:` with the date,* so a write or the turn of a day reads again.
+- *The preview's trials* (`src/app/demo-trials.ts`, `demo-experiments.ts`) put the mock's
+  experiments on a clock that can be moved, so a trial can have days behind it. Only the
+  preview loads them; the release page was built and searched for their strings.
+- *Left for after this version.* No one-tap rating on the today card. A70 is not built. With
+  weekday balance and 1 day left out after a switch, well under half the days count; the
+  schedule step says how many, but nothing warns. Items for the core were sent to its thread:
+  the summary lacks the outcome and the stop date, `today()` lacks the day's mark, a few of
+  its sentences ("so far" on finished trials, "All 1 records", ISO dates in replication
+  lines).
+
+**U63. The release pass: nothing is dimmed by opacity, the event marks have a key, a region's
+words wrap, and one investigation is tested by keyboard alone** (5 Dec 2026, interface;
+FEATURES "v1 release"; U62 is the Experiments screen)
+
+- *Quiet controls rest in a colour, not an opacity.* The journal's row buttons (55%) and the
+  Timeline's move and remove buttons (45%) were dimmed until their row was pointed at, which
+  put the icons under 3 to 1 on every surface. They now rest in `--text-3`, the weakest text
+  colour that still holds 4.5 to 1, step to `--text-2` when the row is pointed at or holds
+  focus, and to `--text-1` on the button itself. Touch screens show them in full. Opacity is
+  kept only for things that are meant to read as not current: stale content, disabled
+  controls and decoration.
+- *The marks along the top of the Timeline's first lane have a key.* A workout, life event,
+  trip, change of device, experiment or heart notification is drawn there as a small triangle
+  (a bar when it lasts longer than 8 px). On the real export these read as a stray rule. The
+  first lane's label now has an "Events" entry with the same triangle and a tooltip that
+  lists what is marked. It is shown only when the window has events in it.
+- *A body region's words wrap under its name.* The core's label is a whole sentence and
+  carries units since V13 ("Resting heart rate, weekly median 52 bpm, 2 bpm below your
+  normal"). Beside the name on one line it was cut with an ellipsis, usually just before
+  "above" or "below". Every row is now the name with its words on the next line, so measured
+  and unmeasured regions share one rhythm and nothing is cut.
+- *A vault from a newer Meridian is refused in the core's words alone* (S49 to S52). The
+  start-up message shows the core's sentence, offers the demo, and has no "Try again",
+  because trying again cannot help until Meridian is updated.
+- *One investigation by keyboard alone* (PLAN.md 30, F2 test 3) is a built-page test on the
+  real core, `tests/e2e/app-start.e2e.ts`: a sentence on the Week, its evidence, "Open in
+  Timeline", a range chosen with Shift and the arrow keys, "Focus every screen", a region
+  from the Body list, the evidence behind its value, Escape back to the value, Backspace out
+  of the selection. It counts pointer presses on the page and expects none.
+- *Known and left for after this version.* In the Body screen the chosen region's panel
+  comes before the region list in the tab order, so it is reached with Shift+Tab from the
+  list. Each week under the body and each layer is its own tab stop. An arrow key on a chart
+  moves one bin, so crossing a long window hour by hour takes zooming out first.
+
+**U64. The release pass, second batch: what a walk through the built page on the real core
+showed** (5 Dec 2026, interface; U63 is the first batch)
+
+The built page was walked on the real core in both themes (setup, import, receipt, every
+screen, Ask, search) and every picture read. What it showed, and what was done:
+
+- *A panel that closes gives focus back without scrolling the page.* After a change of
+  screen the focus is on the screen itself, which starts under the top bar. Ask and the
+  import screen gave focus back with a plain `focus()`, so the browser scrolled the screen to
+  the top edge and the page jumped 52 px. Both now pass `preventScroll`, as the shared
+  focus-return hook of U47 already did. A built-page test opens and closes Ask, search, the
+  import screen, the shortcut list and the quick check-in and expects the page not to move.
+- *A tooltip follows its element.* The one tooltip kept the words it was shown with. The
+  import screen's close button says "Hide. The import keeps running." while an import runs
+  and "Close" afterwards, and a pointer resting on it kept the first sentence over a
+  finished import. While a tooltip is shown it now watches its element: new words replace
+  the old ones, and it leaves when the element leaves the page.
+- *Body regions are matched to the core's own metric ids.* The hints in
+  `src/ui/atlas/regions.ts` were written before the catalogue existed. "energy" (meant as
+  the self-rated energy, `log.energy`) took in `energy.active`, so the Head read "Active
+  energy, 594 kcal". "vo2" missed `vo2max`, "steadiness" missed `walk.steadiness`, "stairs"
+  missed `stair.up` and `stair.down`, and "water" took in `water.temp`, the temperature of
+  the water swum in. The hints now use the catalogue's ids and the log's `log.<key>`
+  columns, a hint with a leading "=" covers one metric alone, and a unit test holds each
+  region against `catalogue()`. Mood is not on the head: PLAN.md 10.3 names focus, fog and
+  energy.
+- *The whole body has a place.* Weight, body composition and body temperature belong to no
+  region (the last row of the map in PLAN.md 10.3), so the Body screen showed nothing for
+  them, even in a week whose headline was weight. While no region is selected the side now
+  opens with a "Whole body" panel of those measures, with the same rows, small lines and
+  sources as a region's panel. It appears only when the vault has such a measure, and not
+  while soreness pins are placed.
+- *A metric row writes a small change with the decimals it needs.* A percentage was
+  rounded to a whole number, so body fat read "18% ↑ +0%" beside the core's own "17.9%".
+  The row keeps one decimal of a percentage, a change that would round to nothing gets one
+  or two more decimals, and one that still rounds to nothing reads "about your normal" with
+  a level arrow. The numbers are the core's; only the number of decimals is chosen here.
+- *The schedule step shows the core's warning* when fewer than half the days would count
+  (T13), under the sentence that counts them. The key says "Left out after a switch" and the
+  sentence names the number of days, so both are right for two days as well as one.
+- *Plurals.* "1 snapshot kept" in Settings and "1 sample" on a fact.
+- *The receipt's first tile says "New entries".* It sums every new item of an import, and
+  those are records and also workouts, daily activity summaries and blood-pressure
+  readings, so "First import: 99,217 records" stood beside "98,770 records scanned". The
+  core's headline lists each kind from S53; the tile and the review group are now labelled
+  for what they count.
+
+**U65. The release pass, third batch: the Body lists the day table's columns, and the raw
+sleep intervals are not a Timeline lane** (5 Dec 2026, interface)
+
+A second walk of the built page on the real core looked inside each Body panel and each
+Timeline lens. The preview's core lists the columns it works out (time asleep, sleep onset,
+overnight HRV) among its recorded metrics; the real core listed them only as columns of the
+day table, and the Body and the Timeline had been built on the list of metrics. So on the
+real core the Head showed "Mindful minutes" and the raw "Sleep" intervals, both without a
+summary, over the line "The daily values could not be loaded: Unknown day-table column
+sleep", and the Timeline drew the raw intervals as a lane of a few minutes a day.
+
+- *The Body lists day-table columns.* `bodyMeasures` (in `views/body/region-state.ts`)
+  starts from `query.dayColumns()`, which is what `evidence.metricStates` summarises and what
+  `query.days` can be asked for, and takes who supplied a column and how many days have it
+  from `query.metrics()`: the metric of the same id, or else the one the column is worked
+  out from ("sleep.asleep" from "sleep", "hr.sleep" from "hr", "hrv.night" from
+  "hrv.sdnn"). A column with no such metric claims no source. Columns about the recording
+  itself (`cov.*`, `mix.*`, a count of readings) are not measures of the body and are left
+  out. A recorded metric with no day column, the raw sleep intervals, is not listed.
+- *Rows with a week summary come first.* The core writes a week fact for 22 columns
+  (`WEEK_FACTS`), so most columns of a region have daily values and no summary: 11 of 15 on
+  the head, 21 of 24 on a leg. Rows with a summary lead, in the core's order. Up to three
+  without one follow in the list; more are folded under "N more without a summary this
+  week", each still with its small line of days. A panel with no summary at all shows every
+  row. The fold is a plain `details`, as on What if?.
+- *A row is a button only when it leads somewhere.* A row with a fact opens the evidence;
+  a row without one opens its lane on the Timeline, when the core lists the column as a
+  metric with a series; otherwise it is plain text beside its small line.
+- *Values are written as the core's sentences write them.* A share of a whole arrives as a
+  bare ratio (sleep efficiency 0.92, unit "none") and is written "92%", its change in
+  points ("+1 point"). A breathing rate keeps its decimal and its own unit ("14.5
+  breaths/min"): the canonical unit is the pulse's, and "15 bpm" read as one. A change gets
+  one decimal more than its value has and no more, so overnight HRV of "49 ms" is "about
+  your normal", not "−0.03 ms" (this narrows the rule of U64).
+- *The raw sleep intervals are not a lane.* Their series counts intervals (the core
+  confirmed this is by design), so `laneMetrics` leaves the metric "sleep" out of every lens,
+  out of the lanes that can be added and out of a lane list kept from before. Chosen on
+  another screen, it leads with the stages lane, which is how the intervals are drawn. The
+  Sleep lens opens with the stages lane when the vault has nights, not whenever it has any
+  record.
+
+The core thread's part (its pull request 87): the day columns for sleep, overnight HRV,
+heart rate asleep, overnight breathing and oxygen, and workouts are also metrics on the real
+core, with day and week series and a usual range, so the Timeline's Time asleep lane works
+there with no further change here.
+
+**U66. Evidence lists what was recorded, and writes a day's totals as the core counts
+them** (5 Dec 2026, interface)
+
+With the day columns listed as metrics (the core's pull request 87), `query.metrics()` on the
+real core returns 76 entries: 61 recorded kinds and 15 worked out by the day table. The
+Evidence screen had been built on that list, so its Inventory tab said "76" beside the
+import's "61 kinds", and Coverage and Duplicates offered Time asleep and its siblings, for
+which the core answers `coverage`, `resolution` and `raw` with "Unknown metric".
+
+- *Evidence reads recorded metrics only.* `recordedMetrics` (in
+  `views/evidence/evidence-rules.ts`) keeps a metric that has a level finer than a day. A
+  day-table metric has day and week levels only, in both cores, so no list of ids is kept
+  here. Inventory, Coverage, Sources and Duplicates all read that one list. The Timeline and
+  the Body still read every metric: a worked-out column is something to look at, and not
+  something that was recorded.
+- *A day's total is written as the core counted it.* `query.resolution()` gives an amount in
+  the metric's unit only for a cumulative metric (steps, energy). For every other kind its
+  totals count samples, and its rule sentence ends "Totals here count samples." The
+  Duplicates section wrote them with the metric's unit, so a night read "Sleep · 29 min".
+  `totalsCountSamples` now decides, and the row reads "29 samples", under a caption that
+  says what was counted.
+- *A source with no records has no dates.* A source named only on workouts has a record
+  count of zero and no first or last day, and was dated "1 Jan 1970 to 1 Jan 1970". It now
+  reads "No records. It is named only on other entries, such as workouts."
+- *A source's rank is written in words.* "Number 7 choice" reads "seventh choice"; words to
+  tenth, then figures.
+- *A ratio lane reads as a percentage.* Sleep efficiency arrives as a ratio with the display
+  unit "%" (unit "none"), and its lane's axis and readout showed "0.9" on every tick.
+  `laneFormat` (in `views/timeline/timeline-rules.ts`) writes such a lane as a percentage,
+  with a decimal only when the value has one. This is the Timeline's side of the rule U65
+  set for the Body's rows.
+
+Left as it is for the Saturday version: at the Day zoom a day-table lane has one value for
+the day, so it draws one wide bar or a line between two days. Reported to the core thread,
+whose files they are: the Ask answer's button that reads "Open 2026-W32"
+(`src/evidence/states.ts`), and the label "HK data type sleep duration goal" for an Apple
+type the catalogue does not know.
+
+**U67. The release pass, fourth batch: every screen at the window's smallest size** (5 Dec
+2026, interface)
+
+The Mac window opens at 1440 by 900 and cannot be made smaller than 1100 by 720 (PLAN.md,
+the window's options). Every screen had been read at 1440 by 900 and at phone width, and
+not at the size between them that the window can really take. This batch took 34 pictures
+of the preview at 1100 by 720: the eight screens in full, the seven Evidence sections, a
+region panel, a running trial, a readout, three steps of designing a trial, the six steps
+of setup, and the panels that open over a screen (evidence drawer, Ask, search, import,
+receipt, shortcuts, quick check-in). Nothing overflowed, nothing scrolled sideways and the
+page reported no errors. Four things read badly and were changed:
+
+- *The Evidence inventory beside its dictionary entry.* The list is about 570 px wide
+  there, and a row cut both the metric's name ("Walking and running di…") and its dates
+  ("23 May 2025 to 30 No…"). The list is now a size container: under 660 px a row leaves
+  the dates out, since the entry beside it gives them in full, and the name takes the room.
+  The unit column has a fixed width, so a long unit ("mL/kg/min") no longer pushes one
+  row's marks out of line with the others.
+- *Apple's record type breaks between its words.* "HKQuantityTypeIdentifierStepCount" was
+  broken wherever the panel ended ("…StepCou" / "nt"). It may now break before a capital;
+  the text itself is unchanged, so it copies as one word.
+- *A block's times on the What if? calendar are joined by a dash.* "11:15 pm to 7:15 am"
+  was six pixels wider than a day's column at this size and lost its end to an ellipsis.
+  The drawn label reads "11:15 pm–7:15 am", as the format module already writes a span of
+  clock times; the line a screen reader hears still says "to". The very longest pair
+  ("10:45 pm–10:15 am") can still lose a few pixels at exactly the smallest width.
+- *The schedule's key keeps "3 · 3" on one line.* Beside the calendar of a trial's days the
+  sample of the per-weekday counts wrapped under itself.
+
+**U68. The release pass, fifth batch: a value that belongs to a whole day, and a reading
+taken now and then** (5 Dec 2026, interface)
+
+The walk of the real engine at the window's smallest size (U67) was read picture by
+picture, and the Timeline's Day zoom was walked again on the real engine with the browser
+in the zone the export was recorded in. What the pictures showed, and what was decided:
+
+- *A whole-bin value is drawn flat across its bin once a bin is wide.* A night's time
+  asleep, sleep onset or efficiency is one value for its day (D18). At the Day zoom the
+  lane drew a line from one noon to the next, a slope across a day that has one value, and
+  a bar seven tenths of the day wide that ended at clock times that mean nothing. The
+  `line`, `bars` and `band` layers take `whole`: with fewer than four bins on screen
+  (`flatAcrossBins`, `WHOLE_BIN_LIMIT`) a line is one flat stroke a bin, from the bin's
+  start to its end in the line's own maturity style, its usual range steps at the same
+  boundaries, and a whole bin's bar keeps a gap of at most 40 px (`barGap`,
+  `WHOLE_BAR_GAP`). Nothing joins one bin's stroke to the next: a night's value does not
+  turn into the next night's at midnight, and with exactly one day on screen a riser at
+  each edge of the plot read as a frame. From four bins up nothing changes: the Week zoom
+  (seven days) keeps its line through the middles of the days. A
+  Timeline lane sets `whole` when its bins are a day or longer. The mark is opt-in, so no
+  other chart changes. Hiding the lane or its band at the Day zoom was the alternative; a
+  flat step says the true thing (Thursday's value, all Thursday) and keeps the lane where
+  the eye expects it.
+- *A value with no neighbour is a dot large enough to see.* HRV, blood oxygen, breathing
+  rate and wrist temperature are recorded a few times a day or once a night; in
+  five-minute bins every one of them is alone, and each was a 1.5 px dot. The radius now
+  grows with the room between bins, from 1.5 px to 2.5 px (`singleRadius`); two such dots
+  are always at least two bins apart, so they cannot overlap. A sparkline does the same on
+  its own scale, 0.75 to 1.25 px (`sparkDotRadius`). The painter's clip reaches 3 px past
+  the baseline, so a dot or a line at the lowest value on the axis is whole.
+- *An axis never writes the same number twice.* A resting heart rate of 57 and 58 on a
+  short lane was ticked at 57, 57.5 and 58 and read "57, 58, 58". `distinctTicks` coarsens
+  the step until every label differs.
+- *An empty lane says so.* A lane with nothing to fit an axis to wrote "0.0, 0.5, 1.0"
+  beside an empty plot. An unfitted axis now has no numbers, and a lane whose slice covers
+  the screen and holds no sample there reads "Nothing recorded in this stretch"
+  (`nothingOnScreen`). A slice that does not reach both ends of the screen answers false:
+  it may still be loading.
+- *Days without a value are hatched only where most days have one.* A weigh-in twice a
+  week left five days in seven hatched as missing, on the Week card and on the Timeline's
+  Weight and Body fat lanes, and the hatching covered the chart. In day and week bins a
+  missing bin is hatched only when at least half the bins hold a value
+  (`marksMissingDays`, `hatchesGaps`). Bins finer than a day keep `isSparse`.
+- *The trial designer's precision table heads its width column "Range width".* It read
+  "Usual range", which everywhere else means your normal band.
+
+Not a fault, but a trap for the next walk: the real core cuts each day at midnight in the
+zone you were in (D5), and a new vault takes the browser's zone as its display zone. A
+headless browser is in UTC and the synthetic exports are recorded in Sydney, so a walk
+that does not set `process.env.TZ = "Australia/Sydney"` before the browser starts shows a
+night in the afternoon, day bins that change at 2 pm, and a What if? screen whose usual
+week is empty because every week counts as travel. Each of those is the app working as
+designed for someone whose Mac is in another zone than their records.
+
+**U69. The release pass, sixth batch: the built page on a real export** (5 Dec 2026,
+interface)
+
+The built page was walked on the real core with the owner's own export (the release check
+W15 lists), in the cloud, with the browser in the zone the export was recorded in (U68):
+every screen at 1440 by 900. The pictures stay outside the repository with the export, and
+nothing read from them is written here; every example below uses invented values. A real
+export has shapes the synthetic ones lack: a watch that reads the pulse every five to ten
+minutes between workouts, nights that run from the small hours to mid-morning, a weekly
+median that ends in a half, an app that names itself by a dotted identifier, and a source
+with a single record. What those showed, and what was decided:
+
+- *A zoom button keeps the week in the top bar whole, and shows whole days.* A preset kept
+  the same fraction of the window under its middle and nothing else, so after "All" the
+  Month button ended in the middle of the chosen week, and every window started at whatever
+  minute the last one had ("Wed 25 Nov, 11:56 pm to Thu 26 Nov, 11:56 pm", with a sliver of
+  a bar at each edge of a lane). `spanRange` now takes the week to keep and the display
+  zone's days. While the top bar's week is on screen and no needle is set, the new window
+  is placed so that the week stays inside it whenever it fits. A window of days starts and
+  ends at midnight in the display zone, clock changes included (a 23-hour Sunday is still
+  one day). "Day" shows the day under the needle, or the middle day of the week.
+- *The Timeline's title names days and nothing else.* "Thu 26 Nov 2026", "23 Nov to 29 Nov
+  2026" (`windowTitle`). The long form with two clock times wrapped the lens tabs under it
+  and moved the zoom buttons 40 px down between one press and the next. Clock times are
+  said in the line under the title, and only for a window shorter than a day and a half
+  that does not start and end at midnight (`windowClock`).
+- *A line crosses up to ten minutes without a reading.* This refines G2 ("a line is never
+  drawn across missing data") for the finest bins only. Between workouts a watch reads the
+  pulse every five to ten minutes, so in five-minute bins every second or third bin is
+  empty, and the heart-rate lane at the Day zoom was dots and dashes with a hatch stripe
+  between them: the chart said "missing" about the device's own rhythm. A line through the
+  middles of its bins now crosses at most two empty five-minute bins (`bridgeBins`,
+  `BRIDGE_SECONDS`, `MAX_BRIDGE`), and hatching starts at the third. Bins longer than ten
+  minutes bridge nothing, so G2 stands as written for hours, days and weeks; an exact total
+  and a whole-bin value (U68) are never bridged. The coverage ribbon under the lane still
+  shows the true fraction of each bin.
+- *An axis has a second number wherever one fits.* A resting heart rate between 71 and 89
+  was ticked at 80 alone. Where the wanted number of ticks leaves fewer than two,
+  `distinctTicks` looks for a finer step that gives at least two different labels and thins
+  it evenly.
+- *The change in a Body row is the written value minus the written usual one* (the core's
+  V15, decided from the same picture). A median of 76.5 against a usual 84 reads "77 bpm",
+  and the change beside it is "−7 bpm", as on the Week card and in the region's line; the
+  row had "−7.5 bpm" and the card "−8". `changeWords` takes the usual value and rounds as
+  the value is written. Two numbers written alike ("57 bpm" for 57.3 against 56.7) get one
+  decimal more ("+0.6 bpm"), never a whole step they do not show. Where the written
+  difference is more than a step from the core's own change, the change was not counted as
+  value minus usual (a clock time across midnight) and the core's number stands. A row
+  whose arrow points up or down and whose change rounds to nothing says "about your
+  normal".
+- *A breathing rate is in breaths a minute wherever the interface writes a unit.* It is
+  counted a minute, as a pulse is, and read "bpm" beside its Timeline lane, under the
+  pointer there, and in the Evidence inventory. `metricUnitLabel` and `metricFormat`
+  (`src/ui/format`) tell it by its family. A chart's `format` may now carry a bare form for
+  axis ticks and a form for a low and a high (`ValueFormat`), so the lane reads "14.5
+  breaths/min" under the pointer, "14.0–15.0 breaths/min" for its usual range and "14.0" on
+  its axis. Left for after v1: the trial readout would still write "bpm" for a breathing
+  outcome.
+- *A block's times fit a day's column at every window size.* Two times in the same half
+  of the day say it once ("3:15–10:15 am", `formatClockSpan`): a late sleeper's night is
+  all morning, and "3:15 am–10:15 am" lost its end to an ellipsis. A block of three hours
+  or more may put its times on two lines, broken at the dash and nowhere else. Measured: a
+  column leaves the label 98 px at 1100 by 720, 89 px at 1440 by 900 and 69 px at 1280 by
+  800, where the answers sit beside the calendar, and "11:15 pm–7:15 am" needs 94 px. U67
+  had measured the smallest window only.
+- *Small wording.* A source with one record has "1 record". A source that names itself by
+  a dotted identifier breaks after a dot, not inside a word (`nameParts`).
+- *The keyboard-only investigation waited for the wrong thing.* Its second step failed now
+  and then in a whole run. The drawer's "Open in Timeline" button is on the page from the
+  start and cannot be used until the fact has been read; the test waited for the button,
+  not for it to be usable. Tab skips a disabled button, leaves the drawer after its last
+  one (the drawer is not modal, by design) and goes round the page behind. The test now
+  waits as a person would, and a failed walk lists what focus passed. The fifth step failed
+  once the same way and its cause is not confirmed; its limit is doubled so the list can
+  say where focus went. *Corrected in U70:* the wait was not the whole cause. The button
+  could stay unusable for good, which was a fault in the app.
+
+Seen and left as they are: the usual range of a metric recorded now and then is drawn as
+separate blocks, one for each day that has one; a resting heart rate in hourly bins is one
+dot a day; and a Body row writes a distance to two decimals of a kilometre where the core's
+words write one, so those two can differ in the last digit.
+
+How the walk is done, for the next release: a temporary file beside the built-page tests
+opens the page as they do, skips setup, sends the export to the app's own file input and
+takes a full-page picture of each screen, writing them to a folder outside the repository.
+It sets `process.env.TZ` first (U68) and is deleted after each run. About 19 seconds to
+import 1.1 million records in a headless browser, and two to three minutes in all.
+
+**U70. The release pass, seventh batch: the real export in daylight and at the smallest
+window** (5 Dec 2026, interface)
+
+After U69 was merged, the walk of the built page on the owner's export was repeated twice:
+every screen in the daylight theme at 1440 by 900, and every screen at 1100 by 720, 27
+pictures each, kept outside the repository as before. No label was cut, nothing scrolled
+sideways and the page reported no errors, except for two things the pictures showed:
+
+- *The inventory's unit column holds "breaths/min".* U67 gave the column a fixed 64 px
+  beside the dictionary entry, sized for "mL/kg/min"; U69's unit for a breathing rate is
+  68 px wide and read "breaths/…". The column is 70 px. The walk's own check for cut text
+  did not look at that column, and now does.
+- *A first and a last day that are the same are written once.* A source with one weigh-in
+  read "8 Jan 2026 to 8 Jan 2026" (`daySpanWords`, used for a source and for a metric in
+  the inventory).
+- *A claim pressed in its first moment opened an empty drawer, and it stayed empty.* This
+  is the real cause of the keyboard-only test failing now and then, and U69's account of it
+  was incomplete. With U69's wait in place the test failed again in a whole run: the "Open
+  in Timeline" button never became usable in 30 seconds. The Week shows the briefing as
+  soon as it is read and reads the facts it cites a moment later. A claim's title opened
+  the evidence for "the first cited fact that has been read", so a title pressed before the
+  facts arrived opened the drawer with no fact and no receipt: the heading "Evidence", "This
+  claim has no receipt", and a Timeline button that could never be used, until the drawer
+  was closed and opened again. A person who presses Enter on the first claim as the screen
+  appears gets the same. Shown directly on the preview: a press in the same instant the
+  title is added to the page gave the empty drawer every time before the change and the
+  full one after it. A claim now names its fact by the id the briefing cites, and the drawer
+  reads the fact and its receipt itself, as a citation chip already did (`claimEvidence` in
+  `src/app/evidence/text.ts`, with unit tests). The test's wait for a usable button stays:
+  the button is still unusable until the fact has been read.
+
+**U71. The release pass, eighth batch: pressing through the real export, and a breathing
+rate in a trial** (5 Dec 2026, interface)
+
+After U70 the built page on the owner's export was pressed, not only looked at. Every claim
+and every citation chip on the Week opened its evidence. Every body region was chosen and
+every row that leads to evidence opened it. Search was asked four words, a range was chosen
+on the Timeline by keyboard, the trial designer was taken through its seven steps for six
+kinds of outcome without locking one, and Ask and the quick check-in were opened by their
+keys. After each press the page's text was scanned for what should never reach a person
+("undefined", "NaN", "null", "Infinity", "Invalid Date", "[object", a signed zero, "of 0"),
+for anything still loading, for anything the page said had gone wrong and for cut text. The
+scan found nothing and the page reported no errors. A fact whose unit is not its metric's (a
+count of nights, for a sleep metric) has no chart in the drawer, by design: the empty
+section is hidden.
+
+One fault, seen in the designer's pictures:
+
+- *A trial about a breathing rate wrote "bpm".* The designer, the readout and the repeats
+  wrote an outcome's numbers from its canonical unit alone, and a breathing rate shares
+  "count/min" with a heart rate. The sizes to pick read "1 bpm" and the precision table
+  "Within 1 bpm", directly above the core's own sentences, which say "breaths a minute".
+  U69 fixed the same thing on the Timeline and in Evidence and left this one noted. An
+  outcome now has a written unit (`WrittenUnit`, `writtenUnit(unit, family)` in
+  `experiments-rules.ts`): its canonical unit, or "breaths/min" for a count a minute in the
+  breathing family. The list of outcomes, the outcome the core has checked
+  (`namedOutcome`), a readout (`readoutUnit`) and a watched measure (`unitOfColumn`) take
+  the family from the day table's own list of columns, so the functions that write a
+  number (`amountText`, `differenceText`, `intervalText`, `valueText`, `unitWords`) still
+  take one unit and nothing else.
+- *How a breathing rate is written in a trial.* With one decimal everywhere ("1.0
+  breaths/min", "+0.4 breaths/min"), as the core's sentences and the Timeline write it. The
+  sizes to pick from are 0.5, 1, 1.5 and 2: a night's breathing rate moves by fractions of
+  a breath, a pulse by whole beats.
+- *The word after the field.* For a heart rate it read "a minute", which was neutral
+  because the unit could mean either. It reads "beats a minute", and "breaths a minute" for
+  a breathing rate.
+- *Rejected: "breaths/min" as a canonical unit.* The canonical units are the core's
+  contract and its stored values are right. Only the writing differed.
+
+Checked on the preview with an overnight breathing rate as the outcome, in the night theme
+at 1440 by 900 and in daylight at 1100 by 720: the outcome, difference, precision, schedule
+and lock steps, with nothing cut. And a readout with a breathing rate among its watched
+measures, beside a heart rate that still reads "bpm".
+
+The pressing walk is the walk of U69 with one change: each part is wrapped, so a control
+that is not found is reported and the walk goes on. About four minutes.
+
+**U72. The release pass, ninth batch: doing things on the real export, an example question a
+new vault cannot answer, and a week of an earlier year** (5 Dec 2026, interface)
+
+After U71 the built page on the owner's export was used, not only pressed: nine questions
+were asked of the engine on this Mac, a quick check-in was logged and found in the Log, the
+week was stepped back sixty times on the Week, the Body and the Timeline, a trial was locked
+and its calendar and plan read, a block of a What if? plan was moved by keyboard and Evidence
+was searched. The same scan of the page's text ran after each step and found nothing, and the
+page reported no errors. Four findings were the core's (how the engine on this Mac words an
+answer) and are in its entry V16. Two were the interface's:
+
+- *Ask offered a question a new vault cannot answer.* The four examples in an empty Ask
+  panel were fixed, and the fourth was "Was my afternoon fog different this week?". Afternoon
+  fog is a rating the person logs, so a vault made from a first export does not hold it, and
+  the first thing a new person might press answered that it could not be answered. The
+  examples are now chosen from the day table's own list of columns (`askExamples` in
+  `src/app/ask/examples.ts`, with unit tests): the fog question where the vault holds that
+  rating, and "Were my steps different this week?" where it does not. Every export has steps.
+  The first three are the same either way, so the panel does not reshuffle on the day a
+  rating is first logged.
+- *A week of an earlier year did not say its year.* Stepping back from "Week 48 · 23–29 Nov"
+  a person passes "Week 1 · 29 Dec–4 Jan" and arrives at "Week 52 · 22–28 Dec", which reads
+  as three weeks ahead. The top bar, the eyebrow of the Week and of the Body, and the names
+  of the Body's week strip now write a week beside the newest week the vault holds
+  (`formatWeek(week, { beside })`, `latestWeek` in `src/app/selection.ts`): "Week 52, 2025 ·
+  22–28 Dec" when the two are of different years, and no year otherwise.
+- *Why beside the newest week and not beside today.* The newest week is the vault's own
+  fact, so a vault opened a year after its last import reads the same as it did then, and a
+  test does not depend on the clock. It is also the week the "Latest" button returns to.
+- *Why not the year on every week.* The label is read on every screen and the year is the
+  same for months at a time. It is said when it is news.
+- *Left as they are.* The palette's list of recent weeks shows each week's id ("2025-W52")
+  beside its label, and a What if? plan is for a week ahead, so neither needs the year.
+
+Checked by a walk of the built page on the owner's export at 1440 by 900 and 1100 by 720:
+the empty Ask panel offers the steps question, the label, the eyebrows and the strip say the
+year from the first week of the earlier year back, nothing in the top bar is cut or overlaps
+at either size, and "Latest" returns to a label without a year.

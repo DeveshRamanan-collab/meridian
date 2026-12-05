@@ -25,7 +25,7 @@ import { announce } from "../../ui";
 import { groupByFamily } from "../evidence/evidence-rules";
 import { LANE_GUTTER, MetricLane, StagesLane, type LaneCommon } from "./MetricLane";
 import { arrange, arranged, lens, setLens, settled, timelineLink } from "./state";
-import { activeSpan, addLane, aroundRange, fetchRange, knownLanes, LENSES, lensLanes, moveLane, openingRange, raiseLanes, removeLane, spanRange, SPANS, spanWords, STAGES_LANE, type LensId, type SpanId } from "./timeline-rules";
+import { activeSpan, addLane, aroundRange, fetchRange, hasSleep, knownLanes, laneMetrics, LENSES, lensLanes, moveLane, openingRange, raiseLanes, removeLane, spanRange, SPANS, spanWords, STAGES_LANE, wantedLanes, windowClock, windowTitle, type LensId, type SpanId } from "./timeline-rules";
 import "./timeline.css";
 
 /** Events worth a marker on the top lane. Sleep and check-ins are lanes of their own, so they are left out. */
@@ -33,6 +33,7 @@ const MARKED: DayEventKind[] = ["workout", "life_event", "travel", "device_chang
 /** Markers are drawn only when the window is short enough to tell them apart. */
 const MARKERS_MAX_SPAN = 62 * 86400;
 
+/** A chosen range in full, clock times included, for a question about it. The title above the lanes is `windowTitle`. */
 function windowWords(range: TimeRange, zone: string): string {
   const span = range.end - range.start;
   const last = Math.max(range.start, range.end - 1);
@@ -68,7 +69,7 @@ function ChosenRange(props: { link: ChartLink; zone: string; onZoom(r: TimeRange
 }
 
 function AddLane(props: { metrics: MetricInfo[]; shown: string[]; stages: boolean; onAdd(id: string): void }) {
-  const groups = useMemo(() => groupByFamily(props.metrics.filter((m) => m.first != null && !props.shown.includes(m.id))), [props.metrics, props.shown]);
+  const groups = useMemo(() => groupByFamily(laneMetrics(props.metrics).filter((m) => m.first != null && !props.shown.includes(m.id))), [props.metrics, props.shown]);
   if (groups.length === 0 && !props.stages) return null;
   return (
     <label class="tl-add">
@@ -131,7 +132,7 @@ export function Timeline() {
   const wanted = sel.metrics.join(" ");
   useEffect(() => {
     if (!metrics || !wanted) return;
-    const ids = wanted.split(" ").filter((id) => byId.has(id));
+    const ids = wantedLanes(wanted.split(" "), metrics);
     if (ids.length === 0 || ids.every((id, i) => lanes[i] === id)) return;
     arrange(lensId, raiseLanes(lanes, ids));
   }, [wanted, metrics]);
@@ -209,10 +210,18 @@ export function Timeline() {
     const names = lanes.flatMap((l) => (byId.get(l) ? [byId.get(l)!.label] : [])).slice(0, 4);
     askAbout(`What stands out between ${windowWords(range, zone)}${names.length ? ` in ${names.join(", ")}` : ""}?`);
   };
-  // A preset keeps the needle where it is; without a needle it keeps the week in the top bar in view.
-  const anchor = () => link.focus.peek() ?? (weekSpan.end > link.range.peek().start && weekSpan.start < link.range.peek().end ? (weekSpan.start + weekSpan.end) / 2 : undefined);
+  // A preset keeps the needle where it is; without a needle it keeps the week in the top bar whole
+  // and in view. Either way it shows whole days, as the display zone cuts them.
+  const toPreset = (id: SpanId): TimeRange => {
+    const win = link.range.peek();
+    const needle = link.focus.peek();
+    const weekSeen = weekSpan.end > win.start && weekSpan.start < win.end;
+    const anchor = needle ?? (weekSeen ? (weekSpan.start + weekSpan.end) / 2 : undefined);
+    return spanRange(id, win, extent, anchor, { keep: needle == null && weekSeen ? weekSpan : undefined, days: { dayOf: (t) => localDayOf(zone, t), startOf: (d) => dayStartUtc(zone, d) } });
+  };
   const span = view.range.end - view.range.start;
   const preset = activeSpan(view.range, extent);
+  const clock = windowClock(view.range, zone);
   const weekLabel = formatWeek(w);
   const weekInView = weekSpan.end > view.range.start && weekSpan.start < view.range.end;
   const markerLane = lanes.find((l) => l !== STAGES_LANE);
@@ -222,9 +231,9 @@ export function Timeline() {
       <header class="tl-hero">
         <div class="tl-hero-text">
           <p class="eyebrow">Timeline</p>
-          <h1 class="tl-title">{windowWords(view.range, zone)}</h1>
+          <h1 class="tl-title">{windowTitle(view.range, zone)}</h1>
           <p class="t-13 c-2" role="status">
-            {spanWords(span)} on screen.{weekInView ? ` The lighter column is ${weekLabel.toLowerCase()}, the week in the top bar.` : ""}
+            {spanWords(span)} on screen{clock ? `, ${clock}` : ""}.{weekInView ? ` The lighter column is ${weekLabel.toLowerCase()}, the week in the top bar.` : ""}
           </p>
         </div>
         <div class="tl-scroll">
@@ -234,7 +243,7 @@ export function Timeline() {
 
       <div class="tl-bar">
         <div class="tl-scroll">
-          <Segmented<SpanId | ""> label="How much time to show" size="sm" value={preset ?? ""} onChange={(id) => id && showRange(link, spanRange(id, link.range.peek(), extent, anchor()))} options={SPANS.map((s) => ({ value: s.id, label: s.label }))} />
+          <Segmented<SpanId | ""> label="How much time to show" size="sm" value={preset ?? ""} onChange={(id) => id && showRange(link, toPreset(id))} options={SPANS.map((s) => ({ value: s.id, label: s.label }))} />
         </div>
         <span class="tl-zoom">
           <IconButton size="sm" icon="minus" label="Zoom out" keys="⌘-" onClick={() => zoomLinkTo(link, 1 / 1.6, link.focus.peek() ?? undefined)} />
@@ -247,7 +256,7 @@ export function Timeline() {
             Reset lanes
           </Button>
         ) : null}
-        {metrics ? <AddLane metrics={metrics} shown={lanes} stages={!lanes.includes(STAGES_LANE) && byId.has("sleep.asleep")} onAdd={(id) => setLanes(addLane(lanes, id))} /> : null}
+        {metrics ? <AddLane metrics={metrics} shown={lanes} stages={!lanes.includes(STAGES_LANE) && hasSleep(metrics)} onAdd={(id) => setLanes(addLane(lanes, id))} /> : null}
       </div>
 
       <section class="tl-lanes surface-glass lit" aria-label="Lanes">

@@ -42,6 +42,7 @@ import { COLUMN_BY_ID, VERSIONS } from "./catalog";
 import { snapKey, type SnapView } from "./data";
 import { format, formatDelta, SHORT_NIGHT_MIN, type Evidence } from "./facts";
 import { coreError, createHandle, delay, fixed, formatDuration, groupThousands, hex8, parseDateOrThrow, weekdayName } from "./util";
+import { lowerLabel } from "../../util/format";
 
 export const ENGINE_VERSION = "mock-engine@1";
 
@@ -551,8 +552,8 @@ function matchedDays(p: Record<string, unknown>, c: Ctx) {
   };
   const ev = c.ev;
   const summary = pairs.length
-    ? `Across ${pairs.length} matched pairs, ${labelOf(outcome).toLowerCase()} after ${ex.rule} differed by ${showDelta(ev, outcome, est)} on average, an association rather than a proven cause.`
-    : `No exposed days with a recorded ${labelOf(outcome).toLowerCase()} were found in the window.`;
+    ? `Across ${pairs.length} matched pairs, ${lowerLabel(labelOf(outcome))} after ${ex.rule} differed by ${showDelta(ev, outcome, est)} on average, an association rather than a proven cause.`
+    : `No exposed days with a recorded ${lowerLabel(labelOf(outcome))} were found in the window.`;
   return { result, summary, days: treated.length + control.length };
 }
 
@@ -713,8 +714,8 @@ function lagScan(p: Record<string, unknown>, c: Ctx) {
   const best = sig.length ? { lag: sig[0]!.lag, rho: sig[0]!.rho, q: sig[0]!.q } : null;
   const result: LagScanResult = { x, y, lags, best, maturity: "association" };
   const summary = best
-    ? `${labelOf(x)} was most strongly linked with ${labelOf(y).toLowerCase()} ${best.lag === 0 ? "on the same day" : `${best.lag} day${best.lag === 1 ? "" : "s"} later`} (Spearman ρ ${fixed(best.rho, 2)}), an association rather than a proven cause.`
-    : `No lag from 0 to ${maxLag} days linked ${labelOf(x).toLowerCase()} with ${labelOf(y).toLowerCase()} after correcting for the number of lags.`;
+    ? `${labelOf(x)} was most strongly linked with ${lowerLabel(labelOf(y))} ${best.lag === 0 ? "on the same day" : `${best.lag} day${best.lag === 1 ? "" : "s"} later`} (Spearman ρ ${fixed(best.rho, 2)}), an association rather than a proven cause.`
+    : `No lag from 0 to ${maxLag} days linked ${lowerLabel(labelOf(x))} with ${lowerLabel(labelOf(y))} after correcting for the number of lags.`;
   return { result, summary, days: b - a + 1 };
 }
 
@@ -750,7 +751,7 @@ function withinBetween(p: Record<string, unknown>, c: Ctx) {
   const r = (i: Interval): Interval => ({ estimate: round(i.estimate, 5), low: round(i.low, 5), high: round(i.high, 5), level: 0.95 });
   const result: WithinBetweenResult = { x, y, within: r(within), between: r(between), days: wx.length, weeks: bx.length, maturity: "association" };
   const per = unitOf(x) === "min" ? 60 : 1;
-  const summary = `Within a week, each extra ${per === 60 ? "hour" : "unit"} of ${labelOf(x).toLowerCase()} went with a change of ${fixed(within.estimate * per, 2)} in ${labelOf(y).toLowerCase()}; between weeks the slope was ${fixed(between.estimate * per, 2)}.`;
+  const summary = `Within a week, each extra ${per === 60 ? "hour" : "unit"} of ${lowerLabel(labelOf(x))} went with a change of ${fixed(within.estimate * per, 2)} in ${lowerLabel(labelOf(y))}; between weeks the slope was ${fixed(between.estimate * per, 2)}.`;
   return { result, summary, days: wx.length };
 }
 
@@ -795,8 +796,8 @@ function responseCurve(p: Record<string, unknown>, c: Ctx) {
   const first = points[0];
   const lastP = points[points.length - 1];
   const summary = first && lastP
-    ? `${labelOf(y)} averaged ${fixed(first.y, 1)} in the lowest band of ${labelOf(x).toLowerCase()} (around ${show(ev, x, first.x)}) and ${fixed(lastP.y, 1)} in the highest (around ${show(ev, x, lastP.x)}).` +
-      (curve.length ? ` The curve covers ${labelOf(x).toLowerCase()} from ${show(ev, x, observed.min)} to ${show(ev, x, observed.max)}, where your days are, and stops there; its shaded band is an 80% range for a single day.` : "")
+    ? `${labelOf(y)} averaged ${fixed(first.y, 1)} in the lowest band of ${lowerLabel(labelOf(x))} (around ${show(ev, x, first.x)}) and ${fixed(lastP.y, 1)} in the highest (around ${show(ev, x, lastP.x)}).` +
+      (curve.length ? ` The curve covers ${lowerLabel(labelOf(x))} from ${show(ev, x, observed.min)} to ${show(ev, x, observed.max)}, where your days are, and stops there; its shaded band is an 80% range for a single day.` : "")
     : `Too few days to draw a response curve.`;
   return { result, summary, days: xs.length };
 }
@@ -948,7 +949,7 @@ function decomposeChange(p: Record<string, unknown>, c: Ctx) {
   };
   const ev = c.ev;
   const lead = [...parts].sort((x, y) => Math.abs(y.contribution) - Math.abs(x.contribution))[0]!;
-  const summary = `${labelOf(metric)} changed by ${showDelta(ev, metric, total)} between the two windows, and the largest part came from ${lead.label.toLowerCase()} (${showDelta(ev, metric, lead.contribution)}).`;
+  const summary = `${labelOf(metric)} changed by ${showDelta(ev, metric, total)} between the two windows, and the largest part came from ${lowerLabel(lead.label)} (${showDelta(ev, metric, lead.contribution)}).`;
   return { result, summary, days: result.before.days + result.after.days };
 }
 
@@ -1235,7 +1236,7 @@ function subgroups(p: Record<string, unknown>, c: Ctx) {
         const v = c.v(name, d - off);
         return Number.isFinite(v) && Number.isFinite(med) ? (v > med ? 1 : 0) : -1;
       };
-      labels = [`Days with ${labelOf(name).toLowerCase()} at or below the median`, `Days with ${labelOf(name).toLowerCase()} above the median`];
+      labels = [`Days with ${lowerLabel(labelOf(name))} at or below the median`, `Days with ${lowerLabel(labelOf(name))} above the median`];
     }
     const groups: SubgroupGroup[] = [0, 1].map((g) => {
       const e = exposed.filter((d) => groupOf(d) === g);
@@ -1261,7 +1262,7 @@ function subgroups(p: Record<string, unknown>, c: Ctx) {
       interaction = { estimate: round(est), low: round(est - 1.96 * se), high: round(est + 1.96 * se), level: 0.95, p: round(pv, 6), q: round(pv, 6), detected: false };
     }
     const note = g0.thin || g1.thin ? "One of the groups has too few days for a reliable estimate, so the two groups were not compared." : null;
-    return { by: name, rule: name === "weekday" ? "weekday or weekend, by the outcome's date" : `${labelOf(name).toLowerCase()} above its median or not`, cut, groups, interaction, exploratory: false, note };
+    return { by: name, rule: name === "weekday" ? "weekday or weekend, by the outcome's date" : `${lowerLabel(labelOf(name))} above its median or not`, cut, groups, interaction, exploratory: false, note };
   });
   const tested = splits.filter((x) => x.interaction);
   const q = bh(tested.map((x) => x.interaction!.p));
@@ -1284,7 +1285,7 @@ function subgroups(p: Record<string, unknown>, c: Ctx) {
     maturity: "association",
   };
   const found = tested.filter((x) => x.interaction!.detected).length;
-  const summary = `After ${ex.rule}, ${labelOf(outcome).toLowerCase()} differed by ${showDelta(c.ev, outcome, all.estimate)} overall, and ${found ? `${found} of ${tested.length} splits showed it differing clearly between groups` : "no split showed it differing clearly between groups"}.`;
+  const summary = `After ${ex.rule}, ${lowerLabel(labelOf(outcome))} differed by ${showDelta(c.ev, outcome, all.estimate)} overall, and ${found ? `${found} of ${tested.length} splits showed it differing clearly between groups` : "no split showed it differing clearly between groups"}.`;
   return { result, summary: summary[0]!.toUpperCase() + summary.slice(1), days: days.length };
 }
 
@@ -1350,7 +1351,7 @@ function overlapDays(p: Record<string, unknown>, c: Ctx) {
       return { members, label: members.length ? members.map((k) => sets[k]!.label).join(" and ") : "None of these", days: ds.length, dates: ds.map(isoDate), outcome: o, thin: o ? o.days < 5 : ds.length < 5 };
     });
   const result: OverlapResult = { sets: sets.map((x, k) => ({ ...x, days: setDates[k]!.length, dates: setDates[k]! })), outcome, unit: outcome ? unitOf(outcome) : "none", ofDays, intersections, undetermined: { days: undetermined.length, dates: undetermined } };
-  return { result, summary: `Of ${ofDays} days, ${sets.map((x, k) => `${x.label.toLowerCase()} held on ${setDates[k]!.length}`).join(", ")}, in ${intersections.length} combinations.`, days: ofDays };
+  return { result, summary: `Of ${ofDays} days, ${sets.map((x, k) => `${lowerLabel(x.label)} held on ${setDates[k]!.length}`).join(", ")}, in ${intersections.length} combinations.`, days: ofDays };
 }
 
 function competingExplanations(p: Record<string, unknown>, c: Ctx) {
@@ -1506,7 +1507,7 @@ function backtest(p: Record<string, unknown>, c: Ctx) {
   };
   const ev = c.ev;
   const err = unitOf(target) === "min" || unitOf(target) === "clock" ? formatDuration(mae) : show(ev, target, mae);
-  const summary = `Over ${n} held-out days the forecast of ${labelOf(target).toLowerCase()} was off by ${err} on average, a skill of ${fixed(result.skill, 2)} against the simple median.`;
+  const summary = `Over ${n} held-out days the forecast of ${lowerLabel(labelOf(target))} was off by ${err} on average, a skill of ${fixed(result.skill, 2)} against the simple median.`;
   return { result, summary, days: n };
 }
 
@@ -1539,7 +1540,7 @@ function baseline(p: Record<string, unknown>, c: Ctx, ev: Evidence) {
     threshold: round(threshold, 2),
     rule: `A week counts as a meaningful change when its median moves at least max(0.5 × spread, ${floor}) from this median.`,
   };
-  const summary = `Your usual ${labelOf(metric).toLowerCase()} over ${days} days is ${show(ev, metric, med)}, typically between ${show(ev, metric, med - spread)} and ${show(ev, metric, med + spread)}.`;
+  const summary = `Your usual ${lowerLabel(labelOf(metric))} over ${days} days is ${show(ev, metric, med)}, typically between ${show(ev, metric, med - spread)} and ${show(ev, metric, med + spread)}.`;
   return { result, summary, days: f.length };
 }
 
@@ -1664,7 +1665,7 @@ function relationshipMap(p: Record<string, unknown>, c: Ctx) {
       n: t.n,
       nEff: t.n,
       matched: {
-        exposure: `${labelOf(t.x).toLowerCase()} in its top third`,
+        exposure: `${lowerLabel(labelOf(t.x))} in its top third`,
         comparison: "its bottom third",
         exposedDays: top.length,
         comparisonDays: bottom.length,
@@ -1681,7 +1682,7 @@ function relationshipMap(p: Record<string, unknown>, c: Ctx) {
       found: { from: isoDate(a), to: isoDate(split), weeks: Math.ceil((split - a + 1) / 7) },
       holdout: Number.isFinite(later.rho) ? { from: isoDate(split + 1), to: isoDate(b), weeks: Math.floor((b - split) / 7), days: later.n, rho: round(later.rho, 4), pOneSided: round(pOne, 8), level: 0.025, look: 1 } : null,
       promotion: replicated ? "Replicated: it went the same way again on the last third of the window." : "Exploratory: it has not yet gone the same way clearly on later weeks.",
-      words: `${labelOf(t.x)} went with ${t.rho > 0 ? "more" : "less"} ${labelOf(t.y).toLowerCase()} ${t.lag === 0 ? "the same day" : `${t.lag} day${t.lag === 1 ? "" : "s"} later`} (Spearman ρ ${fixed(t.rho, 2)}), an association rather than a proven cause.`,
+      words: `${labelOf(t.x)} went with ${t.rho > 0 ? "more" : "less"} ${lowerLabel(labelOf(t.y))} ${t.lag === 0 ? "the same day" : `${t.lag} day${t.lag === 1 ? "" : "s"} later`} (Spearman ρ ${fixed(t.rho, 2)}), an association rather than a proven cause.`,
     });
   }
   const result: RelationshipMapResult = {
@@ -1706,6 +1707,6 @@ function relationshipMap(p: Record<string, unknown>, c: Ctx) {
   };
   const summary = edges.length
     ? `${labelOf(metric)} has ${edges.length} link${edges.length === 1 ? "" : "s"} that cleared the false-discovery threshold across ${tests.length} comparisons; these are associations, not proven causes.`
-    : `None of the ${tests.length} comparisons with ${labelOf(metric).toLowerCase()} cleared the false-discovery threshold, so the map has no links.`;
+    : `None of the ${tests.length} comparisons with ${lowerLabel(labelOf(metric))} cleared the false-discovery threshold, so the map has no links.`;
   return { result, summary, days: b - a + 1 };
 }

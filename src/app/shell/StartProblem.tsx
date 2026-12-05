@@ -30,13 +30,13 @@ export function StartProblem(props: { problem: CoreError }) {
         <p class="t-15 c-2 prose">{words.body}</p>
         <p class="t-13 c-3 prose">{words.next}</p>
         <div class="start-problem-actions">
-          {hasOwnVault.value ? (
+          {hasOwnVault.value && words.retry ? (
             <Button variant="primary" icon="refresh" disabled={busy} onClick={() => void run(openOwnVault, "Your vault is open.")}>
               Try again
             </Button>
           ) : null}
           {hasDemo.value ? (
-            <Button disabled={busy} onClick={() => void run(openDemoVault, "Demo data loaded. Everything you see is invented.")}>
+            <Button variant={words.retry ? "secondary" : "primary"} disabled={busy} onClick={() => void run(openDemoVault, "Demo data loaded. Everything you see is invented.")}>
               Look around with demo data
             </Button>
           ) : null}
