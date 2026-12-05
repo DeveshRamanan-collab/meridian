@@ -37,6 +37,14 @@ function trend(values: Map<number, number>, over: Partial<TrendInput> = {}) {
 }
 
 describe("the line", () => {
+  it("past 26 weeks, says the change over the whole span rather than a tiny weekly rate", () => {
+    const t = trend(make({ seed: 4, level: 74, slopePerDay: -0.012 / 7, sd: 0.05, from: TO - 363, last: TO }), { spanDays: 364 });
+    expect(t.fit!.clear).toBe(true);
+    expect(t.lines[0]).toMatch(/^Weight fell by about 0\.\d kg over the 52 weeks to 4 Dec\.$/);
+    const half = trend(make({ seed: 4, level: 74, slopePerDay: -0.05 / 7, sd: 0.05, from: TO - 181, last: TO }), { spanDays: 182 });
+    expect(half.lines[0]).toMatch(/^Weight fell by about 0\.\d+ kg a week over the 26 weeks to 4 Dec\.$/);
+  });
+
   it("finds a clear fall, says it in a week's terms, and carries it on along the line inside a widening band", () => {
     const t = trend(make({ seed: 1, level: 74, slopePerDay: -0.3 / 7, sd: 0.35, from: TO - 83, last: TO }));
     expect(t).toMatchObject({ metric: "weight", label: "Weight", unit: "kg", from: "2026-09-12", to: "2026-12-04", days: 84, expectedDays: 84, later: [] });

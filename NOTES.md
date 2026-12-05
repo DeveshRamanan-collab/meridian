@@ -1865,7 +1865,10 @@ old, and only if the band drawn without the last stretch held at least 6 in 10 o
 Times of day, your ratings and logs, and coverage columns are never carried on. Measured on the
 real export, starting a line every week over the stretch the watch recorded, the band held 74% to
 84% of the later days across 13 measures (aim 80%). A measure with only a handful of readings gets
-no line, and its sentence says how many it has and how many a line needs.
+no line, and its sentence says how many it has and how many a line needs. Over a span longer than
+26 weeks the sentence gives the change over the whole span ("about 0.6 kg over the 52 weeks")
+rather than a weekly rate that reads as a tiny number (`trend-lines@2`; the interface thread's
+suggestion, 5 Dec).
 
 ## Experiments
 

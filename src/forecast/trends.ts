@@ -30,7 +30,9 @@ import { formatClock, groupThousands, lowerLabel, shortDate } from "../util/form
 import { median, quantile } from "../util/num";
 import { isoDate } from "../util/tz";
 
-export const TREND_VERSION = "trend-lines@1";
+/** Spans longer than this (26 weeks) say the change over the whole span rather than a weekly rate. */
+export const LONG_SPAN_DAYS = 182;
+export const TREND_VERSION = "trend-lines@2";
 /** The band holds this share of single days. */
 export const TREND_LEVEL = 0.8;
 export const TREND_SPAN_DAYS = 84;
@@ -250,7 +252,11 @@ export function metricTrend(inp: TrendInput): MetricTrend {
   const weekly = Math.abs(fit.slopePerWeek.estimate);
   if (fit.clear) {
     const moved = unit === "clock" ? (fit.slopePerWeek.estimate > 0 ? "moved later" : "moved earlier") : fit.slopePerWeek.estimate > 0 ? "rose" : "fell";
-    lines.push(`${label} ${moved} by about ${formatAmount(metric, unit, weekly)} a week over the ${span} to ${toWords}.`);
+    // Past 26 weeks a weekly rate reads as a tiny number ("0.012 kg a week"); the change over the
+    // whole span reads better ("about 0.6 kg over the 52 weeks").
+    const spanDays = Math.min(inp.spanDays, to - from + 1);
+    const amount = spanDays > LONG_SPAN_DAYS ? `${formatAmount(metric, unit, (weekly * spanDays) / 7)} over the ${span}` : `${formatAmount(metric, unit, weekly)} a week over the ${span}`;
+    lines.push(`${label} ${moved} by about ${amount} to ${toWords}.`);
   } else {
     lines.push(`No clear trend in ${name} over the ${span} to ${toWords}: the line could as easily be flat.`);
   }
