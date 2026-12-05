@@ -1759,6 +1759,32 @@ bumps, so a new save shows at once; the snapshot being prepared during an import
 export date, because it is not listed yet. A saved plan that cannot be read is left out of the
 facts rather than failing them.
 
+**L13. Sleep opportunity is kept apart from sleep: planned, in bed, asleep and the rest.** (5 Dec
+2026, PLAN.md 19.13 and 21.6, A13.) The plan's arithmetic only ever counts opportunity, the time
+in bed a plan leaves (L2). Plan versus actual now gives each recorded day four separate numbers:
+time in bed planned, time in bed recorded (the main sleep's span, the same span the night's
+timing uses), time asleep (the watch's own estimate, labelled as one) and the time in bed not
+recorded as asleep, never below zero. A number that was not recorded is null, never zero, and
+the week's line sums each one over the recorded days where it exists and counts the nights that
+have all three. Asleep is never called "actual sleep": it stays an estimate, and the unaccounted
+time is not called awake, because the watch may simply not have scored it.
+
+**L14. Side by side pins blocks into every plan, and says when it put one back.** (5 Dec 2026,
+PLAN.md 10.5, A52.) `planner.compare` takes two or three plans (usually the usual week first)
+and one shared set of rules. Pinned blocks are the first plan's locked blocks unless the call
+names ids, plus every block under a "keep" rule, each taken from the first plan that has it.
+Every column gets every pinned block exactly as pinned, so a locked class is identical in all
+three and a column can only differ where you changed it. A plan that had a pinned block at
+another time, with another length, or not at all is compared with it put back, and the result
+says so in a sentence; a block of the same kind at the same times under another id (a
+calendar's class against the usual week's) is the same block, not a second one. Matching is by
+id, the same identity "keep" rules use, and an id used for a different kind of block is refused
+rather than guessed. Each column's numbers are `planArithmetic` under the shared rules, the
+later columns measured against the first, so every difference shown is the exact arithmetic's.
+Conflicts come first, including a put-back class that now collides with something the plan
+moved there. History and forecast stay per plan, asked with each column's blocks, because they
+read the snapshot and cost far more than the arithmetic.
+
 ## Forecasts
 
 **K1. A forecast is shown only while its next-night backtest beats the weekday median by 10%.** (4
@@ -1969,7 +1995,9 @@ out even though iOS 26 gives apps medication data. The real core's Health dose l
 empty, and the screens say the newest export held no medication records. The counting, pairing
 and screens are built and tested on the mock's invented Health doses, so an importer for the
 records, once an export carries them, only has to produce `HealthDose`s (a stable `ref`, the name,
-the time, taken or skipped, an optional amount and unit).
+the time, taken or skipped, an optional amount and unit). Devesh confirmed on 5 Dec 2026 that his export
+leaves the log out and that he records doses only in Meridian, so entry by hand is the path that
+matters; the screens show a Health panel only when an export ever carries medication records.
 
 ## Interface
 

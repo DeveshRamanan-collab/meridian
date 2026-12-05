@@ -1016,6 +1016,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
         minimumChange: (q) => guard(() => p.minimumChange(q)),
         substitute: (q) => guard(() => p.substitute(q)),
         frontier: (q) => guard(() => p.frontier(q)),
+        compare: (q) => guard(() => p.compare(q)),
         saveForWeek: (q) =>
           guard(async () => {
             const r = await p.saveForWeek(q);
