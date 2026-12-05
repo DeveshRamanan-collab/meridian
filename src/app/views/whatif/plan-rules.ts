@@ -42,7 +42,8 @@ export const KINDS: readonly KindInfo[] = [
   { kind: "workout", label: "Workout", tone: "move", at: 18 * 60, minutes: 60, locked: false },
   { kind: "commute", label: "Commute", tone: "env", at: 8 * 60, minutes: 30, locked: false },
   { kind: "commitment", label: "Commitment", tone: "neutral", at: 15 * 60, minutes: 60, locked: false },
-  { kind: "free", label: "Free time", tone: "recover", at: 20 * 60, minutes: 120, locked: false },
+  // Planned time off is "Leisure" here and in the planner's sums. "Free time" is the name of the hours nothing covers, which a leisure block takes from.
+  { kind: "free", label: "Leisure", tone: "recover", at: 20 * 60, minutes: 120, locked: false },
 ];
 
 const kindByName = new Map(KINDS.map((k) => [k.kind, k]));

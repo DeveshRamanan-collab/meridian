@@ -601,6 +601,44 @@ describe("What if? on the real core", () => {
     const row = await p.evaluate(() => (document.querySelector(".wi-scenario-list li[data-open]") as HTMLElement).innerText.replace(/\s+/g, " "));
     expect(row).toMatch(/^Plan for week \d+ /);
     expect(row).toContain("On screen");
+
+    // The card under the calendar asks the real planner. One more hour of sleep opportunity comes back as blocks to change, outlined on
+    // the calendar and taken as one step that Undo brings back; or, on a week with no room left, as the reason with what limits each night.
+    const card = p.locator(".wi-find");
+    const planned = minutesOf(await change());
+    await card.getByRole("button", { name: "Find the smallest change" }).click();
+    await p.waitForSelector(".wi-find .wi-edits tbody tr, .wi-find .wi-cannot", { timeout: 120_000 });
+    console.log(`what if on the real core: one more hour of sleep opportunity ${(await card.locator(".wi-cannot").count()) === 0 ? `changes ${await card.locator(".wi-edits tbody tr").count()} block(s)` : "has no room"}`);
+    if ((await card.locator(".wi-cannot").count()) === 0) {
+      expect(await card.locator(".wi-result-title").innerText()).toBe("For 1 h 00 min more sleep opportunity");
+      await p.waitForSelector(".wi-offer", { timeout: 30_000 });
+      await card.getByRole("button", { name: "Make this change" }).click();
+      await expect.poll(async () => minutesOf(await change()), { timeout: 30_000 }).toBe(planned + 60);
+      expect(await p.locator(".wi-offer").count()).toBe(0);
+      await card.locator(".wi-taken").getByRole("button", { name: "Undo" }).click();
+      await expect.poll(async () => minutesOf(await change()), { timeout: 30_000 }).toBe(planned);
+    } else {
+      const why = (await card.locator(".wi-cannot").innerText()).trim();
+      expect(why.length).toBeGreaterThan(20);
+      expect(why).not.toContain("could not work this out");
+      expect(await p.locator(".wi-offer").count()).toBe(0);
+    }
+
+    // Where half an hour of study on Wednesday would come from: three places, each with the planner's sums or the reason it cannot give the time.
+    await card.getByRole("radio", { name: "Fit something in" }).click();
+    await card.getByRole("button", { name: "See where the time comes from" }).click();
+    await p.waitForSelector(".wi-find .wi-source", { timeout: 120_000 });
+    expect(await card.locator(".wi-source-title").allInnerTexts()).toEqual(["From leisure", "From open time", "From that night"]);
+    for (const place of await card.locator(".wi-source").all()) expect((await place.locator(".wi-source-sums li").count()) === 3 || (await place.getAttribute("data-cannot")) !== null).toBe(true);
+
+    // The weeks that trade one thing for another, as a chart with the plan as it is at the ring.
+    await card.getByRole("radio", { name: "Trade-offs" }).click();
+    await card.getByRole("button", { name: "Show the trade-offs" }).click();
+    await p.waitForSelector(".wi-find .wi-trade-chart, .wi-find .wi-cannot", { timeout: 120_000 });
+    if ((await card.locator(".wi-trade-chart").count()) > 0) {
+      expect(await card.locator(".wi-trade-now").count()).toBe(1);
+      expect(await card.locator(".wi-trade-list > li").count()).toBe(await card.locator(".wi-trade-dot").count());
+    } else expect(await card.locator(".wi-cannot").innerText()).not.toContain("could not work this out");
   }, 300_000);
 
   it("says why the usual week is empty when every recorded week counts as travel, and counts those weeks when asked", async () => {

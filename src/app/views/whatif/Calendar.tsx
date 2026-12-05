@@ -5,6 +5,10 @@
  * the bedtime of Monday's night and the wake time of Sunday's night can be reached. A block that
  * crosses midnight is drawn as a piece in each day; only its first piece takes the keyboard.
  * Every position comes from `plan-rules.ts`; the sums in the headings are the planner's.
+ *
+ * A change the planner proposed (the card under the calendar) is outlined where its blocks would
+ * be. The outlines are only a picture of it: the plan's own blocks stay where they are until the
+ * change is taken.
  */
 import { useLayoutEffect, useRef } from "preact/hooks";
 import type { JSX } from "preact";
@@ -12,6 +16,8 @@ import type { PlanBlock } from "@/contracts";
 import { planChange, planDuration } from "@/planner/time";
 import { formatClock, formatClockSpan, formatDay, formatWeekday } from "@/ui/format";
 import { Icon, toneStyle, type Tone } from "@/ui/kit";
+import { droppedIds, proposedBlocks } from "./change-rules";
+import { proposal } from "./change-state";
 import { COLUMNS, DAY_MIN, blockLine, blockTitle, columnDate, conflictPieces, conflicted, ghostsOf, inOrder, isEdgeColumn, kindOf, placeBlocks, snap, type Grip, type Placed } from "./plan-rules";
 import { addBlock, arithmeticNow, armedKind, beginDrag, choose, chosen, drag, endDrag, liveBlocks, moveDrag, plan } from "./plan-state";
 
@@ -76,6 +82,12 @@ export function Calendar() {
   const clashes = conflictPieces(sums?.conflicts ?? []);
   const inClash = conflicted(sums?.conflicts ?? []);
   const ghosts = placeBlocks(ghostsOf(blocks, p.baseBlocks));
+  // A proposed change, never while a block is in the hand: the outlines would be for a plan that is moving.
+  const offered = dragging ? null : proposal.value;
+  const offeredBlocks = offered ? proposedBlocks(blocks, offered) : [];
+  const offeredById = new Map(offeredBlocks.map((b) => [b.id, b]));
+  const offers = placeBlocks(offeredBlocks);
+  const leaving = offered ? droppedIds(blocks, offered) : null;
   const order = new Map(inOrder(blocks).map((b, i) => [b.id, i]));
 
   /** The plan minute under the pointer: the column's day and the height within it. */
@@ -217,6 +229,7 @@ export function Calendar() {
                       data-locked={b.locked ? "" : undefined}
                       data-clash={inClash.has(b.id) ? "" : undefined}
                       data-live={dragging?.id === b.id ? "" : undefined}
+                      data-leaving={leaving?.has(b.id) ? "" : undefined}
                       data-open-top={piece.hasStart ? undefined : ""}
                       data-open-bottom={piece.hasEnd ? undefined : ""}
                       style={{ ...box, zIndex: isChosen ? 4 : 2 }}
@@ -257,6 +270,18 @@ export function Calendar() {
                     </div>
                   );
                 })}
+                {(offers.get(day) ?? [])
+                  .filter((o) => o.part === "block")
+                  .map((o) => (
+                    <span
+                      key={`offer:${o.blockId}`}
+                      class="wi-offer"
+                      aria-hidden="true"
+                      data-open-top={o.hasStart ? undefined : ""}
+                      data-open-bottom={o.hasEnd ? undefined : ""}
+                      style={{ "--top": pct(o.from), "--h": pct(o.to - o.from), ...toneStyle(kindOf(offeredById.get(o.blockId)!.kind).tone as Tone) } as JSX.CSSProperties}
+                    />
+                  ))}
                 {(clashes.get(day) ?? []).map((c) => (
                   <span key={`clash:${c.from}:${c.to}`} class="wi-clash" aria-hidden="true" data-kind={c.kind} style={{ "--top": pct(c.from), "--h": pct(c.to - c.from) } as JSX.CSSProperties} />
                 ))}
