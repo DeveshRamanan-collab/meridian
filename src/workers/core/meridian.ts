@@ -9,6 +9,7 @@
  */
 import { forecastClient } from "../../forecast/client";
 import { experimentsClient } from "../../experiments/client";
+import { insightsClient } from "../../insights/client";
 import { medicationsService, PairStore } from "../../medications/service";
 import { MedicationStore } from "../../medications/store";
 import { loadActualWeek, planVersusActual } from "../../planner/actual";
@@ -182,6 +183,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
   const forecasts = forecastClient({ core: () => core, fs: o.fs, now, version: o.models?.nightForecast });
   /** Personal experiments (F5, NOTES T1 to T7); built on the contract like the forecasts. */
   const experiments = experimentsClient({ core: () => core, fs: o.fs, now });
+  /** Insights across imports, saved questions and bookmarks (F5, NOTES I1 to I10); built on the contract like the experiments. */
+  const insights = insightsClient({ core: () => core, fs: o.fs, now });
   // Medicines and hand pairings open on first use and again after a restore (NOTES Rx1).
   let medsP: Promise<MedicationStore> | null = null;
   let pairsP: Promise<PairStore> | null = null;
@@ -399,6 +402,8 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
     // told of the new snapshot, so the reads that news sets off do not hold it up; a forecast
     // that cannot be made never fails the import
     if (r.snapshot) await forecasts.record(r.snapshot).catch(() => null);
+    // re-evaluate every insight on the new snapshot (NOTES I9); the saved questions re-run behind it
+    if (r.snapshot) await insights.evaluate(r.snapshot).catch(() => null);
     viewSnapshot = null;
     for (const cb of [...importSubs]) {
       try {
@@ -1000,6 +1005,30 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
       readout: (q) => guard(() => experiments.readout(q)),
       audit: (id) => guard(() => experiments.audit(id)),
       replication: (q) => guard(() => experiments.replication(q)),
+    },
+
+    insights: {
+      inbox: () => guard(() => insights.inbox()),
+      list: (q) => guard(() => insights.list(q)),
+      get: (id) => guard(() => insights.get(id)),
+      report: (q) => guard(() => insights.report(q)),
+      dismiss: (id) => guard(() => insights.dismiss(id)),
+      snooze: (q) => guard(() => insights.snooze(q)),
+      restore: (id) => guard(() => insights.restore(id)),
+      pin: (q) => guard(() => insights.pin(q)),
+      thresholds: () => guard(() => insights.thresholds()),
+      setThreshold: (q) => guard(() => insights.setThreshold(q)),
+      answer: (q) => guard(() => insights.answer(q)),
+      saveQuestion: (q) => guard(() => insights.saveQuestion(q)),
+      editQuestion: (q) => guard(() => insights.editQuestion(q)),
+      questions: () => guard(() => insights.questions()),
+      question: (id) => guard(() => insights.question(id)),
+      removeQuestion: (id) => guard(() => insights.removeQuestion(id)),
+      bookmark: (b) => guard(() => insights.bookmark(b)),
+      bookmarks: () => guard(() => insights.bookmarks()),
+      openBookmark: (id) => guard(() => insights.openBookmark(id)),
+      rerunBookmark: (q) => guard(() => insights.rerunBookmark(q)),
+      removeBookmark: (id) => guard(() => insights.removeBookmark(id)),
     },
 
     planner: (() => {

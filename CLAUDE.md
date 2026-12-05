@@ -66,8 +66,8 @@ your messages have the key context.
 - `src/platform/` is the only code that touches `claude.use()`, `desktop`, child processes
   or the Keychain. `src/ingest/` is the only code that reads Apple's XML.
 - Core modules (`ingest`, `store`, `derive`, `engine`, `evidence`, `planner`, `forecast`,
-  `experiments`) are plain TypeScript with no DOM access, so they run in a Web Worker and under
-  Node for tests.
+  `experiments`, `insights`) are plain TypeScript with no DOM access, so they run in a Web Worker
+  and under Node for tests.
 - Performance budgets are in PLAN.md section 26. Treat a budget miss as a bug.
 - Everything from an export, the inbox, a CSV or a connector is untrusted text: render it
   with `textContent`, never as HTML.

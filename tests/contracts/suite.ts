@@ -341,6 +341,33 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       expect((await errorOf(c.experiments.readout({ id: e.id }))).code).toBe("not_found");
     });
 
+    it("insights evaluate the newest snapshot, run definitions and keep saved questions and bookmarks", async () => {
+      const inbox = await core.insights.inbox();
+      expect(inbox.snapshot).toBe(headId);
+      expect(Object.keys(inbox.counts).sort()).toEqual(["candidate", "dismissed", "replicated", "retired", "shown", "snoozed", "supported", "weakened"]);
+      expect(inbox.lines.length).toBeGreaterThan(0);
+      expect((await core.insights.report()).snapshot).toBe(headId);
+      expect((await errorOf(core.insights.get("ins:no.such"))).code).toBe("not_found");
+      const definition = { kind: "engine" as const, version: 1 as const, method: "baseline" as const, params: { metric: "hr.resting" } };
+      const a = await core.insights.answer({ definition });
+      expect(a).toMatchObject({ snapshot: headId, through: isoDate(lastDay), unit: "count/min", reads: { columns: ["hr.resting"], from: isoDate(lastDay - 27), to: isoDate(lastDay) } });
+      expect(a.value).toEqual(expect.any(Number));
+      expect(a.digest).toMatch(/^[0-9a-f]{64}$/);
+      expect((await errorOf(core.insights.answer({ definition: { kind: "mq", version: 1 } as never }))).code).toBe("invalid_query");
+      const q = await core.insights.saveQuestion({ question: "What is my usual resting heart rate?", definition });
+      expect(q.latest.answer.digest).toBe(a.digest);
+      const e = await core.insights.editQuestion({ id: q.id, question: q.question, definition: { ...definition, params: { metric: "hr.resting", days: 60 } } });
+      expect(e.version).toBe(2);
+      expect(e.latest.changed).toMatchObject({ evidence: false, previous: { version: 1, snapshot: headId } });
+      await core.insights.removeQuestion(q.id);
+      const b = await core.insights.bookmark({ name: "Resting heart rate", selection: { snapshot: headId, ranges: [{ start: dayStartUtc(zone, lastDay - 27), end: dayStartUtc(zone, lastDay + 1) }], alignment: "clock", metrics: ["hr.resting"], origin: { view: "explore", gesture: "brush" } }, definition });
+      expect(b.snapshot).toBe(headId);
+      expect(await core.insights.openBookmark(b.id)).toMatchObject({ reproduced: true, answer: b.answer });
+      expect(await core.insights.rerunBookmark({ id: b.id })).toMatchObject({ same: true, valueChange: 0, diff: { newDays: [], revisedCount: 0 } });
+      await core.insights.removeBookmark(b.id);
+      expect(await core.insights.bookmarks()).toEqual([]);
+    });
+
     it("log entries keep every version", async () => {
       const c = await makeCore({ seed: 7 });
       const at = dayStartUtc(zone, lastDay) + 15 * 3600;
