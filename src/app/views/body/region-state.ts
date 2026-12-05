@@ -5,7 +5,7 @@
  * from normal is full strength.
  */
 import type { CanonicalUnit, DayColumnInfo, Maturity, MetricFamily, MetricId, MetricInfo, MetricState, SourceId } from "@/contracts";
-import { formatDelta, formatInt, formatNumber, formatPercent, formatValue } from "@/ui/format";
+import { formatBreaths, formatDelta, formatInt, formatPercent, formatValue, isBreathingRate, valueDigits } from "@/ui/format";
 
 /** Full colour strength at this many usual spreads from normal. */
 export const FULL_STRENGTH_Z = 3;
@@ -97,13 +97,9 @@ function isShare(value: number, unit: CanonicalUnit): boolean {
 }
 
 /** Breaths a minute share a unit with heartbeats a minute; written with the usual "bpm" they would read as a pulse. */
-function isBreathing(unit: CanonicalUnit, family: MetricFamily | undefined): boolean {
-  return unit === "count/min" && family === "breathing";
-}
+const isBreathing = isBreathingRate;
 
-const NBSP = "\u00a0";
 const MINUS = "\u2212";
-const breaths = (v: number) => `${formatNumber(v, 1)}${NBSP}breaths/min`;
 
 /**
  * The week's value in a metric's row. A percentage keeps one decimal, as the core's own words
@@ -113,7 +109,7 @@ const breaths = (v: number) => `${formatNumber(v, 1)}${NBSP}breaths/min`;
 export function weekValueWords(value: number | null, unit: CanonicalUnit, family?: MetricFamily): string {
   if (value !== null && Number.isFinite(value)) {
     if (isShare(value, unit)) return formatPercent(value);
-    if (isBreathing(unit, family)) return breaths(value);
+    if (isBreathing(unit, family)) return formatBreaths(value);
   }
   return formatValue(value, unit, unit === "%" ? { digits: 1 } : {});
 }
@@ -123,26 +119,64 @@ const ROUNDS_TO_NOTHING = /^[+\u2212-]?0(?:[.,]0+)?(?![\d.,])/;
 /** Units whose values are written with a decimal already. */
 const DECIMAL_UNITS: ReadonlySet<CanonicalUnit> = new Set<CanonicalUnit>(["kg", "degC", "mL/(kg·min)"]);
 
+/** Units whose written form changes with the size of the value (metres turn into kilometres, seconds into minutes): a change in them is written from the unrounded numbers. */
+const OWN_FORM: ReadonlySet<CanonicalUnit> = new Set<CanonicalUnit>(["s", "m"]);
+
+/** A number as it is written to so many decimals, a half going away from zero as the formatter sends it. */
+function written(v: number, digits: number): number {
+  const k = 10 ** digits;
+  return (Math.sign(v) * Math.round(Math.abs(v) * k)) / k;
+}
+
 /**
- * The change beside a value, with its sign. One too small to show at the unit's usual
- * precision gets one decimal more than the value beside it has, so an arrow never sits beside
- * "+0%"; one that still rounds to nothing is null, and the row says the week is about your
- * normal. `of` is the row the change sits in: its value tells a share of a whole from a plain
- * number, and its family tells a breathing rate from a pulse.
+ * The change beside a value, with its sign: the written value minus the written usual, as the
+ * core's own words give it (NOTES V15). A weekly median of 76.5 bpm against a usual 84 is
+ * written "77 bpm", and the change beside it is "−7 bpm": what a reader gets by taking one
+ * written number from the other, not the "−7.5" or "−8" the unrounded numbers give. The row,
+ * the region's line above it and the Week card then agree.
+ *
+ * Two weeks that are written the same can still differ ("57 bpm" for 57.3 against a usual
+ * 56.7). The unrounded change is then written with one decimal more than the value has
+ * ("+0.6 bpm"), never rounded up to a whole step the two written numbers do not show; one
+ * that still rounds to nothing is null, and the row says the week is about your normal.
+ *
+ * `of` is the row the change sits in: its value gives the decimals and tells a share of a
+ * whole from a plain number, its baseline is your usual value, and its family tells a
+ * breathing rate from a pulse. Without a usual value the unrounded change is written to the
+ * value's decimals, or one more when it is too small to show there.
  */
-export function changeWords(deviation: number, unit: CanonicalUnit, of: { value?: number | null; family?: MetricFamily } = {}): string | null {
-  const sign = deviation > 0 ? "+" : MINUS;
+export function changeWords(deviation: number, unit: CanonicalUnit, of: { value?: number | null; baseline?: number | null; family?: MetricFamily } = {}): string | null {
+  const value = of.value != null && Number.isFinite(of.value) ? of.value : undefined;
+  const share = value !== undefined && isShare(value, unit);
+  const breathing = isBreathing(unit, of.family);
+  // The decimals the value is written with: points of a percentage for a share, whole minutes for a duration or a clock time.
+  const own = share ? 2 : breathing || unit === "%" ? 1 : unit === "min" || unit === "clock" ? 0 : value !== undefined && !OWN_FORM.has(unit) ? valueDigits(value, unit) : undefined;
+  // The written difference, where there is a usual value to take. `same` is the case of two numbers written alike.
+  let d = deviation;
+  let same = false;
+  if (own !== undefined && value !== undefined && of.baseline != null && Number.isFinite(of.baseline)) {
+    const diff = written(written(value, own) - written(of.baseline, own), own);
+    // Each rounding moves a number by half a step at most, so the two differences are within a step of each other. Further apart, the change
+    // was not counted as value minus usual (a clock time across midnight), and the core's own number stands.
+    if (Math.abs(diff - deviation) <= 10 ** -own + 1e-9) {
+      same = diff === 0;
+      if (!same) d = diff;
+    }
+  }
+  const sign = d > 0 ? "+" : MINUS;
   // A change in a share of a whole is counted in points of a percentage, as the core's words count it ("3 points below your normal").
-  if (of.value != null && isShare(of.value, unit)) {
-    const points = Math.round(deviation * 100);
+  if (share) {
+    const points = same ? 0 : Math.round(d * 100);
     return points === 0 ? null : `${sign}${formatInt(Math.abs(points))} ${Math.abs(points) === 1 ? "point" : "points"}`;
   }
-  if (isBreathing(unit, of.family)) {
-    const text = breaths(Math.abs(deviation));
-    return ROUNDS_TO_NOTHING.test(text) ? null : `${sign}${text}`;
+  if (breathing) {
+    const text = formatBreaths(Math.abs(d));
+    return same || ROUNDS_TO_NOTHING.test(text) ? null : `${sign}${text}`;
   }
-  for (const digits of unit === "%" ? [1, 2] : DECIMAL_UNITS.has(unit) ? [undefined, 2] : [undefined, 1]) {
-    const text = formatDelta(deviation, unit, { sign: true, digits });
+  const plain = own !== undefined && unit !== "%" && unit !== "min" && unit !== "clock" && !DECIMAL_UNITS.has(unit);
+  const digits = unit === "%" ? [1, 2] : DECIMAL_UNITS.has(unit) ? [undefined, 2] : plain ? [own, own! + 1] : [undefined, 1];
+  for (const n of same ? digits.slice(1) : digits) {
+    const text = formatDelta(d, unit, { sign: true, digits: n });
     if (!ROUNDS_TO_NOTHING.test(text)) return text;
   }
   return null;

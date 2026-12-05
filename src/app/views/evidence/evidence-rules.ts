@@ -50,6 +50,16 @@ export const familyWords: Record<MetricFamily, string> = {
 const FAMILY_ORDER = Object.keys(familyWords) as MetricFamily[];
 
 /** True when every word of the query is found in the metric's name, id, family or Apple types. */
+/**
+ * The pieces of a name from an export between which a line may break. An app that names
+ * itself by a dotted identifier ("com.example.treadmill") is one long word to a browser, and
+ * a narrow card cut it wherever the line ran out ("…tre" / "admill"). It may break after a
+ * dot, an underscore or a slash instead. Joined, the pieces are the name unchanged.
+ */
+export function nameParts(name: string): string[] {
+  return name.match(/[^._/]+[._/]*|[._/]+/g) ?? [name];
+}
+
 export function matchMetric(m: MetricInfo, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;

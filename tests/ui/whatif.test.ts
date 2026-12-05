@@ -8,6 +8,7 @@ import { createMockMeridian } from "@/contracts/mock";
 import { DEFAULT_NOW } from "@/contracts/mock/truth";
 import { switchCore } from "@/app/core";
 import { setDisplayZone, setWeeks } from "@/app/selection";
+import { formatClockSpan } from "@/ui/format";
 import {
   COLUMNS,
   KINDS,
@@ -255,6 +256,22 @@ describe("What if?: moving and resizing", () => {
 });
 
 describe("What if?: making blocks and saying them", () => {
+  it("writes a block's times short enough for a day's column, the half of the day said once where both ends share it", () => {
+    const text = (s: string) => s.replace(/\s/g, " ");
+    // A late sleeper's night is all morning: "3:15 am–10:15 am" was wider than its column and lost its end to an ellipsis.
+    expect(text(formatClockSpan(3 * 60 + 15, 10 * 60 + 15))).toBe("3:15–10:15 am");
+    expect(text(formatClockSpan(3 * 60, 10 * 60 + 30))).toBe("3–10:30 am");
+    expect(text(formatClockSpan(13 * 60, 17 * 60))).toBe("1–5 pm");
+    // Across noon or midnight both ends say theirs.
+    expect(text(formatClockSpan(23 * 60 + 15, 31 * 60 + 15))).toBe("11:15 pm–7:15 am");
+    expect(text(formatClockSpan(11 * 60, 13 * 60))).toBe("11 am–1 pm");
+    // Minutes run on from Monday, so a block later in the week reads the same.
+    expect(text(formatClockSpan(3 * 1440 + 195, 3 * 1440 + 615))).toBe("3:15–10:15 am");
+    // A block that ends in the same half of the next day is not shortened: "9–8 am" would read as an hour backwards.
+    expect(text(formatClockSpan(9 * 60, 32 * 60))).toBe("9 am–8 am");
+    expect(text(formatClockSpan(9 * 60, 33 * 60))).toBe("9 am–9 am");
+  });
+
   it("makes ids the planner accepts and no block has", () => {
     const blocks = [block("you-study-1", 0, 60), block("you-study-2", 60, 120)];
     expect(newBlockId(blocks, "study")).toBe("you-study-3");

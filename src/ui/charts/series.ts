@@ -133,12 +133,33 @@ export interface Run {
 }
 
 /**
+ * How long a space between two readings can be and still be the device's own rhythm, in
+ * seconds of empty bins. A watch takes a background heart-rate reading every five to ten
+ * minutes, so in five-minute bins one or two empty bins between two readings are how the
+ * metric is recorded, not a hole in the record.
+ */
+export const BRIDGE_SECONDS = 600;
+/** The most empty bins a line may cross, whatever the bin. */
+export const MAX_BRIDGE = 2;
+
+/**
+ * How many consecutive empty bins a line crosses at this bin width: two at five minutes, none
+ * from ten minutes up. An empty hour or an empty day is always a gap. A drawing rule only:
+ * the empty bins stay empty in the readout and in the table.
+ */
+export function bridgeBins(step: number): number {
+  if (!(step > 0)) return 0;
+  return Math.min(MAX_BRIDGE, Math.floor(BRIDGE_SECONDS / step));
+}
+
+/**
  * Splits bins [i0, i1] into runs of drawable values. A bin whose value is not finite (count 0
  * or NaN) ends the run, so a line is never drawn across missing data. `maxBridge` is how many
- * consecutive empty bins a run may step over: 0 by default, and never more than 1.
+ * consecutive empty bins a run may step over: 0 by default, and never more than `MAX_BRIDGE`
+ * (see `bridgeBins`).
  */
 export function runs(values: ArrayLike<number>, i0 = 0, i1 = values.length - 1, maxBridge = 0): Run[] {
-  const bridge = Math.max(0, Math.min(1, maxBridge));
+  const bridge = Math.max(0, Math.min(MAX_BRIDGE, Math.floor(maxBridge)));
   const out: Run[] = [];
   const lo = Math.max(0, i0);
   const hi = Math.min(values.length - 1, i1);

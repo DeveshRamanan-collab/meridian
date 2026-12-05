@@ -192,6 +192,55 @@ describe("a metric's value and change in its row", () => {
     expect(changeWords(38, "min")).not.toBeNull();
   });
 
+  it("writes a change to the decimals of the value beside it when it has no usual value to take", () => {
+    // A weekly median of 76.5 bpm is written "77 bpm"; a change of 7.5 beside it is written whole, not as "−7.5 bpm".
+    expect(weekValueWords(76.5, "count/min")).toBe(`77${NBSP}bpm`);
+    expect(changeWords(-7.5, "count/min", { value: 76.5 })).toBe(`\u22128${NBSP}bpm`);
+    expect(changeWords(2.5, "count/min", { value: 102 })).toBe(`+3${NBSP}bpm`);
+    expect(changeWords(-2.4, "kcal", { value: 480 })).toBe(`\u22122${NBSP}kcal`);
+    // One too small to show at that precision gets one decimal more, and no more than one.
+    expect(changeWords(-0.4, "count/min", { value: 57 })).toBe(`\u22120.4${NBSP}bpm`);
+    expect(changeWords(0.03, "count/min", { value: 57 })).toBeNull();
+    // A small value that is not whole is written with a decimal, and so is its change.
+    expect(weekValueWords(6.5, "score")).toBe("6.5");
+    expect(changeWords(1.25, "score", { value: 6.5 })).toBe("+1.3");
+    expect(changeWords(0.04, "score", { value: 6.5 })).toBe("+0.04");
+    // Units with decimals of their own, durations and distances keep their rules.
+    expect(changeWords(0.2, "kg", { value: 71.4 })).toBe(`+0.2${NBSP}kg`);
+    expect(changeWords(-1.26, "%", { value: 96.1 })).toBe("\u22121.3%");
+    expect(changeWords(38, "min", { value: 432 })).toBe(changeWords(38, "min"));
+    expect(changeWords(350, "m", { value: 5230 })).toBe(changeWords(350, "m"));
+  });
+
+  it("writes the change as the written value minus the written usual, as the core does", () => {
+    // 76.5 against a usual 84 is written "77 bpm" and "84 bpm": the change is the "−7" a reader gets from those two, not "−7.5" or "−8".
+    expect(changeWords(-7.5, "count/min", { value: 76.5, baseline: 84 })).toBe(`\u22127${NBSP}bpm`);
+    expect(changeWords(2.6, "count/min", { value: 61.4, baseline: 58.8 })).toBe(`+2${NBSP}bpm`);
+    expect(changeWords(0.24, "%", { value: 96.14, baseline: 95.9 })).toBe("+0.2%");
+    expect(changeWords(-0.26, "kg", { value: 71.44, baseline: 71.7 })).toBe(`\u22120.3${NBSP}kg`);
+    expect(changeWords(37.6, "min", { value: 432, baseline: 394.4 })).toBe(changeWords(38, "min"));
+    expect(changeWords(0.012, "none", { value: 0.919, baseline: 0.907 })).toBe("+1 point");
+    expect(changeWords(0.44, "count/min", { value: 14.52, baseline: 14.08, family: "breathing" })).toBe(`+0.4${NBSP}breaths/min`);
+    // A value below zero rounds away from zero, as it is written.
+    expect(weekValueWords(-0.125, "degC")).toBe(`\u22120.13${NBSP}°C`);
+    expect(changeWords(-0.5, "degC", { value: -0.125, baseline: 0.375 })).toBe(`\u22120.51${NBSP}°C`);
+  });
+
+  it("gives two numbers written alike a decimal more, never a whole step they do not show", () => {
+    // 57.3 against a usual 56.7: both are written "57 bpm". The change is "+0.6 bpm", not the "+1 bpm" the unrounded change rounds to.
+    expect(changeWords(0.6, "count/min", { value: 57.3, baseline: 56.7 })).toBe(`+0.6${NBSP}bpm`);
+    expect(changeWords(0.04, "count/min", { value: 57.02, baseline: 56.98 })).toBeNull();
+    expect(changeWords(0.004, "none", { value: 0.912, baseline: 0.908 })).toBeNull();
+    expect(changeWords(0.04, "count/min", { value: 14.52, baseline: 14.48, family: "breathing" })).toBeNull();
+    expect(changeWords(0.04, "%", { value: 96.14, baseline: 96.1 })).toBe("+0.04%");
+  });
+
+  it("keeps the core's own change where it was not counted as value minus usual", () => {
+    // Sleep onset at 00:10 against a usual 23:50 is 20 minutes later, not 1,420 minutes earlier.
+    expect(changeWords(20, "clock", { value: 10, baseline: 1430 })).toBe(changeWords(20, "clock"));
+    expect(changeWords(20, "clock", { value: 1450, baseline: 1430 })).toBe(changeWords(20, "clock"));
+  });
+
   it("gives a change one decimal more than its value has, and no more", () => {
     // Overnight HRV is written "49 ms": a change of three hundredths of a millisecond is about your normal, not "−0.03 ms".
     expect(changeWords(-0.03, "ms")).toBeNull();

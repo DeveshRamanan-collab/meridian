@@ -5,7 +5,8 @@
  */
 import type { BaselineBand, MetricFamily, MetricId, MetricInfo, SeriesSlice, TimeRange } from "@/contracts";
 import { marksMissingDays } from "@/app/charts/day-series";
-import { formatPercent } from "@/ui/format";
+import { formatClock, formatDay, formatPercent, metricFormat, metricUnitLabel, type ValueFormat } from "@/ui/format";
+import { isoDate, localDayOf, utcToLocal } from "@/util/tz";
 
 // ───────────────────────────────────────────────────────────── lenses
 
@@ -121,11 +122,17 @@ export function wantedLanes(wanted: readonly string[], metrics: readonly MetricI
  * How a lane writes its values, where the unit alone does not say. A share of a whole is kept
  * as a bare ratio (sleep efficiency is 0.92, with the unit "none" and "%" as the unit to show
  * it in); written as it is kept, every tick of its axis read "0.9". It is written as a
- * percentage, with a decimal only where a value needs one.
+ * percentage, with a decimal only where a value needs one. A breathing rate is counted a
+ * minute, as a pulse is: it keeps its decimal and says "breaths/min", not "bpm".
  */
-export function laneFormat(m: Pick<MetricInfo, "unit" | "displayUnits">): ((v: number) => string) | undefined {
-  if (m.unit !== "none" || m.displayUnits[0] !== "%") return undefined;
+export function laneFormat(m: Pick<MetricInfo, "unit" | "displayUnits"> & { family?: MetricInfo["family"] }): ValueFormat | undefined {
+  if (m.unit !== "none" || m.displayUnits[0] !== "%") return metricFormat(m.unit, m.family);
   return (v) => formatPercent(v, Number.isInteger(Math.round(v * 1000) / 10) ? 0 : 1);
+}
+
+/** The unit beside a lane's name. Minutes are written on the axis as hours and minutes, and a distance as metres or kilometres, so those are left to the axis. */
+export function laneUnit(m: Pick<MetricInfo, "unit" | "family">): string | undefined {
+  return m.unit === "min" || m.unit === "m" ? undefined : metricUnitLabel(m.unit, m.family) || undefined;
 }
 
 export interface LaneSpec {
@@ -298,27 +305,54 @@ export const SPANS: { id: SpanId; label: string; seconds: number | null }[] = [
   { id: "all", label: "All", seconds: null },
 ];
 
+/** Local days, as the display zone cuts them: which day a moment falls in, and when a day starts. */
+export interface DayGrid {
+  dayOf(t: number): number;
+  startOf(day: number): number;
+}
+
 /**
  * A window of a preset length that keeps `anchor` (the needle, or the middle of the current
  * window) at the same place on screen, pulled inside the data. "All" is the whole data.
+ *
+ * `keep` is a stretch that stays whole when the preset has room for it: the week in the top
+ * bar, which a window anchored at its middle would otherwise cut when that middle sits near an
+ * edge of the screen. `days` makes the window whole days: it starts at the midnight nearest to
+ * where it would have started, and "Day" is the day that holds the anchor. A day's bar is then
+ * never cut by the edge of a lane, and the title is a day or two dates.
  */
-export function spanRange(id: SpanId, range: TimeRange, extent: TimeRange, anchor?: number): TimeRange {
+export function spanRange(id: SpanId, range: TimeRange, extent: TimeRange, anchor?: number, opts: { keep?: TimeRange; days?: DayGrid } = {}): TimeRange {
   const preset = SPANS.find((s) => s.id === id);
   const full = extent.end - extent.start;
   if (!preset || preset.seconds === null || preset.seconds >= full) return { ...extent };
   const cur = range.end - range.start;
   const at = anchor ?? (range.start + range.end) / 2;
   const f = cur > 0 ? Math.min(1, Math.max(0, (at - range.start) / cur)) : 0.5;
-  const start = Math.min(Math.max(at - f * preset.seconds, extent.start), extent.end - preset.seconds);
-  return { start, end: start + preset.seconds };
+  const keep = opts.keep && opts.keep.end - opts.keep.start <= preset.seconds ? opts.keep : undefined;
+  let start = at - f * preset.seconds;
+  if (keep) start = Math.max(Math.min(start, keep.start), keep.end - preset.seconds);
+  const g = opts.days;
+  if (!g) {
+    start = Math.min(Math.max(start, extent.start), extent.end - preset.seconds);
+    return { start, end: start + preset.seconds };
+  }
+  const n = Math.round(preset.seconds / 86400);
+  let day = g.dayOf(at);
+  if (n > 1) {
+    const d = g.dayOf(start);
+    day = start - g.startOf(d) <= g.startOf(d + 1) - start ? d : d + 1;
+    if (keep) day = Math.max(Math.min(day, g.dayOf(keep.start)), g.dayOf(keep.end - 1) + 1 - n);
+  }
+  day = Math.max(Math.min(day, g.dayOf(extent.end - 1) + 1 - n), g.dayOf(extent.start));
+  return { start: g.startOf(day), end: g.startOf(day + n) };
 }
 
-/** The preset the window is showing, within 2%, or null between presets. */
+/** The preset the window is showing, or null between presets. Within 2%, and "Day" within an hour, so a 23 or 25 hour day at a clock change is still a day. */
 export function activeSpan(range: TimeRange, extent: TimeRange): SpanId | null {
   const span = range.end - range.start;
   const full = extent.end - extent.start;
   if (full > 0 && Math.abs(span - full) / full < 0.02) return "all";
-  for (const s of SPANS) if (s.seconds !== null && Math.abs(span - s.seconds) / s.seconds < 0.02) return s.id;
+  for (const s of SPANS) if (s.seconds !== null && Math.abs(span - s.seconds) / s.seconds < (s.id === "day" ? 0.05 : 0.02)) return s.id;
   return null;
 }
 
@@ -353,6 +387,31 @@ export function spanWords(seconds: number): string {
   if (seconds >= 2 * 86400) return plural(Math.round(seconds / 86400), "day");
   if (seconds >= 2 * 3600) return plural(Math.round(seconds / 3600), "hour");
   return plural(Math.max(1, Math.round(seconds / 60)), "minute");
+}
+
+/**
+ * The window as the Timeline's title: days only, so the title keeps its size, and the buttons
+ * under it keep their place, while the window moves. A window inside one day is that day
+ * ("Thu 26 Nov 2026"); a longer one is its first and last day ("27 Oct to 26 Nov 2026").
+ */
+export function windowTitle(range: TimeRange, zone: string): string {
+  const from = isoDate(localDayOf(zone, range.start));
+  const to = isoDate(localDayOf(zone, Math.max(range.start, range.end - 1)));
+  if (from === to) return formatDay(from, { year: true });
+  return `${formatDay(from, { weekday: false, year: from.slice(0, 4) !== to.slice(0, 4) })} to ${formatDay(to, { weekday: false, year: true })}`;
+}
+
+/**
+ * The clock times at the two ends of a short window, for the line under the title:
+ * "12:15 pm to 6:40 pm". Empty for a window of a day and a half or more, where the dates say
+ * enough, and for one that starts and ends at midnight.
+ */
+export function windowClock(range: TimeRange, zone: string): string {
+  if (range.end - range.start >= 36 * 3600) return "";
+  const a = utcToLocal(zone, range.start);
+  const b = utcToLocal(zone, range.end);
+  if (a.hour === 0 && a.minute === 0 && b.hour === 0 && b.minute === 0) return "";
+  return `${formatClock(a.hour * 60 + a.minute)} to ${formatClock(b.hour * 60 + b.minute)}`;
 }
 
 /** The widest window in which sleep stages are drawn night by night. */

@@ -288,6 +288,14 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   lane says "Nothing recorded in this stretch"; a metric recorded a few times a week no
   longer has every other day hatched; and the trial designer's "Usual range" column is
   "Range width". A real-core walk must set the browser's zone to the export's (U68).
+- The sixth batch (NOTES U69) walked the built page on the real core with the owner's own
+  export; the pictures stay outside the repository. Fixed from it: a Timeline zoom button
+  keeps the chosen week whole and shows whole days, and the title names days only; a
+  heart-rate line crosses up to ten minutes without a reading; an axis has a second number
+  wherever one fits; a Body row's change is the written value minus the written usual one,
+  as the core now writes it; a breathing rate says "breaths/min" on its Timeline lane and
+  in Evidence; a What if? block's times fit a day's column at every window size; and the
+  keyboard-only investigation waits for a button it can use.
 - Next in order: only fixes from release checks until the Saturday version is published.
   After that version: What if? part 2, Lab, Canvas, the Timeline's remaining lenses, the CSV
   mapping screen and the motion pass.

@@ -14,7 +14,7 @@
 import { useMemo } from "preact/hooks";
 import type { CanonicalUnit, TimeRange, UtcSeconds } from "@/contracts";
 import type { Palette } from "@/design/tokens";
-import { unitLabel } from "@/ui/format";
+import { unitLabel, type ValueFormat } from "@/ui/format";
 import { ChartTable } from "./ChartTable";
 import { Lane, type LensAction } from "./Lane";
 import type { ChartLink } from "./link";
@@ -28,7 +28,7 @@ export interface TimeChartProps {
   height?: number;
   title?: string;
   unit?: CanonicalUnit;
-  format?: (v: number) => string;
+  format?: ValueFormat;
   yDomain?: [number, number] | "auto" | "zero";
   ariaLabel: string;
   /** Text summary for screen readers. */
