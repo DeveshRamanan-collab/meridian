@@ -10,7 +10,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import type { JSX } from "preact";
 import type { PlanBlock } from "@/contracts";
 import { planChange, planDuration } from "@/planner/time";
-import { formatClock, formatDay, formatWeekday } from "@/ui/format";
+import { formatClock, formatClockSpan, formatDay, formatWeekday } from "@/ui/format";
 import { Icon, toneStyle, type Tone } from "@/ui/kit";
 import { COLUMNS, DAY_MIN, blockLine, blockTitle, columnDate, conflictPieces, conflicted, ghostsOf, inOrder, isEdgeColumn, kindOf, placeBlocks, snap, type Grip, type Placed } from "./plan-rules";
 import { addBlock, arithmeticNow, armedKind, beginDrag, choose, chosen, drag, endDrag, liveBlocks, moveDrag, plan } from "./plan-state";
@@ -27,6 +27,13 @@ function pct(minutes: number): string {
 function sizeOf(p: Placed): "xs" | "sm" | "md" | "lg" {
   const m = p.to - p.from;
   return m < 40 ? "xs" : m < 85 ? "sm" : m < 150 ? "md" : "lg";
+}
+
+const DASH = "\u2013";
+
+/** Whether a piece is tall enough for its times on two lines above its length: three hours, at the calendar's smallest hour. */
+function twoLines(p: Placed): boolean {
+  return p.to - p.from >= 180;
 }
 
 /** The piece of each block that carries its times: the longest one that is not in a narrow edge column. */
@@ -196,6 +203,8 @@ export function Calendar() {
                   const size = sizeOf(piece);
                   // The piece that has room writes the block's times; the others say them on hover.
                   const says = isLongest && (size === "md" || size === "lg");
+                  // A dash and one "am" for two morning times: "3:15 am to 10:15 am" is wider than a day's column, and lost its end to an ellipsis.
+                  const times = says ? formatClockSpan(b.start, b.end) : "";
                   return (
                     <div
                       key={`block:${b.id}`}
@@ -232,11 +241,15 @@ export function Calendar() {
                           {b.locked ? <Icon name="lock" size={16} /> : null}
                           <span class="truncate">{blockTitle(b)}</span>
                         </span>
-                        {says ? (
-                          <span class="wi-block-time num truncate">
-                            {/* A dash, as the format module writes a span of clock times: "11:15 pm to 7:15 am" is a few pixels wider than a day's column in a window at its smallest size. */}
-                            {formatClock(b.start, { compact: true })}–{formatClock(b.end, { compact: true })}
+                        {says && twoLines(piece) ? (
+                          // A night from the evening to the morning says both halves of the day and is wider than a narrow column: it breaks at the dash, and nowhere else.
+                          <span class="wi-block-time wi-block-time-wrap num">
+                            <span>{times.slice(0, times.indexOf(DASH) + 1)}</span>
+                            <wbr />
+                            <span>{times.slice(times.indexOf(DASH) + 1)}</span>
                           </span>
+                        ) : says ? (
+                          <span class="wi-block-time num truncate">{times}</span>
                         ) : null}
                         {says && size === "lg" ? <span class="wi-block-time num truncate">{planDuration(b.end - b.start)}</span> : null}
                       </span>

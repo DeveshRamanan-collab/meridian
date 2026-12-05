@@ -84,7 +84,7 @@ function MetricRow(props: { info: Measure; state: MetricState | undefined; trend
   const state = hasSummary(props.state) ? props.state : undefined;
   const color = colorForMetric(info.id, info.family);
   const shown = state ? weekValueWords(state.value, info.unit, info.family) : "";
-  const change = state && state.deviation !== null ? changeWords(state.deviation, info.unit, { value: state.value, family: info.family }) : null;
+  const change = state && state.deviation !== null ? changeWords(state.deviation, info.unit, { value: state.value, baseline: state.baseline, family: info.family }) : null;
   // A change that rounds to nothing even with more decimals reads as level, not as an arrow beside a zero.
   const direction = state ? (change === null && directionOf(state) !== undefined ? "flat" : directionOf(state)) : undefined;
   // A row leads to the week's evidence when the core has a fact for it, else to its lane on the Timeline. A column the Timeline has no lane for leads nowhere, and is not a button.
@@ -108,7 +108,7 @@ function MetricRow(props: { info: Measure; state: MetricState | undefined; trend
           <span class="t-20 w-600 num">{shown}</span>
           {direction ? (
             <Delta direction={direction} meaning={state.verdict === "better" ? "good" : state.verdict === "worse" ? "watch" : "neutral"}>
-              {direction === "flat" ? (state.deviation === 0 ? "your normal" : "about your normal") : change}
+              {direction === "flat" ? (state.deviation === 0 ? "your normal" : "about your normal") : (change ?? "about your normal")}
             </Delta>
           ) : null}
         </span>

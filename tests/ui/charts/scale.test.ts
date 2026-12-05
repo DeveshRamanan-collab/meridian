@@ -96,6 +96,21 @@ describe("ticks that never read the same twice", () => {
     expect(distinctTicks(57.2, 57.4, 2, whole)).toEqual([57.2]);
   });
 
+  it("looks for a second tick, because one number does not make a scale", () => {
+    // 71 to 89 in tens has only 80; in fives it has 75, 80 and 85.
+    expect(niceTicks(71, 89, 2)).toEqual([80]);
+    expect(distinctTicks(71, 89, 2, whole)).toEqual([75, 80, 85]);
+    // A domain fitted to the values, not to round numbers: 69.3 to 88.7 has four fives, thinned to two.
+    expect(distinctTicks(69.3, 88.7, 2, whole)).toEqual([70, 80]);
+    // A finer step with too many ticks for the room is thinned evenly.
+    expect(niceTicks(0.6, 1.4, 2)).toEqual([1]);
+    expect(distinctTicks(0.6, 1.4, 2, (v) => v.toFixed(1))).toEqual([0.6, 1, 1.4]);
+    // Where the labels cannot tell any two ticks apart, the one tick stays.
+    expect(distinctTicks(57.6, 58.4, 2, whole)).toEqual([58]);
+    // Two ticks or more are never touched.
+    for (const [lo, hi] of [[0, 100], [40, 160], [0, 12000], [45, 50], [0, 1]] as const) expect(distinctTicks(lo, hi, 2, (v) => String(v))).toEqual(niceTicks(lo, hi, 2));
+  });
+
   it("gives no ticks for an empty or upside-down domain, as niceTicks does", () => {
     expect(distinctTicks(5, 5, 3, whole)).toEqual([]);
     expect(distinctTicks(NaN, 5, 3, whole)).toEqual([]);

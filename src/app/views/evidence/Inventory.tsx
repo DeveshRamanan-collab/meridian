@@ -7,7 +7,7 @@
 import { useMemo, useState } from "preact/hooks";
 import type { MetricInfo, SourceInfo } from "@/contracts";
 import { colorForMetric } from "@/design/tokens";
-import { formatDay, formatPercent, unitLabel } from "@/ui/format";
+import { formatDay, formatPercent, metricUnitLabel } from "@/ui/format";
 import { Button, EmptyState, FamilyDot, Field, Icon, MaturityBadge, MaturityGlyph, toneStyle } from "@/ui/kit";
 import { isoDate, localDayOf } from "@/util/tz";
 import { go } from "../../routes";
@@ -46,7 +46,7 @@ function Detail(props: { m: MetricInfo; sources: SourceInfo[] }) {
   const from = day(m.first);
   const to = day(m.last);
   const mine = byPriority(props.sources.filter((s) => m.sources.includes(s.id)));
-  const unit = unitLabel(m.unit) || BARE_UNITS[m.unit];
+  const unit = metricUnitLabel(m.unit, m.family) || BARE_UNITS[m.unit];
   return (
     <aside class="ev-detail surface-glass lit" aria-label={`${m.label}: dictionary entry`} style={toneStyle(tone)}>
       <header class="ev-detail-head">
@@ -158,7 +158,7 @@ export function Inventory(props: { metrics: MetricInfo[]; sources: SourceInfo[] 
                       <span class="ev-row-kind">
                         <MaturityGlyph kind={m.maturity} />
                       </span>
-                      <span class="ev-row-unit t-12 c-3">{unitLabel(m.unit)}</span>
+                      <span class="ev-row-unit t-12 c-3">{metricUnitLabel(m.unit, m.family)}</span>
                       <span class="ev-row-span t-12 c-3 num">{span(m)}</span>
                       <CoverageBar value={m.coverage90} tone={tone} />
                     </button>

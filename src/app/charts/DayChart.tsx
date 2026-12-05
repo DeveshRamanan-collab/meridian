@@ -9,6 +9,7 @@ import { useMemo } from "preact/hooks";
 import type { CanonicalUnit, DayTable, IsoDate, Maturity, MetricId } from "@/contracts";
 import type { Palette } from "@/design/tokens";
 import { createChartLink, TimeChart, type ColorKey, type Layer } from "@/ui/charts";
+import { metricFormat } from "@/ui/format";
 import { Skeleton } from "@/ui/kit";
 import { core, useResource } from "../core";
 import { displayZone, viewSnapshot } from "../selection";
@@ -94,6 +95,7 @@ export function DayChart(props: DayChartProps) {
       note={bars ? "one bar per day" : "one value per day"}
       // A day without a bar already says nothing was recorded; hatching it too would shout. So would hatching most of a chart.
       hatchGaps={!bars && marksMissingDays(series.count)}
+      format={metricFormat(series.unit, column?.family)}
       ground={props.ground}
       ariaLabel={props.ariaLabel}
       onPointClick={props.onPointClick ? () => props.onPointClick!() : undefined}

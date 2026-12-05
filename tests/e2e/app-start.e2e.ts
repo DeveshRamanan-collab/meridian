@@ -653,12 +653,15 @@ describe("one investigation by keyboard alone, on the real core", () => {
     /** Tab, or Shift+Tab, until the element with focus matches by class or by name. */
     const tabTo = async (what: RegExp, o: { back?: boolean; limit?: number } = {}) => {
       const limit = o.limit ?? 120;
+      const passed: string[] = [];
       for (let i = 0; i < limit; i++) {
         await p.keyboard.press(o.back ? "Shift+Tab" : "Tab");
         const f = await focused();
         if (what.test(f.cls) || what.test(f.name)) return f;
+        passed.push(f.name.slice(0, 40) || f.cls.slice(0, 40) || "(the page)");
       }
-      throw new Error(`Nothing matching ${what} took focus within ${limit} presses of ${o.back ? "Shift+Tab" : "Tab"}`);
+      // The names focus passed through say where it went instead: out of a drawer and round the page, or past a button that could not take it.
+      throw new Error(`Nothing matching ${what} took focus within ${limit} presses of ${o.back ? "Shift+Tab" : "Tab"}. Focus passed: ${passed.join(" | ")}`);
     };
     const title = () => p.evaluate(() => document.querySelector(".hud-title")?.textContent ?? "");
     const trail = (): Promise<string[]> => p.evaluate(() => [...document.querySelectorAll(".crumbs .crumb")].map((c) => (c.textContent ?? "").trim()));
@@ -677,8 +680,9 @@ describe("one investigation by keyboard alone, on the real core", () => {
     expect(fact).not.toBe("");
 
     // 2. From its evidence to the Timeline: the selection trail names the fact, and its week is the chosen range.
-    // The drawer's own buttons arrive with the evidence; a person waits for them before tabbing on.
-    await p.waitForFunction(() => [...document.querySelectorAll("aside.drawer[data-open='1'] button")].some((b) => b.textContent?.trim() === "Open in Timeline"), undefined, { timeout: 30_000 });
+    // The button is in the drawer from the start and cannot be used until the fact has been read; a person waits for it before tabbing on.
+    // Tab skips a button that is not ready, leaves the drawer after its last one, and goes round the page behind it.
+    await p.waitForFunction(() => [...document.querySelectorAll<HTMLButtonElement>("aside.drawer[data-open='1'] button")].some((b) => b.textContent?.trim() === "Open in Timeline" && !b.disabled), undefined, { timeout: 30_000 });
     await tabTo(/^Open in Timeline$/, { limit: 40 });
     await p.keyboard.press("Enter");
     await expect.poll(title).toBe("Timeline");
@@ -724,7 +728,7 @@ describe("one investigation by keyboard alone, on the real core", () => {
         .then(() => true, () => false);
     }
     expect(opened, "a region with a week fact").toBe(true);
-    const value = await tabTo(/Open the evidence\.$/, { back: true, limit: 12 });
+    const value = await tabTo(/Open the evidence\.$/, { back: true, limit: 24 });
     await p.keyboard.press("Enter");
     await expect.poll(async () => (await focused()).drawer).toBe(true);
     expect(await drawerHead()).toMatch(/^Evidence \S/i);

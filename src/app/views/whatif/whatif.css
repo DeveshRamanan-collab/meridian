@@ -437,6 +437,16 @@
   color: var(--text-2);
 }
 
+/* A long block's times may take two lines, broken at the dash and nowhere else, where a day's column is too narrow for one. */
+.wi-block-time-wrap {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.wi-block-time-wrap > span {
+  white-space: nowrap;
+}
+
 .wi-block[data-size="sm"] {
   padding-block: 2px;
 }

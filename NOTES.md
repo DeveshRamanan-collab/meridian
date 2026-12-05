@@ -3438,3 +3438,90 @@ that does not set `process.env.TZ = "Australia/Sydney"` before the browser start
 night in the afternoon, day bins that change at 2 pm, and a What if? screen whose usual
 week is empty because every week counts as travel. Each of those is the app working as
 designed for someone whose Mac is in another zone than their records.
+
+**U69. The release pass, sixth batch: the built page on a real export** (5 Dec 2026,
+interface)
+
+The built page was walked on the real core with the owner's own export (the release check
+W15 lists), in the cloud, with the browser in the zone the export was recorded in (U68):
+every screen at 1440 by 900. The pictures stay outside the repository with the export, and
+nothing read from them is written here; every example below uses invented values. A real
+export has shapes the synthetic ones lack: a watch that reads the pulse every five to ten
+minutes between workouts, nights that run from the small hours to mid-morning, a weekly
+median that ends in a half, an app that names itself by a dotted identifier, and a source
+with a single record. What those showed, and what was decided:
+
+- *A zoom button keeps the week in the top bar whole, and shows whole days.* A preset kept
+  the same fraction of the window under its middle and nothing else, so after "All" the
+  Month button ended in the middle of the chosen week, and every window started at whatever
+  minute the last one had ("Wed 25 Nov, 11:56 pm to Thu 26 Nov, 11:56 pm", with a sliver of
+  a bar at each edge of a lane). `spanRange` now takes the week to keep and the display
+  zone's days. While the top bar's week is on screen and no needle is set, the new window
+  is placed so that the week stays inside it whenever it fits. A window of days starts and
+  ends at midnight in the display zone, clock changes included (a 23-hour Sunday is still
+  one day). "Day" shows the day under the needle, or the middle day of the week.
+- *The Timeline's title names days and nothing else.* "Thu 26 Nov 2026", "23 Nov to 29 Nov
+  2026" (`windowTitle`). The long form with two clock times wrapped the lens tabs under it
+  and moved the zoom buttons 40 px down between one press and the next. Clock times are
+  said in the line under the title, and only for a window shorter than a day and a half
+  that does not start and end at midnight (`windowClock`).
+- *A line crosses up to ten minutes without a reading.* This refines G2 ("a line is never
+  drawn across missing data") for the finest bins only. Between workouts a watch reads the
+  pulse every five to ten minutes, so in five-minute bins every second or third bin is
+  empty, and the heart-rate lane at the Day zoom was dots and dashes with a hatch stripe
+  between them: the chart said "missing" about the device's own rhythm. A line through the
+  middles of its bins now crosses at most two empty five-minute bins (`bridgeBins`,
+  `BRIDGE_SECONDS`, `MAX_BRIDGE`), and hatching starts at the third. Bins longer than ten
+  minutes bridge nothing, so G2 stands as written for hours, days and weeks; an exact total
+  and a whole-bin value (U68) are never bridged. The coverage ribbon under the lane still
+  shows the true fraction of each bin.
+- *An axis has a second number wherever one fits.* A resting heart rate between 71 and 89
+  was ticked at 80 alone. Where the wanted number of ticks leaves fewer than two,
+  `distinctTicks` looks for a finer step that gives at least two different labels and thins
+  it evenly.
+- *The change in a Body row is the written value minus the written usual one* (the core's
+  V15, decided from the same picture). A median of 76.5 against a usual 84 reads "77 bpm",
+  and the change beside it is "−7 bpm", as on the Week card and in the region's line; the
+  row had "−7.5 bpm" and the card "−8". `changeWords` takes the usual value and rounds as
+  the value is written. Two numbers written alike ("57 bpm" for 57.3 against 56.7) get one
+  decimal more ("+0.6 bpm"), never a whole step they do not show. Where the written
+  difference is more than a step from the core's own change, the change was not counted as
+  value minus usual (a clock time across midnight) and the core's number stands. A row
+  whose arrow points up or down and whose change rounds to nothing says "about your
+  normal".
+- *A breathing rate is in breaths a minute wherever the interface writes a unit.* It is
+  counted a minute, as a pulse is, and read "bpm" beside its Timeline lane, under the
+  pointer there, and in the Evidence inventory. `metricUnitLabel` and `metricFormat`
+  (`src/ui/format`) tell it by its family. A chart's `format` may now carry a bare form for
+  axis ticks and a form for a low and a high (`ValueFormat`), so the lane reads "14.5
+  breaths/min" under the pointer, "14.0–15.0 breaths/min" for its usual range and "14.0" on
+  its axis. Left for after v1: the trial readout would still write "bpm" for a breathing
+  outcome.
+- *A block's times fit a day's column at every window size.* Two times in the same half
+  of the day say it once ("3:15–10:15 am", `formatClockSpan`): a late sleeper's night is
+  all morning, and "3:15 am–10:15 am" lost its end to an ellipsis. A block of three hours
+  or more may put its times on two lines, broken at the dash and nowhere else. Measured: a
+  column leaves the label 98 px at 1100 by 720, 89 px at 1440 by 900 and 69 px at 1280 by
+  800, where the answers sit beside the calendar, and "11:15 pm–7:15 am" needs 94 px. U67
+  had measured the smallest window only.
+- *Small wording.* A source with one record has "1 record". A source that names itself by
+  a dotted identifier breaks after a dot, not inside a word (`nameParts`).
+- *The keyboard-only investigation waited for the wrong thing.* Its second step failed now
+  and then in a whole run. The drawer's "Open in Timeline" button is on the page from the
+  start and cannot be used until the fact has been read; the test waited for the button,
+  not for it to be usable. Tab skips a disabled button, leaves the drawer after its last
+  one (the drawer is not modal, by design) and goes round the page behind. The test now
+  waits as a person would, and a failed walk lists what focus passed. The fifth step failed
+  once the same way and its cause is not confirmed; its limit is doubled so the list can
+  say where focus went.
+
+Seen and left as they are: the usual range of a metric recorded now and then is drawn as
+separate blocks, one for each day that has one; a resting heart rate in hourly bins is one
+dot a day; and a Body row writes a distance to two decimals of a kilometre where the core's
+words write one, so those two can differ in the last digit.
+
+How the walk is done, for the next release: a temporary file beside the built-page tests
+opens the page as they do, skips setup, sends the export to the app's own file input and
+takes a full-page picture of each screen, writing them to a folder outside the repository.
+It sets `process.env.TZ` first (U68) and is deleted after each run. About 19 seconds to
+import 1.1 million records in a headless browser, and two to three minutes in all.

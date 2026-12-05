@@ -8,12 +8,11 @@ import { useMemo } from "preact/hooks";
 import type { BaselineBand, DayEvent, MetricInfo, SeriesSlice, SleepSession, TimeRange } from "@/contracts";
 import { colorForMetric } from "@/design/tokens";
 import { CoverageRibbon, Hypnogram, TimeChart, type ChartLink, type Layer } from "@/ui/charts";
-import { unitLabel } from "@/ui/format";
 import { FamilyDot, IconButton, MaturityGlyph, maturityInfo, Skeleton, toneStyle } from "@/ui/kit";
 import { isoDate, localDayOf } from "@/util/tz";
 import { core, useResource } from "../../core";
 import { displayZone, viewSnapshot } from "../../selection";
-import { BAND_LABEL, bandFits, bandKey, bandStep, fetchRange, hatchesGaps, laneFormat, laneSpec, minBinPx, nothingOnScreen, pickStep, STAGES_MAX_SPAN, type BandKey } from "./timeline-rules";
+import { BAND_LABEL, bandFits, bandKey, bandStep, fetchRange, hatchesGaps, laneFormat, laneSpec, laneUnit, minBinPx, nothingOnScreen, pickStep, STAGES_MAX_SPAN, type BandKey } from "./timeline-rules";
 
 /** Space kept for the value axis, so every lane and the shared time axis line up. */
 export const LANE_GUTTER = 52;
@@ -105,7 +104,7 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
   const band = series && res.data && bandFits(res.data.band, series) ? res.data.band : null;
   const key = series ? bandKey(series.step, band, !!res.data?.bandFailed) : null;
   const tone = colorForMetric(m.id, m.family);
-  const format = useMemo(() => laneFormat(m), [m.unit, m.displayUnits[0]]);
+  const format = useMemo(() => laneFormat(m), [m.unit, m.displayUnits[0], m.family]);
   const events = props.events;
 
   const layers = useMemo<Layer[]>(() => {
@@ -125,8 +124,7 @@ export function MetricLane(props: { metric: MetricInfo; common: LaneCommon; even
 
   return (
     <div class="tl-lane" data-lane={m.id} data-band={key ? (key.drawn ? "drawn" : "none") : undefined}>
-      {/* Minutes are written on the axis as hours and minutes, and a distance as metres or kilometres, so those units are left to the axis. */}
-      <LaneLabel name={m.label} detail={m.unit === "min" || m.unit === "m" ? undefined : unitLabel(m.unit) || undefined} tone={tone} maturity={m.maturity} band={key} marked={!!events && events.length > 0} common={common} />
+      <LaneLabel name={m.label} detail={laneUnit(m)} tone={tone} maturity={m.maturity} band={key} marked={!!events && events.length > 0} common={common} />
       <div class="tl-track">
         {res.error ? (
           <p class="tl-problem t-12 c-2" role="status">

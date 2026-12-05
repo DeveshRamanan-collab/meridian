@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SeriesSlice } from "../../../src/contracts";
-import { aggregationLabel, barGap, binAt, binCenter, binStart, binValue, buildColumnIndex, describeStep, emptySpans, flatAcrossBins, runs, selectValues, singleRadius, snapToColumn, sparkDotRadius, SNAP_PX, SNAP_TOUCH_PX, visibleBins, WHOLE_BAR_GAP, WHOLE_BIN_LIMIT } from "../../../src/ui/charts/series";
+import { aggregationLabel, barGap, binAt, binCenter, binStart, binValue, BRIDGE_SECONDS, bridgeBins, buildColumnIndex, describeStep, emptySpans, flatAcrossBins, MAX_BRIDGE, runs, selectValues, singleRadius, snapToColumn, sparkDotRadius, SNAP_PX, SNAP_TOUCH_PX, visibleBins, WHOLE_BAR_GAP, WHOLE_BIN_LIMIT } from "../../../src/ui/charts/series";
 import { tableFromLayers, NO_DATA } from "../../../src/ui/charts/table";
 import { formatValue, formatValueRange } from "../../../src/ui/format";
 import type { Layer } from "../../../src/ui/charts/types";
@@ -82,13 +82,35 @@ describe("gap segmentation", () => {
     ]);
   });
 
-  it("can step over one empty bin but never more than one", () => {
-    const v = [1, NaN, 3, NaN, NaN, 6, 7];
+  it("can step over one or two empty bins, and never more than two", () => {
+    const v = [1, NaN, 3, NaN, NaN, 6, 7, NaN, NaN, NaN, 11];
     expect(runs(v, 0, v.length - 1, 1)).toEqual([
       { from: 0, to: 2 },
       { from: 5, to: 6 },
+      { from: 10, to: 10 },
     ]);
-    expect(runs(v, 0, v.length - 1, 5)).toEqual(runs(v, 0, v.length - 1, 1));
+    expect(runs(v, 0, v.length - 1, 2)).toEqual([
+      { from: 0, to: 6 },
+      { from: 10, to: 10 },
+    ]);
+    expect(runs(v, 0, v.length - 1, 5)).toEqual(runs(v, 0, v.length - 1, MAX_BRIDGE));
+    expect(MAX_BRIDGE).toBe(2);
+  });
+
+  it("crosses a space only where the device's rhythm explains it: ten minutes of empty five-minute bins, never an empty hour or day", () => {
+    expect(BRIDGE_SECONDS).toBe(600);
+    expect(bridgeBins(300)).toBe(2);
+    expect(bridgeBins(60)).toBe(MAX_BRIDGE);
+    expect(bridgeBins(600)).toBe(1);
+    expect(bridgeBins(601)).toBe(0);
+    expect(bridgeBins(3600)).toBe(0);
+    expect(bridgeBins(86400)).toBe(0);
+    expect(bridgeBins(0)).toBe(0);
+    expect(bridgeBins(Number.NaN)).toBe(0);
+    // The hatch starts where the line breaks: a space of three empty five-minute bins is the first that is marked.
+    const bins = { t0: 0, step: 300 };
+    const v = [1, NaN, NaN, 4, NaN, NaN, NaN, 8];
+    expect(emptySpans(v, bins, bridgeBins(300) + 1)).toEqual([{ start: 4 * 300, end: 7 * 300 }]);
   });
 
   it("respects the window it is asked for", () => {

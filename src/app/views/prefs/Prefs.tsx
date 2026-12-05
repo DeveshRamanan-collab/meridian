@@ -357,7 +357,7 @@ function SourceOrder(props: { settings: Settings; save: Save; sources: SourceInf
           <span class="pf-source-name">
             <span class="t-13 w-500">{s.label}</span>
             <span class="t-12 c-3">
-              {s.name} · <span class="num">{formatInt(s.recordCount)}</span> records
+              {s.name} · <span class="num">{formatInt(s.recordCount)}</span> {s.recordCount === 1 ? "record" : "records"}
             </span>
           </span>
           <span class="pf-source-move">

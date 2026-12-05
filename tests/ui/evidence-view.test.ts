@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MetricInfo, SourceInfo } from "@/contracts";
 import { createMockMeridian } from "@/contracts/mock";
-import { EVIDENCE_TABS, busiest, byPriority, cellAt, coverageFrom, daysOf, groupByFamily, hasDatedRecords, isEvidenceTab, matchMetric, ordinal, overlapping, promote, recordedMetrics, sampleCountWords, shade, snapshotWords, tabFromHash, totalsCountSamples, viewable } from "@/app/views/evidence/evidence-rules";
+import { EVIDENCE_TABS, busiest, byPriority, cellAt, coverageFrom, daysOf, groupByFamily, hasDatedRecords, isEvidenceTab, matchMetric, nameParts, ordinal, overlapping, promote, recordedMetrics, sampleCountWords, shade, snapshotWords, tabFromHash, totalsCountSamples, viewable } from "@/app/views/evidence/evidence-rules";
 
 const metric = (over: Partial<MetricInfo>): MetricInfo => ({ id: "hr", label: "Heart rate", family: "heart", kind: "discrete", unit: "count/min", displayUnits: ["bpm"], maturity: "recorded_event", appleTypes: ["HKQuantityTypeIdentifierHeartRate"], first: 0, last: 1, sources: ["a"], coverage90: 1, resolutions: [60], ...over });
 const source = (id: string, priority: number, label = id): SourceInfo => ({ id, label, category: "other", name: label, priority, first: 0, last: 1, recordCount: 1 });
@@ -71,6 +71,15 @@ describe("Evidence: the coverage map", () => {
 });
 
 describe("Evidence: sources, duplicates and snapshots", () => {
+  it("lets a dotted name break after its dots, and leaves the text as it was", () => {
+    // An app that names itself by an identifier is one long word; a narrow card cut it in the middle of "treadmill".
+    expect(nameParts("com.example.fitness.treadmill")).toEqual(["com.", "example.", "fitness.", "treadmill"]);
+    expect(nameParts("lab_results/2026.csv")).toEqual(["lab_", "results/", "2026.", "csv"]);
+    // A name in words has nowhere new to break, and nothing is ever dropped or added.
+    expect(nameParts("Sleep Cycle")).toEqual(["Sleep Cycle"]);
+    for (const name of ["", "Sleep Cycle", ".hidden", "a..b", "com.example.app", "Dr. Example's Watch", "trailing."]) expect(nameParts(name).join("")).toBe(name);
+  });
+
   it("orders sources by who wins and replays a day with another source first", () => {
     const sources = [source("phone", 1), source("watch", 0), source("scale", 2)];
     expect(byPriority(sources).map((s) => s.id)).toEqual(["watch", "phone", "scale"]);

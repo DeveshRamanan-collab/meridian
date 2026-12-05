@@ -8,11 +8,11 @@
  */
 import type { CanonicalUnit, Maturity, TimeRange } from "@/contracts";
 import { canvasFont, withAlpha } from "@/design/tokens";
-import { formatDay, formatDuration, formatInstant, formatNumber, formatOf, formatRange, formatValue, formatValueRange } from "@/ui/format";
+import { formatDay, formatDuration, formatInstant, formatNumber, formatOf, formatRange, formatValue, formatValueRange, type ValueFormat } from "@/ui/format";
 import { isoDate, localDayOf } from "@/util/tz";
 import { MATURITY } from "./maturity";
 import { clamp, crisp, distinctTicks, DURATION_LADDER, niceDomain, xOf, yOf, type ValueScale } from "./scale";
-import { aggregationLabel, barGap, binAt, binCenter, binStart, emptySpans, flatAcrossBins, runs, selectValues, singleRadius, visibleBins, type Run, type ValueKind } from "./series";
+import { aggregationLabel, barGap, binAt, binCenter, binStart, bridgeBins, emptySpans, flatAcrossBins, runs, selectValues, singleRadius, visibleBins, type Run, type ValueKind } from "./series";
 import { timeTicks, type TimeTick } from "./ticks";
 import type { BarsLayer, ColorKey, Geometry, LanePainter, Layer, LineLayer, PaintEnv, Readout, ReadoutRow, SnapPoints, SwatchShape } from "./types";
 
@@ -20,7 +20,8 @@ export interface TimePainterOptions {
   layers: Layer[];
   zone: string;
   unit?: CanonicalUnit;
-  format?: (v: number) => string;
+  /** How values are written where the unit alone does not say; its `axis` and `range` forms are used for ticks and for a low and a high. */
+  format?: ValueFormat;
   yDomain?: [number, number] | "auto" | "zero";
   /** Tick labels under the plot. */
   xAxis?: boolean;
@@ -319,12 +320,18 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
   }
   const primary = [...prepared.values()][0] ?? null;
   const hasBars = layers.some((l) => l.kind === "bars");
+  /**
+   * How many empty bins a layer's line crosses (`bridgeBins`): the space between two readings
+   * a few minutes apart is the device's rhythm, not a gap. Only a line through the middles of
+   * its bins does this; a stepped line and a whole bin's value belong to their bins.
+   */
+  const bridgeOf = (p: Prepared): number => (p.layer.kind === "line" && !p.layer.whole && p.maturity !== "exact_arithmetic" ? bridgeBins(p.layer.series.step) : 0);
   const unitOf = (p: Prepared | null): CanonicalUnit => opts.unit ?? p?.layer.series.unit ?? "none";
   const fmt = (v: number, p: Prepared | null = primary): string => (opts.format ? opts.format(v) : formatValue(v, unitOf(p)));
   /** A low and a high as one phrase, both ends written alike: "54–56 bpm", not "54–56 bpm" for one unit and "7.2k–9,812" for another. */
-  const rangeFmt = (lo: number, hi: number): string => (opts.format ? `${opts.format(lo)}${NDASH}${opts.format(hi)}` : formatValueRange(lo, hi, unitOf(primary)));
+  const rangeFmt = (lo: number, hi: number): string => (opts.format ? (opts.format.range?.(lo, hi) ?? `${opts.format(lo)}${NDASH}${opts.format(hi)}`) : formatValueRange(lo, hi, unitOf(primary)));
   const axisFmt = (v: number): string => {
-    if (opts.format) return opts.format(v);
+    if (opts.format) return (opts.format.axis ?? opts.format)(v);
     const unit = unitOf(primary);
     if (unit === "min") return formatDuration(v, { short: true });
     // Large counts share one unit down the axis: "5k", "10k", never "5,000" beside "10.0k".
@@ -377,7 +384,8 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
   const unfitted = !Array.isArray(opts.yDomain) && !Number.isFinite(lo);
 
   const gaps: TimeRange[] = [];
-  if (opts.hatchGaps !== false && primary) gaps.push(...emptySpans(primary.values, primary.layer.series, 1));
+  // A space the line crosses is not hatched: the hatch starts where the line breaks.
+  if (opts.hatchGaps !== false && primary) gaps.push(...emptySpans(primary.values, primary.layer.series, bridgeOf(primary) + 1));
   for (const layer of layers) if (layer.kind === "hatch") gaps.push(...layer.spans);
 
   const legend: LegendItem[] = [];
@@ -414,7 +422,7 @@ export function createTimePainter(opts: TimePainterOptions): TimePainter {
       px[j] = xOf(g.scale, binCenter(s, i0 + j));
       py[j] = yOf(ys, p.values[i0 + j]!);
     }
-    const rs = runs(p.values, i0, i1);
+    const rs = runs(p.values, i0, i1, bridgeOf(p));
     const color = env.palette[layer.color];
     const pitch = s.step * g.scale.k;
     // A whole bin's value with few bins on screen: flat from the bin's start to its end.
