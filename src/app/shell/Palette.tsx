@@ -8,6 +8,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { MetricInfo } from "@/contracts";
+import type { Medication } from "@/contracts/medications";
 import { colorForMetric } from "@/design/tokens";
 import { formatWeek } from "@/ui/format";
 import { FamilyDot, Icon, Keys, useFocusReturn, type IconName, type Tone } from "@/ui/kit";
@@ -22,11 +23,12 @@ import { destinations, go } from "../routes";
 import { backToWeek, isNarrowed, propose, setWeek, stepWeek, viewSnapshot, weeks } from "../selection";
 import { appearance, askOpen, cycleAppearance, motionChoice, paletteOpen, shortcutsOpen } from "../ui";
 import { openQuickLog } from "../views/log/QuickLog";
+import { openDoseForm } from "../views/meds/meds-actions";
 import { leaveDemo, onDemo } from "../vaults";
 
 export interface Command {
   id: string;
-  group: "Go to" | "Actions" | "Weeks" | "Metrics";
+  group: "Go to" | "Actions" | "Medications" | "Weeks" | "Metrics";
   title: string;
   hint?: string;
   keys?: string;
@@ -41,6 +43,8 @@ function useCommands(): Command[] {
   const c = core.value;
   const snapshot = viewSnapshot.value;
   const metrics = useResource<MetricInfo[]>(c && paletteOpen.value ? `metrics:${snapshot}` : null, () => c!.query.metrics());
+  // The same key and question as the Medications screen, so the two share one answer.
+  const medicines = useResource<Medication[]>(c && paletteOpen.value ? `meds:list:${snapshot}` : null, () => c!.medications.list({ includeArchived: true }));
   const weekList = weeks.value;
   const narrowed = isNarrowed.value;
   const look = appearance.value;
@@ -83,6 +87,11 @@ function useCommands(): Command[] {
         run: () => (motionChoice.value = motion === "reduced" ? "system" : "reduced"),
       },
     );
+    // One command for each medicine in the list: it opens the dose form on the Medications screen, set to that medicine and this moment.
+    for (const m of medicines.data ?? []) {
+      if (m.archived) continue;
+      out.push({ id: `dose:${m.id}`, group: "Medications", title: `Log a dose of ${m.name}`, hint: "Opens the dose form, set to now", icon: "pill", words: "medication medicine tablet taken skipped dose", run: () => openDoseForm(m.id) });
+    }
     if (narrowed) {
       out.push({ id: "act:week", group: "Actions", title: "Back to the whole week", keys: "⇧ ⌫", icon: "undo", run: backToWeek });
     }
@@ -107,7 +116,7 @@ function useCommands(): Command[] {
       });
     }
     return out;
-  }, [metrics.data, weekList, narrowed, look, motion, demo, watched, canBackUp, canInstall]);
+  }, [metrics.data, medicines.data, weekList, narrowed, look, motion, demo, watched, canBackUp, canInstall]);
 }
 
 export function Palette() {

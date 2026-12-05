@@ -8,7 +8,7 @@ import { views } from "@/app/views";
 
 describe("destinations", () => {
   it("offers only screens that are in this version", () => {
-    expect(destinations.map((d) => d.id)).toEqual(["week", "body", "timeline", "whatif", "experiments", "evidence", "log", "prefs"]);
+    expect(destinations.map((d) => d.id)).toEqual(["week", "body", "timeline", "whatif", "experiments", "evidence", "log", "meds", "prefs"]);
     expect(laterDestinations.map((d) => d.id)).toEqual(["lab", "canvas"]);
     for (const d of laterDestinations) {
       expect(destinationById.has(d.id), d.id).toBe(false);
@@ -22,6 +22,7 @@ describe("destinations", () => {
     expect(new Set(keys).size).toBe(keys.length);
     expect(destinationById.get("evidence")?.key).toBe("8");
     expect(destinationById.get("log")?.key).toBe("9");
+    expect(destinationById.get("meds")?.key).toBe("0");
     expect(laterDestinations.map((d) => d.key)).toEqual(["6", "7"]);
     expect(destinations.some((d) => d.key === "6" || d.key === "7")).toBe(false);
   });

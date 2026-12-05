@@ -1,0 +1,984 @@
+/* Medications: the day as a rail of doses, the history as a grid of marks, the list of medicines and what Apple Health gave. */
+
+.md {
+  --md-tone: var(--plan);
+  display: grid;
+  gap: var(--s-6);
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+.md-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.md-hero > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.md-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.8vw, 34px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.md-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 368px);
+  align-items: start;
+  gap: var(--s-6);
+}
+
+.md-main,
+.md-side {
+  display: grid;
+  gap: var(--s-6);
+  min-width: 0;
+}
+
+.md-card {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-5);
+  border-radius: var(--r-3);
+  min-width: 0;
+}
+
+.md-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.md-card-head > div:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.md-card-head h2 {
+  margin: 0;
+}
+
+.md-card-head p {
+  margin: 0;
+}
+
+.md-card-head .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.md-foot {
+  margin: 0;
+  text-align: center;
+}
+
+/* ─────────────────────────────────────────────── the mark for one dose */
+
+.md-pip {
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+}
+
+.md-pip[data-status="taken"] {
+  background: var(--md-tone);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--md-tone) 45%, transparent);
+}
+
+/* Skipped is a decision that was written down: a ring with a stroke through it. */
+.md-pip[data-status="skipped"] {
+  border-color: var(--text-2);
+  background: linear-gradient(135deg, transparent calc(50% - 0.8px), var(--text-2) calc(50% - 0.8px) calc(50% + 0.8px), transparent calc(50% + 0.8px));
+}
+
+/* Not logged is an absence: a broken ring with nothing in it. */
+.md-pip[data-status="not_logged"] {
+  border: 1.5px dashed var(--text-3);
+}
+
+.md-pip[data-status="upcoming"] {
+  border-color: var(--line-strong);
+}
+
+/* ─────────────────────────────────────────────── a day */
+
+.md-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--s-4);
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.md-stats li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.md-stats .md-pip {
+  width: 10px;
+  height: 10px;
+}
+
+.md-stats .md-pip[data-status="taken"] {
+  box-shadow: none;
+}
+
+.md-day-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.md-rail {
+  position: relative;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The day's line, behind the marks. */
+.md-rail::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: 18px;
+  left: calc(72px + var(--s-3) + 9.25px);
+  width: 1.5px;
+  border-radius: 1px;
+  background: linear-gradient(to bottom, transparent, var(--line-strong) 14px, var(--line-strong) calc(100% - 14px), transparent);
+}
+
+.md-slot {
+  display: grid;
+  grid-template-columns: 72px 20px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s-3);
+  row-gap: 4px;
+  min-height: 56px;
+  padding: 8px var(--s-2) 8px 0;
+  border-radius: var(--r-1);
+}
+
+/* A dose that is being written down: its buttons wait. */
+.md-slot[data-busy] .md-slot-state {
+  opacity: 0.55;
+}
+
+.md-day-host {
+  min-width: 0;
+  scroll-margin-top: var(--s-6);
+}
+
+.md-slot-time {
+  justify-self: end;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.md-slot[data-status="upcoming"] .md-slot-time {
+  color: var(--text-3);
+}
+
+.md-slot-node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  /* The line stops short of each mark. */
+  background: var(--md-ground, transparent);
+}
+
+.md-day {
+  --md-ground: color-mix(in srgb, var(--bg-2) 86%, transparent);
+}
+
+.md-slot-what {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.md-slot-name {
+  overflow-wrap: anywhere;
+}
+
+.md-slot-state {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.md-slot-done {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  margin-right: 4px;
+  text-align: right;
+}
+
+.md-slot[data-status="skipped"] .md-slot-words {
+  color: var(--text-2);
+}
+
+.md-slot-words {
+  white-space: nowrap;
+}
+
+.md-slot-state > .md-slot-words {
+  margin-right: 6px;
+}
+
+.md-slot-note {
+  grid-column: 3 / -1;
+  margin: 0;
+  max-width: 62ch;
+}
+
+.md-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.md-source-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  color: var(--text-3);
+}
+
+.md-source-icons .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.md-source[data-source="both"] .md-source-icons {
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  color: var(--md-tone);
+}
+
+/* Where now falls in the day. */
+.md-now {
+  display: grid;
+  grid-template-columns: 72px 20px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--s-3);
+  height: 22px;
+  color: var(--md-tone);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.md-now::before {
+  content: "";
+  grid-column: 2;
+  justify-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--md-tone);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-tone) 22%, transparent);
+}
+
+.md-now > span {
+  grid-column: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  white-space: nowrap;
+}
+
+.md-now > span::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, color-mix(in srgb, var(--md-tone) 50%, transparent), transparent);
+}
+
+.md-asneeded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+
+.md-asneeded .eyebrow {
+  margin: 0;
+}
+
+.md-asneeded-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ─────────────────────────────────────────────── the history grid */
+
+/* Positioned, so the words kept for a screen reader scroll with the grid and never widen the page. */
+.md-grid-scroll {
+  position: relative;
+  min-width: 0;
+  overflow-x: auto;
+  margin: 0 calc(var(--s-2) * -1);
+  padding: 0 var(--s-2) 2px;
+}
+
+.md-grid {
+  --md-name: 188px;
+  width: 100%;
+  /* The least a day is given. A card with more room shares it out between the days. */
+  min-width: calc(var(--md-name) + var(--md-days) * 16px);
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.md-grid th,
+.md-grid td {
+  padding: 0;
+  font-weight: 400;
+  text-align: center;
+}
+
+.md-grid thead th {
+  height: 20px;
+  font-weight: 500;
+}
+
+.md-grid thead th[data-today] {
+  color: var(--md-tone);
+  font-weight: 700;
+}
+
+.md-grid-corner,
+.md-grid-months td:first-child {
+  width: var(--md-name);
+}
+
+.md-grid-months td {
+  position: relative;
+  height: 16px;
+}
+
+/* A month's name starts at its first day and runs over the days after it. */
+.md-grid-months span {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  transform: translateX(-6px);
+  white-space: nowrap;
+}
+
+.md-grid [data-week] {
+  padding-left: 7px;
+}
+
+.md-grid-name {
+  display: grid;
+  gap: 0;
+  padding: 5px var(--s-3) 5px 0 !important;
+  text-align: left !important;
+  min-width: 0;
+}
+
+/* Under the name: the count, and for a medicine no longer taken, that it is. Side by side where the column has room. */
+.md-grid-sub {
+  display: flex;
+  gap: 0.4ch;
+  min-width: 0;
+}
+
+.md-grid-stopped {
+  white-space: nowrap;
+}
+
+/* A narrow name column: the note takes a line of its own, with no dot before it, and is never cut short. */
+.md-history[data-dense] .md-grid-sub {
+  display: grid;
+  gap: 0;
+}
+
+.md-history[data-dense] .md-grid-dot {
+  display: none;
+}
+
+/* A medicine that is no longer taken: its name steps back, its marks stay as they were. */
+.md-grid-name[data-stopped] > :first-child {
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+/* When the days do not fit and the grid scrolls sideways, the names stay where they are and the days pass under them. */
+.md-grid-name,
+.md-grid-corner,
+.md-grid-months td:first-child {
+  position: sticky;
+  left: calc(var(--s-2) * -1);
+  z-index: 1;
+}
+
+/* Only a grid that scrolls needs ground under its names; a grid that fits keeps the card's glass. */
+.md-grid-scroll[data-scrolls] :is(.md-grid-name, .md-grid-corner, .md-grid-months td:first-child) {
+  background: var(--bg-2);
+  box-shadow: 10px 0 10px -6px var(--bg-2);
+}
+
+.md-grid tbody td {
+  height: 38px;
+  vertical-align: middle;
+}
+
+.md-grid tbody tr + tr > * {
+  border-top: 1px solid var(--line);
+}
+
+.md-grid tbody td[data-today] .md-cell {
+  background: var(--select);
+}
+
+.md-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  max-width: 26px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out);
+}
+
+.md-cell:disabled {
+  cursor: default;
+}
+
+.md-cell:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-1) 8%, transparent);
+}
+
+.md-cell:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* The day the day card is showing. */
+.md-cell[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--md-tone);
+}
+
+.md-cell .md-pip {
+  width: 10px;
+  height: 10px;
+}
+
+.md-cell .md-pip[data-status="taken"] {
+  box-shadow: none;
+}
+
+/* A dose outside a schedule: a small diamond, up to three. */
+.md-extra {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 1.5px;
+  background: var(--md-tone);
+  transform: rotate(45deg);
+}
+
+.md-cell .md-extra[data-n="2"],
+.md-cell .md-extra[data-n="3"] {
+  box-shadow: 7px -7px 0 0 var(--md-tone);
+  margin-right: 0;
+  translate: -5px 0;
+}
+
+.md-cell .md-extra[data-n="3"] {
+  box-shadow:
+    7px -7px 0 0 var(--md-tone),
+    -7px 7px 0 0 var(--md-tone);
+  translate: 0 0;
+}
+
+.md-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+  margin: 0;
+  padding: var(--s-3) 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.md-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.md-legend .md-pip {
+  width: 10px;
+  height: 10px;
+}
+
+.md-legend .md-pip[data-status="taken"] {
+  box-shadow: none;
+}
+
+/* Twelve weeks: the same grid with smaller marks and no gaps to spare. */
+.md-history[data-dense] .md-grid {
+  --md-name: 132px;
+  min-width: calc(var(--md-name) + var(--md-days) * 8px);
+}
+
+.md-history[data-dense] .md-grid [data-week] {
+  padding-left: 4px;
+}
+
+.md-history[data-dense] .md-cell {
+  gap: 2px;
+  border-radius: 3px;
+}
+
+.md-history[data-dense] .md-cell .md-pip {
+  width: 6px;
+  height: 6px;
+  border-width: 1px;
+}
+
+.md-history[data-dense] .md-cell .md-pip[data-status="skipped"] {
+  background: none;
+  border-style: solid;
+}
+
+.md-history[data-dense] .md-cell .md-extra {
+  width: 5px;
+  height: 5px;
+  box-shadow: none;
+  translate: 0 0;
+}
+
+.md-history[data-dense] thead th > span[aria-hidden] {
+  display: none;
+}
+
+/* ─────────────────────────────────────────────── the list of medicines */
+
+.md-meds {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.md-med {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px var(--s-2);
+  padding: var(--s-3) 0;
+}
+
+.md-med + .md-med {
+  border-top: 1px solid var(--line);
+}
+
+.md-meds > .md-med:first-child {
+  padding-top: 0;
+}
+
+.md-meds > .md-med:last-child {
+  padding-bottom: 0;
+}
+
+.md-med-what {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.md-med-line {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: start;
+  gap: 7px;
+  margin: 0;
+}
+
+.md-med-line .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  color: var(--text-3);
+}
+
+.md-archived {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+
+.md-archived summary {
+  cursor: pointer;
+}
+
+.md-archived[open] summary {
+  margin-bottom: var(--s-3);
+}
+
+.md-archived .md-med {
+  opacity: 0.75;
+}
+
+/* ─────────────────────────────────────────────── Apple Health */
+
+.md-health {
+  gap: var(--s-3);
+}
+
+.md-health p {
+  margin: 0;
+}
+
+.md-unlinked {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.md-unlinked li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+}
+
+.md-unlinked li > div {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.md-link-select {
+  height: 28px;
+  max-width: 132px;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: 12px;
+}
+
+.md-link-select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* ─────────────────────────────────────────────── in the quick check-in */
+
+.md-quick {
+  display: grid;
+  gap: var(--s-2);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+
+.md-quick .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.md-quick ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.md-quick li {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.md-quick p {
+  margin: 0;
+}
+
+.md-quick-problem {
+  color: var(--watch);
+}
+
+.md-quick-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.md-quick ul:empty {
+  display: none;
+}
+
+/* ─────────────────────────────────────────────── the two forms */
+
+.md-form {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.md-form-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-3);
+}
+
+.md-form-amount {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.md-form-amount .lg-input {
+  width: 88px;
+}
+
+.md-form-gap {
+  flex: 1;
+}
+
+.md-form-times {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.md-form-times li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.md-form-times .lg-input {
+  width: 132px;
+}
+
+/* "Every day" on its own line, then the seven days in one row. */
+.md-form-days {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.md-form-days .lg-chips {
+  gap: 5px;
+}
+
+/* "Another time" sits under the times, at their left edge. */
+.md-form-times + .btn {
+  justify-self: start;
+}
+
+.md-form-health {
+  display: grid;
+  gap: 6px;
+}
+
+.md-form-check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  cursor: pointer;
+}
+
+.md-form-check[data-off] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.md-form-check input {
+  margin: 3px 0 0;
+  accent-color: var(--md-tone, var(--plan));
+}
+
+.md-form-check > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.md-form-check:has(input:checked) {
+  border-color: color-mix(in srgb, var(--plan) 55%, var(--line-strong));
+  background: color-mix(in srgb, var(--plan) 8%, transparent);
+}
+
+.md-form-problem,
+.md-form-near p {
+  display: flex;
+  align-items: start;
+  gap: var(--s-2);
+  margin: 0;
+}
+
+.md-form-problem {
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid color-mix(in srgb, var(--watch) 45%, var(--line));
+  border-radius: var(--r-1);
+}
+
+.md-form-problem .icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--watch);
+}
+
+.md-form-near {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  border: 1px solid color-mix(in srgb, var(--plan) 50%, var(--line));
+  border-radius: var(--r-1);
+  background: color-mix(in srgb, var(--plan) 7%, transparent);
+}
+
+.md-form-near .icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--plan);
+}
+
+.md-form-near > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.md-drawer .drawer-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ─────────────────────────────────────────────── narrow windows */
+
+@media (max-width: 1240px) {
+  .md-grid {
+    --md-name: 136px;
+  }
+
+  .md-grid-sub {
+    display: grid;
+    gap: 0;
+  }
+
+  .md-grid-dot {
+    display: none;
+  }
+}
+
+@media (max-width: 1040px) {
+  .md-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .md-card {
+    padding: var(--s-4);
+  }
+
+  .md-slot {
+    grid-template-columns: 58px 20px minmax(0, 1fr);
+  }
+
+  .md-rail::before {
+    left: calc(58px + var(--s-3) + 9.25px);
+  }
+
+  .md-slot-state {
+    grid-column: 3;
+    justify-content: start;
+  }
+
+  /* The words go on a line of their own, so the two buttons never part. */
+  .md-slot-state > .md-slot-words {
+    flex-basis: 100%;
+  }
+
+  .md-slot-done {
+    justify-items: start;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .md-source {
+    white-space: normal;
+  }
+
+  .md-now {
+    grid-template-columns: 58px 20px minmax(0, 1fr);
+  }
+
+  .md-grid {
+    --md-name: 124px;
+  }
+}

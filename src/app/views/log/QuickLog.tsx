@@ -12,6 +12,7 @@ import { Button, Chip, IconButton, Keys } from "@/ui/kit";
 import { core } from "../../core";
 import { go, route } from "../../routes";
 import { quickLogOpen } from "../../ui";
+import { QuickDoses } from "../meds/QuickDoses";
 import { RatingRow } from "./RatingRow";
 import { RATING_MAX, SCALES, TEXT_MAX, scaleOf } from "./log-rules";
 import { chooseQuickScale, clearQuick, cycleQuickScale, pickQuick, problem, quickDone, quickNote, quickScale, quickValue, saveQuick, saving } from "./log-state";
@@ -144,6 +145,15 @@ export function QuickLog() {
         <p class="quicklog-problem t-12" role="alert">
           {!ready ? "The vault is still opening." : why}
         </p>
+
+        {open ? (
+          <QuickDoses
+            onOpenScreen={() => {
+              closeQuickLog();
+              go("meds");
+            }}
+          />
+        ) : null}
 
         <footer class="quicklog-foot">
           <p class="t-12 c-3" aria-hidden="true">

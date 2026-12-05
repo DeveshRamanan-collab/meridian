@@ -10,7 +10,7 @@
 import { signal, type ReadonlySignal } from "@preact/signals";
 import type { IconName } from "@/ui/kit";
 
-export type RouteId = "week" | "body" | "timeline" | "whatif" | "experiments" | "lab" | "canvas" | "evidence" | "log" | "prefs";
+export type RouteId = "week" | "body" | "timeline" | "whatif" | "experiments" | "lab" | "canvas" | "evidence" | "log" | "meds" | "prefs";
 
 export interface Destination {
   id: RouteId;
@@ -31,6 +31,7 @@ export const destinations: Destination[] = [
   { id: "experiments", label: "Experiments", purpose: "Let me test it properly", icon: "experiments", key: "5", group: "main" },
   { id: "evidence", label: "Evidence", purpose: "Can I trust this?", icon: "evidence", key: "8", group: "tools" },
   { id: "log", label: "Log", purpose: "Quick capture and the journal", icon: "log", key: "9", group: "tools" },
+  { id: "meds", label: "Medications", purpose: "What I took, as it was recorded", icon: "pill", key: "0", group: "tools" },
   { id: "prefs", label: "Settings", purpose: "Vault, sources, time and units, Claude, appearance", icon: "prefs", group: "system" },
 ];
 
