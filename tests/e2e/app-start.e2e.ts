@@ -915,21 +915,32 @@ describe("Medications on the real core", () => {
     await expect.poll(() => p.locator(".md-grid-name").allInnerTexts(), { timeout: 30_000 }).toHaveLength(1);
     expect((await p.locator(".md-grid-name").allInnerTexts())[0]!.replace(/\s+/g, " ")).toMatch(/Iron <i>plus<\/i> 1 dose$/);
 
-    // A second medicine at a set time has a scheduled time today, open until something is logged for it.
+    // A second medicine at a set time (every day at 8:00 am). Its times count from the moment it is added, so a time
+    // that passed earlier today is never held against the day as "not logged" (NOTES Rx6): whatever the clock says,
+    // the only word today can have for it before a dose is "Due".
     await p.locator(".md-side").getByRole("button", { name: "Add", exact: true }).click();
     await expect.poll(() => p.evaluate(() => document.activeElement?.matches(".md-drawer input[type=text]") ?? false)).toBe(true);
     await p.keyboard.type("Preventer");
     await p.keyboard.press("Enter");
     await expect.poll(() => p.locator(".md-med").allInnerTexts(), { timeout: 30_000 }).toHaveLength(2);
-    await expect.poll(async () => (await slots()).find((s) => s.startsWith("Preventer |")) ?? "", { timeout: 30_000 }).toMatch(/^Preventer \| (Not logged|Due 8:00 am)$/);
     await expect.poll(() => p.locator(".md-grid-name").allInnerTexts(), { timeout: 30_000 }).toHaveLength(2);
+    expect((await slots()).filter((s) => s.startsWith("Preventer |")).every((s) => s === "Preventer | Due 8:00 am")).toBe(true);
+    expect(await stats()).not.toMatch(/not logged/);
 
-    // "No longer taking it" moves it out of the list; its row and its time leave the day.
+    // A dose of it, logged through the form at this moment.
+    await p.locator(".md-hero").getByRole("button", { name: "Log a dose" }).click();
+    const log = p.getByRole("complementary", { name: "Log a dose" });
+    await log.getByRole("button", { name: "Preventer", exact: true }).click();
+    await log.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(async () => (await slots()).filter((s) => s.startsWith("Preventer | Taken")), { timeout: 30_000 }).toHaveLength(1);
+
+    // "No longer taking it" moves it out of the list.
     await p.locator(".md-med").filter({ hasText: "Preventer" }).getByRole("button", { name: "Change Preventer" }).click();
     await p.getByRole("complementary", { name: "Change a medicine" }).getByRole("button", { name: "No longer taking it" }).click();
     await expect.poll(() => p.locator("section > .md-meds > .md-med").count(), { timeout: 30_000 }).toBe(1);
     await expect.poll(() => p.locator(".md-archived summary").innerText(), { timeout: 30_000 }).toBe("1 no longer taken");
-    // What it had today stays on the record: its row in the history is kept, marked as no longer taken.
+    // What was logged stays on the record: the dose is still on the day, and the medicine keeps its row in the history, marked as no longer taken.
+    expect((await slots()).filter((s) => s.startsWith("Preventer | Taken"))).toHaveLength(1);
     await expect.poll(async () => (await p.locator(".md-grid-name[data-stopped]").allInnerTexts()).map((t: string) => t.replace(/\s+/g, " ")), { timeout: 30_000 }).toEqual([expect.stringMatching(/^Preventer .* · no longer taken$/)]);
   }, 240_000);
 

@@ -416,6 +416,27 @@
   min-width: 0;
 }
 
+/* Under the name: the count, and for a medicine no longer taken, that it is. Side by side where the column has room. */
+.md-grid-sub {
+  display: flex;
+  gap: 0.4ch;
+  min-width: 0;
+}
+
+.md-grid-stopped {
+  white-space: nowrap;
+}
+
+/* A narrow name column: the note takes a line of its own, with no dot before it, and is never cut short. */
+.md-history[data-dense] .md-grid-sub {
+  display: grid;
+  gap: 0;
+}
+
+.md-history[data-dense] .md-grid-dot {
+  display: none;
+}
+
 /* A medicine that is no longer taken: its name steps back, its marks stay as they were. */
 .md-grid-name[data-stopped] > :first-child {
   color: var(--text-2);
@@ -902,6 +923,15 @@
 @media (max-width: 1240px) {
   .md-grid {
     --md-name: 136px;
+  }
+
+  .md-grid-sub {
+    display: grid;
+    gap: 0;
+  }
+
+  .md-grid-dot {
+    display: none;
   }
 }
 

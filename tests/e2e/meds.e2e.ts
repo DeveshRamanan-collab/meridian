@@ -114,7 +114,7 @@ describe("Medications in a browser", () => {
     }
   });
 
-  it("adds a medicine to an empty list and gives it a time today", async () => {
+  it("adds a medicine to an empty list, and holds no time that had already passed against today", async () => {
     const { page, errors, close } = await openAt("meds", undefined, "nomeds");
     try {
       await page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Add a medicine"), null, { timeout: 5000 });
@@ -124,9 +124,11 @@ describe("Medications in a browser", () => {
       await page.keyboard.type("Iron");
       // Return in a field saves.
       await page.keyboard.press("Enter");
-      await page.waitForSelector(".md-slot", { timeout: 5000 });
-      expect(await rows(page)).toEqual(["8:00 am | Iron | Not logged | not_logged"]);
+      await page.waitForSelector(".md-med", { timeout: 5000 });
       expect(plain(await page.evaluate(() => document.querySelector(".md-med")?.textContent ?? ""))).toContain("Every day at 8:00 am");
+      // It is 2:00 pm. This morning's 8:00 am passed before the medicine was in the list, so today has no time of it to call "not logged" (NOTES Rx6).
+      await page.waitForFunction(() => /No doses today so far/.test((document.querySelector(".md-day") as HTMLElement | null)?.innerText ?? ""), null, { timeout: 5000 });
+      expect(await rows(page)).toEqual([]);
       expect(errors).toEqual([]);
     } finally {
       await close();

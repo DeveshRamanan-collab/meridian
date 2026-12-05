@@ -3911,6 +3911,19 @@ key 0, in the tools group after the Log.
 - *Left for later.* A reminder at a scheduled time (the core thread's menu bar work), a
   dose from the Week screen, and the pairing panel above.
 
-Found while testing and passed to the core thread: a medicine stopped during a day keeps
-that day's later times, and a medicine added in the afternoon shows that morning's time as
-not logged. The screens draw whatever `days` says, so nothing changes here either way.
+Found while testing and passed to the core thread: a medicine stopped during a day kept
+that day's later times, and a medicine added in the afternoon showed that morning's time as
+not logged. The core changed both the same day (Rx6): each scheduled time belongs to the
+medicine as it was at that moment. The screens draw whatever `days` says, so nothing changed
+here; the tests now state the new rule (a medicine added at 2:00 pm has no "not logged"
+time that morning), and the real-core test logs its dose through the form, so it holds at
+any time of day.
+
+Where the name column of the history is narrow (a window under 1,240 px, or twelve weeks),
+"no longer taken" takes a line of its own under the count. On one line it was cut to
+"no lo…".
+
+Checks: type check clean; `tests/ui/meds.test.ts` 47 tests; the unit suite 1,624 passed and
+the browser suite 149 passed on this branch before Rx6 arrived, and after it the type check,
+the Medications unit tests, `tests/e2e/meds`, `tests/e2e/app-start` and `tests/e2e/a11y`
+(111 tests) passed again.

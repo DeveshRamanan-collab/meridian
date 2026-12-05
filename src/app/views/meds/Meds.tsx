@@ -284,9 +284,13 @@ function HistoryCard(props: { history: HistoryModel | null; failed: string | nul
                   <tr key={row.medication}>
                     <th scope="row" class="md-grid-name" data-tip={row.summary} data-stopped={row.stopped ? "1" : undefined}>
                       <span class="t-13 w-500 truncate">{row.name}</span>
-                      <span class="t-11 c-3 num truncate">
-                        {row.total}
-                        {row.stopped ? " · no longer taken" : ""}
+                      <span class="md-grid-sub t-11 c-3 num">
+                        <span class="truncate">{row.total}</span>
+                        {row.stopped ? (
+                          <span class="md-grid-stopped">
+                            <span class="md-grid-dot">· </span>no longer taken
+                          </span>
+                        ) : null}
                       </span>
                     </th>
                     {row.cells.map((c, i) => (

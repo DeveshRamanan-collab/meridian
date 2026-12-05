@@ -626,15 +626,17 @@ describe("the list of medicines", () => {
     medForm.value = newMedForm();
     await saveMed();
     expect(medProblem.value).toBe("Give the medicine a name.");
-    patchMed({ name: "Iron", strength: "24 mg", form: "tablet", times: ["07:30"] });
+    patchMed({ name: "Iron", strength: "24 mg", form: "tablet", times: ["07:30", "20:00"] });
     expect(medProblem.value).toBeNull();
     await saveMed();
     expect(medForm.value).toBeNull();
     const [iron] = await c.medications.list();
-    expect(iron).toMatchObject({ name: "Iron", strength: "24 mg", form: "tablet", schedule: { times: ["07:30"] } });
-    // It has a scheduled time today from the moment it is added.
+    expect(iron).toMatchObject({ name: "Iron", strength: "24 mg", form: "tablet", schedule: { times: ["07:30", "20:00"] } });
+    // Its times count from the moment it is added (2:00 pm here): this evening's is to come, and this morning's,
+    // which passed before the medicine was in the list, is not held against the day as "not logged" (NOTES Rx6).
     const today = await dayOf(c);
-    expect(today.model.rows.map((r) => [r.name, plain(r.time), r.status])).toEqual([["Iron", "7:30 am", "not_logged"]]);
+    expect(today.model.rows.map((r) => [r.name, plain(r.time), r.status])).toEqual([["Iron", "8:00 pm", "upcoming"]]);
+    expect(today.day.notLogged).toBe(0);
 
     // Changed to "as needed" with the strength emptied: both are cleared, not left as they were.
     medForm.value = medFormOf(iron!);
