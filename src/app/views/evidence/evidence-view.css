@@ -824,8 +824,9 @@
  * row gives its room to the name.
  */
 @container ev-list (max-width: 660px) {
+  /* The unit column holds the longest unit written, "breaths/min" (68 px). */
   .ev-row {
-    grid-template-columns: 10px minmax(0, 1fr) 16px 64px 92px;
+    grid-template-columns: 10px minmax(0, 1fr) 16px 70px 92px;
   }
 
   .ev-row-span {

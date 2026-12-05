@@ -12,7 +12,7 @@ import { Button, EmptyState, FamilyDot, Field, Icon, MaturityBadge, MaturityGlyp
 import { isoDate, localDayOf } from "@/util/tz";
 import { go } from "../../routes";
 import { displayZone, propose } from "../../selection";
-import { byPriority, groupByFamily, matchMetric } from "./evidence-rules";
+import { byPriority, daySpanWords, groupByFamily, matchMetric } from "./evidence-rules";
 import { evidenceMetric, setEvidenceTab } from "./state";
 
 /** Units that are not written after a value still have a name in the dictionary. */
@@ -57,7 +57,7 @@ function Detail(props: { m: MetricInfo; sources: SourceInfo[] }) {
       {m.accuracyNote ? <p class="t-13 c-2 prose">{m.accuracyNote}</p> : null}
       <dl class="ev-fields">
         <Field label="Unit">{unit || "no unit"}</Field>
-        <Field label="Recorded">{from && to ? `${from} to ${to}` : "No records in this snapshot"}</Field>
+        <Field label="Recorded">{from && to ? daySpanWords(from, to) : "No records in this snapshot"}</Field>
         <Field label="Last 90 days">
           <CoverageBar value={m.coverage90} tone={tone} />
           <span class="t-12 c-3"> of days have a sample</span>
@@ -124,7 +124,7 @@ export function Inventory(props: { metrics: MetricInfo[]; sources: SourceInfo[] 
   const groups = useMemo(() => groupByFamily(shown), [shown]);
   const selectedId = evidenceMetric.value;
   const selected = metrics.find((m) => m.id === selectedId) ?? shown[0] ?? null;
-  const span = (m: MetricInfo) => (m.first == null || m.last == null ? "no records" : `${formatDay(isoDate(localDayOf(zone, m.first)), { year: true, weekday: false })} to ${formatDay(isoDate(localDayOf(zone, m.last)), { year: true, weekday: false })}`);
+  const span = (m: MetricInfo) => (m.first == null || m.last == null ? "no records" : daySpanWords(formatDay(isoDate(localDayOf(zone, m.first)), { year: true, weekday: false }), formatDay(isoDate(localDayOf(zone, m.last)), { year: true, weekday: false })));
 
   return (
     <div class="ev-inv">

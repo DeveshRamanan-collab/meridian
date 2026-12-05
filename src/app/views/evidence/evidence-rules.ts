@@ -60,6 +60,11 @@ export function nameParts(name: string): string[] {
   return name.match(/[^._/]+[._/]*|[._/]+/g) ?? [name];
 }
 
+/** A first and a last day as written, or the one day where they are the same: a source with a single weigh-in read "8 Jan 2026 to 8 Jan 2026". */
+export function daySpanWords(from: string, to: string): string {
+  return from === to ? from : `${from} to ${to}`;
+}
+
 export function matchMetric(m: MetricInfo, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;

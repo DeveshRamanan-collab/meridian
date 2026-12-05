@@ -296,6 +296,11 @@ Last updated: 4 Dec 2026, 11:30 UTC.
   as the core now writes it; a breathing rate says "breaths/min" on its Timeline lane and
   in Evidence; a What if? block's times fit a day's column at every window size; and the
   keyboard-only investigation waits for a button it can use.
+- The seventh batch (NOTES U70) repeated that walk in the daylight theme and at 1100 by
+  720. Two small fixes: the inventory's unit column holds "breaths/min", and a source or a
+  metric recorded on one day says that day once. And one fault in the app, found through
+  the keyboard-only test: a claim on the Week pressed before its figure appeared opened an
+  empty evidence drawer that stayed empty. A claim now names its fact from the start.
 - Next in order: only fixes from release checks until the Saturday version is published.
   After that version: What if? part 2, Lab, Canvas, the Timeline's remaining lenses, the CSV
   mapping screen and the motion pass.

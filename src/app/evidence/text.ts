@@ -31,6 +31,19 @@ export function stripCitations(text: string): string {
   return text.replace(/ ?\[(?:f|r):[^\]\s]+\]/g, "");
 }
 
+/**
+ * What a claim's title opens: the first fact the claim cites, by its id, and that fact's receipt once the fact has been read.
+ * The week's facts arrive a moment after the briefing that cites them. A claim pressed in that moment still names its fact,
+ * and the drawer reads the fact and its receipt itself: it used to open with neither and stay empty for good.
+ * A claim that cites no fact opens the first receipt it cites.
+ */
+export function claimEvidence(ids: readonly string[], facts: FactMap): { fact?: string; receipt?: string } {
+  const read = ids.map((id) => facts.get(id)).find((f): f is Fact => !!f);
+  if (read) return { fact: read.id, receipt: read.receipt };
+  const fact = ids.find((id) => id.startsWith("f:"));
+  return fact ? { fact } : { receipt: ids.find((id) => id.startsWith("r:")) };
+}
+
 /** "5 of 7 nights", "31 nights", "7 days", or null when the fact has no count. */
 export function sampleLabel(n: Fact["n"]): string | null {
   const unit = n.nights != null ? "night" : n.days != null ? "day" : null;
