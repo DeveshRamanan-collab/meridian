@@ -1847,6 +1847,26 @@ forecast is hidden or retired. Its first point is the next-night forecast itself
 because the weekly refit depends on where a run starts and the two could otherwise differ. The
 weekday median is given at every horizon.
 
+**K5. Trend lines are carried on only along a clear trend, inside a band for single days, and
+only when the same band held on the weeks before.** (5 Dec 2026, Devesh: "trend lines under the
+movable body thing even for weight"; `forecasts.trends`, src/forecast/trends.ts.) Each measure gets
+the engine's Theil–Sen line over the span (84 days by default). A trend is clear only when the
+Mann–Kendall test gives p < 0.05 on the days (Hamed–Rao correction) and again on the weekly
+medians: on flat series whose days correlate 0.3 or 0.6, as heart rate's do, the daily test alone
+called 9.5% and 16.7% of them trends at p < 0.05 (1,000 series each), the pair 2.8% and 5.5%,
+while 0.15 kg a week in the same noise is still found 99.8% of the time. The engine's own trend
+method has the same weakness; the Lab should take the same pair when it is built. A clear trend is
+carried on along its line; otherwise the median is carried flat, because a slope the data cannot
+tell from zero should not be drawn onward. The band is for 8 single days in 10: the residuals' 10th
+and 90th percentiles and Sen's 80% slope interval pivoting at the middle of the data, added in
+quadrature, so it widens with distance. It is carried at most a third of the span ahead, from values
+in at least 8 different weeks (so weekly weigh-ins count), when the newest value is at most 14 days
+old, and only if the band drawn without the last stretch held at least 6 in 10 of its recorded days.
+Times of day, your ratings and logs, and coverage columns are never carried on. Measured on the
+real export, starting a line every week over the stretch the watch recorded, the band held 74% to
+84% of the later days across 13 measures (aim 80%). A measure with only a handful of readings gets
+no line, and its sentence says how many it has and how many a line needs.
+
 ## Experiments
 
 **T1. What a trial may test, and how a protocol is checked.** (4 Dec 2026.) Meridian runs trials

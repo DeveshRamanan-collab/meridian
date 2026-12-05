@@ -1237,6 +1237,57 @@ export function contractSuite(name: string, makeCore: MakeCore, caps: SuiteCaps 
       if (caps.makeEmpty) expect((await errorOf((await caps.makeEmpty()).forecasts.next())).code).toBe("no_snapshot");
     });
 
+    it("draws trend lines for several measures in one call, carried on only as far as they may be, with a reason for each part left out", async () => {
+      const metrics = ["steps", "hr.resting", "sleep.onset", "no.such.metric"];
+      const a = await core.forecasts.trends({ metrics });
+      expect(a).toMatchObject({ snapshot: headId, zone, to: isoDate(lastDay), level: 0.8 });
+      expect(a.version.length).toBeGreaterThan(0);
+      expect(a.items.map((i) => i.metric)).toEqual(metrics);
+      for (const i of a.items) {
+        const from = parseIsoDate(i.from);
+        expect(i.to).toBe(isoDate(lastDay));
+        expect(from).toBeGreaterThanOrEqual(lastDay - 83);
+        expect(i.expectedDays).toBe(lastDay - from + 1);
+        expect(i.days).toBe(i.points.length);
+        const days = i.points.map((p) => parseIsoDate(p.date));
+        expect(days).toEqual([...days].sort((x, y) => x - y));
+        for (const d of days) expect(d >= from && d <= lastDay).toBe(true);
+        expect(i.later).toEqual([]);
+        expect(i.fit === null).toBe(i.withheld.fit !== null);
+        expect(i.projection === null).toBe(i.withheld.projection !== null);
+        if (i.withheld.projection) expect(i.lines).toContain(i.withheld.projection);
+        expect(i.lines.length).toBeGreaterThan(0);
+        if (i.fit) expect([i.fit.start.date, i.fit.end.date]).toEqual([i.from, i.to]);
+        const p = i.projection;
+        if (p) {
+          expect(p.level).toBe(0.8);
+          expect(p.horizonDays).toBeLessThanOrEqual(Math.min(28, Math.floor(i.expectedDays / 3)));
+          expect(p.points[0]!.date).toBe(i.to);
+          expect(p.points.at(-1)!.date).toBe(isoDate(lastDay + p.horizonDays));
+          for (const x of p.points) expect(x.low <= x.value && x.value <= x.high).toBe(true);
+          expect(p.check.inside).toBeLessThanOrEqual(p.check.days);
+          if (p.carries === "line") expect(p.points[0]!.value).toBeCloseTo(i.fit!.end.value, 6);
+          else expect(p.points[0]!.value).toBe(i.baseline);
+        }
+      }
+      const onset = a.items[2]!;
+      if (onset.fit) expect(onset.withheld.projection).toMatch(/^Times of day are not carried on/);
+      expect(a.items[3]).toMatchObject({ label: "no.such.metric", points: [], fit: null, projection: null, lines: ["Nothing is recorded for no.such.metric in this vault."] });
+      expect((await core.forecasts.trends({ metrics, snapshot: headId })).items).toEqual(a.items);
+      // a past end: the recorded days after it come back to be drawn apart
+      const past = await core.forecasts.trends({ metrics: ["steps"], to: isoDate(lastDay - 14), spanDays: 28, horizonDays: 21 });
+      expect(past.to).toBe(isoDate(lastDay - 14));
+      for (const x of past.items[0]!.later) expect(parseIsoDate(x.date) > lastDay - 14 && parseIsoDate(x.date) <= lastDay).toBe(true);
+      expect(past.items[0]!.later.length).toBeGreaterThan(0);
+      // an end after the newest complete day is the newest complete day
+      expect((await core.forecasts.trends({ metrics: ["steps"], to: isoDate(lastDay + 30) })).to).toBe(isoDate(lastDay));
+      for (const bad of [{ metrics: "steps" }, { metrics: ["steps"], spanDays: 10 }, { metrics: ["steps"], horizonDays: 200 }, { metrics: ["steps"], to: "soon" }, { metrics: Array.from({ length: 41 }, () => "steps") }]) {
+        expect((await errorOf(core.forecasts.trends(bad as never))).code).toBe("invalid_query");
+      }
+      expect((await errorOf(core.forecasts.trends({ metrics: ["steps"], snapshot: "s_2001-01-01T00:00:00Z_none" }))).code).toBe("not_found");
+      if (caps.makeEmpty) expect((await errorOf((await caps.makeEmpty()).forecasts.trends({ metrics: ["steps"] }))).code).toBe("no_snapshot");
+    });
+
     it("records what each import forecast, once, and scores the shown forecasts at later imports", async () => {
       const c = await makeCore({ seed: 7 });
       const head = (await c.vault.info()).head!;

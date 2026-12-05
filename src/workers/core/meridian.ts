@@ -974,6 +974,7 @@ export async function openMeridian(o: CoreOptions): Promise<MeridianCore> {
       fan: (q) => guard(() => forecasts.fan(q)),
       calibration: (q) => guard(() => forecasts.calibration(q)),
       records: () => guard(() => forecasts.records()),
+      trends: (q) => guard(() => forecasts.trends(q)),
     },
 
     medications: {

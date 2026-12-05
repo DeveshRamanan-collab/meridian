@@ -256,7 +256,7 @@ export function connectCore(port: Port, mode: MeridianCore["mode"] = "real", o: 
     logs: service("logs", ["list", "add", "edit", "history", "withdraw", "restore", "withdrawn", "regionHistory", "csvInspect", "csvImport", "csvMappings", "csvRemoveMapping"]),
     engine: service("engine", ["run"]),
     planner: service("planner", ["usualWeek", "arithmetic", "scenarios", "scenario", "save", "archive", "history", "forecast", "minimumChange", "substitute", "frontier", "compare", "saveForWeek", "savedPlans", "savedPlan", "versusActual", "calendarRules", "setCalendarRules", "calendarWeek"]),
-    forecasts: service("forecasts", ["next", "fan", "calibration", "records"]),
+    forecasts: service("forecasts", ["next", "fan", "calibration", "records", "trends"]),
     experiments: service("experiments", ["check", "schedule", "precision", "lock", "list", "get", "today", "shown", "mark", "stop", "readout", "audit", "replication"]),
     insights: service("insights", ["inbox", "list", "get", "report", "dismiss", "snooze", "restore", "pin", "thresholds", "setThreshold", "answer", "saveQuestion", "editQuestion", "questions", "question", "removeQuestion", "bookmark", "bookmarks", "openBookmark", "rerunBookmark", "removeBookmark"]),
     medications: service("medications", ["list", "add", "edit", "archive", "unarchive", "history", "healthNames", "addDose", "doses", "pair", "unpair", "days"]),

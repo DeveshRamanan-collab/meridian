@@ -12,7 +12,8 @@
  * Values are in the outcome's unit: minutes for time asleep; for onset, wall-clock minutes from
  * the midnight before the evening (so 00:15 is 1455), the day table's convention.
  */
-import type { CanonicalUnit, IsoDate, SnapshotId, UtcSeconds } from "./types";
+import type { Interval } from "./engine";
+import type { CanonicalUnit, IsoDate, MetricId, SnapshotId, UtcSeconds } from "./types";
 
 export type ForecastOutcomeId = "sleep.onset" | "sleep.asleep";
 
@@ -167,6 +168,111 @@ export interface CalibrationReport {
   lines: string[];
 }
 
+// ───────────────────────────────────────────────────────────── trend lines (Body screen, NOTES K5)
+
+/**
+ * Trend lines for several measures in one call, each carried on into the coming weeks where it
+ * may be (the charts under the Body screen's turnable body). Values are in the measure's
+ * canonical unit, as the day table holds them.
+ */
+export interface TrendsQuery {
+  /** Metric or day-table column ids, in the order wanted; at most 40. Each gets one item, in this order. */
+  metrics: MetricId[];
+  /**
+   * The last day of the fitted span. Defaults to the newest complete day (the day before the
+   * export's date); a later day is clamped to it. A past day is allowed: the recorded days after
+   * it, up to the horizon, come back in each item's `later`, to be drawn as hollow dots.
+   */
+  to?: IsoDate;
+  /** Days fitted, ending at `to`: 28 to 365, 84 by default. Clamped where the data start later. */
+  spanDays?: number;
+  /** Days to carry the line on past `to`: 0 to 91, 28 by default. An item may carry it less far, never further. */
+  horizonDays?: number;
+  snapshot?: SnapshotId;
+}
+
+export interface TrendPoint {
+  date: IsoDate;
+  value: number;
+}
+
+/** A point of the carried-on line, with the band where 8 single days in 10 would fall. */
+export interface TrendBandPoint extends TrendPoint {
+  low: number;
+  high: number;
+}
+
+export interface TrendFit {
+  /** The fitted line's value at `from` and at `to`: draw the line between them. */
+  start: TrendPoint;
+  end: TrendPoint;
+  /** Theil–Sen slope a week, with Sen's 95% interval. */
+  slopePerWeek: Interval;
+  /** True when the Mann–Kendall test gives p < 0.05 on the daily values (allowing for days that run together) and on the weekly medians. */
+  clear: boolean;
+  /** The daily test's p. */
+  p: number;
+}
+
+export interface TrendProjection {
+  /** The band's share of single days: 0.8. */
+  level: number;
+  /** How far the line is carried, in days: at most a third of the span and never more than asked. */
+  horizonDays: number;
+  /**
+   * "line": a clear trend carried on along its line (points[0] is fit.end). "level": no clear
+   * trend, so the usual value (`baseline`) is carried flat while the band still widens both ways.
+   */
+  carries: "line" | "level";
+  /** Weekly from `to` (the first point is `to` itself), then the last day of the horizon. */
+  points: TrendBandPoint[];
+  /**
+   * The check it passed: the same band drawn without the span's last `horizonDays` held `inside`
+   * of the `days` recorded in them. A band that holds fewer than 6 in 10 is not carried on.
+   */
+  check: { days: number; inside: number; horizonDays: number };
+}
+
+export interface MetricTrend {
+  metric: MetricId;
+  /** The measure's name ("Weight"), or its id when the vault does not have it. */
+  label: string;
+  unit: CanonicalUnit;
+  /** The fitted span, inclusive. */
+  from: IsoDate;
+  to: IsoDate;
+  /** Days in the span with a value, and the days in the span. */
+  days: number;
+  expectedDays: number;
+  /** The daily values used (night columns without the nights recorded too thinly to count). */
+  points: TrendPoint[];
+  /** Recorded days after `to`, up to the horizon asked for; empty unless `to` is in the past. */
+  later: TrendPoint[];
+  /** The usual value: the median of `points`, for a faint level line. Null with no points. */
+  baseline: number | null;
+  fit: TrendFit | null;
+  projection: TrendProjection | null;
+  /** A plain reason for each part that is null, else null. */
+  withheld: { fit: string | null; projection: string | null };
+  /**
+   * The sentences under the chart: the trend ("Weight fell by about 0.3 kg a week over the 12
+   * weeks to 4 Dec."), then what carrying it on gives ("Carried on, that is about 71.0 kg by 1 Jan,
+   * with 8 days in 10 between 70.2 kg and 71.8 kg.") or why it is not carried on.
+   */
+  lines: string[];
+  method: string;
+}
+
+export interface TrendsAnswer {
+  snapshot: SnapshotId;
+  zone: string;
+  /** The end of the span used, after defaulting and clamping. */
+  to: IsoDate;
+  level: number;
+  version: string;
+  items: MetricTrend[];
+}
+
 export interface ForecastClient {
   /** The next night's forecasts, each gated by its backtest (A20). */
   next(q?: { snapshot?: SnapshotId }): Promise<NightForecast>;
@@ -176,4 +282,6 @@ export interface ForecastClient {
   calibration(q?: { snapshot?: SnapshotId }): Promise<CalibrationReport>;
   /** Every import's forecast record, newest first. */
   records(): Promise<ForecastRecord[]>;
+  /** Trend lines carried on into the coming weeks, for several measures at once (Body screen; NOTES K5). */
+  trends(q: TrendsQuery): Promise<TrendsAnswer>;
 }
