@@ -335,7 +335,7 @@ describe("the installed app, backing up and restoring", () => {
     await a.page.waitForSelector(".pf-secret");
     const pass = await text(a, ".pf-secret");
     expect(pass).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    await a.page.getByRole("button", { name: "Hide" }).click();
+    await a.page.getByRole("button", { name: "Hide", exact: true }).click();
     expect(await a.page.locator(".pf-secret").count()).toBe(0);
     expect(spawnedArguments().some(([, args]) => args.some((x) => x.includes(pass)))).toBe(false);
   });
@@ -516,6 +516,93 @@ describe("the quick check-in's global key", () => {
     expect(h.desktop.state().shortcuts).toHaveLength(1);
     await h.pressShortcut("Alt+Shift+L");
     await h.page.waitForFunction(() => document.querySelector(".quicklog-layer")?.getAttribute("data-open") === "1");
+  });
+});
+
+describe("the menu bar item and the reminders", () => {
+  let a: ArtifactHandle | null = null;
+  afterEach(async () => {
+    await a?.close();
+    a = null;
+  });
+  const settled = async (h: ArtifactHandle) => {
+    await untilText(h, ".hud-right", "No data yet");
+    await h.page.waitForSelector(".ob-layer");
+    await h.page.locator('.ob-layer [aria-label="Skip setup"]').click();
+  };
+  // The app's own window is never narrower than 1,100 px, so a narrow picture narrows the page itself.
+  const narrow = async (h: ArtifactHandle) => {
+    if (SHOTS && WIDTH < 1100) await h.page.setViewportSize({ width: WIDTH, height: 860 });
+  };
+  const switchOn = (h: ArtifactHandle, row: string) => h.page.evaluate((s: string) => document.querySelector(`${s} [role="switch"]`)?.getAttribute("aria-checked"), row);
+
+  it("is put up in the app's own window, a pick in it works, and Settings has its row and the reminders' rows", async () => {
+    const h = (a = await open({ permissions: { "full-access": "granted" } }));
+    await settled(h);
+    await expect.poll(() => h.desktop.state().tray?.title ?? null, { timeout: 10_000 }).toBe("Meridian");
+    expect(h.prompts).toEqual([]);
+    await h.clickTray("Quick check-in");
+    await h.page.waitForFunction(() => document.querySelector(".quicklog-layer")?.getAttribute("data-open") === "1");
+    await h.page.keyboard.press("Escape");
+    await h.page.evaluate(() => (location.hash = "prefs"));
+    await untilText(h, "#pf-menu-bar", "Meridian's item in the menu bar shows");
+    await untilText(h, "#pf-notices", "Meridian reminds you with notifications");
+    expect(await text(h, "#pf-sunday")).toContain("Sunday export reminder");
+    expect(await text(h, "#pf-check-ins")).toContain("Check-in prompts");
+    expect(await text(h, "#pf-doses")).toContain("Dose reminders");
+    // The Sunday reminder is on and dose reminders are off until the person turns them on.
+    expect(await switchOn(h, "#pf-sunday")).toBe("true");
+    expect(await switchOn(h, "#pf-doses")).toBe("false");
+    expect(await h.page.locator("#pf-check-ins select").inputValue()).toBe("");
+    await narrow(h);
+    // The row above, at the top, so the sticky header leaves the menu bar row in sight.
+    await h.page.locator("#pf-quick-key").evaluate((e: Element) => e.querySelector(".pf-row")?.scrollIntoView({ block: "start" }));
+    await shot(h, "20-menu-bar-and-reminders");
+    await h.page.locator('#pf-doses [role="switch"]').click();
+    expect(await switchOn(h, "#pf-doses")).toBe("true");
+    await h.page.locator("#pf-check-ins select").selectOption("morning,evening");
+    expect(await h.page.evaluate(() => [localStorage.getItem("meridian.dose-reminders"), localStorage.getItem("meridian.check-in-windows")])).toEqual(["on", "morning,evening"]);
+    await h.page.locator("#pf-menu-bar").getByRole("button", { name: "Hide from menu bar" }).click();
+    await expect.poll(() => h.desktop.state().tray, { timeout: 10_000 }).toBe(null);
+    await untilText(h, "#pf-menu-bar", "Meridian is not in the menu bar.");
+  });
+
+  it("asks for the menu bar item and for notifications only from a press in Settings", async () => {
+    const h = (a = await open({ permissions: { "full-access": "granted" }, fullAccessImpliesOthers: false }));
+    await settled(h);
+    await h.page.evaluate(() => (location.hash = "prefs"));
+    await untilText(h, "#pf-menu-bar", "Claude asks you first");
+    await untilText(h, "#pf-notices", "Claude asks you first");
+    expect(h.desktop.state().tray).toBe(null);
+    expect(h.prompts).toEqual([]);
+    await narrow(h);
+    // The row above, at the top, so the sticky header leaves the menu bar row in sight.
+    await h.page.locator("#pf-quick-key").evaluate((e: Element) => e.querySelector(".pf-row")?.scrollIntoView({ block: "start" }));
+    await shot(h, "21-menu-bar-and-notices-ask");
+    await h.page.locator("#pf-menu-bar").getByRole("button", { name: "Show in menu bar" }).click();
+    await expect.poll(() => h.desktop.state().tray?.title ?? null, { timeout: 10_000 }).toBe("Meridian");
+    await h.page.locator("#pf-notices").getByRole("button", { name: "Allow notifications" }).click();
+    await untilText(h, "#pf-notices", "Notifications are on.");
+    expect(h.prompts).toEqual([
+      { kind: "desktop-permission", subject: "menu-bar", answer: "granted" },
+      { kind: "desktop-permission", subject: "notifications", answer: "granted" },
+    ]);
+  });
+
+  it("asks for notifications when dose reminders are turned on, and keeps them off after a no", async () => {
+    const h = (a = await open({ permissions: { "full-access": "granted", notifications: "deny" }, fullAccessImpliesOthers: false }));
+    await settled(h);
+    await h.page.evaluate(() => (location.hash = "prefs"));
+    await untilText(h, "#pf-doses", "Turning this on asks you to allow notifications first.");
+    expect(h.prompts).toEqual([]);
+    await h.page.locator('#pf-doses [role="switch"]').click();
+    await untilText(h, "#pf-doses", "Dose reminders stay off, because notifications are not allowed.");
+    expect(await switchOn(h, "#pf-doses")).toBe("false");
+    expect(h.prompts).toEqual([{ kind: "desktop-permission", subject: "notifications", answer: "denied" }]);
+    expect(await h.page.evaluate(() => localStorage.getItem("meridian.dose-reminders"))).not.toBe("on");
+    await narrow(h);
+    await h.page.locator("#pf-check-ins").evaluate((e: Element) => e.querySelector(".pf-row")?.scrollIntoView({ block: "start" }));
+    await shot(h, "22-dose-reminders-refused");
   });
 });
 

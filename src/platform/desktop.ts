@@ -61,6 +61,64 @@ export async function requestNotifications(desktop: Desktop | null): Promise<Acc
   return states?.notifications ?? "unavailable";
 }
 
+/** The notifications permission as it stands, without asking: "prompt" can be asked for from a click, "denied" only changed in `managePermissions`. */
+export async function notificationsState(desktop: Desktop | null): Promise<AccessState> {
+  if (!desktop?.notification || !desktop.permissions) return "unavailable";
+  return desktop.permissions.state("notifications").catch(() => "unavailable" as const);
+}
+
+// ───────────────────────────────────────────────────────────── the menu bar item
+
+export type TrayMenuItem = ClaudeDesktop.TrayMenuItem;
+
+/**
+ * What putting up the menu bar item came to: "set"; "not_allowed" (the `menu-bar` permission is
+ * not granted: ask with `requestMenuBar` from a click); "invalid" (`EINVAL`: a title or menu the
+ * app refused); "no_slot" (`EAGAIN`: all shared desktop slots are in use); "unavailable" (no
+ * menu bar item in this window).
+ */
+export type TrayResult = "set" | "not_allowed" | "invalid" | "no_slot" | "unavailable";
+
+/**
+ * Puts Meridian's item at the right of the macOS menu bar, or changes the one already there
+ * (PLAN.md 14, "Menu bar item"). It goes when the page reloads or the window closes, so set it
+ * on every load. It never asks for the permission by itself, so it can run at start-up. The
+ * title is plain text cut to 30 characters and the tooltip to 100; menu labels are plain text.
+ */
+export async function setTray(desktop: Desktop | null, options: { title: string; toolTip?: string; menu: TrayMenuItem[] }): Promise<TrayResult> {
+  if (!desktop?.tray || !desktop.permissions) return "unavailable";
+  const state = await desktop.permissions.state("menu-bar").catch(() => "unavailable" as const);
+  if (state === "unavailable") return "unavailable";
+  if (state !== "granted") return "not_allowed";
+  const shown: ClaudeDesktop.TrayOptions = { title: options.title.slice(0, 30), menu: options.menu };
+  if (options.toolTip) shown.toolTip = options.toolTip.slice(0, 100);
+  return desktop.tray.set(shown).then(
+    (): TrayResult => "set",
+    (e: unknown): TrayResult => {
+      const code = errorCode(e);
+      return code === "EINVAL" ? "invalid" : code === "EAGAIN" ? "no_slot" : code === "EPERM" ? "not_allowed" : "unavailable";
+    },
+  );
+}
+
+/** Takes the menu bar item down (and gives its shared slot back). Needs no permission; quiet if there is none. */
+export async function removeTray(desktop: Desktop | null): Promise<void> {
+  await desktop?.tray?.remove().catch(() => undefined);
+}
+
+/** The `menu-bar` permission as it stands, without asking ("unavailable" where the window has no menu bar item). */
+export async function menuBarState(desktop: Desktop | null): Promise<AccessState> {
+  if (!desktop?.tray || !desktop.permissions) return "unavailable";
+  return desktop.permissions.state("menu-bar").catch(() => "unavailable" as const);
+}
+
+/** Asks to put an item in the menu bar. Call it from the person's click. */
+export async function requestMenuBar(desktop: Desktop | null): Promise<AccessState> {
+  if (!desktop?.tray || !desktop.permissions) return "unavailable";
+  const states = await desktop.permissions.request(["menu-bar"]).catch(() => null);
+  return states?.["menu-bar"] ?? "unavailable";
+}
+
 /**
  * What registering a global shortcut came to: "registered"; "taken" (another app holds the chord);
  * "not_allowed" (the shortcuts permission is not granted: ask with `requestShortcuts` from a

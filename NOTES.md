@@ -3254,6 +3254,68 @@ helper)
   `tests/e2e/a11y.e2e.ts`: five panels opened from the keyboard, and a search command that
   goes to Body.
 
+**U48. The menu bar item is the latest week in numbers, put up on every load once allowed**
+(5 Dec 2026, core thread; PLAN.md 8 steps 1 and 9, 14, M2.)
+
+- *What it shows.* The title is the latest week's overnight HRV, time asleep and resting heart
+  rate, as many as fit in 30 characters ("HRV 64↑ · Sleep 7h 24m"), with an arrow only where
+  the core called the change meaningful; "⟳ Export due" while the weekly export is due; just
+  "Meridian" for the demo or an empty vault. The menu has the week's three numbers in the
+  core's own sentences (`evidence.metricStates`), today's condition in each running trial,
+  then Quick check-in (with the time a waiting prompt was asked), Open Meridian, and Import the
+  latest export and Back up the vault now where this window can do them. Read-only lines are
+  disabled items. Words are in `views/prefs/mac-rules.ts`; the controller is
+  `src/app/menu-bar.ts`, and every call to the Mac goes through `src/platform/desktop.ts`.
+- *When.* Only in the app's own window. The item goes on reload, so it is put up on every
+  load once the `menu-bar` permission is granted, and set again only when what it shows
+  changes. It never asks by itself: Settings' row asks from a click, or opens Meridian's
+  permissions after a no. Hiding it is the person's choice about this Mac, kept by the window
+  (like the backup folder, U35); a hidden item is not put up on the next load.
+- *Not in it.* Showing the vault in Finder (the folder moves into the encrypted volume, and
+  Settings already offers it) and Listen to briefing (X13 is not built).
+- *Tests.* `tests/ui/menu-bar.test.ts` under Node against a stand-in desktop, and
+  `tests/e2e/disk-vault.e2e.ts` in the built page as the installed app (put up on load, a pick,
+  hiding, and asking only from Settings' press).
+
+**U49. Reminders come only while Meridian runs, and each is given once**
+(5 Dec 2026, core thread; PLAN.md 5.5, 8 step 1, 22.5, 23.2, M3.)
+
+- *The Sunday export reminder.* At 7 pm Sunday in the display zone, if nothing was imported
+  since that week's Monday, one notification with PLAN.md's sentence, and the menu bar item
+  says the export is due until an import arrives. A vault never imported into is not
+  reminded (its first import is the setup's to ask for), nor one whose export is already
+  waiting in Downloads. Missed while Meridian was closed, it is still given until 24 hours
+  later.
+- *Check-in prompts.* Off unless chosen. One a day in each chosen window (mornings 9 to 11,
+  afternoons 2 to 4, evenings 7 to 9) at a minute drawn from a seed kept on this Mac, the date
+  and the window, so it is the same all day and different each day. A prompt waits in the menu
+  bar item for two hours or until a rating is saved.
+- *Trial days.* The day's condition in a notification between 8 am and noon, which is recorded
+  as shown (PLAN.md 22.3), and the outcome's rating asked at its measurement time when that is
+  a clock time that can be read without guessing ("3 pm", "15:00"; not "after lunch").
+- *Dose reminders.* Off unless turned on (the interface thread's suggestion). At each
+  scheduled time of a medicine in the person's own vault (`medications.days`, NOTES Rx4 and
+  Rx6), one notification for the medicines due then, naming only them and the time
+  ("Preventer inhaler, 8:00 pm") and how to reach the quick check-in; no amount, no advice.
+  It comes from that time for an hour, only while nothing is recorded for that time: the
+  day's times are read again just before a notice, so a dose entered early stops it. Each time
+  is reminded once. They come only as notifications, so turning the switch on while
+  notifications are not allowed asks for them in the same click (or opens Meridian's
+  permissions after a no), and the reminders are turned on only if notifications then are;
+  otherwise they stay off and the row says why (the interface thread's suggestion: a switch
+  that is on but can never deliver is the outcome to avoid). Settings' row says macOS may show
+  them on the lock screen. The demo's medicines are never reminded.
+- *Settings.* In the app's own window, after the quick check-in key's row: the menu bar item's
+  row and the notifications row, each with one press as that row has; the Sunday reminder
+  and dose reminders as switches; the check-in windows as a select of the eight choices. No
+  new styles: the rows reuse the existing row, switch and select.
+- *How.* Nothing runs while the app is quit, so what is due is looked at on load, every 30
+  seconds, and when the vault, an export in Downloads or the zone changes. Notifications cannot
+  be clicked, so each says how to reach the quick check-in (Option-Shift-L, the menu bar item,
+  or N). Without the notifications permission, which Settings asks for from a click,
+  reminders show only in the menu bar item. What has been given is kept by the window, so a
+  reload does not repeat it.
+
 **U60. What if? is a week calendar with three answers beside it, and only the sums follow the
 hand** (4 Dec 2026, interface; PLAN.md 10.5 and 21, FEATURES A51, A53, A58 and B11. U48 to
 U59 are left for the core thread's paused menu bar work.)
